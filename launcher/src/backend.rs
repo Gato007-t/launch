@@ -5909,8 +5909,10 @@ pub fn {f}("
     fn game_platform_assets_are_published() {
         let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let read = |path: &str| fs::read_to_string(repo.join(path)).unwrap();
-        let build = read(".github/workflows/game-build.yml");
-        let nightly = read(".github/workflows/nightly-build.yml");
+        // TF Launcher: los workflows de Horizon están en .github-horizon/ (apagados, solo de referencia);
+        // cuando publiquemos nuestras propias versiones, esta prueba tendrá que mirar las nuestras.
+        let build = read(".github-horizon/workflows/game-build.yml");
+        let nightly = read(".github-horizon/workflows/nightly-build.yml");
         for (os, arch, game, _launcher_asset) in PLATFORMS {
             assert!(
                 build.contains(&format!("asset: {game}")),
