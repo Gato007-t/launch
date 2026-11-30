@@ -1,0 +1,116 @@
+name: launcher-windows
+# Compila el launcher (launcher/) para Windows x64 y deja el .exe para descargar en la página de la ejecución
+# (Actions → la ejecución → Artifacts → tf-launcher-windows-x64).
+# Sale de los pasos de Windows de .github-horizon/workflows/launcher.yml, sin firmar ni publicar versiones, y sin su
+# prueba de humo, que descarga juegos de las Releases de horizon-rust (ese GitHub ya no existe).
+# En un repo público, las máquinas normales de GitHub (windows-latest) no gastan minutos.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'launcher/**'
+      - 'crates/**'
+      - 'packaging/icons/**'
+      - '.cargo/**'
+      - '.github/workflows/launcher-windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: launcher-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Las pruebas nunca hablan con el servidor de telemetría de Horizon.
+  HORIZON_TELEMETRY_URL: "off"
+  # El runtime de C dentro del .exe: sin esto pide VCRUNTIME140.dll (el redistribuible de Visual C++).
+  # (También sustituye las banderas de .cargo/config.toml, como en las compilaciones de Horizon.)
+  RUSTFLAGS: -C target-feature=+crt-static
+  CARGO_TERM_COLOR: always
+
+jobs:
+  compilar:
+    name: Compilar el .exe
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: launcher
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust estable
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustc --version
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: launcher
+          shared-key: launcher-windows
+      - name: Compilar
+        run: cargo build --release --locked
+      - name: El .exe es de Windows x64
+        run: python ../tools/check_pe_arch.py x64 target/release/horizon-launcher.exe
+      - name: Solo usa bibliotecas del sistema
+        run: python ../tools/check_imports.py target/release/horizon-launcher.exe
+      - name: Arranca y dice su versión
+        run: |
+          out=$(target/release/horizon-launcher.exe --version)
+          echo "$out"
+          expected="horizon-launcher $(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          [[ "$out" == "$expected" ]] || { echo "::error::esperaba $expected"; exit 1; }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tf-launcher-windows-x64
+          path: launcher/target/release/horizon-launcher.exe
+          if-no-files-found: error
+
+  pruebas:
+    name: Pruebas del launcher
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: launcher
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust estable
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: launcher
+          shared-key: launcher-windows-pruebas
+      - name: Pruebas en carpetas temporales (nunca en las de un jugador)
+        run: |
+          set -euo pipefail
+          scratch=$(python - <<'PY'
+          import os, tempfile
+          base = os.path.realpath(tempfile.gettempdir())
+          if os.name == "nt" and (not base.isascii() or " " in base):
+              public = os.environ.get("ProgramData", "")
+              base = public if os.path.isabs(public) and public.isascii() and " " not in public else r"C:\ProgramData"
+          print(tempfile.mkdtemp(prefix="tf-launcher-tests-", dir=base).replace("\\", "/"))
+          PY
+          )
+          trap 'rm -rf "$scratch"' EXIT
+          export HORIZON_LAUNCHER_HOME="$scratch/launcher"
+          export HORIZON_HOME="$scratch/game"
+          export HORIZON_LAUNCHER_LOCATION_FILE="$scratch/location.json"
+          export XDG_DATA_HOME="$scratch/data"
+          export XDG_CONFIG_HOME="$scratch/config"
+          export HORIZON_LAUNCHER_TRASH="$scratch/trash"
+          export HORIZON_LAUNCHER_CLIPBOARD="$scratch/clipboard"
+          export HORIZON_LAUNCHER_DESKTOP="$scratch/desktop"
+          export HORIZON_LAUNCHER_NO_SELF_UPDATE=1 HORIZON_NO_AUDIO=1
+          cargo test --release --locked
