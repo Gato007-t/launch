@@ -1,0 +1,255 @@
+name: juego-windows
+# Compila el juego (Fantastic Edition: Horizon con lo de Tierras Fantásticas) para Windows x64 y, desde main, lo
+# publica como la Nightly de este repo: la Release `nightly`, titulada «Nightly <fecha> · <commit>», con
+# horizon-windows-x64.zip y su SHA256SUMS. Es lo que busca el launcher (backend::REPO) al pulsar JUGAR.
+#
+# Sale de .github-horizon/workflows/game-build.yml y nightly-build.yml, con tres diferencias:
+# - Los exportadores (las clases Java que preparan el juego en el PC del jugador) se compilan en una máquina de
+#   GitHub con el Minecraft 26.3 fijado en research-lock.json, bajado de Mojang y comprobado por su sha1
+#   (tools/ci/descargar_minecraft.py). Solo nuestras clases salen de esa máquina, como en Horizon.
+# - Solo Windows x64 (lo que usan los jugadores de Tierras Fantásticas).
+# - La firma de SHA256SUMS es opcional: con el secreto FANTASTIC_RELEASE_KEY (que solo puede añadir el dueño del
+#   repo) se firma como en Horizon; sin él, el launcher comprueba el SHA-256 contra el SHA256SUMS de la Release,
+#   bajado por HTTPS de GitHub (horizon_release_sign::unsigned_sums_for).
+# En otras ramas compila y deja el zip en la ejecución (Artifacts), sin publicar nada.
+
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths:
+      - 'crates/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'research-lock.json'
+      - 'mods/horizon/**'
+      - 'xtask/**'
+      - 'packaging/**'
+      - 'tools/ci/descargar_minecraft.py'
+      - 'tools/ci/fetch_dxc.py'
+      - '.github/workflows/juego-windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: juego-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  version:
+    name: Versión
+    runs-on: ubuntu-latest
+    outputs:
+      date: ${{ steps.v.outputs.date }}
+      short: ${{ steps.v.outputs.short }}
+      version: ${{ steps.v.outputs.version }}
+      nightly: ${{ steps.v.outputs.nightly }}
+    steps:
+      - id: v
+        run: |
+          date=$(date -u +%Y-%m-%d)
+          short=${GITHUB_SHA:0:7}
+          echo "date=$date" >> "$GITHUB_OUTPUT"
+          echo "short=$short" >> "$GITHUB_OUTPUT"
+          echo "version=nightly-$date" >> "$GITHUB_OUTPUT"
+          echo "nightly=$date $short" >> "$GITHUB_OUTPUT"
+          echo "Nightly $date · $short"
+
+  exportadores:
+    name: Exportadores (Java)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Rust
+        run: |
+          rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal
+          rustup default "$(cat tools/ci/rust-version)"
+      - name: Minecraft 26.3 de Mojang (el fijado en research-lock.json)
+        run: python3 tools/ci/descargar_minecraft.py "$RUNNER_TEMP/minecraft" --assets
+      - name: horizon-prepare
+        run: cargo build --release --locked -p horizon-prepare
+      - name: Preparar con los archivos de Mojang
+        run: |
+          target/release/horizon-prepare --prepare --minecraft-dir "$RUNNER_TEMP/minecraft" \
+            --server-jar "$RUNNER_TEMP/minecraft/server.jar" --java-home "$JAVA_HOME" --root "$PWD"
+      - name: Compilar los exportadores
+        run: |
+          set -euo pipefail
+          rm -rf .local/exporters
+          bundle=$(target/release/horizon-prepare compile-exporters --root "$PWD" | tail -1)
+          mkdir -p exporters
+          cp -R "$bundle/server" "$bundle/client" "$bundle/manifest.json" exporters/
+          # Solo nuestras clases y su manifiesto salen de esta máquina.
+          stray=$(find exporters -type f ! -path exporters/manifest.json \
+            ! \( -name '*.class' \( -path 'exporters/server/dev/horizonlab/parity/*' -o -path 'exporters/client/dev/horizonlab/parity/*' \) \))
+          [ -z "$stray" ] || { echo "::error::no es una de nuestras clases: $stray"; exit 1; }
+          du -sh exporters
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: exportadores
+          path: exporters/
+          if-no-files-found: error
+          retention-days: 3
+
+  wasm-std:
+    name: Biblioteca estándar de wasm (mods)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust con rust-src y wasm32
+        run: |
+          v=$(cat tools/ci/rust-version)
+          rustup toolchain install "$v" --profile minimal --component rust-src --target wasm32-unknown-unknown
+          rustup default "$v"
+      - name: horizon-wasm-std.wasm
+        run: |
+          mkdir -p wasm-std
+          cargo run --locked -p cargo-horizon-mod -- wasm-std wasm-std/horizon-wasm-std.wasm
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wasm-std
+          path: wasm-std/horizon-wasm-std.wasm
+          if-no-files-found: error
+          retention-days: 3
+
+  windows:
+    name: Juego para Windows x64
+    needs: [version, exportadores, wasm-std]
+    runs-on: windows-latest
+    # Horizon medía 35-77 min por compilación de Windows en las máquinas de GitHub.
+    timeout-minutes: 180
+    env:
+      # El runtime de C dentro de los .exe: el juego arranca sin el redistribuible de Visual C++.
+      RUSTFLAGS: -C target-feature=+crt-static
+      HORIZON_VERSION: ${{ needs.version.outputs.version }}
+      HORIZON_NIGHTLY: ${{ needs.version.outputs.nightly }}
+      BIN: target/release
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust
+        run: |
+          rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal
+          rustup default "$(cat tools/ci/rust-version)"
+          rustc --version
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: juego-windows
+          # Solo main guarda la caché (las ramas la leen).
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Compilar el juego, horizon-ctl, horizon-prepare y horizon-server
+        run: |
+          cargo build --release --locked -p horizon-official --bin horizon-official -p horizon-client-lib \
+            --bin horizon-ctl -p horizon-prepare --bin horizon-prepare -p horizon-server --bin horizon-server
+      - name: El juego oficial es el que reciben los jugadores, con su nombre
+        run: cp -f "$BIN/horizon-official.exe" "$BIN/horizon-client.exe"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: wasm-std
+          path: wasm-std
+      - name: La biblioteca de wasm junto al juego
+        run: cp wasm-std/horizon-wasm-std.wasm "$BIN/horizon-wasm-std.wasm"
+      - name: Son de Windows x64 y solo usan bibliotecas del sistema
+        run: |
+          python tools/check_pe_arch.py x64 "$BIN/horizon-client.exe" "$BIN/horizon-ctl.exe" \
+            "$BIN/horizon-prepare.exe" "$BIN/horizon-server.exe"
+          for binary in horizon-client horizon-ctl horizon-prepare horizon-server; do
+            python tools/check_imports.py "$BIN/$binary.exe"
+          done
+      - name: Todos arrancan y dicen su versión
+        run: |
+          set -euo pipefail
+          "$BIN/horizon-client.exe" --help | grep -q -- '--resources'
+          "$BIN/horizon-ctl.exe" --help > /dev/null
+          "$BIN/horizon-prepare.exe" --help | grep -q -- '--minecraft-dir'
+          for binary in horizon-prepare horizon-server; do
+            out=$("$BIN/$binary.exe" --version | tr -d '\r')
+            echo "$out"
+            [[ "$out" == "$binary $HORIZON_VERSION" ]] || { echo "::error::esperaba $binary $HORIZON_VERSION"; exit 1; }
+          done
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: exportadores
+          path: exporters
+      - name: Empaquetar
+        run: |
+          set -euo pipefail
+          cargo run --locked -p xtask -- package "$BIN/horizon-client.exe" dist/horizon-windows-x64
+          # DXC de Microsoft (fijado y comprobado), que DirectX 12 usa en las gráficas integradas.
+          python tools/ci/fetch_dxc.py dist/horizon-windows-x64
+          cd dist
+          7z a -tzip horizon-windows-x64.zip horizon-windows-x64 > /dev/null
+          ls -l horizon-windows-x64.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: horizon-windows-x64.zip
+          path: dist/horizon-windows-x64.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  publicar:
+    name: Publicar la Nightly
+    needs: [version, windows]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: juego-publicar
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: horizon-windows-x64.zip
+          path: dist
+      - name: SHA256SUMS (y su firma, si hay clave)
+        env:
+          # La clave de Ed25519 en base64 PKCS#8 (tools/ci/sign_release.sh), si el dueño del repo la añadió.
+          RELEASE_SIGNING_KEY: ${{ secrets.FANTASTIC_RELEASE_KEY }}
+          ALSO_FOR: nightly-${{ needs.version.outputs.date }}-${{ needs.version.outputs.short }}
+        run: |
+          set -euo pipefail
+          bash tools/ci/sign_release.sh nightly dist/horizon-windows-x64.zip
+          cat dist/SHA256SUMS
+          [[ -f dist/SHA256SUMS.v2.sig ]] || echo "::notice::Sin FANTASTIC_RELEASE_KEY: la Nightly sale sin firma (el launcher comprueba su SHA256SUMS)."
+      - name: Publicar como la Release `nightly`
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DATE: ${{ needs.version.outputs.date }}
+          SHORT: ${{ needs.version.outputs.short }}
+        run: |
+          set -euo pipefail
+          firma=(); [[ -f dist/SHA256SUMS.v2.sig ]] && firma=(dist/SHA256SUMS.v2.sig)
+          cat > notas.md <<EOF
+          Fantastic Edition (el juego de Tierras Fantásticas, basado en [Horizon](https://github.com/Fnux8890/horizon), LGPL-3.0), compilado de \`${GITHUB_SHA}\`.
+
+          No hace falta bajar nada a mano: el launcher la instala sola al pulsar **JUGAR**. El código de esta versión está en este repositorio, en ese commit.
+          EOF
+          # Una sola Nightly: la de antes se borra (con su etiqueta) y se publica la nueva.
+          gh release delete nightly --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes 2>/dev/null || true
+          gh release create nightly --repo "$GITHUB_REPOSITORY" --prerelease --latest=false --target "$GITHUB_SHA" \
+            --title "Nightly $DATE · $SHORT" --notes-file notas.md \
+            "dist/horizon-windows-x64.zip#El juego para Windows (lo instala el launcher)" \
+            dist/SHA256SUMS ${firma[@]+"${firma[@]}"}
+          gh release view nightly --repo "$GITHUB_REPOSITORY" --json tagName,name,assets --jq '{tagName, name, assets: [.assets[].name]}'

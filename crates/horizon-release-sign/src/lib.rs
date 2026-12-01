@@ -30,6 +30,11 @@ pub const SIGNATURE_V2: &str = "SHA256SUMS.v2.sig";
 
 const KEYS: &str = include_str!("../release-keys.txt");
 const LEGACY: &str = include_str!("../legacy-releases.txt");
+/// The public keys of Fantastic Edition's releases (Tierras Fantásticas' fork, [`FANTASTIC`]).
+const FANTASTIC_KEYS: &str = include_str!("../fantastic-release-keys.txt");
+
+/// Tierras Fantásticas' fork: the repository Fantastic Launcher installs the game (and itself) from.
+pub const FANTASTIC: &str = "Gato007-t/launch";
 
 /// An Ed25519 public key.
 pub type PublicKey = [u8; 32];
@@ -40,8 +45,9 @@ pub fn trusted_keys() -> Vec<PublicKey> {
     trusted_keys_for("horizon-rust/horizon")
 }
 
-/// Repository-scoped release trust: `release-keys.txt` for horizon-rust/horizon. Any other repository has no
-/// trusted keys, so its downloads fail closed.
+/// Repository-scoped release trust: `release-keys.txt` for horizon-rust/horizon and
+/// `fantastic-release-keys.txt` for [`FANTASTIC`]. Any other repository has no trusted keys, so its
+/// downloads fail closed.
 pub fn trusted_keys_for(repository: &str) -> Vec<PublicKey> {
     parse_keys(repository_keys(repository, KEYS)).unwrap_or_default()
 }
@@ -92,8 +98,35 @@ fn extra_sdk_keys() -> Vec<PublicKey> {
 fn repository_keys<'a>(repository: &str, keys: &'a str) -> &'a str {
     match repository {
         "horizon-rust/horizon" => keys,
+        FANTASTIC => FANTASTIC_KEYS,
         _ => "",
     }
+}
+
+/// Whether `repository`'s builds install by the SHA-256 in their own SHA256SUMS alone, with no
+/// signature: only [`FANTASTIC`]'s, and only while `fantastic-release-keys.txt` lists no key. Its
+/// releases are published by its own workflow (`.github/workflows/juego-windows.yml`), and the list
+/// comes over HTTPS from GitHub beside the archive, so a download that GitHub didn't serve as
+/// published (cut short, corrupted, changed on the way) is still refused; what it doesn't cover is
+/// someone who can publish in that repository. Once the repository's owner adds a signing key
+/// (the `FANTASTIC_RELEASE_KEY` secret, and its public half in `fantastic-release-keys.txt`),
+/// this is false and its builds must be signed like Horizon's.
+pub fn unsigned_sums_for(repository: &str) -> bool {
+    repository == FANTASTIC && trusted_keys_for(repository).is_empty()
+}
+
+/// `asset`'s SHA-256 in an unsigned SHA256SUMS (`sums`, None when the build has none) of the
+/// build `name` ([`unsigned_sums_for`]).
+pub fn sums_digest(name: &str, asset: &str, sums: Option<&[u8]>) -> Result<String, String> {
+    let sums = sums.ok_or_else(|| {
+        format!("{name} has no {SUMS}, so it can't be checked: it was not installed.")
+    })?;
+    let text = std::str::from_utf8(sums).map_err(|_| format!("{name}'s {SUMS} is not text"))?;
+    parse_sums(text)?
+        .into_iter()
+        .find(|(n, _)| n == asset)
+        .map(|(_, hex)| hex)
+        .ok_or_else(|| format!("{asset} is not in {name}'s checksums, so it was not installed."))
 }
 
 /// The keys in a keys file: one base64 key per line; blank lines and `#` comments are skipped.
@@ -602,6 +635,27 @@ mod tests {
             trusted_keys_for("horizon-rust/horizon"),
             parse_keys(KEYS).unwrap()
         );
+    }
+
+    /// Fantastic's builds install by their own SHA256SUMS only while it has no key, and only
+    /// Fantastic's: Horizon's and any other repository still need a signature.
+    #[test]
+    fn only_fantastic_without_a_key_installs_by_its_sums_alone() {
+        assert_eq!(
+            unsigned_sums_for(FANTASTIC),
+            parse_keys(FANTASTIC_KEYS).unwrap().is_empty()
+        );
+        assert!(!unsigned_sums_for("horizon-rust/horizon"));
+        assert!(!unsigned_sums_for("someone/launch"));
+        let sums = sums_file(&[("horizon-windows-x64.zip".into(), "ab".repeat(32))]);
+        assert_eq!(
+            sums_digest("nightly", "horizon-windows-x64.zip", Some(sums.as_bytes())),
+            Ok("ab".repeat(32))
+        );
+        assert!(
+            sums_digest("nightly", "horizon-linux-x86_64.tar.gz", Some(sums.as_bytes())).is_err()
+        );
+        assert!(sums_digest("nightly", "horizon-windows-x64.zip", None).is_err());
     }
 
     /// Runs in both profiles (CI runs it with `--release` too): the variable's key is trusted for an SDK

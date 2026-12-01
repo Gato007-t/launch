@@ -7,7 +7,8 @@ name: launcher-windows
 
 on:
   push:
-    branches: [main]
+    # En las ramas de trabajo también: compila y prueba, y deja el .exe en la ejecución.
+    branches: [main, 'claude/**']
     paths:
       - 'launcher/**'
       - 'crates/**'
