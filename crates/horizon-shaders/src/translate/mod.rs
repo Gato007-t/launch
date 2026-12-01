@@ -301,6 +301,37 @@ fn with_declaration(pp: &Preprocessed, declaration: &str) -> Preprocessed {
     Preprocessed { code, ..pp.clone() }
 }
 
+/// The core profile's vertex inputs, which Iris declares itself where a gbuffers program reads
+/// one it doesn't declare (Complementary Reimagined's `gbuffers_line` reads `vaPosition` and
+/// `vaNormal` undeclared), with their types.
+const CORE_INPUTS: [(&str, &str); 6] = [
+    ("vaPosition", "vec3"),
+    ("vaColor", "vec4"),
+    ("vaUV0", "vec2"),
+    ("vaUV1", "ivec2"),
+    ("vaUV2", "ivec2"),
+    ("vaNormal", "vec3"),
+];
+
+/// `vertex` with a declaration of each of [`CORE_INPUTS`] it reads without declaring and the
+/// game gives (`inputs.attributes`); None when it reads none.
+fn with_core_inputs(vertex: &Preprocessed, inputs: &GbuffersInputs) -> Option<Preprocessed> {
+    let scanned = Stage::scan(vertex, ShaderStage::Vertex);
+    let known = |name: &str| {
+        scanned.attributes.iter().any(|a| a.0 == name)
+            || scanned.uniforms.iter().any(|u| u.0 == name)
+            || scanned.outs.iter().any(|var| var.name == name)
+    };
+    let old = vertex.version.as_ref().is_none_or(|(v, _)| *v < 130);
+    let declarations: Vec<String> = CORE_INPUTS
+        .iter()
+        .filter(|(name, _)| inputs.attributes.iter().any(|a| a.0 == *name))
+        .filter(|(name, _)| uses_name(&vertex.code, name) && !known(name))
+        .map(|(name, ty)| format!("{} {ty} {name};", if old { "attribute" } else { "in" }))
+        .collect();
+    (!declarations.is_empty()).then(|| with_declaration(vertex, &declarations.join("\n")))
+}
+
 /// Whether `code` names `name` (a whole identifier).
 fn uses_name(code: &str, name: &str) -> bool {
     let ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
@@ -361,6 +392,9 @@ fn translate(
         )
     });
     let fragment = patch_fragment.as_ref().unwrap_or(fragment);
+    // The core profile's inputs a program reads undeclared, declared as Iris does.
+    let core_inputs = gbuffers.and_then(|inputs| with_core_inputs(vertex, inputs));
+    let vertex = core_inputs.as_ref().unwrap_or(vertex);
     let mut v = Stage::scan(vertex, ShaderStage::Vertex);
     let mut f = Stage::scan(fragment, ShaderStage::Fragment);
     v.gbuffers = gbuffers.is_some();
@@ -1886,6 +1920,49 @@ mod tests {
                 .iter()
                 .any(|e| e.message.contains("projectionMatrix"))
         );
+    }
+
+    /// A core-profile line program that reads `vaPosition` and `vaNormal` without declaring
+    /// them (Complementary Reimagined's `gbuffers_line`) translates, as in Iris: they are the
+    /// game's inputs; one the program declares itself is not declared twice.
+    #[test]
+    fn undeclared_core_inputs_are_declared_as_iris_does() {
+        let undeclared = "#version 330 core\nuniform mat4 projectionMatrix, modelViewMatrix;\n\
+             void main() { gl_Position = projectionMatrix * modelViewMatrix * \
+             vec4(vaPosition + vaNormal, 1.0); }\n";
+        core_matrix_program_with(undeclared, &[("vaNormal", "hz_Normal")])
+            .unwrap_or_else(|e| panic!("{e:?}"));
+        let declared = "#version 330 core\nin vec3 vaPosition;\n\
+             void main() { gl_Position = vec4(vaPosition, 1.0); }\n";
+        core_matrix_program(declared, false).unwrap_or_else(|e| panic!("{e:?}"));
+        // One the game doesn't give stays unknown, as before.
+        let ungiven = "#version 330 core\nvoid main() { gl_Position = vec4(vaUV0, 0.0, 1.0); }\n";
+        assert!(core_matrix_program(ungiven, false).is_err());
+    }
+
+    fn core_matrix_program_with(
+        source: &str,
+        more: &[(&str, &str)],
+    ) -> Result<Program, Vec<Error>> {
+        let files = [
+            ("shaders/gbuffers_line.vsh", source),
+            (
+                "shaders/gbuffers_line.fsh",
+                "#version 330\nout vec4 color; void main() { color = vec4(1.0); }",
+            ),
+        ];
+        let pack = Pack::from_zip_bytes("core-inputs.zip", zip(&files)).unwrap();
+        let macros = Macros::standard();
+        let vertex = preprocess(&pack, "gbuffers_line.vsh", &macros);
+        let fragment = preprocess(&pack, "gbuffers_line.fsh", &macros);
+        let mut attributes = vec![("vaPosition".to_owned(), "hz_Vertex.xyz".to_owned())];
+        attributes.extend(more.iter().map(|(n, v)| (n.to_string(), v.to_string())));
+        let inputs = GbuffersInputs {
+            body: "hz_Vertex = vec4(0.25, 0.5, -2.0, 1.0);".into(),
+            attributes,
+            ..Default::default()
+        };
+        translate_gbuffers(&vertex, &fragment, Target::Buffers, &inputs)
     }
 
     fn core_matrix_program(source: &str, shadow: bool) -> Result<Program, Vec<Error>> {
