@@ -109,7 +109,7 @@ fn recover_issues(dir: &Path) -> [Option<crate::save::DatIssue>; 2] {
 /// box of its lines and 4 px padding, the checkbox, then the buttons, 8 px
 /// apart): the title's top.
 /// `LogoRenderer.extractRenderState`: the logo's top 44 of 64 rows, then the
-/// edition banner's top 14 of 16 rows overlapping its bottom by 7.
+/// edition banner overlapping its bottom ([`draw_edition`]).
 fn draw_logo(atlas: &HudAtlas, batch: &mut HudBatch, w: f32) {
     batch.sprite_region(
         atlas,
@@ -118,13 +118,36 @@ fn draw_logo(atlas: &HudAtlas, batch: &mut HudBatch, w: f32) {
         256.0,
         64.0,
     );
-    batch.sprite_region(
-        atlas,
-        crate::title_edition::SPRITE,
-        [(w / 2.0).floor() - 64.0, 30.0 + 44.0 - 7.0, 128.0, 14.0],
-        128.0,
-        16.0,
-    );
+    draw_edition(atlas, batch, w, 30.0 + 44.0);
+}
+
+/// The banner under the logo, whose top row is `logo_bottom`: our "FANTASTIC EDITION"
+/// (`title_edition::FANTASTIC`, a little wider and taller than vanilla's) when it was made,
+/// else the packs' `edition.png` where vanilla draws it (its top 14 of 16 rows, 7 over the logo).
+pub(crate) fn draw_edition(atlas: &HudAtlas, batch: &mut HudBatch, w: f32, logo_bottom: f32) {
+    use crate::title_edition::{FANTASTIC, GUI_HEIGHT, GUI_WIDTH, SPRITE};
+    if atlas.sprites.contains_key(FANTASTIC) {
+        batch.sprite_region(
+            atlas,
+            FANTASTIC,
+            [
+                (w / 2.0).floor() - GUI_WIDTH / 2.0,
+                logo_bottom - 8.0,
+                GUI_WIDTH,
+                GUI_HEIGHT,
+            ],
+            GUI_WIDTH,
+            GUI_HEIGHT,
+        );
+    } else {
+        batch.sprite_region(
+            atlas,
+            SPRITE,
+            [(w / 2.0).floor() - 64.0, logo_bottom - 7.0, 128.0, 14.0],
+            128.0,
+            16.0,
+        );
+    }
 }
 
 /// `OptimizeWorldScreen.DIMENSION_COLORS`.

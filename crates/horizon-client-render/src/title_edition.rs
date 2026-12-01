@@ -1,146 +1,250 @@
 //! "FANTASTIC EDITION" under the classic title screen's logo (Fantastic Edition, the Tierras
-//! Fantásticas build of Horizon).
+//! Fantásticas build of Horizon), in place of vanilla's "JAVA EDITION" banner.
 //!
-//! Vanilla's `textures/gui/title/edition.png` reads "JAVA EDITION". Horizon
-//! never ships Mojang's art, so the banner is rebuilt at load time from the
-//! player's own texture: every letter of "FANTASTIC EDITION" is one of our own
-//! glyphs (the rectangles below), drawn the way the texture's letters are built
-//! (a face with darker sides and a light bottom edge, a dark extrusion under it
-//! that leans toward the banner's vanishing point, a black outline and a soft
-//! rim) in the shades sampled from the texture itself. "FANTASTIC EDITION" is
-//! longer than "JAVA EDITION", so the glyphs are narrower than vanilla's (30
-//! texels instead of 42) and as tall, and the two words are centred in the
-//! banner. Only vanilla 26.3's exact texture is rebuilt: a resource pack's
-//! edition.png stays as its author drew it.
+//! The banner is a sprite of its own ([`FANTASTIC`], 176×22 GUI pixels, vanilla's is 128×14),
+//! built at load time: our own letters on a pixel grid (one cell is one GUI pixel, four texels),
+//! drawn the way the logo's letters are built (a face lit from above with a light bottom lip and
+//! darker sides, an extrusion under it that leans toward the banner's middle, a dark outline and
+//! a soft rim), in gold. It is made only while the resource packs leave vanilla 26.3's
+//! `edition.png` as it is: a pack's own banner stays as its author drew it, where vanilla draws it.
 
-use std::collections::{HashMap, VecDeque};
-use std::ops::Range;
+use std::collections::VecDeque;
 
-/// The atlas sprite.
+/// Vanilla's banner sprite: what a resource pack replaces.
 pub const SPRITE: &str = "gui/title/edition";
-const WIDTH: usize = 512;
-const HEIGHT: usize = 64;
+/// Ours, drawn instead of [`SPRITE`] when it exists.
+pub const FANTASTIC: &str = "horizon/fantastic_edition";
+/// Its size where the title screen draws it.
+pub const GUI_WIDTH: f32 = 176.0;
+pub const GUI_HEIGHT: f32 = 22.0;
+/// Texels per GUI pixel, and per cell of the letters' grid.
+const CELL: usize = 4;
+pub const WIDTH: usize = 176 * CELL;
+pub const HEIGHT: usize = 22 * CELL;
 /// FNV-1a over the size and RGBA pixels of 26.3's edition.png.
 const VANILLA: u64 = 0x4249_0538_6dfb_181f;
-/// Where the texture's letters put their faces, and how deep they are drawn.
-const FACE_TOP: usize = 4;
-const EXTRUSION: usize = 8;
-const OUTLINE: usize = 3;
-/// The texture's letters are drawn in perspective: the extrusion's bottom row
-/// sits `LEAN * (VANISH_X - x)` texels to the side of the face column `x` it
-/// comes from, growing evenly with depth. Measured on 26.3's texture: "J"'s
-/// extrusion leans 3 to 4 texels right, "D" and "I" not at all, "N" 2 to 3 left.
-const VANISH_X: f64 = 280.0;
-const LEAN: f64 = 0.013;
-/// Our glyphs: 30 texels wide (the I as wide as a stem) and 39 tall like the
-/// texture's, 8-texel stems, 9-texel bars and 6-texel notches for the rounded
-/// corners; 4 texels between letters and 20 between the words.
-const GLYPH_WIDTH: usize = 30;
-const LETTER_GAP: usize = 4;
-const WORD_GAP: usize = 20;
+/// Where the faces start, and how deep the extrusion and the outline are, in texels.
+pub const FACE_TOP: usize = 2 * CELL;
+const EXTRUSION: usize = 3 * CELL;
+const OUTLINE: usize = CELL;
+/// The extrusion leans toward the banner's middle, as the logo's does: `LEAN` texels per texel
+/// of distance from it at full depth (one cell at the outermost letters).
+const VANISH_X: f64 = WIDTH as f64 / 2.0;
+const LEAN: f64 = 0.012;
+/// Cells between letters and between the words.
+const LETTER_GAP: usize = 1;
+const WORD_GAP: usize = 5;
 /// The words the banner reads.
 const TEXT: &str = "FANTASTIC EDITION";
+/// The letters' height in cells.
+const ROWS: usize = 15;
 
-/// Face rectangles `[x0, y0, x1, y1)` in texels from the face's top-left.
-const F: &[[usize; 4]] = &[[0, 0, 8, 39], [0, 0, 30, 9], [0, 15, 25, 24]];
-const A: &[[usize; 4]] = &[
-    [0, 6, 8, 39],
-    [22, 6, 30, 39],
-    [6, 0, 24, 9],
-    [0, 18, 30, 27],
+/// Letters 11 cells wide (the I, a stem's 3) and 15 tall: 3-cell stems and bars, 3-cell
+/// counters, one-cell notches for the rounded corners.
+const F: [&str; ROWS] = [
+    "###########",
+    "###########",
+    "###########",
+    "###........",
+    "###........",
+    "###........",
+    "#########..",
+    "#########..",
+    "#########..",
+    "###........",
+    "###........",
+    "###........",
+    "###........",
+    "###........",
+    "###........",
 ];
-/// The N's diagonal is a staircase of 6-row steps, 2 texels apart, from the
-/// left stem's top to the right stem's foot.
-const N: &[[usize; 4]] = &[
-    [0, 0, 8, 39],
-    [22, 0, 30, 39],
-    [8, 0, 14, 6],
-    [10, 6, 16, 12],
-    [12, 12, 18, 18],
-    [14, 18, 20, 24],
-    [16, 24, 22, 30],
-    [18, 30, 24, 36],
-    [20, 36, 26, 39],
+const A: [&str; ROWS] = [
+    ".#########.",
+    "###########",
+    "###########",
+    "###.....###",
+    "###.....###",
+    "###.....###",
+    "###########",
+    "###########",
+    "###########",
+    "###.....###",
+    "###.....###",
+    "###.....###",
+    "###.....###",
+    "###.....###",
+    "###.....###",
 ];
-const T: &[[usize; 4]] = &[[0, 0, 30, 9], [11, 0, 19, 39]];
-/// Vanilla-proportioned S: its two notches (upper right, lower left) and
-/// rounded top-left and bottom-right corners.
-const S: &[[usize; 4]] = &[
-    [5, 0, 30, 9],
-    [0, 6, 8, 18],
-    [5, 15, 25, 24],
-    [22, 21, 30, 33],
-    [0, 30, 25, 39],
+/// The diagonal is a two-cell band that steps one cell right every three rows, from the left
+/// stem's top to the right stem's foot.
+const N: [&str; ROWS] = [
+    "#####...###",
+    "#####...###",
+    "#####...###",
+    "###.##..###",
+    "###.##..###",
+    "###.##..###",
+    "###..##.###",
+    "###..##.###",
+    "###..##.###",
+    "###...#####",
+    "###...#####",
+    "###...#####",
+    "###....####",
+    "###....####",
+    "###....####",
 ];
-const I: &[[usize; 4]] = &[[0, 0, 8, 39]];
-const C: &[[usize; 4]] = &[[6, 0, 30, 9], [0, 6, 8, 33], [6, 30, 30, 39]];
-const E: &[[usize; 4]] = &[
-    [0, 0, 8, 39],
-    [0, 0, 30, 9],
-    [0, 15, 25, 24],
-    [0, 30, 30, 39],
+const T: [&str; ROWS] = [
+    "###########",
+    "###########",
+    "###########",
+    "....###....",
+    "....###....",
+    "....###....",
+    "....###....",
+    "....###....",
+    "....###....",
+    "....###....",
+    "....###....",
+    "....###....",
+    "....###....",
+    "....###....",
+    "....###....",
 ];
-const D: &[[usize; 4]] = &[
-    [0, 0, 8, 39],
-    [0, 0, 24, 9],
-    [22, 6, 30, 33],
-    [0, 30, 24, 39],
+const S: [&str; ROWS] = [
+    ".##########",
+    "###########",
+    "###########",
+    "###........",
+    "###........",
+    "###........",
+    ".#########.",
+    ".#########.",
+    ".#########.",
+    "........###",
+    "........###",
+    "........###",
+    "###########",
+    "###########",
+    "##########.",
 ];
-const O: &[[usize; 4]] = &[
-    [6, 0, 24, 9],
-    [0, 6, 8, 33],
-    [22, 6, 30, 33],
-    [6, 30, 24, 39],
+const I: [&str; ROWS] = ["###"; ROWS];
+const C: [&str; ROWS] = [
+    ".##########",
+    "###########",
+    "###########",
+    "###........",
+    "###........",
+    "###........",
+    "###........",
+    "###........",
+    "###........",
+    "###........",
+    "###........",
+    "###........",
+    "###########",
+    "###########",
+    ".##########",
+];
+const E: [&str; ROWS] = [
+    "###########",
+    "###########",
+    "###########",
+    "###........",
+    "###........",
+    "###........",
+    "#########..",
+    "#########..",
+    "#########..",
+    "###........",
+    "###........",
+    "###........",
+    "###########",
+    "###########",
+    "###########",
+];
+const D: [&str; ROWS] = [
+    "##########.",
+    "###########",
+    "###########",
+    "###.....###",
+    "###.....###",
+    "###.....###",
+    "###.....###",
+    "###.....###",
+    "###.....###",
+    "###.....###",
+    "###.....###",
+    "###.....###",
+    "###########",
+    "###########",
+    "##########.",
+];
+const O: [&str; ROWS] = [
+    ".#########.",
+    "###########",
+    "###########",
+    "###.....###",
+    "###.....###",
+    "###.....###",
+    "###.....###",
+    "###.....###",
+    "###.....###",
+    "###.....###",
+    "###.....###",
+    "###.....###",
+    "###########",
+    "###########",
+    ".#########.",
 ];
 
-/// A letter's face rectangles and width; None for the space.
-fn glyph(letter: char) -> Option<(&'static [[usize; 4]], usize)> {
-    let shape = match letter {
-        'F' => F,
-        'A' => A,
-        'N' => N,
-        'T' => T,
-        'S' => S,
-        'I' => I,
-        'C' => C,
-        'E' => E,
-        'D' => D,
-        'O' => O,
+type Glyph = &'static [&'static str; ROWS];
+
+fn glyph(letter: char) -> Option<Glyph> {
+    Some(match letter {
+        'F' => &F,
+        'A' => &A,
+        'N' => &N,
+        'T' => &T,
+        'S' => &S,
+        'I' => &I,
+        'C' => &C,
+        'E' => &E,
+        'D' => &D,
+        'O' => &O,
         _ => return None,
-    };
-    let width = shape.iter().map(|r| r[2]).max().unwrap_or(GLYPH_WIDTH);
-    Some((shape, width))
+    })
 }
 
-/// Where each letter's face starts, the words centred in the banner.
-fn layout() -> Vec<(usize, &'static [[usize; 4]])> {
+/// Each letter's left edge in cells, the words centred in the banner.
+fn layout() -> Vec<(usize, Glyph)> {
     let mut placed = Vec::new();
     let mut x = 0;
-    let mut previous_letter = false;
+    let mut after_letter = false;
     for letter in TEXT.chars() {
         match glyph(letter) {
-            Some((shape, width)) => {
-                if previous_letter {
+            Some(rows) => {
+                if after_letter {
                     x += LETTER_GAP;
                 }
-                placed.push((x, shape));
-                x += width;
-                previous_letter = true;
+                placed.push((x, rows));
+                x += rows[0].len();
+                after_letter = true;
             }
             None => {
                 x += WORD_GAP;
-                previous_letter = false;
+                after_letter = false;
             }
         }
     }
-    let left = (WIDTH - x) / 2;
-    placed.into_iter().map(|(x, s)| (left + x, s)).collect()
+    let left = (WIDTH / CELL - x) / 2;
+    placed.into_iter().map(|(x, g)| (left + x, g)).collect()
 }
 
-/// The banner rebuilt to read "FANTASTIC EDITION", or `None` when the texture
-/// is not vanilla's (a resource pack's own).
-pub fn fantastic_edition(width: u32, height: u32, pixels: &[u8]) -> Option<Vec<u8>> {
-    (fingerprint(width, height, pixels) == VANILLA).then(|| compose(pixels))
+/// Our banner, `WIDTH` by `HEIGHT` RGBA, when `edition` (the resource packs' `edition.png`, its
+/// size and pixels) is vanilla 26.3's; None for a pack's own.
+pub fn fantastic_banner(width: u32, height: u32, edition: &[u8]) -> Option<Vec<u8>> {
+    (fingerprint(width, height, edition) == VANILLA).then(compose)
 }
 
 fn fingerprint(width: u32, height: u32, pixels: &[u8]) -> u64 {
@@ -154,6 +258,25 @@ fn fingerprint(width: u32, height: u32, pixels: &[u8]) -> u64 {
 
 type Rgba = [u8; 4];
 
+/// Gold, from the face's top to the extrusion's dark edge.
+const FACE_TOP_COLOUR: Rgba = [0xff, 0xdf, 0x7a, 0xff];
+const FACE_BOTTOM_COLOUR: Rgba = [0xec, 0xa8, 0x32, 0xff];
+const SHINE: Rgba = [0xff, 0xf6, 0xd2, 0xff];
+const LIP: Rgba = [0xff, 0xec, 0xa8, 0xff];
+const SIDE: Rgba = [0xc8, 0x86, 0x22, 0xff];
+const EXTRUSION_TOP: Rgba = [0xa8, 0x6a, 0x14, 0xff];
+const EXTRUSION_BOTTOM: Rgba = [0x74, 0x45, 0x0b, 0xff];
+const EDGE: Rgba = [0x55, 0x31, 0x08, 0xff];
+const OUTLINE_COLOUR: Rgba = [0x22, 0x14, 0x04, 0xff];
+const SOFT: Rgba = [0x22, 0x14, 0x04, 0xe6];
+
+fn mix(a: Rgba, b: Rgba, t: f64) -> Rgba {
+    let t = t.clamp(0.0, 1.0);
+    std::array::from_fn(|i| {
+        (f64::from(a[i]) + (f64::from(b[i]) - f64::from(a[i])) * t).round() as u8
+    })
+}
+
 fn lum(p: Rgba) -> u32 {
     (u32::from(p[0]) + u32::from(p[1]) + u32::from(p[2])) / 3
 }
@@ -163,60 +286,19 @@ fn pixel(pixels: &[u8], x: usize, y: usize) -> Rgba {
     [pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]]
 }
 
-/// The texture's shades: the most common colour in each brightness band.
-struct Palette {
-    highlight: Rgba,
-    face: Rgba,
-    rim: Rgba,
-    extrusion: Rgba,
-    edge: Rgba,
-    outline: Rgba,
-    soft: Rgba,
-}
-
-impl Palette {
-    fn sample(pixels: &[u8]) -> Self {
-        let mut bands: [HashMap<Rgba, u32>; 7] = Default::default();
-        for &p in pixels.as_chunks::<4>().0 {
-            let band = match (p[3], lum(p)) {
-                (0, _) => continue,
-                (255, 215..) => 0,
-                (255, 170..) => 1,
-                (255, 100..) => 2,
-                (255, 45..) => 3,
-                (255, 20..) => 4,
-                (255, _) => 5,
-                _ => 6,
-            };
-            *bands[band].entry(p).or_default() += 1;
-        }
-        let mode = |band: &HashMap<Rgba, u32>, fallback: Rgba| {
-            band.iter()
-                .max_by_key(|&(p, n)| (*n, std::cmp::Reverse(*p)))
-                .map_or(fallback, |(p, _)| *p)
-        };
-        let outline = mode(&bands[5], [0, 0, 0, 255]);
-        let face = mode(&bands[1], [200, 200, 200, 255]);
-        Self {
-            highlight: mode(&bands[0], face),
-            face,
-            rim: mode(&bands[2], face),
-            extrusion: mode(&bands[3], outline),
-            edge: mode(&bands[4], outline),
-            outline,
-            soft: mode(&bands[6], outline),
-        }
-    }
-}
-
-/// Faces of the glyphs, positioned in the texture.
-fn glyph_faces() -> Vec<bool> {
+/// The letters' faces, texel by texel.
+fn faces() -> Vec<bool> {
     let mut face = vec![false; WIDTH * HEIGHT];
-    for (left, glyph) in layout() {
-        for &[x0, y0, x1, y1] in glyph {
-            for y in FACE_TOP + y0..FACE_TOP + y1 {
-                for x in left + x0..left + x1 {
-                    face[y * WIDTH + x] = true;
+    for (left, rows) in layout() {
+        for (row, line) in rows.iter().enumerate() {
+            for (col, c) in line.bytes().enumerate() {
+                if c != b'#' {
+                    continue;
+                }
+                for y in FACE_TOP + row * CELL..FACE_TOP + (row + 1) * CELL {
+                    for x in (left + col) * CELL..(left + col + 1) * CELL {
+                        face[y * WIDTH + x] = true;
+                    }
                 }
             }
         }
@@ -224,53 +306,75 @@ fn glyph_faces() -> Vec<bool> {
     face
 }
 
-/// How far the extrusion `depth` texels under face column `x` leans sideways.
+/// How far the extrusion `depth` texels under face column `x` leans toward the middle.
 fn lean(x: usize, depth: usize) -> isize {
     ((VANISH_X - x as f64) * LEAN * depth as f64 / EXTRUSION as f64).round() as isize
 }
 
-/// Draw faces within `columns` the way the texture's letters are drawn.
-fn draw_glyphs(out: &mut [u8], face: &[bool], palette: &Palette, columns: Range<usize>) {
+/// Paints `p` over what is there unless that is more opaque, or as opaque and brighter (a
+/// letter's body wins over a neighbour's outline).
+fn put(out: &mut [u8], x: usize, y: usize, p: Rgba) {
+    let old = pixel(out, x, y);
+    if (p[3], lum(p)) > (old[3], lum(old)) {
+        out[(y * WIDTH + x) * 4..][..4].copy_from_slice(&p);
+    }
+}
+
+fn compose() -> Vec<u8> {
+    let face = faces();
     let at = |grid: &[bool], x: isize, y: isize| {
-        (columns.start as isize..columns.end as isize).contains(&x)
+        (0..WIDTH as isize).contains(&x)
             && (0..HEIGHT as isize).contains(&y)
             && grid[y as usize * WIDTH + x as usize]
     };
-    let mut body = face.to_vec();
+    // The body: the faces and their extrusion, and how deep each extruded texel is.
+    let mut body = face.clone();
+    let mut depth_of = vec![0usize; WIDTH * HEIGHT];
     for y in 0..HEIGHT {
-        for x in columns.clone() {
+        for x in 0..WIDTH {
             if !face[y * WIDTH + x] {
                 continue;
             }
             for depth in 1..=EXTRUSION {
                 let bx = x as isize + lean(x, depth);
                 let by = y + depth;
-                if by < HEIGHT && (columns.start as isize..columns.end as isize).contains(&bx) {
-                    body[by * WIDTH + bx as usize] = true;
+                if by < HEIGHT && (0..WIDTH as isize).contains(&bx) {
+                    let i = by * WIDTH + bx as usize;
+                    if !face[i] && (!body[i] || depth_of[i] > depth) {
+                        depth_of[i] = depth;
+                    }
+                    body[i] = true;
                 }
             }
         }
     }
+    let face_rows = (ROWS * CELL) as f64;
+    let mut out = vec![0; WIDTH * HEIGHT * 4];
     let reach = OUTLINE as isize + 1;
     for y in 0..HEIGHT {
-        for x in columns.clone() {
+        for x in 0..WIDTH {
             let (xi, yi) = (x as isize, y as isize);
-            let colour = if at(face, xi, yi) {
-                if !at(face, xi, yi + 1) {
-                    palette.highlight
-                } else if !at(face, xi - 1, yi) || !at(face, xi + 1, yi) {
-                    palette.rim
+            let colour = if at(&face, xi, yi) {
+                if !at(&face, xi, yi - 1) {
+                    SHINE
+                } else if !at(&face, xi, yi + 1) {
+                    LIP
+                } else if !at(&face, xi - 1, yi) || !at(&face, xi + 1, yi) {
+                    SIDE
                 } else {
-                    palette.face
+                    let t = (y - FACE_TOP) as f64 / face_rows;
+                    mix(FACE_TOP_COLOUR, FACE_BOTTOM_COLOUR, t)
                 }
             } else if at(&body, xi, yi) {
-                if at(face, xi, yi - 1) {
-                    palette.rim
-                } else if !at(&body, xi - 1, yi) || !at(&body, xi + 1, yi) || !at(&body, xi, yi + 1)
-                {
-                    palette.edge
+                if !at(&body, xi - 1, yi) || !at(&body, xi + 1, yi) || !at(&body, xi, yi + 1) {
+                    EDGE
                 } else {
-                    palette.extrusion
+                    let depth = depth_of[y * WIDTH + x].max(1);
+                    mix(
+                        EXTRUSION_TOP,
+                        EXTRUSION_BOTTOM,
+                        (depth - 1) as f64 / (EXTRUSION - 1) as f64,
+                    )
                 }
             } else {
                 let distance = (-reach..=reach)
@@ -279,28 +383,21 @@ fn draw_glyphs(out: &mut [u8], face: &[bool], palette: &Palette, columns: Range<
                     .map(|(dx, dy)| dx.abs().max(dy.abs()))
                     .min();
                 match distance {
-                    Some(d) if d <= OUTLINE as isize => palette.outline,
-                    Some(_) => palette.soft,
+                    Some(d) if d <= OUTLINE as isize => OUTLINE_COLOUR,
+                    Some(_) => SOFT,
                     None => continue,
                 }
             };
-            put(out, x, y, colour);
+            put(&mut out, x, y, colour);
         }
     }
+    fill_counters(&mut out);
+    out
 }
 
-/// Paint `p` over what is there unless that is more opaque, or as opaque and
-/// brighter (a letter's body wins over a neighbour's outline).
-fn put(out: &mut [u8], x: usize, y: usize, p: Rgba) {
-    let old = pixel(out, x, y);
-    if (p[3], lum(p)) > (old[3], lum(old)) {
-        out[(y * WIDTH + x) * 4..][..4].copy_from_slice(&p);
-    }
-}
-
-/// Close the pockets that no gap reaches from outside, as the texture's
-/// letters fill their counters with the outline.
-fn fill_counters(out: &mut [u8], outline: Rgba) {
+/// Closes the pockets no gap reaches from outside with the outline, as the logo's letters fill
+/// their counters.
+fn fill_counters(out: &mut [u8]) {
     let open = |out: &[u8], x: usize, y: usize| pixel(out, x, y)[3] < 255;
     let mut seen = vec![false; WIDTH * HEIGHT];
     let mut queue = VecDeque::new();
@@ -329,203 +426,73 @@ fn fill_counters(out: &mut [u8], outline: Rgba) {
     for y in 0..HEIGHT {
         for x in 0..WIDTH {
             if !seen[y * WIDTH + x] && open(out, x, y) {
-                out[(y * WIDTH + x) * 4..][..4].copy_from_slice(&outline);
+                out[(y * WIDTH + x) * 4..][..4].copy_from_slice(&OUTLINE_COLOUR);
             }
         }
     }
-}
-
-/// Give every edge the soft rim the texture's outlines have.
-fn soften_edges(out: &mut [u8], soft: Rgba) {
-    let opaque = |out: &[u8], x: isize, y: isize| {
-        (0..WIDTH as isize).contains(&x)
-            && (0..HEIGHT as isize).contains(&y)
-            && pixel(out, x as usize, y as usize)[3] == 255
-    };
-    let mut rim = Vec::new();
-    for y in 0..HEIGHT {
-        for x in 0..WIDTH {
-            let (xi, yi) = (x as isize, y as isize);
-            let near = (-1..=1).any(|dy| (-1..=1).any(|dx| opaque(out, xi + dx, yi + dy)));
-            if pixel(out, x, y)[3] == 0 && near {
-                rim.push((x, y));
-            }
-        }
-    }
-    for (x, y) in rim {
-        out[(y * WIDTH + x) * 4..][..4].copy_from_slice(&soft);
-    }
-}
-
-/// "FANTASTIC EDITION" in the shades of `pixels`, a 512x64 RGBA banner laid
-/// out as vanilla's.
-fn compose(pixels: &[u8]) -> Vec<u8> {
-    let palette = Palette::sample(pixels);
-    let mut out = vec![0; WIDTH * HEIGHT * 4];
-    draw_glyphs(&mut out, &glyph_faces(), &palette, 0..WIDTH);
-    fill_counters(&mut out, palette.outline);
-    soften_edges(&mut out, palette.soft);
-    out
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    const FACE: Rgba = [208, 197, 192, 255];
-
-    /// A banner laid out as vanilla's, in made-up colours: every letter a
-    /// solid block over its vanilla columns, with the font's shading.
-    fn stand_in() -> Vec<u8> {
-        // Vanilla's letter bodies (extrusion edge included) by column.
-        let runs = [
-            (4, 97),
-            (101, 144),
-            (147, 190),
-            (208, 249),
-            (256, 296),
-            (303, 330),
-            (335, 376),
-            (381, 411),
-            (413, 507),
-        ];
-        let mut face = vec![false; WIDTH * HEIGHT];
-        for (x0, x1) in runs {
-            for y in FACE_TOP..FACE_TOP + 39 {
-                for x in x0..=x1 {
-                    face[y * WIDTH + x] = true;
-                }
-            }
-        }
-        let palette = Palette {
-            highlight: [226, 216, 213, 255],
-            face: FACE,
-            rim: [153, 147, 145, 255],
-            extrusion: [61, 57, 56, 255],
-            edge: [45, 42, 42, 255],
-            outline: [0, 0, 0, 255],
-            soft: [0, 0, 0, 244],
-        };
-        let mut out = vec![0; WIDTH * HEIGHT * 4];
-        draw_glyphs(&mut out, &face, &palette, 0..WIDTH);
-        // A colour only "JAVA" has, to see it go.
-        out[(20 * WIDTH + 30) * 4..][..4].copy_from_slice(&[255, 0, 255, 255]);
-        out
+    fn is_face(out: &[u8], x: usize, y: usize) -> bool {
+        lum(pixel(out, x, y)) >= 150
     }
 
-    /// Outlines keep their soft rim all round.
-    fn assert_soft_rim(out: &[u8]) {
-        for y in 1..HEIGHT - 1 {
-            for x in 1..WIDTH - 1 {
-                if pixel(out, x, y)[3] == 255 {
-                    let near = [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)];
-                    assert!(
-                        near.iter().all(|&(nx, ny)| pixel(out, nx, ny)[3] > 0),
-                        "{x},{y}"
-                    );
-                }
-            }
-        }
-    }
-
-    /// Each letter's face left edge, in reading order.
-    fn lefts() -> Vec<usize> {
-        layout().into_iter().map(|(x, _)| x).collect()
-    }
-
+    /// Every `#` cell of every letter is lit gold, every `.` inside a letter is not.
     #[test]
     fn the_banner_reads_fantastic_edition() {
-        let out = compose(&stand_in());
+        let out = compose();
         assert_eq!(out.len(), WIDTH * HEIGHT * 4);
-        assert!(!out.as_chunks::<4>().0.contains(&[255, 0, 255, 255]));
         assert_eq!(layout().len(), "FANTASTICEDITION".len());
-        // Every stroke of every letter is a face.
-        let lit = |x: usize, y: usize| lum(pixel(&out, x, y)) >= 100;
-        for (left, shape) in layout() {
-            for &[x0, y0, x1, y1] in shape {
-                assert!(
-                    lit(left + (x0 + x1) / 2, FACE_TOP + (y0 + y1) / 2),
-                    "a stroke of the letter at {left}"
-                );
-            }
-        }
-        let x = lefts();
-        let at = |letter: usize, dx: usize, dy: usize| lit(x[letter] + dx, FACE_TOP + dy);
-        // F (0): open right of its middle bar. A (1, 4): open between the legs.
-        assert!(!at(0, 28, 20) && !at(0, 20, 34), "F's open side");
-        assert!(!at(1, 15, 35) && !at(4, 15, 35), "A's open bottom");
-        assert!(!at(1, 2, 2), "A's rounded corner");
-        // N (2): its diagonal crosses the middle, the corners it leaves are open.
-        assert!(
-            at(2, 15, 20) && !at(2, 18, 3) && !at(2, 11, 35),
-            "N's diagonal"
-        );
-        // T (3, 6): bar and stem, open beside the stem.
-        assert!(at(3, 2, 4) && at(3, 15, 30) && !at(3, 4, 30), "T");
-        // S (5): its two notches.
-        assert!(!at(5, 2, 21) && !at(5, 27, 15), "S's notches");
-        // C (8): open on the right.
-        assert!(!at(8, 20, 20), "C's open side");
-        // E (9): three bars, open on the right between them.
-        assert!(at(9, 27, 4) && at(9, 27, 34) && !at(9, 27, 12), "E");
-        // D (10) and O (14): closed counters (filled with the outline, not lit).
-        assert!(!at(10, 15, 20) && !at(14, 15, 20), "D's and O's counters");
-        assert!(at(14, 3, 20) && at(14, 26, 20), "O's sides");
-        assert_soft_rim(&out);
-        // Nothing below the 14 GUI rows vanilla draws.
-        assert!(out[WIDTH * 56 * 4..].iter().all(|&b| b == 0));
-        // The word gap stays open between C and E.
-        let c_end = x[8] + GLYPH_WIDTH;
-        let column_used = |x: usize| (0..HEIGHT).any(|y| pixel(&out, x, y)[3] > 0);
-        assert!(
-            (c_end..x[9]).any(|x| !column_used(x)),
-            "a gap between the words"
-        );
-        // Centred: the first and last drawn columns are as far from the edges.
-        let first = (0..WIDTH).find(|&x| column_used(x)).unwrap();
-        let last = (0..WIDTH).rev().find(|&x| column_used(x)).unwrap();
-        assert!(first >= 2 && WIDTH - 1 - last >= 2, "inside the banner");
-        assert!(first.abs_diff(WIDTH - 1 - last) <= 4, "{first} and {last}");
-    }
-
-    /// The first opaque, non-outline column of row `y` within `range`.
-    fn body_left(out: &[u8], y: usize, mut range: Range<usize>) -> usize {
-        range
-            .find(|&x| {
-                let p = pixel(out, x, y);
-                p[3] == 255 && lum(p) >= 20
-            })
-            .expect("a body in the range")
-    }
-
-    /// The extrusion leans toward the vanishing point as the texture's letters'
-    /// do: a face's left edge far left of it drops its last extrusion row 4
-    /// texels right (26.3's "J"), one near it straight down, one far right 2
-    /// texels left (its "N").
-    #[test]
-    fn extrusions_lean_toward_the_vanishing_point() {
-        let mut face = vec![false; WIDTH * HEIGHT];
-        for (x0, x1) in [(10, 37), (270, 290), (466, 478)] {
-            for y in FACE_TOP..FACE_TOP + 39 {
-                for x in x0..x1 {
-                    face[y * WIDTH + x] = true;
+        for (left, rows) in layout() {
+            for (row, line) in rows.iter().enumerate() {
+                for (col, c) in line.bytes().enumerate() {
+                    // The middle of the cell: the face's own colour, not its edge.
+                    let x = (left + col) * CELL + CELL / 2;
+                    let y = FACE_TOP + row * CELL + CELL / 2;
+                    assert_eq!(is_face(&out, x, y), c == b'#', "{left} {row} {col}");
                 }
             }
         }
-        let palette = Palette::sample(&stand_in());
-        let mut out = vec![0; WIDTH * HEIGHT * 4];
-        draw_glyphs(&mut out, &face, &palette, 0..WIDTH);
-        let last = FACE_TOP + 38 + EXTRUSION;
-        for (range, left, shift) in [(0..60, 10, 4), (240..320, 270, 0), (440..512, 466, -2)] {
-            let edge = body_left(&out, last, range.clone()) as isize;
-            assert_eq!(edge - left, shift, "{range:?}");
-        }
+        // Gold: more red than green, more green than blue, on a face.
+        let p = pixel(&out, layout()[0].0 * CELL + 2, FACE_TOP + 6 * CELL + 2);
+        assert!(p[0] > p[1] && p[1] > p[2], "{p:?}");
+    }
+
+    /// The words sit in the middle of the sprite and inside it, the gap between them open.
+    #[test]
+    fn the_banner_is_centred_and_inside_its_sprite() {
+        let out = compose();
+        let used = |x: usize| (0..HEIGHT).any(|y| pixel(&out, x, y)[3] > 0);
+        let first = (0..WIDTH).find(|&x| used(x)).unwrap();
+        let last = (0..WIDTH).rev().find(|&x| used(x)).unwrap();
+        assert!(first > 0 && last < WIDTH - 1, "{first} {last}");
+        assert!(first.abs_diff(WIDTH - 1 - last) <= CELL, "{first} {last}");
+        let row_used = |y: usize| (0..WIDTH).any(|x| pixel(&out, x, y)[3] > 0);
+        assert!(!row_used(0) && !row_used(HEIGHT - 1));
+        let c = layout()[8].0;
+        let e = layout()[9].0;
+        assert!(
+            ((c + 11) * CELL..e * CELL).any(|x| !used(x)),
+            "the word gap"
+        );
+    }
+
+    /// The extrusion leans toward the middle: right under the first letters, left under the
+    /// last, by at most a cell.
+    #[test]
+    fn the_extrusion_leans_toward_the_middle() {
+        assert!(lean(10, EXTRUSION) > 0);
+        assert!(lean(WIDTH - 10, EXTRUSION) < 0);
+        assert_eq!(lean(WIDTH / 2, EXTRUSION), 0);
+        assert!(lean(0, EXTRUSION) <= CELL as isize);
     }
 
     #[test]
-    fn only_vanilla_is_rebuilt() {
-        let source = stand_in();
-        assert!(fantastic_edition(512, 64, &source).is_none());
+    fn a_packs_own_edition_png_keeps_its_banner() {
+        assert!(fantastic_banner(512, 64, &vec![0; 512 * 64 * 4]).is_none());
     }
 
     /// Against the prepared vanilla resources when they are present.
@@ -538,12 +505,9 @@ mod tests {
         let Ok((w, h, pixels)) = crate::hud::decode(&path) else {
             return;
         };
-        let out = fantastic_edition(w, h, &pixels).expect("vanilla's edition.png");
-        assert_ne!(out, pixels);
-        assert_eq!(Palette::sample(&pixels).face, FACE);
-        assert_soft_rim(&out);
+        assert_eq!(fantastic_banner(w, h, &pixels), Some(compose()));
         let mut edited = pixels.clone();
         edited[3] ^= 1;
-        assert!(fantastic_edition(w, h, &edited).is_none());
+        assert!(fantastic_banner(w, h, &edited).is_none());
     }
 }

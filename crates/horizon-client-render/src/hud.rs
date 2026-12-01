@@ -1479,14 +1479,19 @@ impl HudAtlas {
                 images.push(image);
             }
         }
-        // The title screen's "JAVA EDITION" banner reads "FANTASTIC EDITION".
-        if let Some(edition) = images
-            .iter_mut()
+        // The title screen's banner under the logo: our "FANTASTIC EDITION", while the packs
+        // leave vanilla's "JAVA EDITION" as it is (`title_edition`).
+        if let Some(banner) = images
+            .iter()
             .find(|i| i.0 == crate::title_edition::SPRITE)
-            && let Some(pixels) =
-                crate::title_edition::fantastic_edition(edition.1, edition.2, &edition.3)
+            .and_then(|e| crate::title_edition::fantastic_banner(e.1, e.2, &e.3))
         {
-            edition.3 = pixels;
+            images.push((
+                crate::title_edition::FANTASTIC.into(),
+                crate::title_edition::WIDTH as u32,
+                crate::title_edition::HEIGHT as u32,
+                banner,
+            ));
         }
         images.push(("horizon/white".into(), 4, 4, vec![255; 64]));
         // The main menu's Mods button, unless a pack brought its own icon.
