@@ -35,6 +35,8 @@ impl Launcher {
                 )
         };
         let raya = || div().w(px(28.)).h(px(1.)).bg(ca(ORO, 0.35));
+        // Sin app de Microsoft propia (la registra el dueño), esta compilación no puede iniciar sesión.
+        let sin_app = horizon_launcher::account::client_id().is_none();
         let pasos = div()
             .flex()
             .items_center()
@@ -193,8 +195,8 @@ impl Launcher {
                             .text_center()
                             .child(e)
                     }))
-                    .child(
-                        boton(
+                    .child({
+                        let b = boton(
                             "acceso-microsoft",
                             Tono {
                                 luz: 0xffffff,
@@ -207,12 +209,23 @@ impl Launcher {
                         )
                         .w_full()
                         .child(imagen("microsoft.png").size(px(18.)))
-                        .child("Iniciar sesión con Microsoft")
-                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.start_sign_in();
-                            cx.notify();
-                        })),
-                    )
+                        .child("Iniciar sesión con Microsoft");
+                        if sin_app {
+                            apagado(b)
+                        } else {
+                            b.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.start_sign_in();
+                                cx.notify();
+                            }))
+                        }
+                    })
+                    .children(sin_app.then(|| {
+                        texto(13., FontWeight::BOLD, c(0xf3c969))
+                            .mt(px(14.))
+                            .text_center()
+                            .line_height(px(19.))
+                            .child("El inicio de sesión de Microsoft aún no está activado en esta versión. Mientras tanto, juega sin conexión.")
+                    }))
                     .child(
                         texto(12.5, FontWeight::NORMAL, c(TENUE))
                             .mt(px(16.))

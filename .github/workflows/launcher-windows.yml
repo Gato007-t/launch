@@ -55,6 +55,11 @@ jobs:
           shared-key: launcher-windows
       - name: Compilar
         run: cargo build --release --locked
+        env:
+          # La app de Microsoft de Fantastic Launcher (la registra el dueño en Azure y la aprueba Mojang):
+          # Settings → Secrets and variables → Actions → Variables → FANTASTIC_MSA_CLIENT_ID. Vacía: el
+          # launcher dice que el inicio de sesión aún no está activado. Nunca el de Horizon ni el oficial.
+          HORIZON_MSA_CLIENT_ID: ${{ vars.FANTASTIC_MSA_CLIENT_ID }}
       - name: El .exe es de Windows x64
         run: python ../tools/check_pe_arch.py x64 target/release/horizon-launcher.exe
       - name: Solo usa bibliotecas del sistema
