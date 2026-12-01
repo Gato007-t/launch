@@ -380,7 +380,22 @@ struct Gpu {
     /// `clear_texture`; without it images are cleared by copying zeros.
     clear: bool,
     adapter_formats: bool,
+    /// Which of [`SNORM_TARGETS`] this adapter blends into (a bit each). wgpu's table says they
+    /// blend once `TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES` is on, but that is the adapter's
+    /// to say: Mesa's llvmpipe can't, and a pipeline blending into one is refused there (the
+    /// translucent programs of Complementary Reimagined and Rethinking Voxels were skipped).
+    snorm_blends: u8,
 }
+
+/// The SNORM formats a pack's buffers can have ([`snorm_format`]).
+const SNORM_TARGETS: [wgpu::TextureFormat; 6] = [
+    wgpu::TextureFormat::R8Snorm,
+    wgpu::TextureFormat::Rg8Snorm,
+    wgpu::TextureFormat::Rgba8Snorm,
+    wgpu::TextureFormat::R16Snorm,
+    wgpu::TextureFormat::Rg16Snorm,
+    wgpu::TextureFormat::Rgba16Snorm,
+];
 
 impl Gpu {
     fn of(adapter: &wgpu::Adapter, features: wgpu::Features) -> Self {
@@ -395,6 +410,14 @@ impl Gpu {
             clear: features.contains(wgpu::Features::CLEAR_TEXTURE),
             adapter_formats: features
                 .contains(wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES),
+            snorm_blends: SNORM_TARGETS
+                .iter()
+                .enumerate()
+                .filter(|(_, f)| {
+                    (adapter.get_texture_format_features(**f).flags)
+                        .contains(wgpu::TextureFormatFeatureFlags::BLENDABLE)
+                })
+                .fold(0, |bits, (i, _)| bits | 1 << i),
         };
         // `HORIZON_SHADER_PACK_WITHOUT=compute,indirect,fragment-storage,vertex-storage,clear` tries the
         // fallbacks on a device that has it all.
@@ -410,6 +433,15 @@ impl Gpu {
             }
         }
         gpu
+    }
+
+    /// Whether this adapter blends into `format`, as far as wgpu's table doesn't say: false only
+    /// for a SNORM format the adapter can't blend into ([`Gpu::snorm_blends`]).
+    fn blends(self, format: wgpu::TextureFormat) -> bool {
+        SNORM_TARGETS
+            .iter()
+            .position(|f| *f == format)
+            .is_none_or(|i| self.snorm_blends & 1 << i != 0)
     }
 
     /// Whether textures of `format` can be bound as images.
@@ -1996,10 +2028,13 @@ fn build_pass(
                 t.write_mask = wgpu::ColorWrites::COLOR;
             }
             let own = p.buffer_blends.iter().find(|(n, _)| *n == buffer);
+            // A buffer the device can't blend into is written without blending (GL would blend
+            // it): the program still draws, instead of being refused.
             let blendable = format
                 .guaranteed_format_features(features)
                 .flags
-                .contains(wgpu::TextureFormatFeatureFlags::BLENDABLE);
+                .contains(wgpu::TextureFormatFeatureFlags::BLENDABLE)
+                && pack.gpu.blends(format);
             if let (Some(t), Some(b)) = (&mut state, own.map_or(p.blend, |(_, b)| *b))
                 && blendable
             {

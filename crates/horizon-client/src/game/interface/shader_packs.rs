@@ -637,6 +637,13 @@ impl Game<'_> {
             end_flash,
             end_flash_direction,
             ambient_light: dimension.map_or(0.0, |d| d.ambient_light),
+            // `lightningBoltPosition`: the bolt nearest the camera, from the camera.
+            lightning_bolt: self
+                .bolts
+                .iter()
+                .map(|b| glam::DVec3::from_array(b.at) - camera)
+                .min_by(|a, b| a.length_squared().total_cmp(&b.length_squared()))
+                .map(|d| d.as_vec3()),
             mood: self.ambience.moodiness,
             still_ticks: self.clock.still().then(|| self.visual_ticks()),
             frame_timing: None,

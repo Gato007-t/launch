@@ -301,9 +301,9 @@ fn with_declaration(pp: &Preprocessed, declaration: &str) -> Preprocessed {
     Preprocessed { code, ..pp.clone() }
 }
 
-/// The core profile's vertex inputs, which Iris declares itself where a gbuffers program reads
-/// one it doesn't declare (Complementary Reimagined's `gbuffers_line` reads `vaPosition` and
-/// `vaNormal` undeclared), with their types.
+/// The core profile's vertex inputs, with their types: a gbuffers program may read one without
+/// declaring it (Complementary Reimagined's `gbuffers_line` reads `vaPosition` and `vaNormal`
+/// undeclared, and the pack is published working that way).
 const CORE_INPUTS: [(&str, &str); 6] = [
     ("vaPosition", "vec3"),
     ("vaColor", "vec4"),
@@ -392,7 +392,7 @@ fn translate(
         )
     });
     let fragment = patch_fragment.as_ref().unwrap_or(fragment);
-    // The core profile's inputs a program reads undeclared, declared as Iris does.
+    // The core profile's inputs a program reads undeclared, declared for it.
     let core_inputs = gbuffers.and_then(|inputs| with_core_inputs(vertex, inputs));
     let vertex = core_inputs.as_ref().unwrap_or(vertex);
     let mut v = Stage::scan(vertex, ShaderStage::Vertex);
@@ -1923,10 +1923,10 @@ mod tests {
     }
 
     /// A core-profile line program that reads `vaPosition` and `vaNormal` without declaring
-    /// them (Complementary Reimagined's `gbuffers_line`) translates, as in Iris: they are the
-    /// game's inputs; one the program declares itself is not declared twice.
+    /// them (Complementary Reimagined's `gbuffers_line`) translates: they are the game's
+    /// inputs; one the program declares itself is not declared twice.
     #[test]
-    fn undeclared_core_inputs_are_declared_as_iris_does() {
+    fn undeclared_core_inputs_are_declared_for_the_program() {
         let undeclared = "#version 330 core\nuniform mat4 projectionMatrix, modelViewMatrix;\n\
              void main() { gl_Position = projectionMatrix * modelViewMatrix * \
              vec4(vaPosition + vaNormal, 1.0); }\n";

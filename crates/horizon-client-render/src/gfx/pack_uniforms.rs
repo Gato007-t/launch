@@ -87,6 +87,10 @@ pub struct PackInputs {
     pub end_flash_direction: Vec3,
     /// The dimension type's `ambient_light` (`ambientLight`).
     pub ambient_light: f32,
+    /// The lightning bolt nearest the camera, from the camera, while the level has one
+    /// (`lightningBoltPosition`, documented for pack authors as a bolt's position with w 1, and
+    /// zeros without one).
+    pub lightning_bolt: Option<Vec3>,
     /// The player's cave mood, 0..1 (`BiomeAmbientSoundsHandler`'s moodiness):
     /// `playerMood` and `constantMood`.
     pub mood: f32,
@@ -340,6 +344,7 @@ pub const NAMES: &[&str] = &[
     "endFlashIntensity",
     "endFlashPosition",
     "ambientLight",
+    "lightningBoltPosition",
     "playerMood",
     "constantMood",
     "centerDepthSmooth",
@@ -1031,6 +1036,10 @@ impl FrameUniforms {
                 "cloudHeight" => Value::f(&[inputs.cloud_height]),
                 "cloudTime" => Value::f(&[inputs.cloud_time]),
                 "ambientLight" => Value::f(&[inputs.ambient_light]),
+                "lightningBoltPosition" => Value::f(&match inputs.lightning_bolt {
+                    Some(at) => [at.x, at.y, at.z, 1.0],
+                    None => [0.0; 4],
+                }),
                 // Iris 1.11.7 gave both the same value in every scene measured.
                 "playerMood" | "constantMood" => Value::f(&[inputs.mood]),
                 // renderStage is NONE outside gbuffers draws.
@@ -1152,7 +1161,7 @@ fn components(name: &str) -> usize {
         | "skyColor"
         | "endFlashPosition" => 3,
         "eyeBrightness" | "eyeBrightnessSmooth" | "atlasSize" | "screenSize" | "fsrScreenSize" => 2,
-        "entityColor" => 4,
+        "entityColor" | "lightningBoltPosition" => 4,
         // Horizon's own vec4s, a dynamic light and half a boat's water patch box; their counts
         // are ints.
         n if n.starts_with("horizonDynamicLight") && n != "horizonDynamicLightCount" => 4,
@@ -2695,6 +2704,24 @@ pub(super) mod initial_history_tests {
                 float(current).map(f32::to_bits)
             );
         }
+    }
+
+    /// `lightningBoltPosition`: the bolt's position from the camera with w 1, zeros without one.
+    #[test]
+    fn lightning_bolt_position_is_the_bolt_from_the_camera() {
+        let hud = HudBatch::scratch([800, 450]);
+        let mut u = FrameUniforms::default();
+        u.update(&frame(&hud), &PackInputs::default(), [800, 450]);
+        assert_eq!(float(&u, "lightningBoltPosition")[..4], [0.0; 4]);
+        let input = PackInputs {
+            lightning_bolt: Some(Vec3::new(12.0, -3.5, 40.0)),
+            ..Default::default()
+        };
+        u.update(&frame(&hud), &input, [800, 450]);
+        assert_eq!(
+            float(&u, "lightningBoltPosition")[..4],
+            [12.0, -3.5, 40.0, 1.0]
+        );
     }
 
     /// Iris 1.11.7 (probe pack): `ambientLight` is the dimension type's (0.1 in the Nether,
