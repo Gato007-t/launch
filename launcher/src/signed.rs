@@ -108,7 +108,9 @@ fn build_digest_in(
     // Fantastic Edition's own Nightly, until its repository has a signing key: its version must
     // still name its date and commit on the channel asked for, as a signed one's must.
     if horizon_release_sign::unsigned_sums_for(repo) {
-        if Channel::of(version) != Some(channel) || !horizon_release_sign::is_build(channel, version) {
+        if Channel::of(version) != Some(channel)
+            || !horizon_release_sign::is_build(channel, version)
+        {
             return Err(format!(
                 "{version:?} doesn't name a build's date and commit, so it can't be checked: not installed."
             ));
@@ -174,7 +176,13 @@ mod tests {
         .is_none());
         // Upstream's pinned digest wins over anything fetched.
         assert_eq!(
-            digest_in(UPSTREAM, "v2026.10.12", "horizon-linux-x86_64.tar.gz", &[], tampered),
+            digest_in(
+                UPSTREAM,
+                "v2026.10.12",
+                "horizon-linux-x86_64.tar.gz",
+                &[],
+                tampered
+            ),
             Ok("81fba8b54900ddc1c56f7cb5d235b67f4f762647d68be02d26068e98bd7ad4e0".to_owned())
         );
     }
@@ -204,11 +212,19 @@ mod tests {
         // Signed for another tag, by another key, or not listing the archive: refused.
         assert!(digest_in(UPSTREAM, "v2099.01.02", "horizon.zip", &keys, signed).is_err());
         let (other, _) = SigningKey::generate().unwrap();
-        assert!(digest_in(UPSTREAM, "v2099.01.01", "horizon.zip", &[other.public()], signed).is_err());
+        assert!(digest_in(
+            UPSTREAM,
+            "v2099.01.01",
+            "horizon.zip",
+            &[other.public()],
+            signed
+        )
+        .is_err());
         assert!(digest_in(UPSTREAM, "v2099.01.01", "other.zip", &keys, signed).is_err());
         // No checksums (a release from before signing): refused, saying so.
         let unsigned = |_: &str| -> Result<Option<Vec<u8>>, String> { Ok(None) };
-        let refused = digest_in(UPSTREAM, "v2099.01.01", "horizon.zip", &keys, unsigned).unwrap_err();
+        let refused =
+            digest_in(UPSTREAM, "v2099.01.01", "horizon.zip", &keys, unsigned).unwrap_err();
         assert!(refused.contains("not signed"), "{refused}");
         // Checksums that can't be fetched are an error too, never a pass.
         let offline = |_: &str| -> Result<Option<Vec<u8>>, String> { Err("No connection".into()) };
@@ -250,7 +266,8 @@ mod tests {
             Ok(sha256_hex(b"game"))
         );
         // Another version than the one signed (an older Nightly served as tonight's, or the reverse).
-        assert!(build_digest_in(UPSTREAM, 
+        assert!(build_digest_in(
+            UPSTREAM,
             "nightly",
             "nightly-2026-10-29-1111111",
             "horizon.zip",
@@ -272,21 +289,41 @@ mod tests {
                 nightly(url)
             }
         };
-        let refused = build_digest_in(UPSTREAM, "nightly", VERSION, "horizon.zip", &keys, old).unwrap_err();
+        let refused =
+            build_digest_in(UPSTREAM, "nightly", VERSION, "horizon.zip", &keys, old).unwrap_err();
         assert!(refused.contains("SHA256SUMS.v2.sig"), "{refused}");
         let release = serving("v0.2.81", "v0.2.81");
         assert!(digest_in(UPSTREAM, "v0.2.81", "horizon.zip", &keys, &release).is_ok());
-        assert!(build_digest_in(UPSTREAM, "nightly", VERSION, "horizon.zip", &keys, &release).is_err());
+        assert!(
+            build_digest_in(UPSTREAM, "nightly", VERSION, "horizon.zip", &keys, &release).is_err()
+        );
         // A snapshot installs with its own version's signature; it never passes for a Nightly, nor a
         // Nightly for it, nor a snapshot for a release.
         const SNAPSHOT: &str = "snapshot-2026-10-28-0c02067";
         let snapshot = serving(horizon_release_sign::SNAPSHOT, SNAPSHOT);
         assert_eq!(
-            build_digest_in(UPSTREAM, SNAPSHOT, SNAPSHOT, "horizon.zip", &keys, &snapshot),
+            build_digest_in(
+                UPSTREAM,
+                SNAPSHOT,
+                SNAPSHOT,
+                "horizon.zip",
+                &keys,
+                &snapshot
+            ),
             Ok(sha256_hex(b"game"))
         );
-        assert!(build_digest_in(UPSTREAM, "nightly", VERSION, "horizon.zip", &keys, &snapshot).is_err());
-        assert!(build_digest_in(UPSTREAM, SNAPSHOT, SNAPSHOT, "horizon.zip", &keys, &nightly).is_err());
+        assert!(build_digest_in(
+            UPSTREAM,
+            "nightly",
+            VERSION,
+            "horizon.zip",
+            &keys,
+            &snapshot
+        )
+        .is_err());
+        assert!(
+            build_digest_in(UPSTREAM, SNAPSHOT, SNAPSHOT, "horizon.zip", &keys, &nightly).is_err()
+        );
         // A genuine snapshot served under the Nightly's tag: its title is no Nightly's, and its
         // version is refused on the Nightly channel before its (valid) signature is read.
         assert_eq!(
@@ -301,8 +338,18 @@ mod tests {
             title_version(SNAPSHOT, "Snapshot 2026-10-28 · 0c02067").as_deref(),
             Some(SNAPSHOT)
         );
-        assert!(build_digest_in(UPSTREAM, "nightly", SNAPSHOT, "horizon.zip", &keys, &snapshot).is_err());
-        assert!(build_digest_in(UPSTREAM, SNAPSHOT, VERSION, "horizon.zip", &keys, &nightly).is_err());
+        assert!(build_digest_in(
+            UPSTREAM,
+            "nightly",
+            SNAPSHOT,
+            "horizon.zip",
+            &keys,
+            &snapshot
+        )
+        .is_err());
+        assert!(
+            build_digest_in(UPSTREAM, SNAPSHOT, VERSION, "horizon.zip", &keys, &nightly).is_err()
+        );
         for tag in [SNAPSHOT, "snapshot"] {
             assert!(
                 digest_in(UPSTREAM, tag, "horizon.zip", &keys, &snapshot).is_err(),
@@ -327,7 +374,9 @@ mod tests {
                 url.starts_with("https://github.com/Gato007-t/launch/releases/download/nightly/"),
                 "{url}"
             );
-            Ok(url.ends_with("/SHA256SUMS").then(|| sums.clone().into_bytes()))
+            Ok(url
+                .ends_with("/SHA256SUMS")
+                .then(|| sums.clone().into_bytes()))
         };
         assert_eq!(
             build_digest("nightly", VERSION, ZIP, &[], served),
@@ -336,7 +385,14 @@ mod tests {
         // A version without its commit, another channel's, an archive not listed, no list.
         assert!(build_digest("nightly", "nightly-2026-12-01", ZIP, &[], served).is_err());
         assert!(build_digest("nightly", "snapshot-2026-12-01-739e522", ZIP, &[], served).is_err());
-        assert!(build_digest("nightly", VERSION, "horizon-linux-x86_64.tar.gz", &[], served).is_err());
+        assert!(build_digest(
+            "nightly",
+            VERSION,
+            "horizon-linux-x86_64.tar.gz",
+            &[],
+            served
+        )
+        .is_err());
         let none = |_: &str| -> Result<Option<Vec<u8>>, String> { Ok(None) };
         assert!(build_digest("nightly", VERSION, ZIP, &[], none).is_err());
         // A Nightly's list never installs as a release.

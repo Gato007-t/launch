@@ -211,7 +211,13 @@ impl Paquete {
 /// Los más descargados de Modrinth de un tipo (`shader`, `resourcepack`, `datapack`), o los que
 /// encajan con `busqueda`.
 pub fn modrinth(tipo: &str, busqueda: &str) -> Result<Vec<Paquete>, String> {
-    let facetas = format!("[[\"project_type:{tipo}\"]]");
+    // Los shaders, solo los de Iris u OptiFine: los que el juego sabe abrir (como el navegador de
+    // mods del launcher); los demás (Canvas, shaders de núcleo) no funcionan.
+    let facetas = if tipo == "shader" {
+        r#"[["project_type:shader"],["categories:iris","categories:optifine"]]"#.to_string()
+    } else {
+        format!("[[\"project_type:{tipo}\"]]")
+    };
     let mut url = format!(
         "https://api.modrinth.com/v2/search?limit=7&index=downloads&facets={}",
         urlencode(&facetas)
@@ -259,42 +265,4 @@ fn urlencode(s: &str) -> String {
         }
     }
     out
-}
-
-/// Baja el archivo de la última versión de un paquete de Modrinth a `carpeta` y dice su nombre.
-pub fn descargar_paquete(slug: &str, carpeta: &std::path::Path) -> Result<String, String> {
-    let versiones = json(&format!(
-        "https://api.modrinth.com/v2/project/{}/version",
-        urlencode(slug)
-    ))?;
-    let archivo = versiones
-        .as_array()
-        .and_then(|v| {
-            v.iter()
-                .find_map(|v| v["files"].as_array().filter(|f| !f.is_empty()))
-        })
-        .and_then(|files| {
-            files
-                .iter()
-                .find(|f| f["primary"].as_bool() == Some(true))
-                .or_else(|| files.first())
-        })
-        .ok_or("Este paquete no tiene archivos para descargar")?;
-    let url = archivo["url"].as_str().ok_or("Modrinth no dio el enlace")?;
-    let nombre = archivo["filename"]
-        .as_str()
-        .filter(|n| !n.contains(['/', '\\']) && !n.starts_with('.'))
-        .ok_or("Nombre de archivo raro")?
-        .to_string();
-    std::fs::create_dir_all(carpeta).map_err(|e| e.to_string())?;
-    let mut bytes = Vec::new();
-    pedir(url)?
-        .into_reader()
-        .take(512 * 1024 * 1024)
-        .read_to_end(&mut bytes)
-        .map_err(|e| e.to_string())?;
-    let temporal = carpeta.join(format!(".{nombre}.descargando"));
-    std::fs::write(&temporal, &bytes).map_err(|e| e.to_string())?;
-    std::fs::rename(&temporal, carpeta.join(&nombre)).map_err(|e| e.to_string())?;
-    Ok(nombre)
 }

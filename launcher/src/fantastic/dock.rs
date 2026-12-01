@@ -85,9 +85,13 @@ impl Launcher {
         let servidor = self.fantastic.servidor.dato.clone();
         let en_linea = servidor.as_ref().and_then(|s| s.en_linea);
 
-        // Tu jugador.
+        // Tu jugador. Sin la app de Microsoft de Fantastic Launcher, una cuenta guardada (por el
+        // launcher de Horizon) no puede renovar su sesión, que dura 24 horas: se dice, en vez de
+        // «En línea», porque el juego entonces abre sin sesión y no entra a servidores online.
+        let sin_app = horizon_launcher::account::client_id().is_none();
         let (nombre, estado, color_estado) = match (&cuenta, jugando) {
             (Some((n, _)), true) => (n.clone(), "Jugando ahora", VERDE_AGUA_TEXTO),
+            (Some((n, _)), false) if sin_app => (n.clone(), "Sesión sin renovar", ORO_CLARO),
             (Some((n, _)), false) => (n.clone(), "En línea", VERDE_AGUA_TEXTO),
             (None, _) => ("Sin cuenta".to_string(), "Juega sin conexión", TENUE),
         };

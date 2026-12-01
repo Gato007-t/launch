@@ -1161,6 +1161,17 @@ fn client_id_is_configuration() {
 }
 
 #[test]
+fn the_committed_client_id_is_its_first_guid_line() {
+    assert_eq!(committed_client_id("# nothing yet\n\n"), None);
+    assert_eq!(
+        committed_client_id("# Azure\n  0000AAAA-1111-2222-3333-444444444444  \n"),
+        Some("0000aaaa-1111-2222-3333-444444444444".into())
+    );
+    assert_eq!(committed_client_id("not-a-guid\n"), None);
+    assert_eq!(committed_client_id("00000000-1111-2222-3333-44444444444\n"), None);
+}
+
+#[test]
 fn play_as_picks_a_signed_in_account() {
     let mut a = Accounts {
         accounts: vec![Account {

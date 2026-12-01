@@ -1,0 +1,5 @@
+# La app de Microsoft (Azure) de Fantastic Launcher: su «Application (client) ID», un GUID como
+# 00000000-1111-2222-3333-444444444444, en la primera línea que no empiece por #. No es un secreto
+# (todos los launchers llevan el suyo dentro). Vacía: el launcher dice que el inicio de sesión aún no
+# está activado y no puede renovar sesiones. Nunca el de Horizon ni el del launcher oficial: cada
+# launcher registra su app y Mojang la aprueba (LEEME-TF.md, «Iniciar sesión con Microsoft»).

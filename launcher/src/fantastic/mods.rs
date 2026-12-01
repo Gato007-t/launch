@@ -1,7 +1,19 @@
-//! Mods y paquetes: lo más descargado de Modrinth con sus imágenes de verdad. «Instalar» baja el
-//! paquete a la carpeta de la instalación (`shaderpacks` o `resourcepacks`); los paquetes de
-//! datos van dentro de un mundo, así que esos se abren en Modrinth.
+//! Mods y paquetes: los mods de Horizon de la instalación (`mods_horizon`) y lo más descargado de
+//! Modrinth con sus imágenes de verdad. «Instalar» usa el instalador del launcher
+//! (`browser::installed::install`): la versión que el juego lee (para los shaders, una de Iris u
+//! OptiFine), su suma comprobada y apuntada en `mod-browser.json`, en la carpeta de la instalación
+//! (`shaderpacks` o `resourcepacks`). Los paquetes de datos van dentro de un mundo, así que esos
+//! se abren en Modrinth.
 use super::*;
+use horizon_launcher::browser::{installed, modrinth::Modrinth, Source};
+
+/// Las pestañas: la primera, los mods de Horizon; las demás, los tipos de Modrinth de [`TIPOS`].
+pub(crate) const PESTANAS: [&str; 4] = [
+    "Mods de Horizon",
+    "Shaders",
+    "Paquetes de recursos",
+    "Paquetes de datos",
+];
 
 /// Tipo de Modrinth, nombre en pantalla, carpeta de la instalación (ninguna: va en un mundo) y la
 /// página de Modrinth con todos.
@@ -27,35 +39,47 @@ pub(crate) const TIPOS: [(&str, &str, Option<&str>, &str); 3] = [
 ];
 
 impl Launcher {
-    fn fantastic_carpeta_juego(&self) -> std::path::PathBuf {
+    pub(super) fn fantastic_carpeta_juego(&self) -> std::path::PathBuf {
         self.selected_instance()
             .map(|i| i.home.clone())
             .unwrap_or_else(backend::game_home)
     }
 
     fn fantastic_instalar(&mut self, slug: String, cx: &mut Context<Self>) {
-        let Some(carpeta) = TIPOS[self.fantastic.mods_tipo].2 else {
+        let Some(m) = self.fantastic.mods_tipo.checked_sub(1) else {
+            return;
+        };
+        let Some(carpeta) = TIPOS[m].2 else {
             return;
         };
         if self.fantastic.instalando.is_some() {
             return;
         }
-        let destino = self.fantastic_carpeta_juego().join(carpeta);
+        let home = self.fantastic_carpeta_juego();
+        let donde = if carpeta == "shaderpacks" {
+            "Actívalo en el juego: Opciones → Ajustes de vídeo → Shaders."
+        } else {
+            "Actívalo en el juego: Opciones → Paquetes de recursos."
+        };
         self.fantastic.instalando = Some(slug.clone());
         self.fantastic.aviso_mods = None;
         cx.spawn(async move |this, cx| {
             let s = slug.clone();
+            // La versión que el juego lee, comprobada por su suma antes de quedarse en la carpeta.
             let r = cx
-                .background_spawn(async move { web::descargar_paquete(&s, &destino) })
+                .background_spawn(async move {
+                    let proyecto = Modrinth.project(&s)?;
+                    installed::install(&Modrinth, &proyecto, true, &home, &|_, _| {})?;
+                    Ok::<_, String>(proyecto.title)
+                })
                 .await;
             let _ = this.update(cx, |this, cx| {
                 this.fantastic.instalando = None;
                 match r {
                     Ok(nombre) => {
                         this.fantastic.instalados.insert(slug.clone());
-                        this.fantastic.aviso_mods = Some(Ok(format!(
-                            "Instalado: {nombre}. Actívalo dentro del juego."
-                        )));
+                        this.fantastic.aviso_mods =
+                            Some(Ok(format!("Instalado: {nombre}. {donde}")));
                     }
                     Err(e) => {
                         this.fantastic.aviso_mods = Some(Err(format!("No se pudo instalar: {e}")))
@@ -71,16 +95,17 @@ impl Launcher {
         &self,
         id: String,
         slug: &str,
+        ya: &std::collections::HashSet<String>,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let tipo = self.fantastic.mods_tipo;
+        let tipo = self.fantastic.mods_tipo.saturating_sub(1);
         if TIPOS[tipo].2.is_none() {
             let url = format!("https://modrinth.com/datapack/{slug}");
             return boton(SharedString::from(id), NOCHE, Tam::Chico)
                 .child("Ver en Modrinth")
                 .on_click(abrir(url));
         }
-        if self.fantastic.instalados.contains(slug) {
+        if self.fantastic.instalados.contains(slug) || ya.contains(slug) {
             return boton(SharedString::from(id), ESTADO, Tam::Chico)
                 .child(icono("check", 15., c(ESTADO.letra)))
                 .child("Instalado");
@@ -102,18 +127,25 @@ impl Launcher {
     }
 
     pub(super) fn fantastic_mods(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
-        let tipo = self.fantastic.mods_tipo;
+        let pestana_elegida = self.fantastic.mods_tipo;
+        let tipo = pestana_elegida.saturating_sub(1);
         let (clase, _, _, todos) = TIPOS[tipo];
-        let derecha = div().child(
-            boton("mods-explorar", NOCHE, Tam::Chico)
-                .child(icono("buscar", 15., c(NOCHE.letra)))
-                .child("Explorar en Modrinth")
-                .on_click(abrir(todos.to_string())),
-        );
+        let derecha = (pestana_elegida > 0).then(|| {
+            div().child(
+                boton("mods-explorar", NOCHE, Tam::Chico)
+                    .child(icono("buscar", 15., c(NOCHE.letra)))
+                    .child("Explorar en Modrinth")
+                    .on_click(abrir(todos.to_string())),
+            )
+        });
         let cabecera = Self::fantastic_cabecera(
             "Mods y paquetes",
-            "Desde Modrinth: lo más descargado de cada tipo.".into(),
-            Some(derecha),
+            if pestana_elegida == 0 {
+                "Los mods de Horizon (.hmod) de esta instalación.".into()
+            } else {
+                "Desde Modrinth: lo más descargado de cada tipo.".into()
+            },
+            derecha,
         );
         let mut pestanas = div()
             .flex_shrink_0()
@@ -121,13 +153,13 @@ impl Launcher {
             .items_center()
             .border_b_1()
             .border_color(ca(0xffffff, 0.07));
-        for (i, (_, nombre, _, _)) in TIPOS.iter().enumerate() {
+        for (i, nombre) in PESTANAS.iter().enumerate() {
             pestanas = pestanas.child(
                 pestana(
                     ElementId::named_usize("mods-tipo", i),
                     nombre,
                     None,
-                    i == tipo,
+                    i == pestana_elegida,
                 )
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     this.fantastic.mods_tipo = i;
@@ -135,10 +167,21 @@ impl Launcher {
                 })),
             );
         }
+        let mut pagina = cuerpo("pantalla-mods").child(cabecera).child(pestanas);
+        if pestana_elegida == 0 {
+            return pagina.child(self.fantastic_mods_horizon(cx));
+        }
         let pedido = &self.fantastic.mods[tipo];
         let lista = pedido.dato.clone();
         let error = pedido.error.clone();
-        let mut pagina = cuerpo("pantalla-mods").child(cabecera).child(pestanas);
+        // Lo que el instalador ya puso en esta instalación (por su slug de Modrinth).
+        let ya: std::collections::HashSet<String> =
+            installed::Installed::load(&self.fantastic_carpeta_juego())
+                .entries
+                .into_iter()
+                .filter(|e| e.source == horizon_launcher::browser::SourceId::Modrinth)
+                .map(|e| e.slug)
+                .collect();
         if let Some(aviso) = self.fantastic.aviso_mods.clone() {
             let (color, texto_aviso) = match aviso {
                 Ok(t) => (VERDE_AGUA_TEXTO, t),
@@ -238,6 +281,7 @@ impl Launcher {
                         .child(self.fantastic_boton_instalar(
                             "mods-destacado".into(),
                             &primero.slug,
+                            &ya,
                             cx,
                         ))
                         .child(
@@ -316,6 +360,7 @@ impl Launcher {
                                 .child(div().flex().child(self.fantastic_boton_instalar(
                                     format!("mods-{i}"),
                                     &p.slug,
+                                    &ya,
                                     cx,
                                 ))),
                         )

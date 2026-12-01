@@ -15,6 +15,7 @@ mod fondo;
 mod inicio;
 mod instalaciones;
 mod mods;
+mod mods_horizon;
 mod nav;
 pub(crate) mod recursos;
 mod servidor;
@@ -80,7 +81,8 @@ pub(crate) struct Estado {
     /// La skin elegida en la biblioteca y si se ve con brazos finos.
     pub skin: usize,
     pub fino: bool,
-    /// Shaders, paquetes de recursos o paquetes de datos.
+    /// La pestaña de Mods y paquetes: 0, los mods de Horizon; desde 1, los tipos de Modrinth
+    /// (`mods::TIPOS[mods_tipo - 1]`).
     pub mods_tipo: usize,
     pub mods: [Pedido<Vec<web::Paquete>>; 3],
     /// Crates o rangos.
@@ -101,6 +103,8 @@ pub(crate) struct Estado {
     pub instalando: Option<String>,
     pub instalados: std::collections::HashSet<String>,
     pub aviso_mods: Option<Result<String, String>>,
+    /// Lo que pasó con el último mod de Horizon añadido, cambiado o quitado.
+    pub aviso_hmod: Option<Result<String, String>>,
     /// Las skins que subiste y lo que pasó al aplicar la última.
     pub skins_propias: Vec<skins::Propia>,
     pub aplicar: Option<skins::Aplicar>,
@@ -274,8 +278,9 @@ impl Launcher {
             })
             .detach();
         }
-        let tipo = self.fantastic.mods_tipo;
+        let tipo = self.fantastic.mods_tipo.saturating_sub(1);
         if self.fantastic.pagina == Pagina::Mods
+            && self.fantastic.mods_tipo > 0
             && self.fantastic.mods[tipo].toca(Duration::from_secs(1800))
         {
             self.fantastic.mods[tipo].cargando = true;

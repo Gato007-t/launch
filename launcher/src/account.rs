@@ -10,8 +10,9 @@
 //! Minecraft: Java Edition, as other launchers do, and the game plays as the selected account.
 //! The game binary itself, its harnesses and the servers don't go through the launcher's gate.
 //!
-//! The Azure app (client ID) is Horizon's own and is configuration: `HORIZON_MSA_CLIENT_ID` at
-//! build time, or at run time to override it. Without one, sign-in says it is not configured.
+//! The Azure app (client ID) is configuration: Fantastic Launcher's own (never Horizon's), from
+//! `HORIZON_MSA_CLIENT_ID` at build time or `launcher/fantastic-msa-client-id.txt`, or at run time
+//! to override it. Without one, sign-in says it is not configured.
 pub mod session;
 
 use serde_json::{json, Value};
@@ -37,14 +38,36 @@ const SIGN_IN_AGAIN: &str = "Your Microsoft sign-in expired. Sign in again.";
 /// The Minecraft token is renewed when it has less than this left.
 const RENEW_BEFORE: u64 = 3600;
 
-/// The configured Azure app, if any: the run-time variable wins over the build-time one, and an
-/// empty value means none.
+/// Fantastic Launcher's own Azure app (Tierras Fantásticas'), as committed in
+/// `launcher/fantastic-msa-client-id.txt`: a client ID is public, so anyone with push access sets
+/// it there, without the repository's Actions variables (which only its owner can set).
+const FANTASTIC_CLIENT_ID: &str = include_str!("../fantastic-msa-client-id.txt");
+
+/// The configured Azure app, if any: the run-time variable wins (an empty one means none), then
+/// the build-time one, then the one committed beside the launcher ([`FANTASTIC_CLIENT_ID`]).
 pub fn client_id() -> Option<String> {
-    std::env::var("HORIZON_MSA_CLIENT_ID")
-        .ok()
-        .or_else(|| option_env!("HORIZON_MSA_CLIENT_ID").map(str::to_owned))
+    if let Ok(id) = std::env::var("HORIZON_MSA_CLIENT_ID") {
+        return Some(id.trim().to_owned()).filter(|id| !id.is_empty());
+    }
+    option_env!("HORIZON_MSA_CLIENT_ID")
         .map(|id| id.trim().to_owned())
         .filter(|id| !id.is_empty())
+        .or_else(|| committed_client_id(FANTASTIC_CLIENT_ID))
+}
+
+/// The client ID in a committed file: its first line that isn't empty or a `#` comment, when it
+/// is a GUID (an Azure app's Application (client) ID); anything else is none.
+fn committed_client_id(text: &str) -> Option<String> {
+    let id = text
+        .lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty() && !l.starts_with('#'))?;
+    let groups: Vec<&str> = id.split('-').collect();
+    let guid = groups.iter().map(|g| g.len()).eq([8, 4, 4, 4, 12])
+        && groups
+            .iter()
+            .all(|g| g.bytes().all(|b| b.is_ascii_hexdigit()));
+    guid.then(|| id.to_ascii_lowercase())
 }
 
 /// Where the requests go: the real services, or a mock in tests.

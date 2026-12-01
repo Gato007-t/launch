@@ -249,7 +249,22 @@ impl Launcher {
                                 cx.notify();
                             }))
                     }));
-                panel.child(tarjeta).child(fila(
+                // Sin la app de Microsoft propia, una sesión guardada no se renueva (dura 24 h).
+                let sin_app = horizon_launcher::account::client_id().is_none();
+                let aviso = sin_app.then(|| {
+                    plano().px(px(20.)).py(px(16.)).child(
+                        texto(13.5, FontWeight::BOLD, c(ORO_CLARO))
+                            .line_height(px(20.))
+                            .child(
+                                "Esta versión aún no tiene la app de Microsoft de Fantastic Launcher, así \
+                                 que no puede renovar tu sesión: el token de Minecraft dura 24 horas y, \
+                                 cuando caduca, el juego abre sin sesión (tus mundos sí; los servidores \
+                                 online, no). Se arregla cuando la app esté aprobada por Mojang y su ID \
+                                 en launcher/fantastic-msa-client-id.txt; entonces inicia sesión otra vez.",
+                            ),
+                    )
+                });
+                panel.child(tarjeta).children(aviso).child(fila(
                     "Jugar sin conexión",
                     "Sin internet, el launcher abre el juego con tu sesión guardada para tus mundos de un jugador.",
                     sello("Disponible", VERDE_AGUA_TEXTO),
