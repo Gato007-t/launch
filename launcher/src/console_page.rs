@@ -22,8 +22,8 @@ pub(super) struct Console {
     /// following.
     seen: (u64, usize, String),
     confirm_share: bool,
-    sharing: bool,
-    shared: Option<Result<Shared, String>>,
+    pub(crate) sharing: bool,
+    pub(crate) shared: Option<Result<Shared, String>>,
 }
 
 impl Default for Console {
@@ -163,7 +163,7 @@ impl Launcher {
         (text, vec![home, backend::game_home()])
     }
 
-    fn share_log(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn share_log(&mut self, cx: &mut Context<Self>) {
         let shared = self.log_to_share();
         self.console.confirm_share = false;
         self.console.sharing = true;

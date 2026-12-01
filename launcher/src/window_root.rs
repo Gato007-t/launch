@@ -16,6 +16,17 @@ pub struct Back {
     pub rains: bool,
     /// The sunset dimmed behind the work, away from Home.
     pub dim: bool,
+    /// Fantastic Launcher's own background, instead of all of the above.
+    pub fantastic: Option<Fondo>,
+}
+
+/// What Fantastic Launcher shows behind itself.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Fondo {
+    /// The Christmas landscape, with snow unless motion is reduced.
+    Escena { nieve: bool },
+    /// The same landscape blurred and dark, behind the work screens.
+    Borroso,
 }
 
 pub struct Backdrop {
@@ -55,6 +66,9 @@ impl Render for Backdrop {
             return back;
         };
         back = back.bg(b.side);
+        if let Some(fondo) = b.fantastic {
+            return back.child(crate::fantastic::fondo(fondo));
+        }
         back = if b.sunset {
             back.child(self.scene.clone())
         } else {

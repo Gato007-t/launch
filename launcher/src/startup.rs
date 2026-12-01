@@ -50,6 +50,15 @@ pub(super) fn add_fonts(cx: &mut App) {
             Cow::Borrowed(horizon_theme::fonts::GEIST_SEMIBOLD),
         ])
         .expect("bundled fonts");
+    // Fantastic Launcher's faces: Figtree and Unbounded (SIL OFL 1.1).
+    cx.text_system()
+        .add_fonts(
+            fantastic::recursos::FUENTES
+                .iter()
+                .map(|f| Cow::Borrowed(*f))
+                .collect(),
+        )
+        .expect("Fantastic Launcher's fonts");
 }
 
 fn run_launcher() {
@@ -137,11 +146,20 @@ fn run_launcher() {
             }
             #[cfg(not(windows))]
             let _ = setup_window;
-            let bounds = Bounds::centered(None, size(px(1180.), px(760.)), cx);
+            // Fantastic Launcher's design is drawn for 1280×800.
+            let bounds = if fantastic::activo() {
+                Bounds::centered(None, size(px(1280.), px(800.)), cx)
+            } else {
+                Bounds::centered(None, size(px(1180.), px(760.)), cx)
+            };
             cx.open_window(
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
-                    window_min_size: Some(size(px(960.), px(600.))),
+                    window_min_size: Some(if fantastic::activo() {
+                        size(px(1120.), px(700.))
+                    } else {
+                        size(px(960.), px(600.))
+                    }),
                     titlebar: Some(titlebar::options()),
                     #[cfg(target_os = "linux")]
                     window_decorations: Some(gpui::WindowDecorations::Client),

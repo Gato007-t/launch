@@ -26,6 +26,7 @@ mod cull;
 mod datapacks_page;
 mod developer_play;
 mod export_page;
+mod fantastic;
 mod frame;
 mod game_tools;
 mod github_mods_page;
@@ -616,6 +617,8 @@ struct Launcher {
     memory_slider: launch_page::MemorySlider,
     importing: import_page::Importing,
     console: console_page::Console,
+    /// Fantastic Launcher's own interface (`fantastic/`).
+    fantastic: fantastic::Estado,
     /// What the window did when the game started (`while_playing.rs`).
     aside: while_playing::Aside,
     /// The selected instance's desktop shortcut (`shortcut_page.rs`).

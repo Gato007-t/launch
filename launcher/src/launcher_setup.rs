@@ -292,6 +292,7 @@ impl Launcher {
             memory_slider: Default::default(),
             importing: Default::default(),
             console: Default::default(),
+            fantastic: Default::default(),
             aside: while_playing::Aside::new(window.window_handle()),
             shortcuts: Default::default(),
             side_servers: horizon_launcher::servers::list(),

@@ -2583,3 +2583,49 @@ fn java_player_with(
 
 #[cfg(test)]
 mod tests;
+
+/// Fantastic Launcher: changes the playing account's skin. `png` goes to the Minecraft services
+/// as its new skin, with slim arms if `slim`. Renews the sign-in first, as a game start does.
+pub fn upload_skin(png: &[u8], slim: bool) -> Result<(), String> {
+    let mut accounts = Accounts::load();
+    let pass = launch(&Endpoints::live(), client_id().as_deref(), store(), &mut accounts)
+        .map_err(|e| e.to_string())?;
+    let _ = accounts.save_renewed();
+    let Some((_, secrets)) = pass.session else {
+        return Err(pass
+            .offline
+            .unwrap_or_else(|| "Inicia sesión otra vez para cambiar la skin.".into()));
+    };
+    let boundary = "----FantasticLauncherSkin7d1f";
+    let variant = if slim { "slim" } else { "classic" };
+    let mut body = Vec::with_capacity(png.len() + 512);
+    body.extend_from_slice(
+        format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"variant\"\r\n\r\n{variant}\r\n"
+        )
+        .as_bytes(),
+    );
+    body.extend_from_slice(
+        format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"skin.png\"\r\nContent-Type: image/png\r\n\r\n"
+        )
+        .as_bytes(),
+    );
+    body.extend_from_slice(png);
+    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    request_to("POST", "https://api.minecraftservices.com/minecraft/profile/skins")
+        .set("Authorization", &format!("Bearer {}", secrets.minecraft_token))
+        .set(
+            "Content-Type",
+            &format!("multipart/form-data; boundary={boundary}"),
+        )
+        .send_bytes(&body)
+        .map_err(|e| match e {
+            ureq::Error::Status(401, _) => "Inicia sesión otra vez para cambiar la skin.".to_string(),
+            ureq::Error::Status(code, r) => {
+                format!("Minecraft no aceptó la skin ({code}): {}", r.into_string().unwrap_or_default())
+            }
+            other => other.to_string(),
+        })?;
+    Ok(())
+}

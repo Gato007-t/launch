@@ -13,6 +13,14 @@ impl Render for Launcher {
                 .children(titlebar::render(&t, window))
                 .child(specimen::render(&t));
         }
+        if fantastic::activo() {
+            self.scale = window.scale_factor();
+            let size = window.viewport_size();
+            self.window_width = f32::from(size.width);
+            self.window_long_side = f32::from(size.width).max(f32::from(size.height));
+            self.scale_factor = window.scale_factor();
+            return div().size_full().child(self.fantastic(window, cx));
+        }
         if std::mem::take(&mut self.restyle) {
             self.theme = self.settings_theme(window);
         }
@@ -133,6 +141,7 @@ impl Render for Launcher {
                 rains,
                 // The sunset is Home's scenery; elsewhere it is dimmed behind the work.
                 dim: sunset && self.page != Page::Play,
+                fantastic: None,
             },
         };
         if self.pushed != Some(pushed) {
