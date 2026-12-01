@@ -69,14 +69,65 @@ Microsoft, preparar el juego, JUGAR, el registro de la partida y los ajustes son
 - **Datos de verdad:** la IP y quién juega salen de la web; las crates y rangos, de su tienda (Comprar abre la compra
   en la web: `tienda.html?buy=<id>`); los shaders y paquetes, de Modrinth (Instalar baja el archivo a la carpeta de la
   instalación). «Aplicar a mi cuenta» cambia la skin de la cuenta de Minecraft (`account::upload_skin`).
-- **Lo que falta:** el juego en sí. El launcher descarga las versiones de las Releases de `horizon-rust/horizon`
-  (`backend::REPO`), que ya no existen: hasta que compilemos el juego y lo publiquemos aquí, JUGAR sale apagado
-  («sin descargar»). Lo mismo para las actualizaciones del propio launcher (van firmadas con la clave de Horizon).
+- **El juego** ya no sale de `horizon-rust/horizon`: ver «El juego se compila aquí» abajo.
 - `FANTASTIC_CLASICO=1` abre la interfaz de Horizon. Para capturas: `FANTASTIC_PAGINA=servidor|skins|mods|tienda|
   consola|instalaciones|ajustes`, `FANTASTIC_SIN_CUENTA=1` y `FANTASTIC_AJUSTES=0..3`. Detrás de un proxy con su
   propio certificado, `SSL_CERT_FILE` añade sus raíces.
 
+## El juego se compila aquí (1 dic 2026, tarde)
+
+Lo que pidió el dueño, literal: «tengo bugs con la 26.3 rust, pues se queda pegado al cargar el mundo, y otra cosa,
+no quiero que el main menu diga rust edition si no Fantastic Edition. Los shaders tampoco están funcionando, el
+launcher no tiene soporte de mods hechos para rust por horizon tampoco, no me gusta el layout del launcher, fantastic
+launcher pues, arregla todo eso. Ah y la sesión de Microsoft se desincroniza al reiniciar el launcher pese a que tengo
+sesión activa con mi cuenta en el launcher.»
+
+**Cómo jugaba antes.** El launcher usa la misma carpeta de datos que el de Horizon (`%APPDATA%/horizon-launcher`):
+veía las versiones del juego y la cuenta que el launcher de Horizon había dejado ahí. Nada de lo que cambiemos en el
+juego le llega hasta que lo instale de las Releases de este repo.
+
+| Qué | Dónde | Estado |
+|---|---|---|
+| Compilar el juego para Windows x64 y publicarlo como la Release `nightly` («Nightly <fecha> · <commit>», `horizon-windows-x64.zip` y `SHA256SUMS`) | `.github/workflows/juego-windows.yml` | Desde `main` publica; en otras ramas deja el zip en la ejecución |
+| Los exportadores de Java, compilados en una máquina de GitHub con el 26.3 fijado, bajado de Mojang y comprobado por sha1 (solo salen nuestras clases) | `tools/ci/descargar_minecraft.py` | Probado aquí y en Actions (1 min) |
+| El launcher busca el juego aquí | `backend::REPO` = `horizon_release_sign::FANTASTIC` (`Gato007-t/launch`) | Hecho |
+| Sin clave de firma, el launcher instala nuestras builds por el SHA-256 de su propio `SHA256SUMS` (bajado por HTTPS de GitHub); Horizon y cualquier otro repo siguen necesitando firma | `horizon_release_sign::unsigned_sums_for`, `launcher/src/signed.rs` | Hecho, con pruebas |
+| El menú principal dice «FANTASTIC EDITION» (rótulo redibujado con letras propias en los colores de la textura del jugador), «Fantastic Edition 26.3» abajo a la izquierda y la ventana se llama «Fantastic Edition» | `crates/horizon-client-render/src/title_edition.rs`, `title/draw.rs` | Probado contra la `edition.png` de 26.3 |
+| Mods de Horizon: pestaña nueva en Mods y paquetes (lista, interruptor, Quitar, Añadir mod (.hmod), Abrir la carpeta) | `launcher/src/fantastic/mods_horizon.rs` | Contenido y WebAssembly; los nativos se rechazan (ver abajo) |
+| Shaders: solo los de Iris/OptiFine, instalados con el instalador del launcher (versión con ese cargador, SHA-512 comprobado, `mod-browser.json`) y activados (`pickedShaderPack:` en `horizon-graphics.txt`) | `launcher/src/fantastic/mods.rs` | Probado: Complementary Reimagined se instala, se activa y el juego lo carga |
+| Sesión de Microsoft | `launcher/fantastic-msa-client-id.txt`, `account::client_id` | Falta la app de Azure (abajo) |
+
+**Probado en el contenedor** (Mesa por software, sin pantalla): el juego (`cargo build --profile fast -p
+horizon-official`) crea un mundo nuevo y dibuja 1510 fotogramas con 117 chunks (la prueba de humo de Horizon); con
+Complementary Reimagined elegido construye sus programas y dibuja el mundo. Con Mesa por software, los programas de
+lo translúcido de Complementary se saltan («Rgba8Snorm is not blendable»): es del driver por software; en gráficas de
+verdad ese formato admite mezcla (`pack_post.rs` ya lo pregunta). `gbuffers_line` se salta por `vaPosition`
+(Iris core): pendiente.
+
+**Lo que no se pudo cerrar aquí y por qué:**
+
+- **Sesión de Microsoft.** El `.exe` se compilaba con `FANTASTIC_MSA_CLIENT_ID` vacía (medido en el registro de la
+  ejecución 46561023957): sin app, el launcher no puede renovar el token de Minecraft (dura 24 h). La cuenta que se ve
+  es la que dejó el launcher de Horizon con su propia app; cuando su token caduca, el juego abre sin sesión. Usar la
+  app de Horizon está prohibido (`docs/forking.md`). Hace falta: (1) registrar una app en portal.azure.com (cuentas
+  personales, «Allow public client flows: Yes»), (2) pedir a Mojang que la apruebe (https://aka.ms/mce-reviewappid;
+  días o semanas) y (3) poner su ID en `launcher/fantastic-msa-client-id.txt` (lo puede hacer cualquiera con push) o
+  en la variable `FANTASTIC_MSA_CLIENT_ID` (solo el dueño del repo). Luego, iniciar sesión otra vez una vez. Hasta
+  entonces la barra de abajo dice «Sesión sin renovar» y Ajustes > Cuenta lo explica.
+- **Firma de las builds.** Para firmar como Horizon: `horizon-release-sign keygen`, la clave privada en el secreto
+  `FANTASTIC_RELEASE_KEY` (solo el dueño del repo puede añadir secretos) y la pública en
+  `crates/horizon-release-sign/fantastic-release-keys.txt`. Desde ese commit, el launcher solo instala builds firmadas.
+- **Mods nativos.** Necesitan el SDK de cada build del juego (`sdk-<commit>`, `.github-horizon/workflows/sdk-publish.yml`)
+  y Rust en el PC del jugador. El registro de Horizon (`horizon-rust.github.io/horizon-mods`) da 404.
+- **El servidor.** Fantastic Edition es un cliente de 26.3 y el servidor de Tierras Fantásticas es Mohist 1.20.1 con
+  TF Client (mods de Forge): no puede entrar. La pantalla Servidor del launcher habla de un servidor 26.3 que aún no existe.
+- **Mojang volvió a publicar el `26.3.json`** después del cierre de Horizon (sha1 `754b6bcf…`: cambia `lwjgl-freetype` a
+  `3.4.3-mojang-2.15.0` y el índice de recursos). El preparador solo acepta los que lista `research-lock.json`; el
+  launcher baja el fijado por su sha1, así que JUGAR funciona, pero preparar a mano desde un launcher oficial
+  actualizado lo rechaza.
+
 ## Siguiente paso
 
-Compilar el juego (`crates/`) para Windows con Actions y publicarlo en las Releases de este repo, y apuntar el
-launcher a ellas (`backend::REPO`), para que JUGAR descargue y prepare el juego.
+1. Fusionar en `main`: `juego-windows.yml` publica la primera Nightly; comprobar que JUGAR la baja y la prepara.
+2. La app de Azure y su aprobación de Mojang (arriba).
+3. Lo que el dueño no quiera del layout (lo dirá él).
