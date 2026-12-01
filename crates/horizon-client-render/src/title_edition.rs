@@ -1,14 +1,17 @@
-//! "RUST EDITION" under the classic title screen's logo.
+//! "FANTASTIC EDITION" under the classic title screen's logo (Fantastic Edition, the Tierras
+//! Fantásticas build of Horizon).
 //!
 //! Vanilla's `textures/gui/title/edition.png` reads "JAVA EDITION". Horizon
 //! never ships Mojang's art, so the banner is rebuilt at load time from the
-//! player's own texture: "EDITION" is kept column for column, and R, U, S and T
-//! are Horizon's own glyphs (MIT, the rectangles below), drawn the way the
-//! texture's letters are built (a face with darker sides and a light bottom
-//! edge, a dark extrusion under it that leans toward the banner's vanishing
-//! point, a black outline and a soft rim) in the shades sampled from the
-//! texture itself. Only vanilla 26.3's exact texture is rebuilt: a resource
-//! pack's edition.png stays as its author drew it.
+//! player's own texture: every letter of "FANTASTIC EDITION" is one of our own
+//! glyphs (the rectangles below), drawn the way the texture's letters are built
+//! (a face with darker sides and a light bottom edge, a dark extrusion under it
+//! that leans toward the banner's vanishing point, a black outline and a soft
+//! rim) in the shades sampled from the texture itself. "FANTASTIC EDITION" is
+//! longer than "JAVA EDITION", so the glyphs are narrower than vanilla's (30
+//! texels instead of 42) and as tall, and the two words are centred in the
+//! banner. Only vanilla 26.3's exact texture is rebuilt: a resource pack's
+//! edition.png stays as its author drew it.
 
 use std::collections::{HashMap, VecDeque};
 use std::ops::Range;
@@ -19,8 +22,6 @@ const WIDTH: usize = 512;
 const HEIGHT: usize = 64;
 /// FNV-1a over the size and RGBA pixels of 26.3's edition.png.
 const VANILLA: u64 = 0x4249_0538_6dfb_181f;
-/// "EDITION", outline included, starts at this column; left of it is "JAVA".
-const EDITION_START: usize = 204;
 /// Where the texture's letters put their faces, and how deep they are drawn.
 const FACE_TOP: usize = 4;
 const EXTRUSION: usize = 8;
@@ -31,56 +32,114 @@ const OUTLINE: usize = 3;
 /// extrusion leans 3 to 4 texels right, "D" and "I" not at all, "N" 2 to 3 left.
 const VANISH_X: f64 = 280.0;
 const LEAN: f64 = 0.013;
-/// The face-to-face spacing between letters.
-const LETTER_GAP: usize = 6;
-/// The new glyphs' face width: "RUST" then spans "JAVA"'s columns to within
-/// a texel, so "EDITION" stays where it is and the banner stays centred.
-const GLYPH_WIDTH: usize = 42;
-/// The first face column, as "JAVA"'s.
-const FIRST_FACE: usize = 4;
-/// Where the "T" starts: one letter gap after the S, as "EDITION"'s "T" sat
-/// there before Horizon drew its own.
-const T_LEFT: usize = FIRST_FACE + 3 * (GLYPH_WIDTH + LETTER_GAP) + 1;
+/// Our glyphs: 30 texels wide (the I as wide as a stem) and 39 tall like the
+/// texture's, 8-texel stems, 9-texel bars and 6-texel notches for the rounded
+/// corners; 4 texels between letters and 20 between the words.
+const GLYPH_WIDTH: usize = 30;
+const LETTER_GAP: usize = 4;
+const WORD_GAP: usize = 20;
+/// The words the banner reads.
+const TEXT: &str = "FANTASTIC EDITION";
 
-/// Horizon's R, U and S: face rectangles `[x0, y0, x1, y1)` in texels from the
-/// face's top-left, 42 wide and 39 tall, with 11-texel stems, 10-texel bars and
-/// 7-texel notches for the rounded corners.
-/// The R's leg is a staircase of 11-texel steps, not one rectangle: it starts
-/// under the bowl's bar at x 24 and steps 7 texels right to the baseline at
-/// x 31, ending in the bowl's right columns as the texture's bends do — its
-/// "J"'s hook curves into the stem and its strokes drift as they descend
-/// (26.3's `textures/gui/title/edition.png`), and the "R" of
-/// `textures/gui/title/minecraft.png` slants its leg out from under the bowl
-/// the same way. One rectangle collinear with the bowl's right stroke read as
-/// a "P" with a bar, not an R (#16002). The 7-texel sideways travel is the
-/// family's corner-notch unit, and the notch above the leg keeps its 7-texel
-/// width, so the right side steps in and back out like the other bends; the
-/// leg still ends in x 31..41, so "RUST" spans "JAVA"'s columns as before.
-const R: &[[usize; 4]] = &[
-    [0, 0, 11, 39],
-    [0, 0, 35, 10],
-    [31, 7, 42, 19],
-    [0, 15, 35, 25],
-    [24, 25, 35, 28],
-    [26, 28, 37, 31],
-    [28, 31, 39, 34],
-    [30, 34, 41, 37],
-    [31, 37, 42, 39],
+/// Face rectangles `[x0, y0, x1, y1)` in texels from the face's top-left.
+const F: &[[usize; 4]] = &[[0, 0, 8, 39], [0, 0, 30, 9], [0, 15, 25, 24]];
+const A: &[[usize; 4]] = &[
+    [0, 6, 8, 39],
+    [22, 6, 30, 39],
+    [6, 0, 24, 9],
+    [0, 18, 30, 27],
 ];
-const U: &[[usize; 4]] = &[[0, 0, 11, 32], [31, 0, 42, 32], [7, 29, 35, 39]];
+/// The N's diagonal is a staircase of 6-row steps, 2 texels apart, from the
+/// left stem's top to the right stem's foot.
+const N: &[[usize; 4]] = &[
+    [0, 0, 8, 39],
+    [22, 0, 30, 39],
+    [8, 0, 14, 6],
+    [10, 6, 16, 12],
+    [12, 12, 18, 18],
+    [14, 18, 20, 24],
+    [16, 24, 22, 30],
+    [18, 30, 24, 36],
+    [20, 36, 26, 39],
+];
+const T: &[[usize; 4]] = &[[0, 0, 30, 9], [11, 0, 19, 39]];
+/// Vanilla-proportioned S: its two notches (upper right, lower left) and
+/// rounded top-left and bottom-right corners.
 const S: &[[usize; 4]] = &[
-    [7, 0, 42, 10],
-    [0, 7, 11, 19],
-    [7, 15, 35, 25],
-    [31, 21, 42, 32],
-    [0, 29, 35, 39],
+    [5, 0, 30, 9],
+    [0, 6, 8, 18],
+    [5, 15, 25, 24],
+    [22, 21, 30, 33],
+    [0, 30, 25, 39],
 ];
-/// "EDITION"'s "T" measured: a 39-texel bar 10 deep over an 11-texel stem.
-const T: &[[usize; 4]] = &[[0, 0, 39, 10], [16, 0, 27, 39]];
+const I: &[[usize; 4]] = &[[0, 0, 8, 39]];
+const C: &[[usize; 4]] = &[[6, 0, 30, 9], [0, 6, 8, 33], [6, 30, 30, 39]];
+const E: &[[usize; 4]] = &[
+    [0, 0, 8, 39],
+    [0, 0, 30, 9],
+    [0, 15, 25, 24],
+    [0, 30, 30, 39],
+];
+const D: &[[usize; 4]] = &[
+    [0, 0, 8, 39],
+    [0, 0, 24, 9],
+    [22, 6, 30, 33],
+    [0, 30, 24, 39],
+];
+const O: &[[usize; 4]] = &[
+    [6, 0, 24, 9],
+    [0, 6, 8, 33],
+    [22, 6, 30, 33],
+    [6, 30, 24, 39],
+];
 
-/// The banner rebuilt to read "RUST EDITION", or `None` when the texture is
-/// not vanilla's (a resource pack's own).
-pub fn rust_edition(width: u32, height: u32, pixels: &[u8]) -> Option<Vec<u8>> {
+/// A letter's face rectangles and width; None for the space.
+fn glyph(letter: char) -> Option<(&'static [[usize; 4]], usize)> {
+    let shape = match letter {
+        'F' => F,
+        'A' => A,
+        'N' => N,
+        'T' => T,
+        'S' => S,
+        'I' => I,
+        'C' => C,
+        'E' => E,
+        'D' => D,
+        'O' => O,
+        _ => return None,
+    };
+    let width = shape.iter().map(|r| r[2]).max().unwrap_or(GLYPH_WIDTH);
+    Some((shape, width))
+}
+
+/// Where each letter's face starts, the words centred in the banner.
+fn layout() -> Vec<(usize, &'static [[usize; 4]])> {
+    let mut placed = Vec::new();
+    let mut x = 0;
+    let mut previous_letter = false;
+    for letter in TEXT.chars() {
+        match glyph(letter) {
+            Some((shape, width)) => {
+                if previous_letter {
+                    x += LETTER_GAP;
+                }
+                placed.push((x, shape));
+                x += width;
+                previous_letter = true;
+            }
+            None => {
+                x += WORD_GAP;
+                previous_letter = false;
+            }
+        }
+    }
+    let left = (WIDTH - x) / 2;
+    placed.into_iter().map(|(x, s)| (left + x, s)).collect()
+}
+
+/// The banner rebuilt to read "FANTASTIC EDITION", or `None` when the texture
+/// is not vanilla's (a resource pack's own).
+pub fn fantastic_edition(width: u32, height: u32, pixels: &[u8]) -> Option<Vec<u8>> {
     (fingerprint(width, height, pixels) == VANILLA).then(|| compose(pixels))
 }
 
@@ -150,12 +209,10 @@ impl Palette {
     }
 }
 
-/// Faces of the new glyphs, positioned in the texture.
+/// Faces of the glyphs, positioned in the texture.
 fn glyph_faces() -> Vec<bool> {
     let mut face = vec![false; WIDTH * HEIGHT];
-    let glyphs = [R, U, S].into_iter().enumerate();
-    let lefts = glyphs.map(|(i, g)| (FIRST_FACE + i * (GLYPH_WIDTH + LETTER_GAP), g));
-    for (left, glyph) in lefts.chain([(T_LEFT, T)]) {
+    for (left, glyph) in layout() {
         for &[x0, y0, x1, y1] in glyph {
             for y in FACE_TOP + y0..FACE_TOP + y1 {
                 for x in left + x0..left + x1 {
@@ -241,15 +298,15 @@ fn put(out: &mut [u8], x: usize, y: usize, p: Rgba) {
     }
 }
 
-/// Close the pockets left of "EDITION" that no gap reaches from outside, as
-/// the texture's letters fill their counters with the outline.
+/// Close the pockets that no gap reaches from outside, as the texture's
+/// letters fill their counters with the outline.
 fn fill_counters(out: &mut [u8], outline: Rgba) {
     let open = |out: &[u8], x: usize, y: usize| pixel(out, x, y)[3] < 255;
     let mut seen = vec![false; WIDTH * HEIGHT];
     let mut queue = VecDeque::new();
     for y in 0..HEIGHT {
-        for x in 0..EDITION_START {
-            let border = x == 0 || y == 0 || x == EDITION_START - 1 || y == HEIGHT - 1;
+        for x in 0..WIDTH {
+            let border = x == 0 || y == 0 || x == WIDTH - 1 || y == HEIGHT - 1;
             if border && open(out, x, y) {
                 seen[y * WIDTH + x] = true;
                 queue.push_back((x, y));
@@ -259,7 +316,7 @@ fn fill_counters(out: &mut [u8], outline: Rgba) {
     while let Some((x, y)) = queue.pop_front() {
         for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
             let (nx, ny) = (x as isize + dx, y as isize + dy);
-            if !(0..EDITION_START as isize).contains(&nx) || !(0..HEIGHT as isize).contains(&ny) {
+            if !(0..WIDTH as isize).contains(&nx) || !(0..HEIGHT as isize).contains(&ny) {
                 continue;
             }
             let (nx, ny) = (nx as usize, ny as usize);
@@ -270,7 +327,7 @@ fn fill_counters(out: &mut [u8], outline: Rgba) {
         }
     }
     for y in 0..HEIGHT {
-        for x in 0..EDITION_START {
+        for x in 0..WIDTH {
             if !seen[y * WIDTH + x] && open(out, x, y) {
                 out[(y * WIDTH + x) * 4..][..4].copy_from_slice(&outline);
             }
@@ -278,16 +335,16 @@ fn fill_counters(out: &mut [u8], outline: Rgba) {
     }
 }
 
-/// Give every edge left of "EDITION" the soft rim the texture's outlines have.
+/// Give every edge the soft rim the texture's outlines have.
 fn soften_edges(out: &mut [u8], soft: Rgba) {
     let opaque = |out: &[u8], x: isize, y: isize| {
-        (0..EDITION_START as isize).contains(&x)
+        (0..WIDTH as isize).contains(&x)
             && (0..HEIGHT as isize).contains(&y)
             && pixel(out, x as usize, y as usize)[3] == 255
     };
     let mut rim = Vec::new();
     for y in 0..HEIGHT {
-        for x in 0..EDITION_START {
+        for x in 0..WIDTH {
             let (xi, yi) = (x as isize, y as isize);
             let near = (-1..=1).any(|dy| (-1..=1).any(|dx| opaque(out, xi + dx, yi + dy)));
             if pixel(out, x, y)[3] == 0 && near {
@@ -300,15 +357,12 @@ fn soften_edges(out: &mut [u8], soft: Rgba) {
     }
 }
 
-/// "RUST" in place of "JAVA"; `pixels` is a 512x64 RGBA banner laid out as
-/// vanilla's.
+/// "FANTASTIC EDITION" in the shades of `pixels`, a 512x64 RGBA banner laid
+/// out as vanilla's.
 fn compose(pixels: &[u8]) -> Vec<u8> {
     let palette = Palette::sample(pixels);
-    let mut out = pixels.to_vec();
-    for row in out.as_chunks_mut::<{ WIDTH * 4 }>().0 {
-        row[..EDITION_START * 4].fill(0);
-    }
-    draw_glyphs(&mut out, &glyph_faces(), &palette, 0..EDITION_START);
+    let mut out = vec![0; WIDTH * HEIGHT * 4];
+    draw_glyphs(&mut out, &glyph_faces(), &palette, 0..WIDTH);
     fill_counters(&mut out, palette.outline);
     soften_edges(&mut out, palette.soft);
     out
@@ -359,19 +413,10 @@ mod tests {
         out
     }
 
-    fn columns(pixels: &[u8], range: Range<usize>) -> Vec<u8> {
-        pixels
-            .as_chunks::<{ WIDTH * 4 }>()
-            .0
-            .iter()
-            .flat_map(|row| row[range.start * 4..range.end * 4].to_vec())
-            .collect()
-    }
-
-    /// Outlines left of "EDITION" keep their soft rim all round.
+    /// Outlines keep their soft rim all round.
     fn assert_soft_rim(out: &[u8]) {
         for y in 1..HEIGHT - 1 {
-            for x in 1..EDITION_START - 1 {
+            for x in 1..WIDTH - 1 {
                 if pixel(out, x, y)[3] == 255 {
                     let near = [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)];
                     assert!(
@@ -383,51 +428,64 @@ mod tests {
         }
     }
 
+    /// Each letter's face left edge, in reading order.
+    fn lefts() -> Vec<usize> {
+        layout().into_iter().map(|(x, _)| x).collect()
+    }
+
     #[test]
-    fn rust_replaces_java_and_edition_is_untouched() {
-        let source = stand_in();
-        let out = compose(&source);
+    fn the_banner_reads_fantastic_edition() {
+        let out = compose(&stand_in());
         assert_eq!(out.len(), WIDTH * HEIGHT * 4);
-        assert_eq!(
-            columns(&out, EDITION_START..WIDTH),
-            columns(&source, EDITION_START..WIDTH)
-        );
         assert!(!out.as_chunks::<4>().0.contains(&[255, 0, 255, 255]));
-        // R, U and S: their strokes are faces, their notches and counters not.
+        assert_eq!(layout().len(), "FANTASTICEDITION".len());
+        // Every stroke of every letter is a face.
         let lit = |x: usize, y: usize| lum(pixel(&out, x, y)) >= 100;
-        let glyph = |i: usize, x: usize, y: usize| {
-            lit(
-                FIRST_FACE + i * (GLYPH_WIDTH + LETTER_GAP) + x,
-                FACE_TOP + y,
-            )
-        };
-        for (i, shape) in [R, U, S].into_iter().enumerate() {
+        for (left, shape) in layout() {
             for &[x0, y0, x1, y1] in shape {
-                assert!(glyph(i, (x0 + x1) / 2, (y0 + y1) / 2), "glyph {i}");
+                assert!(
+                    lit(left + (x0 + x1) / 2, FACE_TOP + (y0 + y1) / 2),
+                    "a stroke of the letter at {left}"
+                );
             }
         }
-        assert!(!glyph(0, 38, 21), "R's notch between bowl and leg");
-        assert!(!glyph(0, 20, 30), "R's open bottom");
-        assert!(!glyph(1, 20, 5), "U's open top");
-        assert!(!glyph(1, 2, 36), "U's rounded corner");
-        assert!(!glyph(2, 2, 22), "S's lower-left notch");
-        assert!(!glyph(2, 38, 17), "S's upper-right notch");
-        // The T: its bar and stem lit, either side of the stem under the bar not.
-        let t = |x: usize, y: usize| lit(T_LEFT + x, FACE_TOP + y);
-        assert!(t(2, 5) && t(36, 5) && t(21, 30), "T's bar and stem");
-        assert!(!t(5, 30) && !t(33, 30), "T's open sides");
-        assert_soft_rim(&out);
-        // Nothing below the 14 GUI rows vanilla draws, and the word gap stays open.
-        assert!(out[WIDTH * 55 * 4..].iter().all(|&b| b == 0));
-        let gap = columns(&out, 195..EDITION_START);
-        assert!(gap.as_chunks::<4>().0.iter().all(|p| p[3] == 0));
-        // Centred: "RUST" spans "JAVA"'s columns to within a texel.
-        let used = |x: usize| (0..HEIGHT).any(|y| pixel(&out, x, y)[3] > 0);
-        let last = (0..EDITION_START).rev().find(|&x| used(x)).unwrap();
+        let x = lefts();
+        let at = |letter: usize, dx: usize, dy: usize| lit(x[letter] + dx, FACE_TOP + dy);
+        // F (0): open right of its middle bar. A (1, 4): open between the legs.
+        assert!(!at(0, 28, 20) && !at(0, 20, 34), "F's open side");
+        assert!(!at(1, 15, 35) && !at(4, 15, 35), "A's open bottom");
+        assert!(!at(1, 2, 2), "A's rounded corner");
+        // N (2): its diagonal crosses the middle, the corners it leaves are open.
         assert!(
-            used(0) && (192..=194).contains(&last),
-            "RUST ends at {last}"
+            at(2, 15, 20) && !at(2, 18, 3) && !at(2, 11, 35),
+            "N's diagonal"
         );
+        // T (3, 6): bar and stem, open beside the stem.
+        assert!(at(3, 2, 4) && at(3, 15, 30) && !at(3, 4, 30), "T");
+        // S (5): its two notches.
+        assert!(!at(5, 2, 21) && !at(5, 27, 15), "S's notches");
+        // C (8): open on the right.
+        assert!(!at(8, 20, 20), "C's open side");
+        // E (9): three bars, open on the right between them.
+        assert!(at(9, 27, 4) && at(9, 27, 34) && !at(9, 27, 12), "E");
+        // D (10) and O (14): closed counters (filled with the outline, not lit).
+        assert!(!at(10, 15, 20) && !at(14, 15, 20), "D's and O's counters");
+        assert!(at(14, 3, 20) && at(14, 26, 20), "O's sides");
+        assert_soft_rim(&out);
+        // Nothing below the 14 GUI rows vanilla draws.
+        assert!(out[WIDTH * 56 * 4..].iter().all(|&b| b == 0));
+        // The word gap stays open between C and E.
+        let c_end = x[8] + GLYPH_WIDTH;
+        let column_used = |x: usize| (0..HEIGHT).any(|y| pixel(&out, x, y)[3] > 0);
+        assert!(
+            (c_end..x[9]).any(|x| !column_used(x)),
+            "a gap between the words"
+        );
+        // Centred: the first and last drawn columns are as far from the edges.
+        let first = (0..WIDTH).find(|&x| column_used(x)).unwrap();
+        let last = (0..WIDTH).rev().find(|&x| column_used(x)).unwrap();
+        assert!(first >= 2 && WIDTH - 1 - last >= 2, "inside the banner");
+        assert!(first.abs_diff(WIDTH - 1 - last) <= 4, "{first} and {last}");
     }
 
     /// The first opaque, non-outline column of row `y` within `range`.
@@ -467,30 +525,7 @@ mod tests {
     #[test]
     fn only_vanilla_is_rebuilt() {
         let source = stand_in();
-        assert!(rust_edition(512, 64, &source).is_none());
-    }
-
-    /// The R's leg bends out of the bowl instead of continuing its right
-    /// stroke straight down (#16002): it starts under the bowl's bar, 7
-    /// texels left of the stroke, and drifts right as it descends, ending in
-    /// the stroke's columns at the baseline — the bend the texture's letters
-    /// show (26.3's `edition.png`, the `minecraft.png` logo's "R").
-    #[test]
-    fn r_leg_bends_out_of_the_bowl() {
-        let out = compose(&stand_in());
-        let lit = |x: usize, y: usize| lum(pixel(&out, FIRST_FACE + x, FACE_TOP + y)) >= 100;
-        // The leg's left edge by face row (the stem stays out of the range).
-        let left = |y: usize| (11..GLYPH_WIDTH).find(|&x| lit(x, y)).expect("the leg");
-        // Under the bowl's bar it begins left of the bowl's right stroke; the
-        // row just under the bar is the bar's own bright bottom edge, so the
-        // leg is measured from the next one down.
-        assert_eq!(left(26), 24);
-        // ... and it never drifts back left, reaching the stroke's columns at
-        // the baseline (so the glyph's span is unchanged, x 31..41).
-        assert!((26..38).all(|y| left(y + 1) >= left(y)));
-        assert_eq!(left(38), 31);
-        // The bowl's right stroke above it is untouched, x 31..41.
-        assert!(lit(31, 10) && lit(41, 10) && !lit(41, 20), "bowl and notch");
+        assert!(fantastic_edition(512, 64, &source).is_none());
     }
 
     /// Against the prepared vanilla resources when they are present.
@@ -503,15 +538,12 @@ mod tests {
         let Ok((w, h, pixels)) = crate::hud::decode(&path) else {
             return;
         };
-        let out = rust_edition(w, h, &pixels).expect("vanilla's edition.png");
-        assert_eq!(
-            columns(&out, EDITION_START..WIDTH),
-            columns(&pixels, EDITION_START..WIDTH)
-        );
+        let out = fantastic_edition(w, h, &pixels).expect("vanilla's edition.png");
+        assert_ne!(out, pixels);
         assert_eq!(Palette::sample(&pixels).face, FACE);
         assert_soft_rim(&out);
         let mut edited = pixels.clone();
         edited[3] ^= 1;
-        assert!(rust_edition(w, h, &edited).is_none());
+        assert!(fantastic_edition(w, h, &edited).is_none());
     }
 }

@@ -60,7 +60,7 @@ impl Launcher {
                                 if inst.java.is_some() {
                                     "Minecraft Java".to_string()
                                 } else {
-                                    "Minecraft 26.3 (Rust)".to_string()
+                                    "Fantastic Edition 26.3".to_string()
                                 },
                             )),
                     )
