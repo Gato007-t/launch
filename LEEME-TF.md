@@ -96,13 +96,15 @@ juego le llega hasta que lo instale de las Releases de este repo.
 | Mods de Horizon: pestaña nueva en Mods y paquetes (lista, interruptor, Quitar, Añadir mod (.hmod), Abrir la carpeta) | `launcher/src/fantastic/mods_horizon.rs` | Contenido y WebAssembly; los nativos se rechazan (ver abajo) |
 | Shaders: solo los de Iris/OptiFine, instalados con el instalador del launcher (versión con ese cargador, SHA-512 comprobado, `mod-browser.json`) y activados (`pickedShaderPack:` en `horizon-graphics.txt`) | `launcher/src/fantastic/mods.rs` | Probado: Complementary Reimagined se instala, se activa y el juego lo carga |
 | Sesión de Microsoft | `launcher/fantastic-msa-client-id.txt`, `account::client_id` | Falta la app de Azure (abajo) |
+| La ventana cabe en la pantalla: como mucho el 94 % del área útil (antes 1280×800 fijo, mínimo 1120×700, y en un portátil 1080p al 150 % la barra de JUGAR quedaba bajo la barra de tareas); se encoge hasta 960×600 | `launcher/src/startup.rs` | Visto en 1280×720 |
 
 **Probado en el contenedor** (Mesa por software, sin pantalla): el juego (`cargo build --profile fast -p
 horizon-official`) crea un mundo nuevo y dibuja 1510 fotogramas con 117 chunks (la prueba de humo de Horizon); con
 Complementary Reimagined elegido construye sus programas y dibuja el mundo. Con Mesa por software, los programas de
 lo translúcido de Complementary se saltan («Rgba8Snorm is not blendable»): es del driver por software; en gráficas de
-verdad ese formato admite mezcla (`pack_post.rs` ya lo pregunta). `gbuffers_line` se salta por `vaPosition`
-(Iris core): pendiente.
+verdad ese formato admite mezcla (`pack_post.rs` ya lo pregunta). `gbuffers_line` (el contorno del bloque
+señalado) se saltaba porque Complementary lee `vaPosition` y `vaNormal` sin declararlas, como deja Iris: ahora el
+traductor las declara (`translate::with_core_inputs`) y el contorno se dibuja con el shader.
 
 **Lo que no se pudo cerrar aquí y por qué:**
 
