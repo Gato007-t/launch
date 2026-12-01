@@ -56,8 +56,10 @@ impl Launcher {
             return;
         }
         let home = self.fantastic_carpeta_juego();
-        let donde = if carpeta == "shaderpacks" {
-            "Actívalo en el juego: Opciones → Ajustes de vídeo → Shaders."
+        let shader = carpeta == "shaderpacks";
+        let donde = if shader {
+            "Ya está activado: se ve al entrar en un mundo. Para cambiarlo o quitarlo: Opciones → \
+             Ajustes de vídeo → Shaders."
         } else {
             "Actívalo en el juego: Opciones → Paquetes de recursos."
         };
@@ -69,7 +71,18 @@ impl Launcher {
             let r = cx
                 .background_spawn(async move {
                     let proyecto = Modrinth.project(&s)?;
-                    installed::install(&Modrinth, &proyecto, true, &home, &|_, _| {})?;
+                    let puestos =
+                        installed::install(&Modrinth, &proyecto, true, &home, &|_, _| {})?;
+                    // Un shader queda elegido en el juego: solo corre uno a la vez.
+                    if shader {
+                        if let Some(archivo) = puestos
+                            .iter()
+                            .find(|e| e.project == proyecto.id)
+                            .and_then(|e| e.file.strip_prefix("shaderpacks/"))
+                        {
+                            activar_shader(&home, archivo)?;
+                        }
+                    }
                     Ok::<_, String>(proyecto.title)
                 })
                 .await;
@@ -370,5 +383,57 @@ impl Launcher {
             filas = filas.child(f);
         }
         pagina.child(destacado).child(filas)
+    }
+}
+
+/// El archivo de ajustes gráficos del juego, junto a `options.txt` (`graphics::FILE` del juego).
+const GRAFICOS: &str = "horizon-graphics.txt";
+
+/// Deja `archivo` (en `shaderpacks/`) como el shader elegido del juego: la línea
+/// `pickedShaderPack:<archivo>` de `horizon-graphics.txt`, la que escribe Opciones > Ajustes de
+/// vídeo > Shaders. El resto del archivo queda como estaba.
+pub(crate) fn activar_shader(home: &std::path::Path, archivo: &str) -> Result<(), String> {
+    let ruta = home.join(GRAFICOS);
+    let antes = std::fs::read_to_string(&ruta).unwrap_or_default();
+    let mut lineas: Vec<String> = antes
+        .lines()
+        .filter(|l| {
+            l.split_once(':')
+                .is_none_or(|(k, _)| k.trim() != "pickedShaderPack")
+        })
+        .map(str::to_owned)
+        .collect();
+    lineas.push(format!("pickedShaderPack:{archivo}"));
+    let temporal = home.join(format!(".{GRAFICOS}.nuevo"));
+    std::fs::write(&temporal, lineas.join("\n") + "\n")
+        .and_then(|()| std::fs::rename(&temporal, &ruta))
+        .map_err(|e| format!("No se pudo elegir el shader: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn activar_un_shader_cambia_solo_su_linea() {
+        let dir = tempfile::tempdir().unwrap();
+        let ruta = dir.path().join(GRAFICOS);
+        // Sin archivo: lo crea con la línea.
+        activar_shader(dir.path(), "BSL_v10.zip").unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&ruta).unwrap(),
+            "pickedShaderPack:BSL_v10.zip\n"
+        );
+        // Con otros ajustes: los deja y cambia el elegido.
+        std::fs::write(
+            &ruta,
+            "preset:custom\npickedShaderPack:BSL_v10.zip\nhdr:off\n",
+        )
+        .unwrap();
+        activar_shader(dir.path(), "ComplementaryReimagined_r5.10.zip").unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&ruta).unwrap(),
+            "preset:custom\nhdr:off\npickedShaderPack:ComplementaryReimagined_r5.10.zip\n"
+        );
     }
 }
