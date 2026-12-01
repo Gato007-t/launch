@@ -128,6 +128,38 @@ traductor las declara (`translate::with_core_inputs`) y el contorno se dibuja co
   launcher baja el fijado por su sha1, así que JUGAR funciona, pero preparar a mano desde un launcher oficial
   actualizado lo rechaza.
 
+## Shaders y rótulo (1 dic 2026, noche)
+
+Lo que pidió el dueño, literal: «me van horrible los shaders [...] unos ni se ponen», «el photon, eclipse,
+complementary unbound y reimagined, bsl classic, solas, etc.», «tengo una RTX 4070 [...] quiero un trabajo
+impecable, y las letras mejóralas más las de fantastic edition, se ven cutres y pequeñas».
+
+- **«Ni los reconoce» era la versión vieja.** Con la Nightly de este repo cargan y dibujan el mundo los 11
+  probados (Mesa por software, mundo nuevo, 120 fotogramas): Photon 1.4, Eclipse 1.0, Complementary Unbound y
+  Reimagined r5.10, BSL 10.1.8, Solas 3.9, Sildur's Vibrant 2.02, MakeUp Ultra Fast 9.6b, Bliss 2.1.2,
+  Rethinking Voxels r0.1-beta9 y Super Duper Vanilla 1.3.8. El que vea «RUST EDITION» en el menú juega la de
+  Horizon: hay que bajar FantasticLauncher.exe y pulsar JUGAR.
+- **Lo que les faltaba**, arreglado:
+  - `lightningBoltPosition` (el rayo de las tormentas, que Photon, Complementary y Super Duper Vanilla usan para
+    iluminar): ahora es el rayo más cercano respecto a la cámara, con w 1 (`PackInputs::lightning_bolt`).
+  - Mezclar en un búfer SNORM: se preguntaba a la tabla de wgpu, no a la gráfica; con un driver que no puede,
+    el programa entero se rechazaba (lo translúcido de Complementary y las entidades de Rethinking Voxels). Ahora
+    se pregunta a la gráfica (`Gpu::snorm_blends`) y, si no puede, ese búfer se escribe sin mezcla.
+  - `gbuffers_line` (antes, `with_core_inputs`).
+- **Los packs toman su camino «no Iris».** El juego no define `IS_IRIS`, `IRIS_VERSION` ni `IRIS_FEATURE_*`:
+  Horizon lo decidió así en la sala limpia de los shaders (`docs/cleanroom/README.md`, OQ-2), porque su primer
+  soporte salió de código de otro cargador y hacerse pasar por él es como empezó la queja. Por eso un pack que
+  reserva algo para Iris (la luz de colores de Complementary Unbound, Rethinking Voxels entero, que en `final`
+  muestra su aviso «solo Iris») no lo enseña aquí. Cambiarlo es una decisión de los dueños, con ese riesgo; no se
+  ha tocado. Las reglas de la sala limpia siguen en pie para quien toque `crates/horizon-shaders`.
+- **Lo que no es un fallo:** `heavyFog`, `velocity` (de otros mods) y `dh*` (Distant Horizons) leen su valor por
+  defecto, como en Iris sin esos mods; `is_alive` (Bliss) tampoco lo da Iris.
+- **Rendimiento:** aquí no hay gráfica (Mesa en la CPU), así que no se puede medir lo de una RTX 4070. El coste de
+  un shader es sobre todo su cálculo en la gráfica, igual en OpenGL que en Vulkan/DX12; lo que cambia la API es
+  el gasto de la CPU. Para optimizar hacen falta números de su PC: `HORIZON_SHADER_PACK_TIMING` mide cada pase.
+- **Rótulo:** sprite propio `horizon/fantastic_edition` (176×22 de interfaz), letras en rejilla de píxeles,
+  doradas, con relieve (`title_edition.rs`).
+
 ## Siguiente paso
 
 1. Fusionar en `main`: `juego-windows.yml` publica la primera Nightly; comprobar que JUGAR la baja y la prepara.
