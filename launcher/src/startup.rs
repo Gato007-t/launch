@@ -146,17 +146,37 @@ fn run_launcher() {
             }
             #[cfg(not(windows))]
             let _ = setup_window;
-            // Fantastic Launcher's design is drawn for 1280×800.
-            let bounds = if fantastic::activo() {
-                Bounds::centered(None, size(px(1280.), px(800.)), cx)
+            // Fantastic Launcher's design is drawn for 1280×800, but a laptop's 1080p screen at
+            // 150 % (the usual Windows scale) leaves about 1280×680 above the taskbar: the window
+            // takes at most 94 % of the screen's usable area, centred in it, so JUGAR's bar is
+            // never under the taskbar.
+            let (ancho, alto) = if fantastic::activo() {
+                (1280., 800.)
             } else {
-                Bounds::centered(None, size(px(1180.), px(760.)), cx)
+                (1180., 760.)
+            };
+            let bounds = match cx.primary_display().map(|d| d.visible_bounds()) {
+                Some(util) => {
+                    let tam = size(
+                        px(ancho).min(util.size.width * 0.94),
+                        px(alto).min(util.size.height * 0.94),
+                    );
+                    Bounds {
+                        origin: util.origin
+                            + gpui::point(
+                                (util.size.width - tam.width) / 2.,
+                                (util.size.height - tam.height) / 2.,
+                            ),
+                        size: tam,
+                    }
+                }
+                None => Bounds::centered(None, size(px(ancho), px(alto)), cx),
             };
             cx.open_window(
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
                     window_min_size: Some(if fantastic::activo() {
-                        size(px(1120.), px(700.))
+                        size(px(960.), px(600.))
                     } else {
                         size(px(960.), px(600.))
                     }),
