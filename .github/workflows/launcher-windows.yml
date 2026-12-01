@@ -1,6 +1,8 @@
 name: launcher-windows
 # Compila el launcher (launcher/) para Windows x64 y deja el .exe para descargar en la página de la ejecución
-# (Actions → la ejecución → Artifacts → tf-launcher-windows-x64).
+# (Actions → la ejecución → Artifacts → tf-launcher-windows-x64). Desde main, además lo publica con un enlace fijo,
+# después de pasar sus pruebas: la Release `fantastic-launcher`, con FantasticLauncher.exe:
+#   https://github.com/Gato007-t/launch/releases/download/fantastic-launcher/FantasticLauncher.exe
 # Sale de los pasos de Windows de .github-horizon/workflows/launcher.yml, sin firmar ni publicar versiones, y sin su
 # prueba de humo, que descarga juegos de las Releases de horizon-rust (ese GitHub ya no existe).
 # En un repo público, las máquinas normales de GitHub (windows-latest) no gastan minutos.
@@ -120,3 +122,41 @@ jobs:
           export HORIZON_LAUNCHER_DESKTOP="$scratch/desktop"
           export HORIZON_LAUNCHER_NO_SELF_UPDATE=1 HORIZON_NO_AUDIO=1
           cargo test --release --locked
+
+  publicar:
+    name: Publicar FantasticLauncher.exe
+    needs: [compilar, pruebas]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: launcher-publicar
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tf-launcher-windows-x64
+          path: dist
+      - name: La Release `fantastic-launcher` con el .exe de este commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mv dist/horizon-launcher.exe dist/FantasticLauncher.exe
+          sha256sum dist/FantasticLauncher.exe | tee dist/FantasticLauncher.exe.sha256
+          cat > notas.md <<EOF
+          El launcher de Tierras Fantásticas para Windows, compilado de \`${GITHUB_SHA}\`.
+
+          Descarga **FantasticLauncher.exe** y ábrelo: al pulsar **JUGAR** baja y prepara el juego solo.
+          Enlace fijo (siempre la última): https://github.com/${GITHUB_REPOSITORY}/releases/download/fantastic-launcher/FantasticLauncher.exe
+
+          Basado en [Horizon](https://github.com/Fnux8890/horizon) (LGPL-3.0); el código de esta versión está en este repositorio, en ese commit.
+          EOF
+          # Una sola: la de antes se borra (con su etiqueta) y se publica la nueva.
+          gh release delete fantastic-launcher --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes 2>/dev/null || true
+          gh release create fantastic-launcher --repo "$GITHUB_REPOSITORY" --latest --target "$GITHUB_SHA" \
+            --title "Fantastic Launcher (${GITHUB_SHA:0:7})" --notes-file notas.md \
+            "dist/FantasticLauncher.exe#Fantastic Launcher para Windows" dist/FantasticLauncher.exe.sha256
+          gh release view fantastic-launcher --repo "$GITHUB_REPOSITORY" --json tagName,assets --jq '{tagName, assets: [.assets[].name]}'
+
