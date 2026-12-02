@@ -2174,7 +2174,10 @@ mod tests {
                    void main() { fade = abs(mc_chunkFade); gl_Position = ftransform(); }\n";
         let fsh = "#version 330 compatibility\nin float fade;\n\
                    void main() { gl_FragColor = vec4(fade); }\n";
-        let p = program(&[("composite.vsh", vsh), ("composite.fsh", fsh)], Target::Window);
+        let p = program(
+            &[("composite.vsh", vsh), ("composite.fsh", fsh)],
+            Target::Window,
+        );
         assert!(p.is_ok(), "{:?}", p.err());
     }
 

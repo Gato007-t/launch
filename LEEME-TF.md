@@ -284,7 +284,10 @@ Kappa tampoco [...] me faltó el Super Duper Vanilla [...] pon todos esos shader
   una llamada `void` en el operador coma, que naga rechazaba (`third_party/naga`, `front/glsl/context.rs`).
 - **Eclipse (zip de GitHub)**: su carpeta `shaders` va dentro de otra; Iris la busca dentro y ahora nosotros también
   (`pack.rs`, `shaders_folder`, y la lista de packs). Sus entidades y bloques leen `mc_chunkFade` (Iris): fuera del
-  terreno vale 1. Su terreno usa **teselación**, que wgpu no tiene: ese programa se salta (el de Modrinth no la usa).
+  terreno vale 1. Su terreno usa teselación, que wgpu no tiene, pero el pack la apaga él mismo donde no la hay
+  (`iext.tessellation.gbuffers_terrain=false`, también `iext.geometry.*`): ahora se respeta (`post.rs`, `stage_off`) y
+  el terreno se dibuja sin ella; se ve bien. El «Eclipse» de Modrinth es otro pack (EclipseLite rehecho): fuera de la
+  lista de probados; el de verdad (un edit de Bliss, derechos reservados) se baja de su GitHub.
 - **Launcher, pestaña Shaders**: primero los 13 probados (`web::SHADERS_PROBADOS`, con sello «Probado»), después lo
   más descargado. SEUS no está en Modrinth y su licencia no deja repartirlo: tarjeta con su web y la carpeta.
 

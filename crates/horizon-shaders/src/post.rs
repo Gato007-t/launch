@@ -1427,14 +1427,19 @@ impl Loader<'_> {
         ) {
             return None;
         }
-        let tessellated = self.pack.exists(&path("tcs")) || self.pack.exists(&path("tes"));
+        // A pack can turn a program's tessellation or geometry stage off for loaders without it
+        // (`iext.tessellation.<program>=false`, Eclipse): the program then draws without it.
+        let tessellated = (self.pack.exists(&path("tcs")) || self.pack.exists(&path("tes")))
+            && !stage_off(self.properties, self.folder, "tessellation", &name);
         if tessellated {
             self.post.notes.push(format!(
                 "{name}: uses a tessellation stage (unsupported); skipped"
             ));
             return None;
         }
-        if self.pack.exists(&path("gsh")) {
+        if self.pack.exists(&path("gsh"))
+            && !stage_off(self.properties, self.folder, "geometry", &name)
+        {
             let Some(inputs) = self.geometry.clone() else {
                 self.post.notes.push(format!(
                     "{name}: uses a geometry stage (supported for the shadow pass's terrain and entities only); skipped"
@@ -1768,6 +1773,19 @@ fn located(pp: &Preprocessed, list: &[crate::preprocess::Diagnostic]) -> Vec<Str
 
 /// `program.<name>.enabled` (or `program.<folder>/<name>.enabled`): a boolean expression over
 /// switch options (3.3): those on by default (8.1) and the defined macros.
+/// Iris's `iext.<stage>.<program> = false` (`stage`: `tessellation` or `geometry`): the pack's
+/// own switch for drawing the program without that stage, which Eclipse sets where a loader
+/// doesn't offer it.
+fn stage_off(properties: &Properties, folder: &str, stage: &str, name: &str) -> bool {
+    [
+        format!("iext.{stage}.{folder}/{name}"),
+        format!("iext.{stage}.{name}"),
+    ]
+    .iter()
+    .find_map(|k| properties.get(k))
+    .is_some_and(|v| v.trim() == "false")
+}
+
 fn enabled(
     properties: &Properties,
     folder: &str,
@@ -2568,6 +2586,45 @@ blend.composite1.colortex3 = ONE ONE ONE ONE
                 ("composite1", None, 0),
                 ("composite2", None, 0),
             ]
+        );
+    }
+
+    /// Eclipse's `iext.tessellation.gbuffers_terrain=false`: where the pack turns a program's
+    /// tessellation or geometry stage off, the program loads with its vertex and fragment stages.
+    #[test]
+    fn a_pack_can_turn_a_programs_tessellation_and_geometry_off() {
+        let pack = Pack::from_zip_bytes(
+            "t",
+            zip(&[
+                ("shaders/composite.vsh", VSH),
+                ("shaders/composite.fsh", FSH),
+                ("shaders/composite.tcs", "x"),
+                ("shaders/composite.tes", "x"),
+                ("shaders/composite1.vsh", VSH),
+                ("shaders/composite1.fsh", FSH),
+                ("shaders/composite1.gsh", "x"),
+                ("shaders/final.vsh", VSH),
+                ("shaders/final.fsh", FSH),
+            ]),
+        )
+        .unwrap();
+        let properties = Properties::parse(
+            "iext.tessellation.composite=false\niext.geometry.composite1 = false\n",
+            &Macros::default(),
+        );
+        let post = load_post(
+            &pack,
+            "",
+            &properties,
+            &Macros::standard(),
+            &GameInputs::default(),
+        );
+        let names: Vec<&str> = post.programs.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(
+            names,
+            ["composite", "composite1", "final"],
+            "{:?}",
+            post.notes
         );
     }
 

@@ -195,7 +195,7 @@ pub struct Paquete {
 
 /// Los shaders de Modrinth que Fantastic Edition probó en el juego, en el orden en que salen
 /// primero en la pestaña Shaders (antes de lo más descargado).
-pub const SHADERS_PROBADOS: [&str; 13] = [
+pub const SHADERS_PROBADOS: [&str; 12] = [
     "complementary-reimagined",
     "complementary-unbound",
     "photon-shader",
@@ -203,7 +203,6 @@ pub const SHADERS_PROBADOS: [&str; 13] = [
     "super-duper-vanilla",
     "nostalgia-shader",
     "kappa-shader",
-    "eclipseshaders",
     "solas-shader",
     "bliss-shader",
     "rethinking-voxels",
