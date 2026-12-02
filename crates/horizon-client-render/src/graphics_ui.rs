@@ -743,34 +743,34 @@ fn description(
             match out.dlss_g {
                 None => "This build of the game has no NVIDIA DLSS Frame Generation.",
                 Some(R::NotStarted) => {
-                    "DLSS Frame Generation starts with the game, on Vulkan: restart the game after \
-                     choosing it. It is off until then."
+                    "DLSS Frame Generation starts with the game, on Vulkan: restart the game \
+                     after choosing it."
                 }
                 Some(R::Missing) => {
-                    "NVIDIA's Streamline files aren't beside the game: reinstall the game to get \
+                    "NVIDIA's Streamline files aren't beside the game: reinstall it to get \
                      DLSS Frame Generation."
                 }
                 Some(R::Unsupported) => {
-                    "DLSS Frame Generation needs a GeForce RTX 40 or 50, a recent NVIDIA driver and \
-                     hardware-accelerated GPU scheduling on in Windows."
+                    "DLSS Frame Generation needs a GeForce RTX 40 or 50, a recent driver and \
+                     hardware GPU scheduling on in Windows."
                 }
                 Some(R::Running {
                     problem: Some(_), ..
                 }) => {
-                    "The NVIDIA driver holds DLSS Frame Generation back for now: the window is too \
-                     small or the picture's format isn't one it takes."
+                    "The NVIDIA driver holds DLSS Frame Generation back for now: the window is \
+                     too small, or its format isn't taken."
                 }
                 Some(R::Running { max, .. }) if max <= 1 && chosen > 1 => {
-                    "Your GeForce makes one frame per real one at most (x2); x3 and x4 need a GeForce \
-                     RTX 50. It runs at x2."
+                    "Your GeForce makes x2 at most: x3 and x4 need a GeForce RTX 50. DLSS \
+                     Frame Generation runs at x2."
                 }
                 Some(R::Running { max, .. }) if chosen > max => {
-                    "Your GeForce makes fewer frames than this: DLSS Frame Generation runs at the most \
-                     it makes."
+                    "Your GeForce makes fewer frames than this: DLSS Frame Generation runs at \
+                     the most it can."
                 }
                 Some(R::Running { .. }) => {
-                    "NVIDIA DLSS Frame Generation is running: your GeForce RTX makes the extra \
-                     frames, with Reflex. VSync stays off while it runs."
+                    "NVIDIA DLSS Frame Generation is running on your GeForce RTX, with Reflex. \
+                     VSync stays off meanwhile."
                 }
             }
         }
@@ -780,12 +780,12 @@ fn description(
         {
             match out.dlss {
                 Some(true) => {
-                    "NVIDIA DLSS is running: AI upscaling on your GeForce RTX's Tensor Cores. \
-                     Upscaling picks its mode; Native is DLAA."
+                    "NVIDIA DLSS is running on your GeForce RTX's Tensor Cores. Upscaling \
+                     picks its mode; Native is DLAA."
                 }
                 Some(false) => {
-                    "DLSS isn't running: it needs a GeForce RTX, Vulkan as the graphics API, and \
-                     a restart of the game after choosing it. TAA runs meanwhile."
+                    "DLSS isn't running: it needs a GeForce RTX, Vulkan and a restart after \
+                     choosing it. TAA runs meanwhile."
                 }
                 None => "This build of the game has no DLSS: TAA runs.",
             }
@@ -793,21 +793,21 @@ fn description(
         // Which API draws now, and that a change waits for the next start: the picture is the
         // same in all of them, so nothing on screen changes when the setting does.
         (Item::Horizon(H::GraphicsApi), _) if s.horizon.api != s.startup_api => {
-            "Applies when you restart the game: until then it keeps the API it started with. \
-             The picture looks the same in every API; speed and driver support differ."
+            "Applies when you restart the game; until then it keeps its API. The picture is \
+             the same in every API: speed and driver support differ."
         }
         (Item::Horizon(H::GraphicsApi), _) => match out.backend {
             Some(wgpu::Backend::Vulkan) => {
-                "In use: Vulkan. A change applies when you restart the game; the picture looks \
-                 the same, speed and driver support differ. F3 shows the API in use."
+                "In use: Vulkan. A change applies when you restart the game. The picture is \
+                 the same in every API: speed and driver support differ."
             }
             Some(wgpu::Backend::Dx12) => {
-                "In use: DirectX 12. A change applies when you restart the game; the picture \
-                 looks the same, speed and driver support differ. F3 shows the API in use."
+                "In use: DirectX 12. A change applies when you restart the game. The picture \
+                 is the same in every API: speed and driver support differ."
             }
             Some(wgpu::Backend::Gl) => {
-                "In use: OpenGL. A change applies when you restart the game; the picture looks \
-                 the same, speed and driver support differ. F3 shows the API in use."
+                "In use: OpenGL. A change applies when you restart the game. The picture is \
+                 the same in every API: speed and driver support differ."
             }
             _ => text,
         },
@@ -1620,6 +1620,10 @@ impl Screen for GraphicsScreen {
     type Row = Item;
     fn title(&self) -> &'static str {
         TITLE
+    }
+    /// Three lines: what a graphics API, DLSS or frame generation is doing takes more than two.
+    fn note_lines(&self) -> usize {
+        3
     }
     /// The rows read the settings, and what the device and display offer.
     fn stamp(&self, s: &Settings) -> u64 {
