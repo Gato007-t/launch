@@ -142,6 +142,23 @@ impl DisplayValues {
     }
 }
 
+/// NVIDIA DLSS Frame Generation on a renderer, as the settings tell it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FrameGenerationReport {
+    /// Not started with the game: a DLSS mode chosen after it started, or not on Vulkan.
+    NotStarted,
+    /// NVIDIA's Streamline DLLs aren't beside the game.
+    Missing,
+    /// The GPU, its driver or Windows can't run it.
+    Unsupported,
+    /// Running: up to `max` made frames per real one on this GPU (1: x2), and what stops it
+    /// for now, if anything.
+    Running {
+        max: u32,
+        problem: Option<&'static str>,
+    },
+}
+
 /// One renderer's output as applied, with what its destination offers and reports.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct EffectiveOutput {
@@ -181,6 +198,9 @@ pub struct EffectiveOutput {
     pub(crate) backend: Option<wgpu::Backend>,
     /// NVIDIA DLSS on this renderer (`Renderer::dlss_status`): `None` in a build without it.
     pub(crate) dlss: Option<bool>,
+    /// NVIDIA DLSS Frame Generation on this renderer (`Renderer::dlss_g_status`): `None` in a
+    /// build without it.
+    pub(crate) dlss_g: Option<FrameGenerationReport>,
 }
 
 /// What a renderer's ray tracing is to a shader pack with `[ray_tracing]` (spec #16011 item 5).
@@ -227,6 +247,7 @@ impl EffectiveOutput {
         rays: None,
         backend: None,
         dlss: None,
+        dlss_g: None,
     };
     /// This output while a shader pack runs (`pack`), a `shaders/` one or one of Horizon's
     /// own: it lights its world itself, and Horizon lifts nothing.
@@ -368,6 +389,7 @@ pub(crate) fn resolve_output(
         rays: None,
         backend: None,
         dlss: None,
+        dlss_g: None,
     }
 }
 

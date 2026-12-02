@@ -386,26 +386,52 @@ impl FarDetail {
     }
 }
 
-/// Frame generation: a frame made between each two real ones.
+/// Frame generation: frames made between the real ones.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum FrameGeneration {
     #[default]
     Off,
     /// AMD FidelityFX Super Resolution 3.1's frame interpolation, ported to WGSL.
     Fsr31,
+    /// NVIDIA DLSS Frame Generation (`gfx/dlss_g.rs`): one, two or three made frames per real
+    /// one, as the GeForce RTX allows (x3 and x4 on an RTX 50).
+    DlssX2,
+    DlssX3,
+    DlssX4,
 }
 impl FrameGeneration {
-    pub const ALL: [FrameGeneration; 2] = [FrameGeneration::Off, FrameGeneration::Fsr31];
+    pub const ALL: [FrameGeneration; 5] = [
+        FrameGeneration::Off,
+        FrameGeneration::Fsr31,
+        FrameGeneration::DlssX2,
+        FrameGeneration::DlssX3,
+        FrameGeneration::DlssX4,
+    ];
     pub fn name(self) -> &'static str {
         match self {
             FrameGeneration::Off => "off",
             FrameGeneration::Fsr31 => "fsr3.1",
+            FrameGeneration::DlssX2 => "dlss-x2",
+            FrameGeneration::DlssX3 => "dlss-x3",
+            FrameGeneration::DlssX4 => "dlss-x4",
         }
     }
     pub fn label(self) -> &'static str {
         match self {
             FrameGeneration::Off => "Off",
             FrameGeneration::Fsr31 => "FSR 3.1",
+            FrameGeneration::DlssX2 => "DLSS x2",
+            FrameGeneration::DlssX3 => "DLSS x3",
+            FrameGeneration::DlssX4 => "DLSS x4",
+        }
+    }
+    /// Frames NVIDIA DLSS Frame Generation makes per real one in this mode: 0 outside DLSS.
+    pub fn dlss_generated(self) -> u32 {
+        match self {
+            FrameGeneration::DlssX2 => 1,
+            FrameGeneration::DlssX3 => 2,
+            FrameGeneration::DlssX4 => 3,
+            FrameGeneration::Off | FrameGeneration::Fsr31 => 0,
         }
     }
     fn parse(s: &str) -> Self {

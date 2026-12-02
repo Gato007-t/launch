@@ -51,6 +51,8 @@ uuid = { version = "1", optional = true }
 # Not used here: it makes dlss_wgpu's bindgen take prettyplease 0.3, on the syn 3 bindgen takes,
 # rather than the workspace's 0.2 on syn 2 (which doesn't build).
 prettyplease = { version = "0.3", optional = true }
+# NVIDIA DLSS Frame Generation through Streamline's DLLs (`gfx/dlss_g.rs`), with the `dlss` feature.
+horizon-streamline = { path = "../horizon-streamline", optional = true }
 miniz_oxide = "0.8"
 naga = { version = "30.0.1", features = ["wgsl-in", "glsl-in", "hlsl-out"] }
 half = "2"
@@ -89,8 +91,9 @@ test-support = []
 # The `scene_replay` example's allocator counts allocations (horizon-threads' `alloc-count`).
 alloc-count = ["horizon-threads/alloc-count"]
 # NVIDIA DLSS Super Resolution on Vulkan (`gfx/dlss.rs`): needs NVIDIA's DLSS SDK at build time
-# (`DLSS_SDK`, `VULKAN_SDK`; `.github/workflows/juego-windows.yml` downloads both).
-dlss = ["dep:dlss_wgpu", "dep:uuid", "dep:prettyplease"]
+# (`DLSS_SDK`, `VULKAN_SDK`; `.github/workflows/juego-windows.yml` downloads both). With it, DLSS
+# Frame Generation (`gfx/dlss_g.rs`), whose Streamline DLLs the game loads at run time.
+dlss = ["dep:dlss_wgpu", "dep:uuid", "dep:prettyplease", "dep:horizon-streamline"]
 
 [lints]
 workspace = true

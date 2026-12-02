@@ -609,6 +609,8 @@ impl Game<'_> {
             r.set_msaa4x(s.horizon.msaa4x);
             r.gamma = s.gamma;
             r.improved_transparency = s.improved_transparency;
+            // Before the present mode: DLSS Frame Generation keeps VSync off while it runs.
+            r.set_frame_generation(s.horizon.frame_generation);
             r.set_present_mode(s.vsync, s.horizon.present_mode);
             r.animated_textures = s.horizon.animated_textures;
             r.screenshot_quality = s.horizon.screenshot_quality;
@@ -623,9 +625,6 @@ impl Game<'_> {
             }
             let scale = super::frame_autotune::world_scale(&s.horizon, &self.dynamic_resolution);
             super::frame_autotune::apply_world_post(r, &s.horizon, scale);
-            r.set_frame_generation(
-                s.horizon.frame_generation != horizon_client::graphics::FrameGeneration::Off,
-            );
             r.set_hdr_lighting(s.horizon.hdr_look == horizon_client::graphics::HdrLook::Horizon);
             // Where it is offered (`Renderer::gpu_culling_offer`); unchanged, it does nothing.
             // Auto has it on while its measurements say so (`GpuCullingAuto`), and starts over

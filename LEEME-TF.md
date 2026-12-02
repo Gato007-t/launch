@@ -224,10 +224,36 @@ tarjetas que lo admitan [...] no quiero algo falso vende humo, quiero algo real�
   y `packaging/windows/DLSS-NOTICE.txt` junto al juego. Aquí no hay tarjeta NVIDIA: compila contra el SDK real
   (`cargo check --features dlss` con `DLSS_SDK`, `VULKAN_SDK`, `LIBCLANG_PATH`), pero la prueba en una RTX la hace el
   dueño. Si la imagen tiembla en vez de asentarse, `HORIZON_DLSS_JITTER=x|y|xy` invierte el signo de la vibración.
-- **La generación de fotogramas de NVIDIA (DLSS-G) no:** solo se da por Streamline, que intercepta la cadena de
-  presentación, y wgpu no lo permite. El SDK trae `nvngx_dlssg.dll`, pero NVIDIA no la ofrece fuera de Streamline.
+- **La generación de fotogramas de NVIDIA (DLSS-G)** llegó después, por Streamline: ver la sección siguiente.
 - `bindgen` de `dlss_wgpu` necesita `prettyplease` 0.3 (sobre syn 3); el espacio usa 0.2: la dependencia opcional
   `prettyplease = "0.3"` del feature `dlss` y el lock lo resuelven.
+
+## DLSS Frame Generation de NVIDIA, x2 / x3 / x4 (2 dic 2026, noche)
+
+El dueño, literal: «Hora de que implementes el frame gen de verdad de nvidia el x2 x3 x4, vamos paso a paso,
+adelante, no pongas peros wey.»
+
+- **Ajuste:** «Frame Generation: Off / FSR 3.1 / DLSS x2 / DLSS x3 / DLSS x4» (`frameGeneration:dlss-x2|x3|x4`,
+  `FrameGeneration::dlss_generated`: 1, 2 o 3 fotogramas inventados por cada real). Arranca con el juego, en Vulkan
+  (como DLSS). El driver dice cuántos puede (`numFramesToGenerateMax`): una RTX 40 hace x2, una RTX 50 hasta x4; si
+  se pide más de lo que puede, va al máximo y el texto del ajuste lo dice. Entre Off y x2/x3/x4 se cambia en vivo si
+  arrancó con DLSS. Mientras corre, el VSync queda apagado (DLSS-G en Vulkan no lo admite; `set_present_mode`).
+- **Streamline 2.14.16** (`crates/horizon-streamline`, el único sitio con `unsafe`): carga `sl.interposer.dll` de la
+  carpeta del juego, `slInit` antes de Vulkan (DLSS-G, Reflex y PCL), y la instancia de Vulkan de wgpu se crea con el
+  `vkGetInstanceProcAddr` del interposer (`Instance::from_raw`), así su `vkCreateDevice` añade las extensiones y la
+  cola de flujo óptico y su `vkQueuePresentKHR` muestra los fotogramas inventados. Las estructuras de las cabeceras
+  están copiadas campo a campo y sus tamaños se comprueban al compilar (`abi.rs`, medidos con clang).
+- **Cada fotograma** (`gfx/dlss_g.rs`): token de fotograma, el sueño de Reflex y los marcadores de PC Latency
+  (simulación, envío, presentación; el envío y la presentación van en el hilo principal mientras DLSS-G existe); una
+  pasada que escribe los vectores de movimiento de la cámara y la profundidad desde la del mundo (la de Horizon o el
+  `depthtex0` de un pack `shaders/`, igual que FSR); la copia del mundo sin mano ni HUD (HUD-less, para que el HUD no
+  se deforme; no con HDR); las constantes de la cámara y las etiquetas válidas hasta la presentación.
+- **Con DLSS a la vez:** la instancia de Streamline sirve también al DLSS de reescalado (`dlss::instance_shared`).
+- **El CI** baja `streamline-sdk-v2.14.16.zip` de la Release de NVIDIA, comprueba su sha256
+  (`32041e51…956b`) y mete junto al juego las 7 DLL firmadas, sus licencias y `packaging/windows/DLSS-G-NOTICE.txt`.
+- **Lo que no se pudo probar aquí:** no hay tarjeta NVIDIA ni Windows. Si no arranca, el log del juego dice por qué
+  (`target: streamline` trae el log de NVIDIA). Si el HUD tiembla o la imagen se arrastra, los vectores o la capa del
+  HUD-less son lo primero a mirar.
 
 ## Siguiente paso
 

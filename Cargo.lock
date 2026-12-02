@@ -2097,6 +2097,7 @@ dependencies = [
  "horizon-protocol",
  "horizon-shader-api",
  "horizon-shaders",
+ "horizon-streamline",
  "horizon-system",
  "horizon-theme",
  "horizon-threads",
@@ -2852,6 +2853,16 @@ dependencies = [
  "naga",
  "png",
  "zip",
+]
+
+[[package]]
+name = "horizon-streamline"
+version = "0.1.0"
+dependencies = [
+ "ash",
+ "libloading",
+ "log",
+ "wgpu",
 ]
 
 [[package]]

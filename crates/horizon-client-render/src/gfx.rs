@@ -503,6 +503,8 @@ mod flat;
 mod frame_export;
 #[cfg(feature = "dlss")]
 pub mod dlss;
+#[cfg(feature = "dlss")]
+pub mod dlss_g;
 mod frame_gen;
 pub use frame_export::{ExportFrame, FRAME_EXPORT_STALL_TIMEOUT};
 pub(crate) mod frame_targets;
@@ -519,7 +521,9 @@ mod material_animate;
 mod material_animation_tests;
 pub mod safe_start;
 pub use hdr::{Calibration as HdrCalibration, Output as HdrOutput};
-pub use output::{DisplayReading, EffectiveOutput, FrameConfiguration, FrameRequest};
+pub use output::{
+    DisplayReading, EffectiveOutput, FrameConfiguration, FrameGenerationReport, FrameRequest,
+};
 
 pub mod block_light;
 mod custom_sky;
@@ -1936,6 +1940,9 @@ pub struct Renderer {
     dlss_pending: Vec<wgpu::CommandBuffer>,
     /// A shader pack's picture at its rendered size, for DLSS to upscale (`pack_dlss_color`).
     dlss_color: Option<([u32; 2], wgpu::TextureView)>,
+    /// NVIDIA DLSS Frame Generation, when the device was opened for it (`gfx/dlss_g.rs`).
+    #[cfg(feature = "dlss")]
+    dlss_g: Option<dlss_g::DlssG>,
     /// The entities' texture atlas (`entity_group`'s), for frame generation's motion.
     entity_atlas: wgpu::TextureView,
     /// HDR output (Horizon setting): `Some` while the swapchain is HDR.
@@ -2577,6 +2584,10 @@ impl Renderer {
                     // DLSS opens its own Vulkan instance and device (`gfx/dlss.rs`).
                     #[cfg(feature = "dlss")]
                     dlss::set_wanted(settings.upscaler == crate::graphics::Upscaler::Dlss);
+                    // DLSS Frame Generation makes Vulkan's instance through Streamline
+                    // (`gfx/dlss_g.rs`).
+                    #[cfg(feature = "dlss")]
+                    dlss_g::set_wanted(settings.frame_generation.dlss_generated() > 0);
                     open_device(&window, offscreen, api, request.needs(layers)).await?
                 }
             }
@@ -4613,6 +4624,12 @@ impl Renderer {
         // DLSS on this device, when it was opened for it (`gfx/dlss.rs`).
         #[cfg(feature = "dlss")]
         let dlss_state = dlss::Dlss::new(&device, &adapter);
+        // DLSS Frame Generation on this device, when its instance was made for it.
+        #[cfg(feature = "dlss")]
+        let dlss_g_state = dlss_g::DlssG::new(&device, &adapter).map(|mut d| {
+            d.wanted = settings.frame_generation.dlss_generated();
+            d
+        });
         Ok(Self {
             msaa,
             display: None,
@@ -4859,6 +4876,8 @@ impl Renderer {
             dlss_on: settings.upscaler == crate::graphics::Upscaler::Dlss,
             dlss_pending: Vec::new(),
             dlss_color: None,
+            #[cfg(feature = "dlss")]
+            dlss_g: dlss_g_state,
             entity_atlas: atlas_view.clone(),
             hdr: None,
             hdr_lighting_setting: true,
@@ -5221,6 +5240,20 @@ impl Renderer {
     pub fn set_present_mode(&mut self, vsync: bool, mode: crate::graphics::PresentMode) {
         use crate::graphics::PresentMode as P;
         use crate::window::{PresentMode, chosen_present_mode};
+        // DLSS Frame Generation on Vulkan presents without VSync (NVIDIA's DLSS-G guide, 22.0):
+        // the made frames are paced by the driver.
+        #[cfg(feature = "dlss")]
+        let (vsync, mode) = match &self.dlss_g {
+            Some(dlss_g) if dlss_g.needs_vsync_off() => (
+                false,
+                if matches!(mode, P::Fifo) {
+                    P::Auto
+                } else {
+                    mode
+                },
+            ),
+            _ => (vsync, mode),
+        };
         let supported: Vec<PresentMode> = self
             .present_modes
             .iter()
@@ -6589,6 +6622,7 @@ impl Renderer {
             msaa: self.msaa_offered(),
             backend: Some(self.info.backend),
             dlss: self.dlss_status(),
+            dlss_g: self.dlss_g_status(),
             ..self.output_with_rays()
         }
     }
@@ -6802,12 +6836,56 @@ impl Renderer {
             .show_upscaled(encoder, screen, &group, self.own_timing.as_mut());
     }
 
-    /// Frame generation on or off (FSR 3.1's frame interpolation).
-    pub fn set_frame_generation(&mut self, on: bool) {
-        if !on {
+    /// Frame generation: FSR 3.1's frame interpolation, NVIDIA DLSS Frame Generation (on a device
+    /// opened for it at the start, `gfx/dlss_g.rs`) or off.
+    pub fn set_frame_generation(&mut self, mode: crate::graphics::FrameGeneration) {
+        let fsr = mode == crate::graphics::FrameGeneration::Fsr31;
+        if !fsr {
             self.frame_gen.stop();
         }
-        self.frame_gen.on = on;
+        self.frame_gen.on = fsr;
+        #[cfg(feature = "dlss")]
+        if let Some(dlss_g) = &mut self.dlss_g {
+            dlss_g.wanted = mode.dlss_generated();
+        }
+    }
+    /// NVIDIA DLSS Frame Generation on this renderer: `None` in a build without it.
+    pub fn dlss_g_status(&self) -> Option<FrameGenerationReport> {
+        #[cfg(feature = "dlss")]
+        {
+            Some(match &self.dlss_g {
+                Some(dlss_g) => dlss_g.report(),
+                None => dlss_g::not_running(),
+            })
+        }
+        #[cfg(not(feature = "dlss"))]
+        None
+    }
+    /// Whether this frame hands DLSS Frame Generation its inputs: a DLSS mode on a window, not the
+    /// title screen or a recording.
+    fn dlss_g_frame(&self, frame: &Frame) -> bool {
+        #[cfg(feature = "dlss")]
+        {
+            self.dlss_g.as_ref().is_some_and(|d| d.wanted > 0)
+                && self.surface.is_some()
+                && !frame.title
+                && self.frame_export.is_none()
+        }
+        #[cfg(not(feature = "dlss"))]
+        {
+            let _ = frame;
+            false
+        }
+    }
+    /// DLSS Frame Generation runs on this renderer: Reflex's markers go around each frame's
+    /// submission and present, on this thread.
+    fn dlss_g_on(&self) -> bool {
+        #[cfg(feature = "dlss")]
+        {
+            self.dlss_g.is_some() && self.surface.is_some()
+        }
+        #[cfg(not(feature = "dlss"))]
+        false
     }
     /// `upscale`: output pixels per rendered pixel, for TAA to rebuild (1: native).
     /// `sharpness`: how much TAA's upscaled picture is sharpened, 0..=1.
@@ -8020,6 +8098,15 @@ impl Renderer {
         if !fg {
             self.frame_gen.stop();
         }
+        // NVIDIA DLSS Frame Generation (`gfx/dlss_g.rs`): the simulation before this frame ended,
+        // for Reflex. Its inputs are made this frame unless it is the title screen or a recording.
+        #[cfg(feature = "dlss")]
+        if self.surface.is_some()
+            && let Some(dlss_g) = &mut self.dlss_g
+        {
+            dlss_g.begin();
+        }
+        let dlss_g_frame = self.dlss_g_frame(frame);
         // Waits for the submit thread since the last frame's present (this frame's uploads).
         let queued = self.queue.take_waited();
         let acquire = Instant::now();
@@ -9420,7 +9507,7 @@ impl Renderer {
         let scaled = self.world_post.prepare(
             &self.device,
             [self.config.width, self.config.height],
-            pack_reads_world || fg || msaa_on,
+            pack_reads_world || fg || msaa_on || dlss_g_frame,
             pack_post,
         );
         // GameRenderer.useImprovedTransparency. A shader pack keeps its own
@@ -12047,6 +12134,54 @@ impl Renderer {
             hand_drawn: !pack_draws_hand,
             hand_view_proj,
         };
+        // DLSS Frame Generation's inputs, before the hand and HUD: depth and motion vectors from
+        // the world's depth (a shader pack's own), the world as shown, and the camera.
+        #[cfg(feature = "dlss")]
+        if self.surface.is_some()
+            && let Some(dlss_g) = &mut self.dlss_g
+        {
+            let view = views.primary();
+            let camera = dlss_g::Camera {
+                projection: view.projection,
+                view: pose * view.view,
+                position: frame.camera,
+                jitter_clip: self.world_post.jitter_clip(),
+                jitter_pixels: self.world_post.jitter_pixels(),
+                near: NEAR_PLANE,
+                far: frame.depth_far,
+                fov_y: frame.fov_degrees.to_radians(),
+                aspect: view.aspect,
+            };
+            if dlss_g_frame {
+                let pack_depth = match &self.pack_post {
+                    Some((_, Some(post))) if pack_post => post.scene_depth(),
+                    _ => None,
+                };
+                let depth = pack_depth
+                    .map(|depth| (depth, true))
+                    .or_else(|| scaled.as_ref().map(|(_, depth)| (depth, false)));
+                match depth {
+                    Some((depth, pack)) => {
+                        dlss_g.inputs(
+                            &self.device,
+                            &self.queue,
+                            &mut encoder,
+                            depth,
+                            pack,
+                            &camera,
+                        );
+                    }
+                    None => dlss_g.skipped(),
+                }
+                // With HDR output the frame holds light the screen never gets as such.
+                if self.hdr.is_none() {
+                    dlss_g.hudless(&self.device, &mut encoder, &target_texture);
+                }
+            } else {
+                dlss_g.skipped();
+            }
+            dlss_g.hand_over(&camera);
+        }
         let readback =
             self.draw_overlay(&mut encoder, frame, &view_target, &target_texture, &overlay);
         if culling && let Some(cull) = &mut self.cull {
@@ -12172,6 +12307,8 @@ impl Renderer {
             && self.hdr_marker.is_none()
             // DLSS's commands go in this submission, ahead of the frame's (`finish_world`).
             && self.dlss_pending.is_empty()
+            // DLSS Frame Generation's latency markers go around this thread's submit and present.
+            && !self.dlss_g_on()
             && (surface_frame.is_none() || self.config.present_mode != wgpu::PresentMode::Fifo)
         {
             let offscreen = surface_frame.is_none();
@@ -12255,6 +12392,12 @@ impl Renderer {
             self.queue
                 .submit(copies.into_iter().chain(dlss).chain([commands]))
         });
+        #[cfg(feature = "dlss")]
+        if self.surface.is_some()
+            && let Some(dlss_g) = &mut self.dlss_g
+        {
+            dlss_g.submitted();
+        }
         if exporting && export_result.is_ok() {
             export_result = self
                 .frame_export
@@ -12335,7 +12478,16 @@ impl Renderer {
             if first_frame {
                 startup_step(format_args!("presenting the first frame"));
             }
+            // Streamline's present shows DLSS-G's made frames ahead of this one.
+            #[cfg(feature = "dlss")]
+            if let Some(dlss_g) = &mut self.dlss_g {
+                dlss_g.presenting();
+            }
             self.queue.present(surface_frame);
+            #[cfg(feature = "dlss")]
+            if let Some(dlss_g) = &mut self.dlss_g {
+                dlss_g.presented();
+            }
             if self.hdr.is_some()
                 && let Some(marker) = self.hdr_marker.take()
             {

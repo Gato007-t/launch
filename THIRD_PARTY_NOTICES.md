@@ -181,6 +181,17 @@ v310.9.1 is downloaded when the game is built and never committed; only `nvngx_d
 the game, with NVIDIA's licence (`NVIDIA-DLSS-LICENSE.txt`) and `packaging/windows/DLSS-NOTICE.txt`.
 NVIDIA, GeForce RTX and DLSS are trademarks of NVIDIA Corporation.
 
+## NVIDIA Streamline (DLSS Frame Generation, Reflex)
+
+With Frame Generation set to DLSS x2, x3 or x4, the Windows build runs NVIDIA DLSS Frame Generation
+through [NVIDIA Streamline](https://github.com/NVIDIA-RTX/Streamline) 2.14.16, MIT
+(`crates/horizon-streamline`, which mirrors the C ABI of its headers, and
+`crates/horizon-client-render/src/gfx/dlss_g.rs`). Its signed DLLs (`sl.interposer.dll`, `sl.common.dll`,
+`sl.dlss_g.dll`, `sl.reflex.dll`, `sl.pcl.dll`, `nvngx_dlssg.dll`, `NvLowLatencyVk.dll`) come from
+NVIDIA's release when the game is built, are never committed, and ship beside the game with their
+licences and `packaging/windows/DLSS-G-NOTICE.txt`. NVIDIA, GeForce RTX, DLSS and Reflex are
+trademarks of NVIDIA Corporation.
+
 ## Iris Shaders (compatibility, no code)
 
 Fantastic Edition's shader pack loader says it is compatible with

@@ -244,7 +244,6 @@
   "Shadow Cache": "Caché de sombras",
   "Sharpens the upscaled picture. Higher: crisper edges, more shimmer.": "Aumenta la nitidez de la imagen reescalada. Más alto: bordes más nítidos y más parpadeo.",
   "Show the buttons for what you can do, while you play with a controller.": "Muestra los botones de lo que puedes hacer mientras juegas con mando.",
-  "Shows a made-up frame between each two real ones: smoother, a little more lag.": "Muestra un fotograma inventado entre cada dos reales: más fluido, algo más de latencia.",
   "Shows attack cooldown.": "Muestra el enfriamiento del ataque.",
   "Shows only what you can do with what you're looking at, and the main inventory buttons.": "Muestra solo lo que puedes hacer con lo que estás mirando y los botones principales del inventario.",
   "Shows the buttons of the controller you're using.": "Muestra los botones del mando que estás usando.",
@@ -1056,5 +1055,14 @@
   "DLSS isn't running: it needs a GeForce RTX, Vulkan as the graphics API, and a restart of the game after choosing it. TAA runs meanwhile.": "DLSS no está funcionando: necesita una GeForce RTX, Vulkan como API de gráficos y reiniciar el juego después de elegirlo. Mientras tanto funciona TAA.",
   "This build of the game has no DLSS: TAA runs.": "Esta versión del juego no trae DLSS: funciona TAA.",
   "TAA, or NVIDIA DLSS on a GeForce RTX with Vulkan. DLSS starts with the game.": "TAA, o NVIDIA DLSS en una GeForce RTX con Vulkan. DLSS arranca con el juego.",
-  "Reuses the shadow map while sun and view hold still: wind-blown shadows step.": "Reutiliza el mapa de sombras si el sol y la vista no se mueven: las sombras con viento van a saltos."
+  "Reuses the shadow map while sun and view hold still: wind-blown shadows step.": "Reutiliza el mapa de sombras si el sol y la vista no se mueven: las sombras con viento van a saltos.",
+  "FSR 3.1 on any GPU; DLSS x2 to x4 on a GeForce RTX with Vulkan, from the start.": "FSR 3.1 en cualquier GPU; DLSS x2 a x4 en una GeForce RTX con Vulkan, desde el inicio.",
+  "This build of the game has no NVIDIA DLSS Frame Generation.": "Esta versión del juego no trae NVIDIA DLSS Frame Generation.",
+  "DLSS Frame Generation starts with the game, on Vulkan: restart the game after choosing it. It is off until then.": "DLSS Frame Generation arranca con el juego, en Vulkan: reinicia el juego después de elegirlo. Hasta entonces está apagado.",
+  "NVIDIA's Streamline files aren't beside the game: reinstall the game to get DLSS Frame Generation.": "Los archivos de NVIDIA Streamline no están junto al juego: reinstala el juego para tener DLSS Frame Generation.",
+  "DLSS Frame Generation needs a GeForce RTX 40 or 50, a recent NVIDIA driver and hardware-accelerated GPU scheduling on in Windows.": "DLSS Frame Generation necesita una GeForce RTX 40 o 50, un driver de NVIDIA reciente y la programación de GPU acelerada por hardware activada en Windows.",
+  "The NVIDIA driver holds DLSS Frame Generation back for now: the window is too small or the picture's format isn't one it takes.": "El driver de NVIDIA frena DLSS Frame Generation por ahora: la ventana es demasiado pequeña o el formato de la imagen no es uno que acepte.",
+  "Your GeForce makes one frame per real one at most (x2); x3 and x4 need a GeForce RTX 50. It runs at x2.": "Tu GeForce hace como mucho un fotograma por cada real (x2); x3 y x4 necesitan una GeForce RTX 50. Funciona en x2.",
+  "Your GeForce makes fewer frames than this: DLSS Frame Generation runs at the most it makes.": "Tu GeForce hace menos fotogramas que estos: DLSS Frame Generation funciona con los máximos que hace.",
+  "NVIDIA DLSS Frame Generation is running: your GeForce RTX makes the extra frames, with Reflex. VSync stays off while it runs.": "NVIDIA DLSS Frame Generation está funcionando: tu GeForce RTX hace los fotogramas extra, con Reflex. El VSync queda apagado mientras funciona."
 }

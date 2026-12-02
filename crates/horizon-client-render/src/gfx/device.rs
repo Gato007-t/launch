@@ -559,17 +559,19 @@ async fn open_backend(
             dx12_compiler,
         ))
     };
-    // With DLSS chosen, Vulkan's instance carries NGX's extensions (`gfx/dlss.rs`).
+    // With DLSS Frame Generation chosen, Vulkan's instance is made through NVIDIA Streamline
+    // (`gfx/dlss_g.rs`); with DLSS alone, it carries NGX's extensions (`gfx/dlss.rs`).
     #[cfg(feature = "dlss")]
-    let dlss_instance = super::dlss::instance(
-        backends,
-        &instance_descriptor(
+    let dlss_instance = {
+        let descriptor = instance_descriptor(
             backends,
             Some(window),
             allow_nonconformant,
             wgpu::Dx12Compiler::Fxc,
-        ),
-    );
+        );
+        super::dlss_g::instance(backends, &descriptor)
+            .or_else(|| super::dlss::instance(backends, &descriptor))
+    };
     #[cfg(not(feature = "dlss"))]
     let dlss_instance: Option<wgpu::Instance> = None;
     let instance = dlss_instance.unwrap_or_else(|| open(wgpu::Dx12Compiler::Fxc));

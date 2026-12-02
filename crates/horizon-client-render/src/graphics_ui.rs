@@ -402,7 +402,7 @@ pub fn rows() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
                         h(
                             H::FrameGeneration,
                             Medium,
-                            "Shows a made-up frame between each two real ones: smoother, a little more lag.",
+                            "FSR 3.1 on any GPU; DLSS x2 to x4 on a GeForce RTX with Vulkan, from the start.",
                         ),
                     ],
                 ),
@@ -734,6 +734,44 @@ fn description(
     text: &'static str,
 ) -> &'static str {
     match (item, setup(s, out)) {
+        // Whether DLSS Frame Generation runs, and why not.
+        (Item::Horizon(H::FrameGeneration), _) if s.horizon.frame_generation.dlss_generated() > 0 => {
+            use crate::gfx::FrameGenerationReport as R;
+            let chosen = s.horizon.frame_generation.dlss_generated();
+            match out.dlss_g {
+                None => "This build of the game has no NVIDIA DLSS Frame Generation.",
+                Some(R::NotStarted) => {
+                    "DLSS Frame Generation starts with the game, on Vulkan: restart the game after \
+                     choosing it. It is off until then."
+                }
+                Some(R::Missing) => {
+                    "NVIDIA's Streamline files aren't beside the game: reinstall the game to get \
+                     DLSS Frame Generation."
+                }
+                Some(R::Unsupported) => {
+                    "DLSS Frame Generation needs a GeForce RTX 40 or 50, a recent NVIDIA driver and \
+                     hardware-accelerated GPU scheduling on in Windows."
+                }
+                Some(R::Running {
+                    problem: Some(_), ..
+                }) => {
+                    "The NVIDIA driver holds DLSS Frame Generation back for now: the window is too \
+                     small or the picture's format isn't one it takes."
+                }
+                Some(R::Running { max, .. }) if max <= 1 && chosen > 1 => {
+                    "Your GeForce makes one frame per real one at most (x2); x3 and x4 need a GeForce \
+                     RTX 50. It runs at x2."
+                }
+                Some(R::Running { max, .. }) if chosen > max => {
+                    "Your GeForce makes fewer frames than this: DLSS Frame Generation runs at the most \
+                     it makes."
+                }
+                Some(R::Running { .. }) => {
+                    "NVIDIA DLSS Frame Generation is running: your GeForce RTX makes the extra \
+                     frames, with Reflex. VSync stays off while it runs."
+                }
+            }
+        }
         // Whether DLSS runs, and why not.
         (Item::Horizon(H::Upscaler), _)
             if s.horizon.upscaler == crate::graphics::Upscaler::Dlss =>

@@ -173,6 +173,31 @@ jobs:
             echo "VULKAN_SDK=$(cygpath -m "$RUNNER_TEMP/Vulkan-Headers")"
             echo "LIBCLANG_PATH=C:/Program Files/LLVM/bin"
           } >> "$GITHUB_ENV"
+      # NVIDIA DLSS Frame Generation (crates/horizon-streamline, gfx/dlss_g.rs): las DLL firmadas de Streamline
+      # v2.14.16 de la Release de NVIDIA, con su huella comprobada. Nunca se suben al repositorio; van al juego con
+      # sus licencias en «Empaquetar». No hacen falta para compilar: el juego las carga al arrancar.
+      - name: Streamline de NVIDIA (DLSS Frame Generation)
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/streamline.zip" \
+            https://github.com/NVIDIA-RTX/Streamline/releases/download/v2.14.16/streamline-sdk-v2.14.16.zip
+          mkdir -p "$RUNNER_TEMP/streamline"
+          python - "$RUNNER_TEMP/streamline.zip" "$RUNNER_TEMP/streamline" <<'EOF'
+          import hashlib, os, shutil, sys, zipfile
+          with open(sys.argv[1], "rb") as f:
+              digest = hashlib.sha256(f.read()).hexdigest()
+          if digest != "32041e51db0cab709a271b72a352281b690c2abbd669a827809401a5dd23956b":
+              sys.exit(f"::error::streamline-sdk-v2.14.16.zip no es el esperado (sha256 {digest})")
+          wanted = [f"bin/x64/{n}" for n in ("sl.interposer.dll", "sl.common.dll", "sl.dlss_g.dll",
+                    "nvngx_dlssg.dll", "sl.reflex.dll", "sl.pcl.dll", "NvLowLatencyVk.dll",
+                    "nvngx_dlss.license.txt", "reflex.license.txt")] + ["license.txt", "3rd-party-licenses.md"]
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              for name in wanted:
+                  with z.open(name) as src, open(os.path.join(sys.argv[2], os.path.basename(name)), "wb") as dst:
+                      shutil.copyfileobj(src, dst)
+          EOF
+          ls -l "$RUNNER_TEMP/streamline"
+          echo "STREAMLINE=$(cygpath -m "$RUNNER_TEMP/streamline")" >> "$GITHUB_ENV"
       - name: Compilar el juego, horizon-ctl, horizon-prepare y horizon-server
         run: |
           cargo build --release --locked -p horizon-official --bin horizon-official -p horizon-client-lib \
@@ -256,6 +281,16 @@ jobs:
           cp "$DLSS_SDK/lib/Windows_x86_64/rel/nvngx_dlss.dll" dist/horizon-windows-x64/
           cp "$DLSS_SDK/LICENSE.txt" dist/horizon-windows-x64/NVIDIA-DLSS-LICENSE.txt
           cp packaging/windows/DLSS-NOTICE.txt dist/horizon-windows-x64/
+          # DLSS Frame Generation de NVIDIA: Streamline y sus plugins firmados, sus licencias y el aviso.
+          for dll in sl.interposer.dll sl.common.dll sl.dlss_g.dll nvngx_dlssg.dll sl.reflex.dll sl.pcl.dll \
+                     NvLowLatencyVk.dll; do
+            cp "$STREAMLINE/$dll" dist/horizon-windows-x64/
+          done
+          cp "$STREAMLINE/license.txt" dist/horizon-windows-x64/NVIDIA-STREAMLINE-LICENSE.txt
+          cp "$STREAMLINE/3rd-party-licenses.md" dist/horizon-windows-x64/NVIDIA-STREAMLINE-THIRD-PARTY-LICENSES.md
+          cp "$STREAMLINE/nvngx_dlss.license.txt" dist/horizon-windows-x64/NVIDIA-DLSS-G-LICENSE.txt
+          cp "$STREAMLINE/reflex.license.txt" dist/horizon-windows-x64/NVIDIA-REFLEX-LICENSE.txt
+          cp packaging/windows/DLSS-G-NOTICE.txt dist/horizon-windows-x64/
           cd dist
           7z a -tzip horizon-windows-x64.zip horizon-windows-x64 > /dev/null
           ls -l horizon-windows-x64.zip

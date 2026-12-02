@@ -22,6 +22,7 @@ members = [
     "crates/horizon-narrator",
     "crates/horizon-threads",
     "crates/horizon-hdr",
+    "crates/horizon-streamline",
     "crates/horizon-world",
     "crates/horizon-client",
     "crates/horizon-engine-slots",

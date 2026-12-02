@@ -79,6 +79,18 @@ pub(super) fn instance(
     }
 }
 
+/// Vulkan's instance was made through NVIDIA Streamline for DLSS Frame Generation
+/// (`dlss_g::instance`), with the instance extensions NGX asks for: with DLSS chosen too, its device
+/// is opened on that instance with NGX's device extensions ([`request_device`]).
+pub(super) fn instance_shared() {
+    if wanted() {
+        *SUPPORT.lock().unwrap_or_else(|e| e.into_inner()) = Some(FeatureSupport {
+            super_resolution_supported: true,
+            ray_reconstruction_supported: false,
+        });
+    }
+}
+
 /// The device with NGX's device extensions, on an instance made by [`instance`]; `None` leaves
 /// opening to the usual path.
 pub(super) fn request_device(

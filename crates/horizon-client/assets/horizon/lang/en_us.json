@@ -720,7 +720,6 @@
   "Screenshot Quality": "Screenshot Quality",
   "F2 screenshots at this many times the game's resolution. Higher takes longer.": "F2 screenshots at this many times the game's resolution. Higher takes longer.",
   "Frame Generation": "Frame Generation",
-  "Shows a made-up frame between each two real ones: smoother, a little more lag.": "Shows a made-up frame between each two real ones: smoother, a little more lag.",
   "Shadow Cache": "Shadow Cache",
   "Shaders": "Shaders",
   "Shader packs, Horizon's and shaders/ folder ones, and their options.": "Shader packs, Horizon's and shaders/ folder ones, and their options.",
@@ -1344,5 +1343,14 @@
   "DLSS isn't running: it needs a GeForce RTX, Vulkan as the graphics API, and a restart of the game after choosing it. TAA runs meanwhile.": "DLSS isn't running: it needs a GeForce RTX, Vulkan as the graphics API, and a restart of the game after choosing it. TAA runs meanwhile.",
   "This build of the game has no DLSS: TAA runs.": "This build of the game has no DLSS: TAA runs.",
   "TAA, or NVIDIA DLSS on a GeForce RTX with Vulkan. DLSS starts with the game.": "TAA, or NVIDIA DLSS on a GeForce RTX with Vulkan. DLSS starts with the game.",
-  "Reuses the shadow map while sun and view hold still: wind-blown shadows step.": "Reuses the shadow map while sun and view hold still: wind-blown shadows step."
+  "Reuses the shadow map while sun and view hold still: wind-blown shadows step.": "Reuses the shadow map while sun and view hold still: wind-blown shadows step.",
+  "FSR 3.1 on any GPU; DLSS x2 to x4 on a GeForce RTX with Vulkan, from the start.": "FSR 3.1 on any GPU; DLSS x2 to x4 on a GeForce RTX with Vulkan, from the start.",
+  "This build of the game has no NVIDIA DLSS Frame Generation.": "This build of the game has no NVIDIA DLSS Frame Generation.",
+  "DLSS Frame Generation starts with the game, on Vulkan: restart the game after choosing it. It is off until then.": "DLSS Frame Generation starts with the game, on Vulkan: restart the game after choosing it. It is off until then.",
+  "NVIDIA's Streamline files aren't beside the game: reinstall the game to get DLSS Frame Generation.": "NVIDIA's Streamline files aren't beside the game: reinstall the game to get DLSS Frame Generation.",
+  "DLSS Frame Generation needs a GeForce RTX 40 or 50, a recent NVIDIA driver and hardware-accelerated GPU scheduling on in Windows.": "DLSS Frame Generation needs a GeForce RTX 40 or 50, a recent NVIDIA driver and hardware-accelerated GPU scheduling on in Windows.",
+  "The NVIDIA driver holds DLSS Frame Generation back for now: the window is too small or the picture's format isn't one it takes.": "The NVIDIA driver holds DLSS Frame Generation back for now: the window is too small or the picture's format isn't one it takes.",
+  "Your GeForce makes one frame per real one at most (x2); x3 and x4 need a GeForce RTX 50. It runs at x2.": "Your GeForce makes one frame per real one at most (x2); x3 and x4 need a GeForce RTX 50. It runs at x2.",
+  "Your GeForce makes fewer frames than this: DLSS Frame Generation runs at the most it makes.": "Your GeForce makes fewer frames than this: DLSS Frame Generation runs at the most it makes.",
+  "NVIDIA DLSS Frame Generation is running: your GeForce RTX makes the extra frames, with Reflex. VSync stays off while it runs.": "NVIDIA DLSS Frame Generation is running: your GeForce RTX makes the extra frames, with Reflex. VSync stays off while it runs."
 }
