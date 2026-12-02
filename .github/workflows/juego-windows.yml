@@ -185,6 +185,44 @@ jobs:
             echo "$out"
             [[ "$out" == "$binary $HORIZON_VERSION" ]] || { echo "::error::esperaba $binary $HORIZON_VERSION"; exit 1; }
           done
+      # Antes de publicarse, el juego tiene que abrir y dibujar un mundo en Windows (Horizon lo probaba solo en su
+      # Mac). Estas máquinas no tienen gráfica: el juego usa DirectX 12 con WARP, el que trae Windows, como en un
+      # PC sin controlador. Un juego que se cae al arrancar ya no llega a los jugadores. Lo de Mojang se baja y se
+      # prepara aquí, comprobado por su sha1, y no sale de esta máquina.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Minecraft 26.3 de Mojang, preparado como en el PC de un jugador
+        run: |
+          set -euo pipefail
+          python tools/ci/descargar_minecraft.py "$RUNNER_TEMP/minecraft" --assets --os windows
+          # Rutas de Windows para los .exe (las de bash, /d/a/..., no las entienden todos).
+          "$BIN/horizon-prepare.exe" --prepare --minecraft-dir "$RUNNER_TEMP/minecraft" \
+            --server-jar "$RUNNER_TEMP/minecraft/server.jar" --java-home "$JAVA_HOME" --root "$(cygpath -m "$PWD")"
+      - name: El juego abre y dibuja un mundo nuevo (sin gráfica, 300 fotogramas)
+        run: |
+          set -euo pipefail
+          # Desde una carpeta aparte: el juego guarda sus mundos y opciones en la carpeta en la que arranca.
+          home="$RUNNER_TEMP/prueba-juego"
+          rm -rf "$home" && mkdir -p "$home"
+          version=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' research-lock.json | head -1)
+          client="$PWD/$BIN/horizon-client.exe"
+          resources=$(cygpath -m "$PWD/.local/horizon-client/$version")
+          (cd "$home" && HORIZON_HOME="$home" HORIZON_NO_AUDIO=1 HORIZON_TELEMETRY_URL=off "$client" \
+            --resources "$resources" --offscreen --world prueba --seed 1 --render-distance 4 --world-frames 300 \
+            --timeout-seconds 900 --smoke-report "$home/smoke.json" > "$home/client.log" 2>&1) || {
+            tail -60 "$home/client.log"
+            for informe in "$home"/crash-reports/*; do [[ -f "$informe" ]] && head -80 "$informe"; done
+            echo "::error::el juego no abrió o se cayó en Windows"; exit 1; }
+          python - "$home/smoke.json" <<'EOF'
+          import json, sys
+          informe = json.load(open(sys.argv[1]))
+          print(json.dumps(informe))
+          if informe.get("error") is not None or informe.get("frames", 0) < 300 or not informe.get("chunks") \
+                  or not informe.get("meshed_sections") or not informe.get("player"):
+              sys.exit("el juego no dibujó un mundo")
+          EOF
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: exportadores
