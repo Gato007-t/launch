@@ -1,5 +1,6 @@
 //! Instalaciones: cada una guarda sus propios mundos, paquetes y ajustes. La elegida juega con
-//! JUGAR; aquí se ve su versión, cuánto se ha jugado, su carpeta, sus paquetes y «Reparar».
+//! JUGAR; aquí se ve su versión (actualizar, usar otra, borrar las viejas: `versiones`), cuánto
+//! se ha jugado, su carpeta, sus paquetes y «Reparar».
 use super::*;
 
 /// Los paquetes `.zip` de una carpeta de la instalación.
@@ -214,6 +215,8 @@ impl Launcher {
                     )
                     .child(reparar),
             )
+            .children((inst.java.is_none()).then(|| titulo("Versión del juego")))
+            .children((inst.java.is_none()).then(|| self.fantastic_panel_versiones(cx)))
             .child(titulo("Paquetes de esta instalación"))
             .child(fila_paquetes)
             .child(texto(12.5, FontWeight::NORMAL, c(TENUE)).child(
