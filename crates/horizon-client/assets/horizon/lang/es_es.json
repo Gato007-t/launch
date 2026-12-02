@@ -1064,5 +1064,8 @@
   "The NVIDIA driver holds DLSS Frame Generation back for now: the window is too small or the picture's format isn't one it takes.": "El driver de NVIDIA frena DLSS Frame Generation por ahora: la ventana es demasiado pequeña o el formato de la imagen no es uno que acepte.",
   "Your GeForce makes one frame per real one at most (x2); x3 and x4 need a GeForce RTX 50. It runs at x2.": "Tu GeForce hace como mucho un fotograma por cada real (x2); x3 y x4 necesitan una GeForce RTX 50. Funciona en x2.",
   "Your GeForce makes fewer frames than this: DLSS Frame Generation runs at the most it makes.": "Tu GeForce hace menos fotogramas que estos: DLSS Frame Generation funciona con los máximos que hace.",
-  "NVIDIA DLSS Frame Generation is running: your GeForce RTX makes the extra frames, with Reflex. VSync stays off while it runs.": "NVIDIA DLSS Frame Generation está funcionando: tu GeForce RTX hace los fotogramas extra, con Reflex. El VSync queda apagado mientras funciona."
+  "NVIDIA DLSS Frame Generation is running: your GeForce RTX makes the extra frames, with Reflex. VSync stays off while it runs.": "NVIDIA DLSS Frame Generation está funcionando: tu GeForce RTX hace los fotogramas extra, con Reflex. El VSync queda apagado mientras funciona.",
+  "DLSS x2": "DLSS x2",
+  "DLSS x3": "DLSS x3",
+  "DLSS x4": "DLSS x4"
 }
