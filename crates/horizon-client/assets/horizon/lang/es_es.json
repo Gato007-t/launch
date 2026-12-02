@@ -1052,8 +1052,9 @@
   "In use: OpenGL. A change applies when you restart the game; the picture looks the same, speed and driver support differ. F3 shows the API in use.": "En uso: OpenGL. Un cambio se aplica al reiniciar el juego; la imagen se ve igual, cambian la velocidad y la compatibilidad con el controlador. F3 muestra la API en uso.",
   "Upscaler": "Reescalador",
   "NVIDIA DLSS": "NVIDIA DLSS",
-  "What rebuilds the picture: TAA, or NVIDIA DLSS on a GeForce RTX with Vulkan, with and without shader packs. DLSS starts with the game.": "Qué reconstruye la imagen: TAA, o NVIDIA DLSS en una GeForce RTX con Vulkan, con y sin shaders. DLSS arranca con el juego.",
   "NVIDIA DLSS is running: AI upscaling on your GeForce RTX's Tensor Cores. Upscaling picks its mode; Native is DLAA.": "NVIDIA DLSS está funcionando: reescalado con IA en los Tensor Cores de tu GeForce RTX. «Reescalado» elige su modo; Nativo es DLAA.",
   "DLSS isn't running: it needs a GeForce RTX, Vulkan as the graphics API, and a restart of the game after choosing it. TAA runs meanwhile.": "DLSS no está funcionando: necesita una GeForce RTX, Vulkan como API de gráficos y reiniciar el juego después de elegirlo. Mientras tanto funciona TAA.",
-  "This build of the game has no DLSS: TAA runs.": "Esta versión del juego no trae DLSS: funciona TAA."
+  "This build of the game has no DLSS: TAA runs.": "Esta versión del juego no trae DLSS: funciona TAA.",
+  "TAA, or NVIDIA DLSS on a GeForce RTX with Vulkan. DLSS starts with the game.": "TAA, o NVIDIA DLSS en una GeForce RTX con Vulkan. DLSS arranca con el juego.",
+  "Reuses the shadow map while sun and view hold still: wind-blown shadows step.": "Reutiliza el mapa de sombras si el sol y la vista no se mueven: las sombras con viento van a saltos."
 }

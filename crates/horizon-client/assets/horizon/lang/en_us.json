@@ -1340,8 +1340,9 @@
   "In use: OpenGL. A change applies when you restart the game; the picture looks the same, speed and driver support differ. F3 shows the API in use.": "In use: OpenGL. A change applies when you restart the game; the picture looks the same, speed and driver support differ. F3 shows the API in use.",
   "Upscaler": "Upscaler",
   "NVIDIA DLSS": "NVIDIA DLSS",
-  "What rebuilds the picture: TAA, or NVIDIA DLSS on a GeForce RTX with Vulkan, with and without shader packs. DLSS starts with the game.": "What rebuilds the picture: TAA, or NVIDIA DLSS on a GeForce RTX with Vulkan, with and without shader packs. DLSS starts with the game.",
   "NVIDIA DLSS is running: AI upscaling on your GeForce RTX's Tensor Cores. Upscaling picks its mode; Native is DLAA.": "NVIDIA DLSS is running: AI upscaling on your GeForce RTX's Tensor Cores. Upscaling picks its mode; Native is DLAA.",
   "DLSS isn't running: it needs a GeForce RTX, Vulkan as the graphics API, and a restart of the game after choosing it. TAA runs meanwhile.": "DLSS isn't running: it needs a GeForce RTX, Vulkan as the graphics API, and a restart of the game after choosing it. TAA runs meanwhile.",
-  "This build of the game has no DLSS: TAA runs.": "This build of the game has no DLSS: TAA runs."
+  "This build of the game has no DLSS: TAA runs.": "This build of the game has no DLSS: TAA runs.",
+  "TAA, or NVIDIA DLSS on a GeForce RTX with Vulkan. DLSS starts with the game.": "TAA, or NVIDIA DLSS on a GeForce RTX with Vulkan. DLSS starts with the game.",
+  "Reuses the shadow map while sun and view hold still: wind-blown shadows step.": "Reuses the shadow map while sun and view hold still: wind-blown shadows step."
 }

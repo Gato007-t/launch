@@ -382,7 +382,7 @@ pub fn rows() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
                         h(
                             H::Upscaler,
                             None,
-                            "What rebuilds the picture: TAA, or NVIDIA DLSS on a GeForce RTX with Vulkan, with and without shader packs. DLSS starts with the game.",
+                            "TAA, or NVIDIA DLSS on a GeForce RTX with Vulkan. DLSS starts with the game.",
                         ),
                         h(
                             H::Upscaling,
@@ -541,7 +541,11 @@ pub fn rows() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
                         High,
                         "Picks a shader pack, Horizon's or a shaders/ folder one, and sets its options.",
                     ),
-                    h(H::ShadowCache, Saves, crate::shader_ui::SHADOW_CACHE_ABOUT),
+                    h(
+                        H::ShadowCache,
+                        Saves,
+                        "Reuses the shadow map while sun and view hold still: wind-blown shadows step.",
+                    ),
                 ],
             )],
         ),

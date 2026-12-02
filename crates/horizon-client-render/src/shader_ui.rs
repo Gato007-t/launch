@@ -1044,7 +1044,7 @@ mod tests {
     }
 
     #[test]
-    fn tab_reaches_every_pack_the_folder_and_the_built_in_setting() {
+    fn tab_reaches_the_pack_in_use_every_pack_the_folder_and_the_built_in_setting() {
         let mut s = settings();
         let mut shell = shell_at(Tab::Packs);
         let mut seen = Vec::new();
@@ -1056,7 +1056,9 @@ mod tests {
                 seen.push(item);
             }
         }
+        // The picked pack's settings come first, under In use.
         let all = [
+            Item::PackSettings,
             Item::Pack(0),
             Item::Pack(1),
             Item::Folder,
