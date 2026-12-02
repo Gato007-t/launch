@@ -8,6 +8,7 @@ use gpui::{AnyElement, ClipboardItem};
 
 mod acceso;
 mod ajustes;
+mod avisos;
 mod consola;
 mod dock;
 pub(crate) mod estilo;
@@ -193,7 +194,7 @@ impl Launcher {
                 .right_0()
                 .child(self.fantastic_dock(cx)),
         )
-        .children(self.fantastic_error(cx).map(|aviso| {
+        .children(self.fantastic_avisos(cx).map(|aviso| {
             div()
                 .absolute()
                 .bottom(px(ALTO_DOCK + 12.))
@@ -204,57 +205,6 @@ impl Launcher {
                 .child(aviso)
         }))
         .into_any_element()
-    }
-
-    /// Lo último que falló al jugar, descargar o preparar, dicho encima de la barra de JUGAR (la
-    /// interfaz no lo enseñaba en ninguna parte). Pulsarlo lo quita.
-    fn fantastic_error(&mut self, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
-        let texto_error = self
-            .client_error
-            .clone()
-            .map(|e| format!("No se pudo abrir el juego: {e}"))
-            .or_else(|| {
-                self.prepare_error
-                    .clone()
-                    .map(|e| format!("No se pudo preparar el juego: {e}"))
-            })
-            .or_else(|| {
-                self.install_error.as_ref().map(|(tag, e)| {
-                    format!(
-                        "No se pudo descargar {}: {e}",
-                        versiones::nombre_version(tag)
-                    )
-                })
-            })?;
-        Some(
-            div()
-                .id("fantastic-error")
-                .max_w(px(900.))
-                .flex()
-                .items_center()
-                .gap(px(12.))
-                .px(px(18.))
-                .py(px(12.))
-                .rounded(px(12.))
-                .bg(ca(0x2a0d0d, 0.94))
-                .border_1()
-                .border_color(ca(0xff9f9a, 0.5))
-                .cursor_pointer()
-                .child(icono("info", 16., c(0xff9f9a)))
-                .child(
-                    texto(13.5, FontWeight::BOLD, c(0xffd5d2))
-                        .flex_1()
-                        .line_height(px(19.))
-                        .child(texto_error),
-                )
-                .child(icono("cerrar", 14., c(0xffd5d2)))
-                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.client_error = None;
-                    this.prepare_error = None;
-                    this.install_error = None;
-                    cx.notify();
-                })),
-        )
     }
 
     pub(crate) fn fantastic_ir(&mut self, pagina: Pagina) {
