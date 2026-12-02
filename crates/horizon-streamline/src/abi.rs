@@ -325,7 +325,8 @@ pub type SlSetTagForFrame = unsafe extern "C" fn(
 ) -> i32;
 
 /// The features' functions, from `slGetFeatureFunction`.
-pub type SlDlssgSetOptions = unsafe extern "C" fn(*const ViewportHandle, *const DlssgOptions) -> i32;
+pub type SlDlssgSetOptions =
+    unsafe extern "C" fn(*const ViewportHandle, *const DlssgOptions) -> i32;
 pub type SlDlssgGetState =
     unsafe extern "C" fn(*const ViewportHandle, *mut DlssgState, *const DlssgOptions) -> i32;
 pub type SlReflexSetOptions = unsafe extern "C" fn(*const ReflexOptions) -> i32;

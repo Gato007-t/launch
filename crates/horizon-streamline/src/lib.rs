@@ -289,31 +289,30 @@ impl Streamline {
             }
         };
         // Safety: each address has the signature Streamline's headers give its name.
-        let session = unsafe {
-            Session {
-                streamline: Arc::clone(self),
-                adapter: adapter.clone(),
-                set_options: std::mem::transmute::<*mut c_void, abi::SlDlssgSetOptions>(function(
-                    abi::FEATURE_DLSS_G,
-                    c"slDLSSGSetOptions",
-                )?),
-                get_state: std::mem::transmute::<*mut c_void, abi::SlDlssgGetState>(function(
-                    abi::FEATURE_DLSS_G,
-                    c"slDLSSGGetState",
-                )?),
-                reflex_set_options: std::mem::transmute::<*mut c_void, abi::SlReflexSetOptions>(
-                    function(abi::FEATURE_REFLEX, c"slReflexSetOptions")?,
-                ),
-                reflex_sleep: std::mem::transmute::<*mut c_void, abi::SlReflexSleep>(function(
-                    abi::FEATURE_REFLEX,
-                    c"slReflexSleep",
-                )?),
-                pcl_set_marker: std::mem::transmute::<*mut c_void, abi::SlPclSetMarker>(function(
-                    abi::FEATURE_PCL,
-                    c"slPCLSetMarker",
-                )?),
-            }
-        };
+        let session =
+            unsafe {
+                Session {
+                    streamline: Arc::clone(self),
+                    adapter: adapter.clone(),
+                    set_options: std::mem::transmute::<*mut c_void, abi::SlDlssgSetOptions>(
+                        function(abi::FEATURE_DLSS_G, c"slDLSSGSetOptions")?,
+                    ),
+                    get_state: std::mem::transmute::<*mut c_void, abi::SlDlssgGetState>(function(
+                        abi::FEATURE_DLSS_G,
+                        c"slDLSSGGetState",
+                    )?),
+                    reflex_set_options: std::mem::transmute::<*mut c_void, abi::SlReflexSetOptions>(
+                        function(abi::FEATURE_REFLEX, c"slReflexSetOptions")?,
+                    ),
+                    reflex_sleep: std::mem::transmute::<*mut c_void, abi::SlReflexSleep>(function(
+                        abi::FEATURE_REFLEX,
+                        c"slReflexSleep",
+                    )?),
+                    pcl_set_marker: std::mem::transmute::<*mut c_void, abi::SlPclSetMarker>(
+                        function(abi::FEATURE_PCL, c"slPCLSetMarker")?,
+                    ),
+                }
+            };
         let reflex = abi::ReflexOptions {
             base: abi::Base::new(abi::REFLEX_OPTIONS, 1),
             mode: abi::REFLEX_LOW_LATENCY,
@@ -605,14 +604,14 @@ impl Session {
                     Buffer::HudlessColor => abi::BUFFER_HUDLESS_COLOR,
                 },
                 lifecycle: abi::VALID_UNTIL_PRESENT,
-                extent: tag.area.map_or_else(Default::default, |[left, top, width, height]| {
-                    abi::Extent {
+                extent: tag
+                    .area
+                    .map_or_else(Default::default, |[left, top, width, height]| abi::Extent {
                         top,
                         left,
                         width,
                         height,
-                    }
-                }),
+                    }),
             })
             .collect();
         // Safety: the tags and their resources outlive the call; valid until present, they need

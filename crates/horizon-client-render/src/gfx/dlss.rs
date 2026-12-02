@@ -504,8 +504,16 @@ impl Dlss {
 fn jitter_offset(pixels: [f32; 2]) -> [f32; 2] {
     let flip = std::env::var("HORIZON_DLSS_JITTER").unwrap_or_default();
     [
-        if flip.contains('x') { -pixels[0] } else { pixels[0] },
-        if flip.contains('y') { -pixels[1] } else { pixels[1] },
+        if flip.contains('x') {
+            -pixels[0]
+        } else {
+            pixels[0]
+        },
+        if flip.contains('y') {
+            -pixels[1]
+        } else {
+            pixels[1]
+        },
     ]
 }
 

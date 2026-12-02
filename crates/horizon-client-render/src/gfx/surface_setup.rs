@@ -203,8 +203,7 @@ pub(super) async fn open_adapter(
     #[cfg(feature = "dlss")]
     let dlss_opened = super::dlss::request_device(adapter, &desc);
     #[cfg(not(feature = "dlss"))]
-    let dlss_opened: Option<Result<(wgpu::Device, wgpu::Queue), wgpu::RequestDeviceError>> =
-        None;
+    let dlss_opened: Option<Result<(wgpu::Device, wgpu::Queue), wgpu::RequestDeviceError>> = None;
     #[cfg(not(target_os = "macos"))]
     let opened = dlss_opened.or_else(|| match info.backend {
         wgpu::Backend::Vulkan => horizon_hdr::open_vulkan_device(adapter, &desc),

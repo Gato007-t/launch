@@ -495,16 +495,16 @@ pub(crate) mod core_lines;
 pub(crate) mod core_sky;
 pub(crate) mod core_text;
 mod cull;
+#[cfg(feature = "dlss")]
+pub mod dlss;
+#[cfg(feature = "dlss")]
+pub mod dlss_g;
 mod dx12_compiler;
 mod end_sky;
 pub mod entity_skin;
 pub mod external;
 mod flat;
 mod frame_export;
-#[cfg(feature = "dlss")]
-pub mod dlss;
-#[cfg(feature = "dlss")]
-pub mod dlss_g;
 mod frame_gen;
 pub use frame_export::{ExportFrame, FRAME_EXPORT_STALL_TIMEOUT};
 pub(crate) mod frame_targets;
@@ -11951,7 +11951,10 @@ impl Renderer {
             {
                 let render = self.world_post.size().unwrap_or(size);
                 pack_fg_depth =
-                    Some(self.frame_gen.pack_depth(&self.device, &mut encoder, scene, render));
+                    Some(
+                        self.frame_gen
+                            .pack_depth(&self.device, &mut encoder, scene, render),
+                    );
             }
             // Keep the capacity, not the buffers: a page the arena frees must not stay alive
             // here until the next shader-pack frame (or forever once the pack is off).

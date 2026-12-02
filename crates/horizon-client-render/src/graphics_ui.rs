@@ -735,7 +735,9 @@ fn description(
 ) -> &'static str {
     match (item, setup(s, out)) {
         // Whether DLSS Frame Generation runs, and why not.
-        (Item::Horizon(H::FrameGeneration), _) if s.horizon.frame_generation.dlss_generated() > 0 => {
+        (Item::Horizon(H::FrameGeneration), _)
+            if s.horizon.frame_generation.dlss_generated() > 0 =>
+        {
             use crate::gfx::FrameGenerationReport as R;
             let chosen = s.horizon.frame_generation.dlss_generated();
             match out.dlss_g {

@@ -331,7 +331,9 @@ impl FrameGen {
         pack: &wgpu::TextureView,
         size: [u32; 2],
     ) -> wgpu::TextureView {
-        let state = self.pack_depth.get_or_insert_with(|| PackDepth::new(device));
+        let state = self
+            .pack_depth
+            .get_or_insert_with(|| PackDepth::new(device));
         if state.target.as_ref().is_none_or(|(s, _)| *s != size) {
             let view = device
                 .create_texture(&wgpu::TextureDescriptor {

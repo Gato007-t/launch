@@ -501,9 +501,11 @@ impl DlssG {
             return;
         }
         let size = frame.size();
-        if self.hudless.as_ref().is_none_or(|h| {
-            h.texture.size() != size || h.texture.format() != frame.format()
-        }) {
+        if self
+            .hudless
+            .as_ref()
+            .is_none_or(|h| h.texture.size() != size || h.texture.format() != frame.format())
+        {
             self.hudless = Some(kept(
                 device,
                 "DLSS-G HUD-less colour",
