@@ -272,6 +272,22 @@ adelante, no pongas peros wey.»
   (`target: streamline` trae el log de NVIDIA). Si el HUD tiembla o la imagen se arrastra, los vectores o la capa del
   HUD-less son lo primero a mirar.
 
+## Shaders pesados y los del launcher (2 dic 2026, noche)
+
+El dueño: «hay otros shaders pesados que no me deja probarlos [...] Nostalgia, SEUS Renewed, SEUS PTGI HRR 3 [...] el
+Kappa tampoco [...] me faltó el Super Duper Vanilla [...] pon todos esos shaders a descargar en el launcher».
+
+- **Nostalgia 5.1 y SEUS Renewed 1.0.1** cargan y se ven bien aquí (22 y 8 programas). **Kappa 5.3**: 31 programas
+  sin errores. **Super Duper Vanilla 1.3.9** (la de Modrinth ya es para 26.3).
+- **SEUS PTGI HRR 3**: `ivec2 v=ivec2(...),s=ivec2(...);` sin espacio tras la coma: al partir la declaración el
+  tipo se pegaba al nombre (`ivec2s`; `translate/scan.rs`, ahora con espacio). Y `J*=1.2,UnderwaterFog(J),J/=1.2;`:
+  una llamada `void` en el operador coma, que naga rechazaba (`third_party/naga`, `front/glsl/context.rs`).
+- **Eclipse (zip de GitHub)**: su carpeta `shaders` va dentro de otra; Iris la busca dentro y ahora nosotros también
+  (`pack.rs`, `shaders_folder`, y la lista de packs). Sus entidades y bloques leen `mc_chunkFade` (Iris): fuera del
+  terreno vale 1. Su terreno usa **teselación**, que wgpu no tiene: ese programa se salta (el de Modrinth no la usa).
+- **Launcher, pestaña Shaders**: primero los 13 probados (`web::SHADERS_PROBADOS`, con sello «Probado»), después lo
+  más descargado. SEUS no está en Modrinth y su licencia no deja repartirlo: tarjeta con su web y la carpeta.
+
 ## Siguiente paso
 
 1. Si el juego se le cierra al dueño, la tarjeta nueva dice el motivo: con eso (o «Copiar el informe») se arregla.
