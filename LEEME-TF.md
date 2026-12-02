@@ -257,6 +257,17 @@ adelante, no pongas peros wey.»
   antes de abrirlo (`gfx::want_nvidia`, donde `game.rs` lee los ajustes al arrancar: vale con ventana y sin
   ella). Con DLSS-G en marcha, F3 dice también los fps
   que llegan a la pantalla («(112 fps DLSS x2)») y el ajuste solo ofrece los multiplicadores que la GPU hace.
+- **Segunda prueba del dueño (funciona: «120 fps (239 fps DLSS x2)»):** DLSS se veía borroso de lejos con shaders.
+  Con un pack `shaders/` DLSS no recibía vibración subpíxel (solo estiraba la imagen pequeña): ahora la proyección
+  del pack (`gbufferProjection`, con lo que dibuja) lleva la vibración Halton de DLSS (`Dlss::pack_jitter`,
+  `PackPost::set_jitter`) y DLSS y DLSS-G la reciben. Las texturas de bloques llevan el sesgo de mip que pide
+  NVIDIA (`log2(render/salida) - 1`, Quality ≈ -1,58): parche propio en `third_party/wgpu-hal` para los samplers
+  con etiqueta ` [material]` (`set_material_mip_bias`, `Renderer::set_upscaler`). La salida de DLSS pasa por el
+  afilado de «Upscaling Sharpness». F3 dice «(239 on screen, DLSS x2)»: el primer número son los fotogramas que
+  hace el juego (lo que se siente al mover el ratón), el segundo los que llegan a la pantalla.
+- **El tope de 240 fps no es del juego** (F3: «T: inf (immediate)»; nada limita a los Hz): ya salía 239 con BSL
+  antes de DLSS. Es la pantalla de 240 Hz: la ventana compuesta por Windows o el VSync/G-Sync del Panel de
+  NVIDIA. Con DLSS-G x2 el ritmo de NVIDIA deja 240 en pantalla y por eso 120 reales.
 - **Lo que no se pudo probar aquí:** no hay tarjeta NVIDIA ni Windows. Si no arranca, el log del juego dice por qué
   (`target: streamline` trae el log de NVIDIA). Si el HUD tiembla o la imagen se arrastra, los vectores o la capa del
   HUD-less son lo primero a mirar.

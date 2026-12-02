@@ -51,6 +51,22 @@ use wgt::InternalCounter;
 
 use semaphore_list::SemaphoreList;
 
+/// Horizon's own change: the mip LOD bias of samplers labelled `... [material]` (a world's block
+/// textures), as `f32` bits. NVIDIA DLSS asks for `log2(render width / output width) - 1` while the
+/// world renders smaller, so textures keep the output's detail; 0 leaves samplers as wgpu makes
+/// them. Read when a sampler is made.
+static MATERIAL_MIP_BIAS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
+/// The mip LOD bias samplers labelled `... [material]` are made with from now on.
+pub fn set_material_mip_bias(bias: f32) {
+    MATERIAL_MIP_BIAS.store(bias.to_bits(), core::sync::atomic::Ordering::Relaxed);
+}
+
+/// What [`set_material_mip_bias`] set last.
+pub fn material_mip_bias() -> f32 {
+    f32::from_bits(MATERIAL_MIP_BIAS.load(core::sync::atomic::Ordering::Relaxed))
+}
+
 use crate::vulkan::semaphore_list::{SemaphoreListMode, SemaphoreType};
 
 const MAX_TOTAL_ATTACHMENTS: usize = crate::MAX_COLOR_ATTACHMENTS * 2 + 1;

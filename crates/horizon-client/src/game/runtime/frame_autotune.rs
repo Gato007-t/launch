@@ -75,7 +75,7 @@ pub(super) fn apply_world_post(r: &mut Renderer, g: &Graphics, scale: u32) {
     // DLSS rebuilds the world from TAA's jittered frames (`gfx/dlss.rs`): TAA's jitter runs
     // with it, and TAA resolves only where DLSS can't run.
     let dlss = g.upscaler == horizon_client::graphics::Upscaler::Dlss && !g.msaa4x;
-    r.set_upscaler(dlss);
+    r.set_upscaler(dlss, g.upscaling.ratio());
     r.set_world_post(
         scale as f32 / 100.0,
         g.fxaa,

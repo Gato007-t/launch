@@ -438,7 +438,7 @@ impl DlssG {
             Some(r) => (r.as_mat4().to_cols_array_2d(), false),
             None => (Mat4::IDENTITY.to_cols_array_2d(), true),
         };
-        let jitter = if pack { [0.0; 2] } else { camera.jitter_clip };
+        let jitter = camera.jitter_clip;
         queue.write_buffer(
             &self.uniform,
             0,

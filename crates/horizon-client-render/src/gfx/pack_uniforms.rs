@@ -450,6 +450,9 @@ pub struct FrameUniforms {
     pub shadow: Shadow,
     /// The pack's smoothing half-lives in ticks (`horizon_shaders::HALF_LIVES`).
     pub half_lives: [Option<f32>; 4],
+    /// Sub-pixel jitter this frame, in clip space, moved into `gbufferProjection` (and so into
+    /// everything the pack draws with it): NVIDIA DLSS's, zero otherwise (`PackPost::set_jitter`).
+    pub jitter: [f32; 2],
 }
 
 impl Default for FrameUniforms {
@@ -468,6 +471,7 @@ impl Default for FrameUniforms {
             center_depth: None,
             shadow: Shadow::default(),
             half_lives: [None; 4],
+            jitter: [0.0; 2],
         }
     }
 }
@@ -821,6 +825,15 @@ impl FrameUniforms {
         };
         let (projection, projection_inverse) =
             pack_projection(frame.fov_degrees, aspect, frame.depth_far);
+        // NVIDIA DLSS's sub-pixel jitter: the pack draws and rebuilds positions with it, as TAA's
+        // jitter moves Horizon's own projection (`WorldPost::jitter`).
+        let (projection, projection_inverse) = if self.jitter == [0.0; 2] {
+            (projection, projection_inverse)
+        } else {
+            let jittered =
+                Mat4::from_translation(Vec3::new(self.jitter[0], self.jitter[1], 0.0)) * projection;
+            (jittered, invert_generic(jittered))
+        };
         let camera = frame.camera.as_vec3();
         let first_frame = self.previous.is_none();
         let (previous_exact, previous_view, previous_projection) =

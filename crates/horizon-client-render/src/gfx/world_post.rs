@@ -833,6 +833,24 @@ impl Post {
         self.taa_upscale()
     }
 
+    /// Show NVIDIA DLSS's output (`group`, `bind`) on `screen`, sharpened by Upscaling
+    /// Sharpness: DLSS no longer sharpens itself, and NVIDIA leaves it to the game.
+    #[cfg(feature = "dlss")]
+    pub(super) fn show_dlss(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        screen: &wgpu::TextureView,
+        group: &wgpu::BindGroup,
+        timing: Option<&mut super::pack_timing::PassTiming>,
+    ) {
+        let pipeline = if self.sharpness > 0.0 {
+            &self.sharpen
+        } else {
+            &self.copy
+        };
+        self.draw_onto(encoder, screen, group, pipeline, timing);
+    }
+
     /// Show what `group` binds (`bind`), another upscaler's output, on `screen` as it is.
     pub(super) fn show_upscaled(
         &self,

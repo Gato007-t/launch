@@ -2203,7 +2203,8 @@ const SPRITE_NEAREST: wgpu::SamplerDescriptor<'static> = wgpu::SamplerDescriptor
 /// then needs a linear mipmap filter too).
 fn sprite_sampler_descriptor(anisotropy: u16) -> wgpu::SamplerDescriptor<'static> {
     wgpu::SamplerDescriptor {
-        label: Some("Block sprites (filtered)"),
+        // ` [material]`: NVIDIA DLSS's mip bias reaches it (`Renderer::set_upscaler`).
+        label: Some("Block sprites (filtered) [material]"),
         address_mode_u: wgpu::AddressMode::ClampToEdge,
         address_mode_v: wgpu::AddressMode::ClampToEdge,
         mag_filter: wgpu::FilterMode::Linear,
@@ -6725,8 +6726,29 @@ impl Renderer {
     }
     /// NVIDIA DLSS in TAA's place (`Graphics::upscaler`): it runs where the device was opened
     /// for it at the start (`gfx/dlss.rs`); elsewhere TAA stays.
-    pub fn set_upscaler(&mut self, dlss: bool) {
+    /// `ratio`: the Upscaling choice's, output pixels per rendered pixel. While DLSS runs, the
+    /// world's block textures take the mip bias NVIDIA asks for (`dlss::mip_bias`), so they keep
+    /// the output's detail: the block sampler is made again with it, and a shader pack's atlas
+    /// sampler takes it when the pack loads.
+    pub fn set_upscaler(&mut self, dlss: bool, ratio: f32) {
         self.dlss_on = dlss;
+        #[cfg(feature = "dlss")]
+        {
+            let bias = if dlss && self.dlss.is_some() {
+                dlss::mip_bias(ratio)
+            } else {
+                0.0
+            };
+            if (bias - wgpu::hal::vulkan::material_mip_bias()).abs() > 1e-4 {
+                wgpu::hal::vulkan::set_material_mip_bias(bias);
+                self.sprite_sampler = self
+                    .device
+                    .create_sampler(&sprite_sampler_descriptor(self.max_anisotropy));
+                self.rebuild_terrain_group();
+            }
+        }
+        #[cfg(not(feature = "dlss"))]
+        let _ = ratio;
     }
 
     /// Whether DLSS runs on this renderer: `None` in a build without it, `Some(false)` where
@@ -6764,7 +6786,7 @@ impl Renderer {
                 self.dlss_pending.push(commands);
                 let group = self.world_post.bind(&self.device, &output);
                 self.world_post
-                    .show_upscaled(encoder, screen, &group, self.own_timing.as_mut());
+                    .show_dlss(encoder, screen, &group, self.own_timing.as_mut());
                 return;
             }
         }
@@ -6823,13 +6845,15 @@ impl Renderer {
                 .pack_depth(&self.device, encoder, scene, size);
             let dlss = self.dlss.as_mut().expect("checked above");
             let (reproject, reset) = dlss.pack_reprojection(view_proj, camera);
+            // The jitter the pack drew with this frame (`Dlss::pack_jitter`).
+            let jitter = dlss.last_pack_jitter();
             let frame = world_post::UpscaleFrame {
                 color,
                 depth: &depth,
                 render_size: size,
                 output_size,
-                jitter_clip: [0.0; 2],
-                jitter_pixels: [0.0; 2],
+                jitter_clip: jitter,
+                jitter_pixels: dlss::Dlss::jitter_pixels(jitter, size),
                 reproject,
                 reset,
                 index: 0,
@@ -6847,7 +6871,7 @@ impl Renderer {
                 self.dlss_pending.push(commands);
                 let group = self.world_post.bind(&self.device, &output);
                 self.world_post
-                    .show_upscaled(encoder, screen, &group, self.own_timing.as_mut());
+                    .show_dlss(encoder, screen, &group, self.own_timing.as_mut());
                 return;
             }
         }
@@ -11832,6 +11856,17 @@ impl Renderer {
             let window = [self.config.width, self.config.height];
             let dlss_color = (self.dlss_on && self.dlss_status() == Some(true) && size != window)
                 .then(|| self.pack_dlss_color(size));
+            // DLSS rebuilds the pack's smaller picture from sub-pixel jitter in its projection
+            // (`Dlss::pack_jitter`), as from TAA's in Horizon's own world.
+            #[cfg(feature = "dlss")]
+            let pack_jitter = match (&dlss_color, self.dlss.as_mut()) {
+                (Some(_), Some(dlss)) => {
+                    dlss.pack_jitter(size, window[0] as f32 / size[0].max(1) as f32)
+                }
+                _ => [0.0; 2],
+            };
+            #[cfg(not(feature = "dlss"))]
+            let pack_jitter = [0.0; 2];
             let weather = match &self.hud.atlas_texture {
                 Some(atlas) if pack_draws_weather => self
                     .pack_weather
@@ -11933,6 +11968,7 @@ impl Renderer {
                 indices: self.indices.clone(),
                 quads: cloud_quads,
             }));
+            post.set_jitter(pack_jitter);
             post.run(
                 &self.device,
                 &self.queue,
@@ -12166,12 +12202,26 @@ impl Renderer {
             && let Some(dlss_g) = &mut self.dlss_g
         {
             let view = views.primary();
+            // A shader pack drew with DLSS's jitter of its own (`Dlss::pack_jitter`).
+            let pack_jitter = match &self.dlss {
+                Some(dlss) if pack_post => dlss.last_pack_jitter(),
+                _ => [0.0; 2],
+            };
+            let (jitter_clip, jitter_pixels) = if pack_jitter != [0.0; 2] {
+                let render = self.world_post.size().unwrap_or(size);
+                (pack_jitter, dlss::Dlss::jitter_pixels(pack_jitter, render))
+            } else {
+                (
+                    self.world_post.jitter_clip(),
+                    self.world_post.jitter_pixels(),
+                )
+            };
             let camera = dlss_g::Camera {
                 projection: view.projection,
                 view: pose * view.view,
                 position: frame.camera,
-                jitter_clip: self.world_post.jitter_clip(),
-                jitter_pixels: self.world_post.jitter_pixels(),
+                jitter_clip,
+                jitter_pixels,
                 near: NEAR_PLANE,
                 far: frame.depth_far,
                 fov_y: frame.fov_degrees.to_radians(),

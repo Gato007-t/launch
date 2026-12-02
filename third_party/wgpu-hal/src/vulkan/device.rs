@@ -1340,6 +1340,13 @@ impl crate::Device for super::Device {
             create_info = create_info.border_color(conv::map_border_color(color));
         }
 
+        // Horizon's own change: a world's block textures take the renderer's mip bias
+        // (`super::set_material_mip_bias`), within the 2 levels every Vulkan device allows.
+        let bias = super::material_mip_bias();
+        if bias != 0.0 && desc.label.is_some_and(|l| l.ends_with(" [material]")) {
+            create_info = create_info.mip_lod_bias(bias.clamp(-2.0, 2.0));
+        }
+
         let mut sampler_cache_guard = self.shared.sampler_cache.lock();
 
         let raw = sampler_cache_guard.create_sampler(&self.shared.raw, create_info)?;

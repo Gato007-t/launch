@@ -193,6 +193,10 @@ pub struct Dlss {
     /// Under a shader pack: the last frame's unjittered `view_proj` and camera, for the
     /// camera's motion (`pack_reprojection`).
     previous: Option<(glam::DMat4, glam::DVec3)>,
+    /// Under a shader pack: frames jittered so far (the Halton index) and this frame's jitter in
+    /// clip space (`pack_jitter`).
+    pack_frame: u32,
+    pack_jitter: [f32; 2],
 }
 
 /// The DLSS mode of an Upscaling choice (its ratio): Native is DLAA.
@@ -310,6 +314,8 @@ impl Dlss {
             targets: None,
             failed: None,
             previous: None,
+            pack_frame: 0,
+            pack_jitter: [0.0; 2],
         })
     }
 
@@ -495,6 +501,55 @@ impl Dlss {
     /// A frame without DLSS: the next one starts its history again.
     pub(super) fn skipped(&mut self) {
         self.previous = None;
+        self.pack_jitter = [0.0; 2];
+    }
+
+    /// Under a shader pack, this frame's sub-pixel jitter in clip space for the pack's projection
+    /// (`PackPost::set_jitter`): without it DLSS can only stretch the smaller picture, with it it
+    /// rebuilds the detail between pixels. Halton (2, 3) over 8 frames per output pixel, as TAA's
+    /// (`WorldPost::jitter`), at the pack's rendered `size` and `upscale` ratio.
+    pub(super) fn pack_jitter(&mut self, size: [u32; 2], upscale: f32) -> [f32; 2] {
+        self.pack_frame = self.pack_frame.wrapping_add(1);
+        let phases = (8.0 * upscale * upscale).ceil().max(1.0) as u32;
+        let i = self.pack_frame % phases + 1;
+        let offset = [halton(i, 2) - 0.5, halton(i, 3) - 0.5];
+        self.pack_jitter = [
+            offset[0] * 2.0 / size[0].max(1) as f32,
+            offset[1] * 2.0 / size[1].max(1) as f32,
+        ];
+        self.pack_jitter
+    }
+
+    /// The shader pack's jitter this frame (`pack_jitter`), zero without one.
+    pub(super) fn last_pack_jitter(&self) -> [f32; 2] {
+        self.pack_jitter
+    }
+}
+
+/// The radical inverse of `i` in `base`: a low-discrepancy sequence in 0..1.
+fn halton(mut i: u32, base: u32) -> f32 {
+    let (mut f, mut r) = (1.0, 0.0);
+    while i > 0 {
+        f /= base as f32;
+        r += f * (i % base) as f32;
+        i /= base;
+    }
+    r
+}
+
+/// The mip bias NVIDIA's DLSS guide asks for at an Upscaling `ratio` (output pixels per rendered
+/// pixel): `log2(render width / output width) - 1`, so textures keep the output's detail.
+pub(super) fn mip_bias(ratio: f32) -> f32 {
+    (1.0 / ratio.max(1.0)).log2() - 1.0
+}
+
+impl Dlss {
+    /// The pixels `jitter` (clip space) moves a `size` picture by, y down (`jitter_pixels`).
+    pub(super) fn jitter_pixels(jitter: [f32; 2], size: [u32; 2]) -> [f32; 2] {
+        [
+            jitter[0] * size[0] as f32 * 0.5,
+            -jitter[1] * size[1] as f32 * 0.5,
+        ]
     }
 }
 
@@ -527,5 +582,14 @@ mod tests {
         assert_eq!(super::mode(1.7).0, M::Balanced);
         assert_eq!(super::mode(2.0).0, M::Performance);
         assert_eq!(super::mode(3.0).0, M::UltraPerformance);
+    }
+
+    #[test]
+    fn the_mip_bias_is_the_one_nvidia_s_guide_gives_for_the_ratio() {
+        // log2(render width / output width) - 1: DLAA -1, Quality (1.5x) about -1.585,
+        // Performance (2x) -2.
+        assert!((super::mip_bias(1.0) + 1.0).abs() < 1e-6);
+        assert!((super::mip_bias(1.5) + 1.584_963).abs() < 1e-5);
+        assert!((super::mip_bias(2.0) + 2.0).abs() < 1e-6);
     }
 }

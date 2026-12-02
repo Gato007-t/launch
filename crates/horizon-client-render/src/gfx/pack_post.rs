@@ -3592,7 +3592,8 @@ impl PackPost {
             repeat: sampler(device, wgpu::FilterMode::Linear, wgpu::AddressMode::Repeat),
             nearest_repeat: sampler(device, wgpu::FilterMode::Nearest, wgpu::AddressMode::Repeat),
             atlas_sampler: device.create_sampler(&wgpu::SamplerDescriptor {
-                label: Some("Shader pack atlas"),
+                // ` [material]`: NVIDIA DLSS's mip bias reaches it (`Renderer::set_upscaler`).
+                label: Some("Shader pack atlas [material]"),
                 address_mode_u: wgpu::AddressMode::Repeat,
                 address_mode_v: wgpu::AddressMode::Repeat,
                 mipmap_filter: wgpu::MipmapFilterMode::Linear,
@@ -5450,6 +5451,12 @@ impl PackPost {
 
     /// `depthtex0` as the pack left it this frame, in GL's rows and window depth (0 at the near
     /// plane): frame generation follows the camera through it (`FrameGen::pack_depth`).
+    /// Sub-pixel jitter for this frame's projection, in clip space (`gbufferProjection` and what
+    /// it draws): NVIDIA DLSS rebuilds the pack's smaller picture from it (`Dlss::pack_jitter`).
+    pub fn set_jitter(&mut self, jitter: [f32; 2]) {
+        self.uniforms.jitter = jitter;
+    }
+
     pub fn scene_depth(&self) -> Option<&wgpu::TextureView> {
         self.targets.as_ref().map(|t| &t.depth)
     }

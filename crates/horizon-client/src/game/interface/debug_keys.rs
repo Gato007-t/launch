@@ -426,8 +426,10 @@ impl Game<'_> {
         // driver says how many it shows per real one).
         let dlss_g = self.renderer.as_ref().and_then(|r| r.dlss_g_presented());
         let generated = match dlss_g {
+            // The first number is the frames the game makes (what input and the world run at),
+            // this one what reaches the screen with the made ones between them.
             Some(shown) => format!(
-                " ({} fps DLSS x{shown})",
+                " ({} on screen, DLSS x{shown})",
                 (self.fps * shown as f32).round() as i32
             ),
             None => self
