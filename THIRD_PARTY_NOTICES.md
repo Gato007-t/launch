@@ -172,6 +172,14 @@ stroke in `currentColor`.
 [Simple Icons](https://github.com/simple-icons/simple-icons) 13.21.0 (CC0 1.0). The logo is Discord's
 trademark, used only on the button that opens Horizon's Discord server.
 
+## Iris Shaders (compatibility, no code)
+
+Fantastic Edition's shader pack loader says it is compatible with
+[Iris Shaders](https://www.irisshaders.dev) (LGPL-3.0): it defines `IS_IRIS`, `IRIS_VERSION` and
+`IRIS_FEATURE_*` for the features it has (`crates/horizon-shaders/src/macros.rs`), so packs written
+for Iris take their Iris path. No Iris code is included; the format is Iris's and OptiFine's, and
+the credit for it is theirs.
+
 ## AMD FidelityFX SDK (FSR 3.1 frame generation)
 
 `crates/horizon-client-render/src/gfx/frame_gen/optical_flow.wgsl` and `interpolation.wgsl` are

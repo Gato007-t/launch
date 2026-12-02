@@ -146,12 +146,8 @@ impecable, y las letras mejóralas más las de fantastic edition, se ven cutres 
     el programa entero se rechazaba (lo translúcido de Complementary y las entidades de Rethinking Voxels). Ahora
     se pregunta a la gráfica (`Gpu::snorm_blends`) y, si no puede, ese búfer se escribe sin mezcla.
   - `gbuffers_line` (antes, `with_core_inputs`).
-- **Los packs toman su camino «no Iris».** El juego no define `IS_IRIS`, `IRIS_VERSION` ni `IRIS_FEATURE_*`:
-  Horizon lo decidió así en la sala limpia de los shaders (`docs/cleanroom/README.md`, OQ-2), porque su primer
-  soporte salió de código de otro cargador y hacerse pasar por él es como empezó la queja. Por eso un pack que
-  reserva algo para Iris (la luz de colores de Complementary Unbound, Rethinking Voxels entero, que en `final`
-  muestra su aviso «solo Iris») no lo enseña aquí. Cambiarlo es una decisión de los dueños, con ese riesgo; no se
-  ha tocado. Las reglas de la sala limpia siguen en pie para quien toque `crates/horizon-shaders`.
+- **Los packs toman su camino de Iris** desde el 2 dic (abajo, «Iris y la luz de colores»). Antes Horizon no
+  definía `IS_IRIS` (OQ-2 de su sala limpia) y Complementary tapaba la pantalla con su error de la luz de colores.
 - **Lo que no es un fallo:** `heavyFog`, `velocity` (de otros mods) y `dh*` (Distant Horizons) leen su valor por
   defecto, como en Iris sin esos mods; `is_alive` (Bliss) tampoco lo da Iris.
 - **Rendimiento:** aquí no hay gráfica (Mesa en la CPU), así que no se puede medir lo de una RTX 4070. El coste de
@@ -178,6 +174,27 @@ launcher has no Microsoft sign-in (HORIZON_MSA_CLIENT_ID), so it can't start the
 - **`juego-windows.yml` abre el juego antes de publicar:** prepara Minecraft 26.3 en la máquina de Windows de
   GitHub y abre un mundo nuevo 300 fotogramas con DirectX 12 por software (WARP). Si se cae, no se publica.
 - Los servidores online siguen necesitando la sesión: eso solo lo arregla la app de Azure (arriba).
+
+## Iris y la luz de colores (2 dic 2026)
+
+El dueño, literal: «ese error grande en pantalla.. es una limitante enorme, como nuestro launcher será privado
+podemos meter iris y dar los créditos como se deben». Iris es un mod de Java y no corre en este juego; lo que se hizo:
+
+- **El juego dice que es compatible con Iris** (`horizon-shaders/src/macros.rs`): `IS_IRIS`, `IRIS_VERSION` 11107
+  e `IRIS_FEATURE_*` solo de lo que el cargador tiene (imágenes propias, compute, SSBO...). Créditos en
+  `THIRD_PARTY_NOTICES.md`; ningún código de Iris. La regla OQ-2 de Horizon queda anotada como revocada en
+  `docs/cleanroom/README.md`.
+- **Faltaban los ids de bloque con 128 MB de almacenamiento** (`gfx/flat.rs`): los dibujos «flat», que son los que
+  dan `mc_Entity` y `at_midBlock` a los packs, pedían 256 MB de enlace de almacenamiento. DirectX 12 y Mesa dan
+  128 MB: ahí los packs veían `mc_Entity` -1 (sin plantas que se mueven, sin bloques que brillan, sin luz de
+  colores). Las páginas del arena ya se ajustan al límite del dispositivo; ahora basta con 128 MB.
+- **Probado** (Mesa por software): Complementary Unbound con `COLORED_LIGHTING=256`, de noche, con una antorcha de
+  redstone, un farol de almas y una luz de rana: el suelo sale rojo (97/37/47) junto a la antorcha y cian
+  (69/134/141) junto al farol; sin la opción, gris. Su imagen `voxel_img` pasó de 0 a 199 vóxeles escritos
+  (`HORIZON_SHADER_PACK_DUMP=voxel_img`). Un pack de sonda comprobó `mc_Entity`, `at_midBlock`, `gl_VertexID` y
+  `renderStage` en la pasada de sombras y en la de terreno.
+- **El césped de BSL** se mueve y no se despega del suelo; con pocos FPS su TAA lo emborrona. Falta que el dueño diga
+  qué error ve.
 
 ## Siguiente paso
 
