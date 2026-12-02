@@ -536,6 +536,38 @@ impl Upscaling {
     }
 }
 
+/// What rebuilds the world from its smaller, jittered picture: Horizon's TAA, or NVIDIA's DLSS
+/// (Fantastic Edition, `gfx/dlss.rs`: Vulkan, a GeForce RTX, and a build with DLSS). DLSS takes
+/// the Upscaling ratio as its mode (Native is DLAA) and needs a restart: the device is opened
+/// for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Upscaler {
+    #[default]
+    Taa,
+    Dlss,
+}
+impl Upscaler {
+    pub const ALL: [Upscaler; 2] = [Upscaler::Taa, Upscaler::Dlss];
+    pub fn name(self) -> &'static str {
+        match self {
+            Upscaler::Taa => "taa",
+            Upscaler::Dlss => "dlss",
+        }
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            Upscaler::Taa => "TAA",
+            Upscaler::Dlss => "NVIDIA DLSS",
+        }
+    }
+    fn parse(s: &str) -> Self {
+        Self::ALL
+            .into_iter()
+            .find(|u| u.name() == s)
+            .unwrap_or_default()
+    }
+}
+
 static REDUCED_SUGGESTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// Whether the settings suggest Reduced far detail: set when the renderer
 /// starts, on the GPUs `lod_capped` names (far terrain slows them most).
@@ -907,6 +939,8 @@ pub struct Graphics {
     pub msaa4x: bool,
     /// TAA upscaling; anything but `Native` comes with `taa` on.
     pub upscaling: Upscaling,
+    /// What upscales: TAA or DLSS (`Upscaler`).
+    pub upscaler: Upscaler,
     /// How much the upscaled picture is sharpened, 0..=100 (percent of the most).
     pub upscaling_sharpness: u32,
     /// F2 screenshots at this many times the game's resolution: 1, 2, 4 or 8.
@@ -1014,6 +1048,7 @@ impl Default for Graphics {
             taa: false,
             msaa4x: false,
             upscaling: Upscaling::Native,
+            upscaler: Upscaler::Taa,
             upscaling_sharpness: 85,
             screenshot_quality: 1,
             frame_generation: FrameGeneration::Off,
@@ -1185,6 +1220,7 @@ impl Graphics {
                 "taa" => g.taa = flag(g.taa),
                 "msaa4x" => g.msaa4x = flag(g.msaa4x),
                 "upscaling" => g.upscaling = Upscaling::parse(value),
+                "upscaler" => g.upscaler = Upscaler::parse(value),
                 "upscalingSharpness" => {
                     g.upscaling_sharpness = number(g.upscaling_sharpness).min(100)
                 }
@@ -1322,6 +1358,7 @@ impl Graphics {
             text += &format!("watchdogDriver:{driver}\n");
         }
         text += &format!("msaa4x:{}\n", bool_text(self.msaa4x));
+        text += &format!("upscaler:{}\n", self.upscaler.name());
         text
     }
     pub fn save(&self, dir: &Path) {
@@ -1689,6 +1726,7 @@ mod tests {
             taa: true,
             msaa4x: false,
             upscaling: Upscaling::Balanced,
+            upscaler: Upscaler::Dlss,
             upscaling_sharpness: 40,
             screenshot_quality: 4,
             frame_generation: FrameGeneration::Fsr31,

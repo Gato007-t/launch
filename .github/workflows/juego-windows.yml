@@ -155,10 +155,29 @@ jobs:
           shared-key: juego-windows
           # Solo main guarda la caché (las ramas la leen).
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      # NVIDIA DLSS (crates/horizon-client-render/src/gfx/dlss.rs): el SDK de NVIDIA en la versión que pide
+      # dlss_wgpu 6.0.1 y las cabeceras de Vulkan para sus enlaces. Se bajan aquí y nunca se suben al repositorio;
+      # del SDK solo va al juego nvngx_dlss.dll con su licencia (paso «Empaquetar»).
+      - name: SDK de DLSS de NVIDIA y cabeceras de Vulkan
+        run: |
+          set -euo pipefail
+          git clone --quiet --depth 1 --branch v310.9.1 https://github.com/NVIDIA/DLSS.git "$RUNNER_TEMP/DLSS"
+          [[ "$(git -C "$RUNNER_TEMP/DLSS" rev-parse HEAD)" == 374959484e79a640feaba44c93ac8cfb0a03f5b5 ]] \
+            || { echo "::error::el SDK de DLSS no es el v310.9.1 esperado"; exit 1; }
+          git clone --quiet --depth 1 --branch v1.4.369 https://github.com/KhronosGroup/Vulkan-Headers.git \
+            "$RUNNER_TEMP/Vulkan-Headers"
+          ls -l "$RUNNER_TEMP/DLSS/lib/Windows_x86_64/rel/nvngx_dlss.dll" "$RUNNER_TEMP/DLSS/lib/Windows_x86_64/x64"
+          {
+            echo "DLSS_SDK=$(cygpath -m "$RUNNER_TEMP/DLSS")"
+            # El build.rs de dlss_wgpu busca <VULKAN_SDK>/Include/vulkan (Windows no distingue mayúsculas).
+            echo "VULKAN_SDK=$(cygpath -m "$RUNNER_TEMP/Vulkan-Headers")"
+            echo "LIBCLANG_PATH=C:/Program Files/LLVM/bin"
+          } >> "$GITHUB_ENV"
       - name: Compilar el juego, horizon-ctl, horizon-prepare y horizon-server
         run: |
           cargo build --release --locked -p horizon-official --bin horizon-official -p horizon-client-lib \
-            --bin horizon-ctl -p horizon-prepare --bin horizon-prepare -p horizon-server --bin horizon-server
+            --bin horizon-ctl -p horizon-prepare --bin horizon-prepare -p horizon-server --bin horizon-server \
+            -p horizon-client-render --features horizon-client-render/dlss
       - name: El juego oficial es el que reciben los jugadores, con su nombre
         run: cp -f "$BIN/horizon-official.exe" "$BIN/horizon-client.exe"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -233,6 +252,10 @@ jobs:
           cargo run --locked -p xtask -- package "$BIN/horizon-client.exe" dist/horizon-windows-x64
           # DXC de Microsoft (fijado y comprobado), que DirectX 12 usa en las gráficas integradas.
           python tools/ci/fetch_dxc.py dist/horizon-windows-x64
+          # DLSS de NVIDIA: la DLL que el juego carga junto a sí, su licencia y el aviso de NVIDIA.
+          cp "$DLSS_SDK/lib/Windows_x86_64/rel/nvngx_dlss.dll" dist/horizon-windows-x64/
+          cp "$DLSS_SDK/LICENSE.txt" dist/horizon-windows-x64/NVIDIA-DLSS-LICENSE.txt
+          cp packaging/windows/DLSS-NOTICE.txt dist/horizon-windows-x64/
           cd dist
           7z a -tzip horizon-windows-x64.zip horizon-windows-x64 > /dev/null
           ls -l horizon-windows-x64.zip

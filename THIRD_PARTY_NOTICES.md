@@ -172,6 +172,15 @@ stroke in `currentColor`.
 [Simple Icons](https://github.com/simple-icons/simple-icons) 13.21.0 (CC0 1.0). The logo is Discord's
 trademark, used only on the button that opens Horizon's Discord server.
 
+## NVIDIA DLSS and dlss_wgpu
+
+Fantastic Edition's Windows build can upscale with NVIDIA DLSS Super Resolution
+(`crates/horizon-client-render/src/gfx/dlss.rs`, the `dlss` feature) through
+[dlss_wgpu](https://github.com/bevyengine/dlss_wgpu) 6.0.1, MIT OR Apache-2.0. The NVIDIA DLSS SDK
+v310.9.1 is downloaded when the game is built and never committed; only `nvngx_dlss.dll` ships beside
+the game, with NVIDIA's licence (`NVIDIA-DLSS-LICENSE.txt`) and `packaging/windows/DLSS-NOTICE.txt`.
+NVIDIA, GeForce RTX and DLSS are trademarks of NVIDIA Corporation.
+
 ## Iris Shaders (compatibility, no code)
 
 Fantastic Edition's shader pack loader says it is compatible with

@@ -501,6 +501,8 @@ pub mod entity_skin;
 pub mod external;
 mod flat;
 mod frame_export;
+#[cfg(feature = "dlss")]
+pub mod dlss;
 mod frame_gen;
 pub use frame_export::{ExportFrame, FRAME_EXPORT_STALL_TIMEOUT};
 pub(crate) mod frame_targets;
@@ -1924,6 +1926,16 @@ pub struct Renderer {
     world_post: world_post::Post,
     /// Frame generation (Horizon setting).
     frame_gen: frame_gen::FrameGen,
+    /// NVIDIA DLSS, when the device was opened for it (`gfx/dlss.rs`).
+    #[cfg(feature = "dlss")]
+    dlss: Option<dlss::Dlss>,
+    /// The player chose DLSS (`set_upscaler`).
+    dlss_on: bool,
+    /// This frame's commands before DLSS and NGX's own, submitted ahead of the rest of the
+    /// frame in that order (`finish_world`).
+    dlss_pending: Vec<wgpu::CommandBuffer>,
+    /// A shader pack's picture at its rendered size, for DLSS to upscale (`pack_dlss_color`).
+    dlss_color: Option<([u32; 2], wgpu::TextureView)>,
     /// The entities' texture atlas (`entity_group`'s), for frame generation's motion.
     entity_atlas: wgpu::TextureView,
     /// HDR output (Horizon setting): `Some` while the swapchain is HDR.
@@ -2561,7 +2573,12 @@ impl Renderer {
             }
             None => {
                 let _step = crate::spans::startup::step("renderer.open_device");
-                open_device(&window, offscreen, api, request.needs(layers)).await?
+                {
+                    // DLSS opens its own Vulkan instance and device (`gfx/dlss.rs`).
+                    #[cfg(feature = "dlss")]
+                    dlss::set_wanted(settings.upscaler == crate::graphics::Upscaler::Dlss);
+                    open_device(&window, offscreen, api, request.needs(layers)).await?
+                }
             }
         };
         // A device that is already lost, one `previous` handed over included, makes every
@@ -4593,6 +4610,9 @@ impl Renderer {
             world_primitives::DEFAULT_CAPACITY,
         );
         let views = world_views::Kept::new(flipped, translucent_flipped, entity_pipeline_with);
+        // DLSS on this device, when it was opened for it (`gfx/dlss.rs`).
+        #[cfg(feature = "dlss")]
+        let dlss_state = dlss::Dlss::new(&device, &adapter);
         Ok(Self {
             msaa,
             display: None,
@@ -4834,6 +4854,11 @@ impl Renderer {
             layout: crate::chunk::ColumnLayout::VANILLA,
             world_post,
             frame_gen: frame_gen::FrameGen::new(),
+            #[cfg(feature = "dlss")]
+            dlss: dlss_state,
+            dlss_on: settings.upscaler == crate::graphics::Upscaler::Dlss,
+            dlss_pending: Vec::new(),
+            dlss_color: None,
             entity_atlas: atlas_view.clone(),
             hdr: None,
             hdr_lighting_setting: true,
@@ -6562,6 +6587,8 @@ impl Renderer {
     pub fn output(&self) -> output::EffectiveOutput {
         output::EffectiveOutput {
             msaa: self.msaa_offered(),
+            backend: Some(self.info.backend),
+            dlss: self.dlss_status(),
             ..self.output_with_rays()
         }
     }
@@ -6640,6 +6667,141 @@ impl Renderer {
     pub fn frame_generation_share(&self) -> Option<f32> {
         self.frame_gen.made_share
     }
+    /// NVIDIA DLSS in TAA's place (`Graphics::upscaler`): it runs where the device was opened
+    /// for it at the start (`gfx/dlss.rs`); elsewhere TAA stays.
+    pub fn set_upscaler(&mut self, dlss: bool) {
+        self.dlss_on = dlss;
+    }
+
+    /// Whether DLSS runs on this renderer: `None` in a build without it, `Some(false)` where
+    /// the GPU, driver or graphics API can't (or it stopped), `Some(true)` when ready.
+    pub fn dlss_status(&self) -> Option<bool> {
+        #[cfg(feature = "dlss")]
+        {
+            Some(self.dlss.as_ref().is_some_and(|d| d.failed.is_none()))
+        }
+        #[cfg(not(feature = "dlss"))]
+        {
+            None
+        }
+    }
+
+    /// The world's picture onto `screen`: through DLSS when it runs (its commands and the ones
+    /// before them wait in `dlss_pending`, and `encoder` starts afresh for what follows), else
+    /// through TAA or the plain copy (`world_post::finish`).
+    fn finish_world(&mut self, encoder: &mut wgpu::CommandEncoder, screen: &wgpu::TextureView) {
+        #[cfg(feature = "dlss")]
+        if self.dlss_on
+            && let Some(dlss) = self.dlss.as_mut()
+            && let Some(frame) = self.world_post.upscale_frame()
+        {
+            let hdr = frame_is_float(self.output.frame.format);
+            let upscale = self.world_post.upscale_ratio();
+            if let Some((commands, output)) =
+                dlss.evaluate(&self.device, &self.queue, encoder, &frame, upscale, hdr)
+            {
+                let before = std::mem::replace(
+                    encoder,
+                    self.device.create_command_encoder(&Default::default()),
+                );
+                self.dlss_pending.push(before.finish());
+                self.dlss_pending.push(commands);
+                let group = self.world_post.bind(&self.device, &output);
+                self.world_post
+                    .show_upscaled(encoder, screen, &group, self.own_timing.as_mut());
+                return;
+            }
+        }
+        self.world_post
+            .finish(&mut self.uploads, encoder, screen, self.own_timing.as_mut());
+    }
+
+    /// A shader pack's picture at its rendered `size`, for DLSS to upscale (`pack_dlss`).
+    fn pack_dlss_color(&mut self, size: [u32; 2]) -> wgpu::TextureView {
+        let format = self.output.frame.format;
+        if self.dlss_color.as_ref().is_none_or(|(s, _)| *s != size) {
+            let view = self
+                .device
+                .create_texture(&wgpu::TextureDescriptor {
+                    label: Some("DLSS shader pack picture"),
+                    size: wgpu::Extent3d {
+                        width: size[0].max(1),
+                        height: size[1].max(1),
+                        depth_or_array_layers: 1,
+                    },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format,
+                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                        | wgpu::TextureUsages::TEXTURE_BINDING,
+                    view_formats: &[],
+                })
+                .create_view(&Default::default());
+            self.dlss_color = Some((size, view));
+        }
+        self.dlss_color.as_ref().expect("made above").1.clone()
+    }
+
+    /// DLSS over a shader pack's picture (`color`, drawn at the pack's `size`): the pack's
+    /// depth turned into the world's (`FrameGen::pack_depth`), the camera's motion from it, and
+    /// DLSS's output onto `screen`. Without DLSS (it stopped), the picture is stretched there.
+    #[allow(clippy::too_many_arguments)]
+    fn pack_dlss(
+        &mut self,
+        encoder: &mut wgpu::CommandEncoder,
+        color: &wgpu::TextureView,
+        scene_depth: Option<&wgpu::TextureView>,
+        size: [u32; 2],
+        output_size: [u32; 2],
+        view_proj: Mat4,
+        camera: DVec3,
+        screen: &wgpu::TextureView,
+    ) {
+        #[cfg(feature = "dlss")]
+        if let Some(scene) = scene_depth
+            && self.dlss.is_some()
+        {
+            let depth = self
+                .frame_gen
+                .pack_depth(&self.device, encoder, scene, size);
+            let dlss = self.dlss.as_mut().expect("checked above");
+            let (reproject, reset) = dlss.pack_reprojection(view_proj, camera);
+            let frame = world_post::UpscaleFrame {
+                color,
+                depth: &depth,
+                render_size: size,
+                output_size,
+                jitter_clip: [0.0; 2],
+                jitter_pixels: [0.0; 2],
+                reproject,
+                reset,
+                index: 0,
+            };
+            let hdr = frame_is_float(self.output.frame.format);
+            let upscale = output_size[0] as f32 / size[0].max(1) as f32;
+            if let Some((commands, output)) =
+                dlss.evaluate(&self.device, &self.queue, encoder, &frame, upscale, hdr)
+            {
+                let before = std::mem::replace(
+                    encoder,
+                    self.device.create_command_encoder(&Default::default()),
+                );
+                self.dlss_pending.push(before.finish());
+                self.dlss_pending.push(commands);
+                let group = self.world_post.bind(&self.device, &output);
+                self.world_post
+                    .show_upscaled(encoder, screen, &group, self.own_timing.as_mut());
+                return;
+            }
+        }
+        #[cfg(not(feature = "dlss"))]
+        let _ = (scene_depth, size, output_size, view_proj, camera);
+        let group = self.world_post.bind(&self.device, color);
+        self.world_post
+            .show_upscaled(encoder, screen, &group, self.own_timing.as_mut());
+    }
+
     /// Frame generation on or off (FSR 3.1's frame interpolation).
     pub fn set_frame_generation(&mut self, on: bool) {
         if !on {
@@ -7542,6 +7704,8 @@ impl Renderer {
     }
     #[horizon_mod_api_macros::replaceable]
     pub fn render(&mut self, frame: &Frame) -> Result<bool> {
+        // A frame that stopped after DLSS ran never submitted its commands: they are dropped.
+        self.dlss_pending.clear();
         // A lost device cannot accept uploads either. Leave recovery to the
         // owner instead of submitting atlas patches to the invalid device.
         if self.device_lost() {
@@ -7848,7 +8012,8 @@ impl Renderer {
             )
             && !frame.title
             && frame.menu_blur.is_none()
-            && self.pack_post.as_ref().is_none_or(|p| p.1.is_none())
+            // A `shaders/` pack too: its `final` draws into frame generation's world
+            // (`pack_fg_depth` below). Horizon's own packs keep frame generation off.
             && self.executor.is_none()
             && (self.surface.is_none()
                 || self.config.usage.contains(wgpu::TextureUsages::COPY_DST));
@@ -11539,11 +11704,25 @@ impl Renderer {
                 self.draw_hand(&mut pass, hand_quads, world_quads + additive_quads);
             }
         }
+        // A shader pack's depth for frame generation, when it ran with it (`FrameGen::pack_depth`).
+        let mut pack_fg_depth: Option<wgpu::TextureView> = None;
         if let Some((color, depth)) = &scaled
             && pack_post
             && let Some((dimension, Some(mut post))) = self.pack_post.take()
         {
             let size = self.world_post.size().unwrap_or([1, 1]);
+            // With frame generation the pack's `final` draws into its world, which becomes the
+            // real frame and the made one (`draw_generated` below), as Horizon's world does.
+            let fg_world = fg_frames.is_some().then(|| {
+                let format = self.output.frame.format;
+                self.frame_gen
+                    .world(&self.device, &self.world_post, &self.config, format)
+            });
+            // With DLSS the pack's `final` draws at the pack's own size, as if that were the
+            // screen, and DLSS rebuilds the screen's from it (`pack_dlss` below).
+            let window = [self.config.width, self.config.height];
+            let dlss_color = (self.dlss_on && self.dlss_status() == Some(true) && size != window)
+                .then(|| self.pack_dlss_color(size));
             let weather = match &self.hud.atlas_texture {
                 Some(atlas) if pack_draws_weather => self
                     .pack_weather
@@ -11651,14 +11830,42 @@ impl Renderer {
                 &mut encoder,
                 color,
                 depth,
-                &view_target,
+                dlss_color
+                    .as_ref()
+                    .or(fg_world.as_ref())
+                    .unwrap_or(&view_target),
                 frame,
                 &frame.pack,
                 size,
-                [self.config.width, self.config.height],
+                if dlss_color.is_some() { size } else { window },
                 pages,
                 &mut terrain,
             );
+            if let Some(picture) = &dlss_color {
+                let screen = fg_world.clone().unwrap_or_else(|| view_target.clone());
+                self.pack_dlss(
+                    &mut encoder,
+                    picture,
+                    post.scene_depth(),
+                    size,
+                    window,
+                    view_proj,
+                    frame.camera,
+                    &screen,
+                );
+            } else {
+                #[cfg(feature = "dlss")]
+                if let Some(dlss) = &mut self.dlss {
+                    dlss.skipped();
+                }
+            }
+            if fg_world.is_some()
+                && let Some(scene) = post.scene_depth()
+            {
+                let render = self.world_post.size().unwrap_or(size);
+                pack_fg_depth =
+                    Some(self.frame_gen.pack_depth(&self.device, &mut encoder, scene, render));
+            }
             // Keep the capacity, not the buffers: a page the arena frees must not stay alive
             // here until the next shader-pack frame (or forever once the pack is off).
             self.pack_pages.clear();
@@ -11735,14 +11942,38 @@ impl Renderer {
                 hand_view_proj,
             };
             let onto = (&view_target, &target_texture, generated);
-            fg_made = self.draw_generated(&mut encoder, frame, &camera, &overlay, onto);
+            fg_made = self.draw_generated(&mut encoder, frame, &camera, &overlay, onto, false);
         } else if scaled.is_some() {
-            self.world_post.finish(
-                &mut self.uploads,
-                &mut encoder,
-                &view_target,
-                self.own_timing.as_mut(),
-            );
+            self.finish_world(&mut encoder, &view_target);
+        }
+        // Frame generation over a shader pack's picture: its `final` drew into frame
+        // generation's world; the made frame follows the camera through the pack's depth.
+        if let (Some((_, generated)), Some(depth)) = (&fg_frames, pack_fg_depth.take()) {
+            let camera = frame_gen::Camera {
+                // The pack jitters (or not) on its own: Horizon's TAA jitter is not its.
+                jittered: view_proj,
+                view_proj,
+                depth,
+                render_size: self.world_post.size().unwrap_or(size),
+                jitter: [0.0, 0.0],
+                reproject: self.frame_gen.camera_motion(view_proj, frame.camera),
+                near: NEAR_PLANE,
+                far: frame.depth_far,
+                fov_y: frame.fov_degrees.to_radians(),
+            };
+            let overlay = Overlay {
+                hand_quads: hand_quads * u32::from(!pack_draws_hand),
+                first_hand_vertex: made_hand_vertex,
+                crosshair,
+                first_crosshair: debug_depth + debug_top,
+                world_depth: false,
+                msaa_depth: false,
+                real: false,
+                hand_drawn: !pack_draws_hand,
+                hand_view_proj,
+            };
+            let onto = (&view_target, &target_texture, generated);
+            fg_made = self.draw_generated(&mut encoder, frame, &camera, &overlay, onto, true);
         }
         if !frame.title {
             self.draw_world_views(&mut encoder, frame, globals, flat_frame, entity_quads);
@@ -11939,6 +12170,8 @@ impl Renderer {
             && !first_frame
             && !reconfigure
             && self.hdr_marker.is_none()
+            // DLSS's commands go in this submission, ahead of the frame's (`finish_world`).
+            && self.dlss_pending.is_empty()
             && (surface_frame.is_none() || self.config.present_mode != wgpu::PresentMode::Fifo)
         {
             let offscreen = surface_frame.is_none();
@@ -12016,8 +12249,11 @@ impl Renderer {
             startup_step(format_args!("submitting the first frame"));
             self.first_frame = FirstFrame::Drawn;
         }
+        // What ran before DLSS and NGX's commands, in that order, then the rest of the frame.
+        let dlss = std::mem::take(&mut self.dlss_pending);
         let submission = crate::spans::time("submit", || {
-            self.queue.submit(copies.into_iter().chain([commands]))
+            self.queue
+                .submit(copies.into_iter().chain(dlss).chain([commands]))
         });
         if exporting && export_result.is_ok() {
             export_result = self
@@ -12658,6 +12894,15 @@ fn facing_runs_from(
 
 #[cfg(test)]
 mod frame_policy_tests;
+
+/// Whether the frame's picture is light in floats (HDR output's), which DLSS takes as HDR.
+#[cfg(feature = "dlss")]
+fn frame_is_float(format: wgpu::TextureFormat) -> bool {
+    matches!(
+        format,
+        wgpu::TextureFormat::Rgba16Float | wgpu::TextureFormat::Rgba32Float
+    )
+}
 
 fn want_packed_layout(has_flat: bool, has_pack: bool, packed_on: bool) -> bool {
     has_flat && !has_pack && packed_on

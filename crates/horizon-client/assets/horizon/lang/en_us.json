@@ -1330,5 +1330,18 @@
   "horizon.options.menu_navigation": "Menu Navigation",
   "horizon.options.menu_pointer": "Pointer",
   "horizon.screenshot.canceled": "Screenshot canceled",
-  "horizon.screenshot.success_hdr": "Saved screenshot as %s and %s"
+  "horizon.screenshot.success_hdr": "Saved screenshot as %s and %s",
+  "In use": "In use",
+  "Shader pack": "Shader pack",
+  "Reuses the pack's shadow map while the sun and the view stay still: faster, but the shadows of plants waving in the wind move in steps. Off by default.": "Reuses the pack's shadow map while the sun and the view stay still: faster, but the shadows of plants waving in the wind move in steps. Off by default.",
+  "Applies when you restart the game: until then it keeps the API it started with. The picture looks the same in every API; speed and driver support differ.": "Applies when you restart the game: until then it keeps the API it started with. The picture looks the same in every API; speed and driver support differ.",
+  "In use: Vulkan. A change applies when you restart the game; the picture looks the same, speed and driver support differ. F3 shows the API in use.": "In use: Vulkan. A change applies when you restart the game; the picture looks the same, speed and driver support differ. F3 shows the API in use.",
+  "In use: DirectX 12. A change applies when you restart the game; the picture looks the same, speed and driver support differ. F3 shows the API in use.": "In use: DirectX 12. A change applies when you restart the game; the picture looks the same, speed and driver support differ. F3 shows the API in use.",
+  "In use: OpenGL. A change applies when you restart the game; the picture looks the same, speed and driver support differ. F3 shows the API in use.": "In use: OpenGL. A change applies when you restart the game; the picture looks the same, speed and driver support differ. F3 shows the API in use.",
+  "Upscaler": "Upscaler",
+  "NVIDIA DLSS": "NVIDIA DLSS",
+  "What rebuilds the picture: TAA, or NVIDIA DLSS on a GeForce RTX with Vulkan, with and without shader packs. DLSS starts with the game.": "What rebuilds the picture: TAA, or NVIDIA DLSS on a GeForce RTX with Vulkan, with and without shader packs. DLSS starts with the game.",
+  "NVIDIA DLSS is running: AI upscaling on your GeForce RTX's Tensor Cores. Upscaling picks its mode; Native is DLAA.": "NVIDIA DLSS is running: AI upscaling on your GeForce RTX's Tensor Cores. Upscaling picks its mode; Native is DLAA.",
+  "DLSS isn't running: it needs a GeForce RTX, Vulkan as the graphics API, and a restart of the game after choosing it. TAA runs meanwhile.": "DLSS isn't running: it needs a GeForce RTX, Vulkan as the graphics API, and a restart of the game after choosing it. TAA runs meanwhile.",
+  "This build of the game has no DLSS: TAA runs.": "This build of the game has no DLSS: TAA runs."
 }

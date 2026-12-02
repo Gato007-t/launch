@@ -820,6 +820,30 @@ impl Post {
         view
     }
 
+    /// This frame's jittered world for another upscaler than TAA (DLSS, `gfx/dlss.rs`): the
+    /// same frame TAA would resolve, its output at TAA's history size.
+    #[cfg(feature = "dlss")]
+    pub(super) fn upscale_frame(&self) -> Option<UpscaleFrame<'_>> {
+        self.taa_frame().map(|(_, frame, _)| frame)
+    }
+
+    /// The Upscaling ratio the world renders at while TAA (or DLSS in its place) runs.
+    #[cfg(feature = "dlss")]
+    pub(super) fn upscale_ratio(&self) -> f32 {
+        self.taa_upscale()
+    }
+
+    /// Show what `group` binds (`bind`), another upscaler's output, on `screen` as it is.
+    pub(super) fn show_upscaled(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        screen: &wgpu::TextureView,
+        group: &wgpu::BindGroup,
+        timing: Option<&mut super::pack_timing::PassTiming>,
+    ) {
+        self.draw_onto(encoder, screen, group, &self.copy, timing);
+    }
+
     /// What TAA resolves this frame, when `jitter` had it on and the target has a history.
     fn taa_frame(&self) -> Option<(&TaaResources, UpscaleFrame<'_>, &History)> {
         let target = self.target.as_ref()?;

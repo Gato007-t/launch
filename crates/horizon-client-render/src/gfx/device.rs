@@ -559,7 +559,20 @@ async fn open_backend(
             dx12_compiler,
         ))
     };
-    let instance = open(wgpu::Dx12Compiler::Fxc);
+    // With DLSS chosen, Vulkan's instance carries NGX's extensions (`gfx/dlss.rs`).
+    #[cfg(feature = "dlss")]
+    let dlss_instance = super::dlss::instance(
+        backends,
+        &instance_descriptor(
+            backends,
+            Some(window),
+            allow_nonconformant,
+            wgpu::Dx12Compiler::Fxc,
+        ),
+    );
+    #[cfg(not(feature = "dlss"))]
+    let dlss_instance: Option<wgpu::Instance> = None;
+    let instance = dlss_instance.unwrap_or_else(|| open(wgpu::Dx12Compiler::Fxc));
     let (surface, adapter) = match surface_and_adapter(&instance, window, offscreen).await {
         Ok(found) => found,
         Err(NoDevice::Failed(e)) => return Err(NoDevice::Failed(format!("{name} surface: {e}"))),

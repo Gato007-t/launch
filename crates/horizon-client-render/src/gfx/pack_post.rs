@@ -5448,6 +5448,12 @@ impl PackPost {
         hasher.finish()
     }
 
+    /// `depthtex0` as the pack left it this frame, in GL's rows and window depth (0 at the near
+    /// plane): frame generation follows the camera through it (`FrameGen::pack_depth`).
+    pub fn scene_depth(&self) -> Option<&wgpu::TextureView> {
+        self.targets.as_ref().map(|t| &t.depth)
+    }
+
     /// Runs the pack over the world drawn into `world` (colour) and `world_depth`, then draws
     /// the result onto `screen`.
     #[allow(clippy::too_many_arguments)]

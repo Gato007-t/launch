@@ -20,6 +20,8 @@ pub struct MenuStyle {
     pub fonts: Option<Fonts>,
     /// What the settings pages are drawn with: their panels, lists and controls.
     pub surfaces: Surfaces,
+    /// The name over the settings pages' search field (`settings_shell::mark`).
+    pub brand: &'static str,
 }
 
 /// The settings pages' surfaces: panels, page list, rules, buttons, tick boxes, sliders, fields.
@@ -54,6 +56,11 @@ pub struct SettingsColours {
     pub success: u32,
     pub warn: u32,
     pub danger: u32,
+    /// The main button's label, on `face`.
+    pub on_face: u32,
+    /// How much of the page colour veils the backdrop (0-255), and how opaque the panels are.
+    pub veil_alpha: u8,
+    pub glass_alpha: u8,
 }
 
 /// Overlays drawn over the game (the HUD kit's tab strip, `ui_theme`'s overlays).
@@ -117,6 +124,9 @@ pub const NEUTRAL: MenuStyle = MenuStyle {
         success: 0x55ff55,
         warn: 0xffff55,
         danger: 0xff5555,
+        on_face: 0xffffff,
+        veil_alpha: 77,
+        glass_alpha: 118,
     },
     overlay: OverlayColours {
         page: 0x101010,
@@ -143,6 +153,7 @@ pub const NEUTRAL: MenuStyle = MenuStyle {
     },
     fonts: None,
     surfaces: Surfaces::Vanilla,
+    brand: "Horizon",
 };
 
 static STYLE: OnceLock<MenuStyle> = OnceLock::new();

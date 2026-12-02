@@ -1,0 +1,14 @@
+nvngx_dlss.dll in this folder is NVIDIA DLSS Super Resolution from the NVIDIA DLSS SDK v310.9.1 by
+NVIDIA Corporation, unmodified, from https://github.com/NVIDIA/DLSS/tree/v310.9.1
+(lib/Windows_x86_64/rel/nvngx_dlss.dll). Fantastic Edition loads it only when NVIDIA DLSS is chosen as
+the Upscaler, on a GeForce RTX graphics card with Vulkan.
+
+It is not part of Fantastic Edition or Horizon and not covered by their licences. It is distributed under
+NVIDIA's licence in NVIDIA-DLSS-LICENSE.txt, and using it means accepting those terms. If you pass this
+folder on, keep these files with the DLL.
+
+NVIDIA, the NVIDIA logo, GeForce RTX and DLSS are trademarks and/or registered trademarks of NVIDIA
+Corporation in the U.S. and other countries.
+
+If you don't accept NVIDIA's terms, delete nvngx_dlss.dll: the game then upscales with its own TAA and
+runs as before.

@@ -103,6 +103,8 @@ pub enum H {
     TargetFps,
     Antialiasing,
     Upscaling,
+    /// TAA or NVIDIA DLSS (`Graphics::upscaler`).
+    Upscaler,
     UpscalingSharpness,
     ScreenshotQuality,
     FrameGeneration,
@@ -378,6 +380,11 @@ pub fn rows() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
                             "FXAA: softer. TAA: may trail. 4x MSAA: terrain and foliage, more GPU memory.",
                         ),
                         h(
+                            H::Upscaler,
+                            None,
+                            "What rebuilds the picture: TAA, or NVIDIA DLSS on a GeForce RTX with Vulkan, with and without shader packs. DLSS starts with the game.",
+                        ),
+                        h(
                             H::Upscaling,
                             High,
                             "Renders the world smaller and rebuilds it with TAA. Faster, softer.",
@@ -534,11 +541,7 @@ pub fn rows() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
                         High,
                         "Picks a shader pack, Horizon's or a shaders/ folder one, and sets its options.",
                     ),
-                    h(
-                        H::ShadowCache,
-                        Saves,
-                        "Reuses the pack shadow map when sun, view and world match. Off by default.",
-                    ),
+                    h(H::ShadowCache, Saves, crate::shader_ui::SHADOW_CACHE_ABOUT),
                 ],
             )],
         ),
@@ -709,6 +712,17 @@ fn hdr_held(s: &Settings) -> &'static str {
 }
 
 /// The description beside `item` where it depends on [`setup`]; `text` otherwise.
+/// The name of the graphics API a renderer draws with.
+fn backend_name(backend: wgpu::Backend) -> Option<&'static str> {
+    match backend {
+        wgpu::Backend::Vulkan => Some("Vulkan"),
+        wgpu::Backend::Dx12 => Some("DirectX 12"),
+        wgpu::Backend::Gl => Some("OpenGL"),
+        wgpu::Backend::Metal => Some("Metal"),
+        _ => None,
+    }
+}
+
 fn description(
     item: Item,
     s: &Settings,
@@ -716,6 +730,43 @@ fn description(
     text: &'static str,
 ) -> &'static str {
     match (item, setup(s, out)) {
+        // Whether DLSS runs, and why not.
+        (Item::Horizon(H::Upscaler), _)
+            if s.horizon.upscaler == crate::graphics::Upscaler::Dlss =>
+        {
+            match out.dlss {
+                Some(true) => {
+                    "NVIDIA DLSS is running: AI upscaling on your GeForce RTX's Tensor Cores. \
+                     Upscaling picks its mode; Native is DLAA."
+                }
+                Some(false) => {
+                    "DLSS isn't running: it needs a GeForce RTX, Vulkan as the graphics API, and \
+                     a restart of the game after choosing it. TAA runs meanwhile."
+                }
+                None => "This build of the game has no DLSS: TAA runs.",
+            }
+        }
+        // Which API draws now, and that a change waits for the next start: the picture is the
+        // same in all of them, so nothing on screen changes when the setting does.
+        (Item::Horizon(H::GraphicsApi), _) if s.horizon.api != s.startup_api => {
+            "Applies when you restart the game: until then it keeps the API it started with. \
+             The picture looks the same in every API; speed and driver support differ."
+        }
+        (Item::Horizon(H::GraphicsApi), _) => match out.backend {
+            Some(wgpu::Backend::Vulkan) => {
+                "In use: Vulkan. A change applies when you restart the game; the picture looks \
+                 the same, speed and driver support differ. F3 shows the API in use."
+            }
+            Some(wgpu::Backend::Dx12) => {
+                "In use: DirectX 12. A change applies when you restart the game; the picture \
+                 looks the same, speed and driver support differ. F3 shows the API in use."
+            }
+            Some(wgpu::Backend::Gl) => {
+                "In use: OpenGL. A change applies when you restart the game; the picture looks \
+                 the same, speed and driver support differ. F3 shows the API in use."
+            }
+            _ => text,
+        },
         (Item::Horizon(H::Hdr), _) if out.held => hdr_held(s),
         (Item::Horizon(H::HdrCalibrate), Setup::Unknown) => {
             "Your display didn't say how bright it gets: calibrate to set it up."
@@ -951,6 +1002,7 @@ impl H {
                 },
             ),
             H::Upscaling => labelled("Upscaling", g.upscaling.label()),
+            H::Upscaler => labelled("Upscaler", g.upscaler.label()),
             H::UpscalingSharpness => {
                 labelled("Upscaling Sharpness", format!("{}%", g.upscaling_sharpness))
             }
@@ -987,8 +1039,23 @@ impl H {
             H::BatteryMode => labelled("Battery Mode", on_off(g.battery)),
             H::ShadowCache => labelled("Shadow Cache", on_off(g.shadow_cache)),
             // A press across the row, as Calibrate...: the list it opens shows the pick.
-            H::ShaderPacks => Text::literal(lang::get("Shader Packs...")),
-            H::GraphicsApi => labelled("Graphics API", g.api.label()),
+            // The pack in use, or Off: what the list it opens has picked.
+            H::ShaderPacks => {
+                let pack = crate::shader_ui::pack_name(s);
+                if s.horizon.shader_pack.is_empty() {
+                    labelled("Shader pack", "Off")
+                } else {
+                    labelled("Shader pack", format!("{pack}..."))
+                }
+            }
+            // Auto says what it picked: "Auto (Vulkan)".
+            H::GraphicsApi => match (g.api, out.backend.and_then(backend_name)) {
+                (GraphicsApi::Auto, Some(api)) if g.api == s.startup_api => labelled(
+                    "Graphics API",
+                    format!("{} ({api})", lang::get(g.api.label())),
+                ),
+                _ => labelled("Graphics API", g.api.label()),
+            },
             // Greyed out where the device can't (`Item::blocked`): Off, as it is there, while
             // the saved value waits for a device that can.
             H::TranslucentBatching => labelled(
@@ -1096,6 +1163,13 @@ impl H {
                 (g.fxaa, g.taa, g.msaa4x) = (i == 1, i == 2, i == 3);
                 if !g.taa {
                     g.upscaling = Upscaling::Native;
+                }
+            }
+            // DLSS rebuilds TAA's jittered frames: it turns MSAA off, as TAA does.
+            H::Upscaler => {
+                g.upscaler = step(&crate::graphics::Upscaler::ALL, g.upscaler, back);
+                if g.upscaler == crate::graphics::Upscaler::Dlss {
+                    g.msaa4x = false;
                 }
             }
             // Upscaling is TAA's: picking a ratio turns it on.
@@ -1394,7 +1468,9 @@ impl Item {
 /// Whether a setting is on the screen now: Upscaling only while TAA is, which does it.
 fn shown(item: Item, s: &Settings) -> bool {
     match item {
-        Item::Horizon(H::Upscaling) => s.horizon.taa,
+        Item::Horizon(H::Upscaling) => {
+            s.horizon.taa || s.horizon.upscaler == crate::graphics::Upscaler::Dlss
+        }
         Item::Extra(crate::extras::Item::Fullbright) => !s.fullbright_held,
         _ => true,
     }

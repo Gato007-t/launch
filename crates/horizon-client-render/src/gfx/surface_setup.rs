@@ -198,13 +198,20 @@ pub(super) async fn open_adapter(
         experimental_features: mesh_shader::experimental(features),
         ..Default::default()
     };
+    // DLSS's device first, with NGX's extensions, when the instance was made for it
+    // (`gfx/dlss.rs`); HDR metadata's extension is then not asked for.
+    #[cfg(feature = "dlss")]
+    let dlss_opened = super::dlss::request_device(adapter, &desc);
+    #[cfg(not(feature = "dlss"))]
+    let dlss_opened: Option<Result<(wgpu::Device, wgpu::Queue), wgpu::RequestDeviceError>> =
+        None;
     #[cfg(not(target_os = "macos"))]
-    let opened = match info.backend {
+    let opened = dlss_opened.or_else(|| match info.backend {
         wgpu::Backend::Vulkan => horizon_hdr::open_vulkan_device(adapter, &desc),
         _ => None,
-    };
+    });
     #[cfg(target_os = "macos")]
-    let opened = None;
+    let opened = dlss_opened;
     let opened = match opened {
         Some(opened) => opened,
         None => adapter.request_device(&desc).await,

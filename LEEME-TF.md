@@ -196,6 +196,39 @@ podemos meter iris y dar los créditos como se deben». Iris es un mod de Java y
 - **El césped de BSL** se mueve y no se despega del suelo; con pocos FPS su TAA lo emborrona. Falta que el dueño diga
   qué error ve.
 
+## Ajustes de gráficos, generación de fotogramas con shaders y DLSS (2 dic 2026, tarde)
+
+El dueño, literal: «necesito que mejores esa interfaz de ajustes [...] el apartado de gráficos que tiene una GUI
+confusa con los shaders [...] el fondo más oscuro», «DLSS [...] compatible con shaders [...] frame gen con todas las
+tarjetas que lo admitan [...] no quiero algo falso vende humo, quiero algo real», y que la compilación vaya al final.
+
+- **Ajustes (rework):** las páginas de ajustes de Horizon toman el aspecto de Fantastic Launcher (`horizon_look.rs`:
+  azul noche `#070b14`, oro `#e8c36a`, el botón principal en oro con letra oscura `on_face`), el fondo mucho más
+  tapado (`veil_alpha` 205, `glass_alpha` 228 en vez de 77 y 118) y «Fantastic» en la cabecera (`MenuStyle::brand`).
+  En Shaders, la fila dice el shader en uso («Shader: BSL_v10.1.8...») y la lista tiene arriba «En uso» con
+  «Ajustes de BSL...» (antes solo un paginador pequeño). La fila de la API dice «Auto (Vulkan)» y su texto, cuál está
+  en uso y que el cambio se aplica al reiniciar (`EffectiveOutput::backend`). Shadow Cache avisa que las sombras de
+  las plantas con viento van a saltos con él.
+- **Generación de fotogramas (FSR 3.1) con shaders:** antes se apagaba con un pack `shaders/`. Ahora el `final` del
+  pack dibuja en el mundo de la generación, su `depthtex0` se pasa a la profundidad de Horizon
+  (`FrameGen::pack_depth`: filas de GL y profundidad invertida) y el fotograma inventado sigue a la cámara igual que
+  sin pack. Funciona en cualquier tarjeta.
+- **DLSS de verdad** (`gfx/dlss.rs`, feature `dlss`): NGX de NVIDIA con `nvngx_dlss.dll` por `dlss_wgpu` 6.0.1, en
+  Vulkan y una GeForce RTX. Ajuste nuevo «Upscaler: TAA / NVIDIA DLSS» (`upscaler:dlss`); «Upscaling» elige su modo
+  (Native es DLAA). Al elegirlo hay que reiniciar: la instancia y el dispositivo de Vulkan se abren con las
+  extensiones de NGX. Sin shaders sustituye la resolución del TAA (misma vibración Halton, vectores de movimiento de
+  la cámara desde la profundidad). Con shaders, el pack dibuja a la resolución reducida (su `final` incluido) y DLSS
+  sube su imagen con su profundidad (sin vibración: el pack no la recibe). El trabajo de NGX va en su propio
+  búfer de órdenes, enviado justo después del del mundo (`Renderer::dlss_pending`). El CI baja el SDK v310.9.1 y
+  las cabeceras de Vulkan, compila con `--features horizon-client-render/dlss` y mete `nvngx_dlss.dll`, su licencia
+  y `packaging/windows/DLSS-NOTICE.txt` junto al juego. Aquí no hay tarjeta NVIDIA: compila contra el SDK real
+  (`cargo check --features dlss` con `DLSS_SDK`, `VULKAN_SDK`, `LIBCLANG_PATH`), pero la prueba en una RTX la hace el
+  dueño. Si la imagen tiembla en vez de asentarse, `HORIZON_DLSS_JITTER=x|y|xy` invierte el signo de la vibración.
+- **La generación de fotogramas de NVIDIA (DLSS-G) no:** solo se da por Streamline, que intercepta la cadena de
+  presentación, y wgpu no lo permite. El SDK trae `nvngx_dlssg.dll`, pero NVIDIA no la ofrece fuera de Streamline.
+- `bindgen` de `dlss_wgpu` necesita `prettyplease` 0.3 (sobre syn 3); el espacio usa 0.2: la dependencia opcional
+  `prettyplease = "0.3"` del feature `dlss` y el lock lo resuelven.
+
 ## Siguiente paso
 
 1. Si el juego se le cierra al dueño, la tarjeta nueva dice el motivo: con eso (o «Copiar el informe») se arregla.

@@ -84,6 +84,93 @@ pub struct FrameGen {
     made: u32,
     shown_since: Instant,
     pub made_share: Option<f32>,
+    /// With a shader pack: its `depthtex0` as the world's depth (`pack_depth`).
+    pack_depth: Option<PackDepth>,
+}
+
+/// A shader pack's depth turned into the world's (`FrameGen::pack_depth`).
+struct PackDepth {
+    pipeline: wgpu::RenderPipeline,
+    layout: wgpu::BindGroupLayout,
+    target: Option<([u32; 2], wgpu::TextureView)>,
+}
+
+/// One triangle over the target; each texel is the pack's at the same place in GL's rows,
+/// reversed (GL's window depth is 0 at the near plane, Horizon's 1).
+const PACK_DEPTH_WGSL: &str = "
+@group(0) @binding(0) var pack_depth: texture_depth_2d;
+
+@vertex
+fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
+    let uv = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u));
+    return vec4<f32>(uv * 2.0 - 1.0, 0.0, 1.0);
+}
+
+@fragment
+fn fs(@builtin(position) p: vec4<f32>) -> @builtin(frag_depth) f32 {
+    let size = vec2<i32>(textureDimensions(pack_depth));
+    let at = clamp(vec2<i32>(i32(p.x), size.y - 1 - i32(p.y)), vec2<i32>(0), size - 1);
+    return 1.0 - textureLoad(pack_depth, at, 0);
+}
+";
+
+impl PackDepth {
+    fn new(device: &wgpu::Device) -> Self {
+        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("Frame generation shader pack depth"),
+            source: wgpu::ShaderSource::Wgsl(PACK_DEPTH_WGSL.into()),
+        });
+        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("Frame generation shader pack depth"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Depth,
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            }],
+        });
+        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("Frame generation shader pack depth"),
+            bind_group_layouts: &[Some(&layout)],
+            ..Default::default()
+        });
+        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("Frame generation shader pack depth"),
+            layout: Some(&pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some("vs"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            primitive: Default::default(),
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: wgpu::TextureFormat::Depth32Float,
+                depth_write_enabled: Some(true),
+                depth_compare: Some(wgpu::CompareFunction::Always),
+                stencil: Default::default(),
+                bias: Default::default(),
+            }),
+            multisample: Default::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some("fs"),
+                compilation_options: Default::default(),
+                targets: &[],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
+        Self {
+            pipeline,
+            layout,
+            target: None,
+        }
+    }
 }
 
 /// What runs on the GPU for one screen size.
@@ -136,6 +223,7 @@ impl FrameGen {
             made: 0,
             shown_since: Instant::now(),
             made_share: None,
+            pack_depth: None,
         }
     }
 
@@ -230,6 +318,68 @@ impl FrameGen {
         let current = view_proj.as_dmat4();
         let previous = self.previous.replace((current, camera));
         previous.map(|(p, pc)| super::world_post::reprojection(p, pc, current, camera).as_mat4())
+    }
+
+    /// With a shader pack, the world's depth for this frame: the pack's `depthtex0` (`pack`,
+    /// GL's rows and window depth, 0 at the near plane) drawn in the screen's rows and reversed,
+    /// as Horizon's own world keeps its depth: `Depth32Float`, 1 at the near plane. The made
+    /// frame then follows the camera over the pack's picture as over Horizon's.
+    pub fn pack_depth(
+        &mut self,
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        pack: &wgpu::TextureView,
+        size: [u32; 2],
+    ) -> wgpu::TextureView {
+        let state = self.pack_depth.get_or_insert_with(|| PackDepth::new(device));
+        if state.target.as_ref().is_none_or(|(s, _)| *s != size) {
+            let view = device
+                .create_texture(&wgpu::TextureDescriptor {
+                    label: Some("Frame generation shader pack depth"),
+                    size: wgpu::Extent3d {
+                        width: size[0].max(1),
+                        height: size[1].max(1),
+                        depth_or_array_layers: 1,
+                    },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: wgpu::TextureFormat::Depth32Float,
+                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                        | wgpu::TextureUsages::TEXTURE_BINDING,
+                    view_formats: &[],
+                })
+                .create_view(&Default::default());
+            state.target = Some((size, view));
+        }
+        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("Frame generation shader pack depth"),
+            layout: &state.layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(pack),
+            }],
+        });
+        let target = state.target.as_ref().expect("made above").1.clone();
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("Frame generation shader pack depth"),
+                color_attachments: &[],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &target,
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(0.0),
+                        store: wgpu::StoreOp::Store,
+                    }),
+                    stencil_ops: None,
+                }),
+                ..Default::default()
+            });
+            pass.set_pipeline(&state.pipeline);
+            pass.set_bind_group(0, &group, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        target
     }
 
     /// Frames to draw the real and the made frame into, from the present thread's
@@ -477,14 +627,16 @@ impl super::Renderer {
         camera: &Camera,
         overlay: &super::Overlay,
         (view_target, target, generated): (&wgpu::TextureView, &wgpu::Texture, &wgpu::Texture),
+        pack_drew_world: bool,
     ) -> bool {
         let format = self.output.frame.format;
         let world = self
             .frame_gen
             .world(&self.device, &self.world_post, &self.config, format);
-        let timing = self.own_timing.as_mut();
-        self.world_post
-            .finish(&mut self.uploads, encoder, &world, timing);
+        // A shader pack's `final` drew the world there already (`pack_post::run`).
+        if !pack_drew_world {
+            self.finish_world(encoder, &world);
+        }
         let peak = self
             .hdr
             .as_ref()

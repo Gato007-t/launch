@@ -62,7 +62,7 @@ impl Cost {
 use menu_style::hud_colour as hex;
 /// The plate and the strip: the page's dark, see-through, so the world shows behind them.
 fn glass() -> u32 {
-    hex(b().page, 118)
+    hex(b().page, b().glass_alpha)
 }
 /// Their 1 px edge.
 pub fn edge() -> u32 {
@@ -138,7 +138,7 @@ pub fn soft() -> u32 {
 pub const GREY: u32 = hex(0xaaaaaa, 255);
 /// A light veil over the backdrop, under the panels.
 pub fn veil() -> u32 {
-    hex(b().page, 77)
+    hex(b().page, b().veil_alpha)
 }
 
 /// Sizes in GUI pixels.
@@ -348,7 +348,11 @@ pub fn button_with_room(
     if hover && live {
         ring(batch, atlas, rect, WHITE);
     }
-    let color = if live { WHITE } else { muted() };
+    let color = match (live, primary) {
+        (false, _) => muted(),
+        (true, true) => hex(b().on_face, 255),
+        (true, false) => WHITE,
+    };
     let ty = y + ((h - 8.0) / 2.0).floor();
     let left = x + 2.0 + room;
     scrolling_label(

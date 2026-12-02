@@ -43,6 +43,9 @@ pub(crate) enum Item {
     Reset,
     /// Horizon's own Shadow Cache (`Graphics::shadow_cache`), for every pack: not the pack's.
     ShadowCache,
+    /// On the pack list, under In use: opens the picked pack's main screen, so its settings are
+    /// one press away rather than only in the page list.
+    PackSettings,
 }
 
 const TITLE: &str = "Shaders";
@@ -50,12 +53,17 @@ const PACKS: &str = "Shader packs";
 const GENERAL: &str = "General";
 /// The groups: the packs, Horizon's own setting beside them, a pack's options.
 const INSTALLED: &str = "Installed";
+const IN_USE: &str = "In use";
 const BUILT_IN: &str = "Built-in settings";
 const PACK_OPTIONS: &str = "Pack settings";
 /// The line over the picked pack's screens in the page list.
 const PACK_HEADING: &str = "%s settings";
 /// What the strip says of a pack's own screens: they are the pack's, not Horizon's.
 const PACK_SETTINGS: &str = "Settings made by the pack's author: they change only this pack.";
+/// Shadow Cache's description, here and on the graphics screen's Shaders page.
+pub(crate) const SHADOW_CACHE_ABOUT: &str = "Reuses the pack's shadow map while the sun and the \
+     view stay still: faster, but the shadows of plants waving in the wind move in steps. Off by \
+     default.";
 const NO_PACKS: &str = "No shader packs yet: open the pack folder and put some in it.";
 const PICK_A_PACK: &str = "Pick a shader pack. Picking the one in use turns shaders off.";
 const PENDING: &str = "Changed options apply with Apply, or when you leave.";
@@ -253,6 +261,10 @@ fn parts(item: Item, s: &Settings, screens: &[PackScreen]) -> (String, Option<St
         Item::Link(i) => (format!("{}...", screen_name(i, screens)), None),
         Item::Reset => (lang::get("Reset all options"), None),
         Item::ShadowCache => (lang::get("Shadow Cache"), Some(String::new())),
+        Item::PackSettings => (
+            format!("{}...", lang::get(PACK_HEADING).replace("%s", pack_name(s))),
+            None,
+        ),
         Item::Profile => match classic(s) {
             Some(o) => shell::name_and_value(&plain(o.profile_label())),
             None => (String::new(), None),
@@ -356,9 +368,8 @@ fn description(item: Item, s: &Settings, screens: &[PackScreen]) -> String {
         }
         Item::Folder => lang::get("Put shader pack .zip files or folders in it."),
         Item::Reset => lang::get("Puts every option of this pack back to its default."),
-        Item::ShadowCache => {
-            lang::get("Reuses the pack shadow map when sun, view and world match. Off by default.")
-        }
+        Item::ShadowCache => lang::get(SHADOW_CACHE_ABOUT),
+        Item::PackSettings => lang::get(PACK_SETTINGS),
         Item::Profile => classic(s)
             .and_then(|o| o.comment("profile"))
             .map(plain)
@@ -408,7 +419,15 @@ fn pack_sheet(s: &Settings) -> Sheet<Tab, Item> {
     } else {
         PICK_A_PACK
     });
-    let groups = vec![
+    // The pack in use first, with its settings one press away.
+    let mut groups = Vec::new();
+    if picked(s).is_some() && !screens(s).is_empty() {
+        groups.push(Group {
+            name: IN_USE,
+            rows: vec![row(Item::PackSettings, s, &[])],
+        });
+    }
+    groups.extend([
         Group {
             name: INSTALLED,
             rows: installed.map(|item| row(item, s, &[])).collect(),
@@ -417,7 +436,7 @@ fn pack_sheet(s: &Settings) -> Sheet<Tab, Item> {
             name: BUILT_IN,
             rows: vec![row(Item::ShadowCache, s, &[])],
         },
-    ];
+    ]);
     Sheet::new(Tab::Packs, lang::get(PACKS), about, groups)
 }
 
@@ -527,6 +546,7 @@ impl shell::Screen for ShaderScreen {
     fn link(&self, item: Item) -> Option<Tab> {
         match item {
             Item::Link(i) => Some(Tab::Screen(i)),
+            Item::PackSettings => Some(Tab::Screen(0)),
             _ => None,
         }
     }
@@ -562,7 +582,7 @@ impl shell::Screen for ShaderScreen {
                 changed
             }
             // The shell follows a link (`link`).
-            Item::Link(_) => Vec::new(),
+            Item::Link(_) | Item::PackSettings => Vec::new(),
             Item::Profile => match s.shader_options.as_mut().filter(|o| o.pack == pack) {
                 Some(o) => {
                     o.next_profile();

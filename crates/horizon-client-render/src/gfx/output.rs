@@ -176,6 +176,11 @@ pub struct EffectiveOutput {
     pub(crate) msaa: bool,
     /// What its ray tracing is to a pack that asks for it; `None` before a renderer.
     pub(crate) rays: Option<RayStatus>,
+    /// The graphics API the renderer draws with now (the Graphics API row says it); `None`
+    /// before a renderer.
+    pub(crate) backend: Option<wgpu::Backend>,
+    /// NVIDIA DLSS on this renderer (`Renderer::dlss_status`): `None` in a build without it.
+    pub(crate) dlss: Option<bool>,
 }
 
 /// What a renderer's ray tracing is to a shader pack with `[ray_tracing]` (spec #16011 item 5).
@@ -220,6 +225,8 @@ impl EffectiveOutput {
         pack_lights: false,
         msaa: false,
         rays: None,
+        backend: None,
+        dlss: None,
     };
     /// This output while a shader pack runs (`pack`), a `shaders/` one or one of Horizon's
     /// own: it lights its world itself, and Horizon lifts nothing.
@@ -359,6 +366,8 @@ pub(crate) fn resolve_output(
         pack_lights: false,
         msaa: false,
         rays: None,
+        backend: None,
+        dlss: None,
     }
 }
 
