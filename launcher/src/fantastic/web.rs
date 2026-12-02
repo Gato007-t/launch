@@ -189,7 +189,27 @@ pub struct Paquete {
     pub slug: String,
     pub icono: Option<Arc<gpui::Image>>,
     pub captura: Option<Arc<gpui::Image>>,
+    /// Uno de los shaders que Fantastic Edition probó ([`SHADERS_PROBADOS`]).
+    pub probado: bool,
 }
+
+/// Los shaders de Modrinth que Fantastic Edition probó en el juego, en el orden en que salen
+/// primero en la pestaña Shaders (antes de lo más descargado).
+pub const SHADERS_PROBADOS: [&str; 13] = [
+    "complementary-reimagined",
+    "complementary-unbound",
+    "photon-shader",
+    "bsl-shaders",
+    "super-duper-vanilla",
+    "nostalgia-shader",
+    "kappa-shader",
+    "eclipseshaders",
+    "solas-shader",
+    "bliss-shader",
+    "rethinking-voxels",
+    "makeup-ultra-fast-shaders",
+    "sildurs-vibrant-shaders",
+];
 
 impl Paquete {
     pub fn enlace(&self, tipo: &str) -> String {
@@ -209,8 +229,66 @@ impl Paquete {
 }
 
 /// Los más descargados de Modrinth de un tipo (`shader`, `resourcepack`, `datapack`), o los que
-/// encajan con `busqueda`.
+/// encajan con `busqueda`. En los shaders, sin búsqueda, primero los que el juego probó
+/// ([`SHADERS_PROBADOS`], en su orden) y después los más descargados que no estén ya.
 pub fn modrinth(tipo: &str, busqueda: &str) -> Result<Vec<Paquete>, String> {
+    let mas = mas_descargados(tipo, busqueda)?;
+    if tipo != "shader" || !busqueda.trim().is_empty() {
+        return Ok(mas);
+    }
+    let mut lista = probados().unwrap_or_default();
+    for p in mas {
+        if !lista.iter().any(|q| q.slug == p.slug) {
+            lista.push(p);
+        }
+    }
+    Ok(lista)
+}
+
+/// [`SHADERS_PROBADOS`] en Modrinth, en su orden: sus ids (la API de proyectos acepta los slugs)
+/// y después la búsqueda filtrada por ellos, que trae el autor y la imagen de cada uno.
+fn probados() -> Result<Vec<Paquete>, String> {
+    let slugs = format!(
+        "[{}]",
+        SHADERS_PROBADOS
+            .iter()
+            .map(|s| format!("\"{s}\""))
+            .collect::<Vec<_>>()
+            .join(",")
+    );
+    let proyectos = json(&format!(
+        "https://api.modrinth.com/v2/projects?ids={}",
+        urlencode(&slugs)
+    ))?;
+    let ids: Vec<String> = proyectos
+        .as_array()
+        .ok_or("Modrinth no contestó bien")?
+        .iter()
+        .filter_map(|p| p["id"].as_str().map(|id| format!("\"project_id:{id}\"")))
+        .collect();
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let facetas = format!("[[{}]]", ids.join(","));
+    let r = json(&format!(
+        "https://api.modrinth.com/v2/search?limit={}&facets={}",
+        SHADERS_PROBADOS.len(),
+        urlencode(&facetas)
+    ))?;
+    let mut lista = paquetes(&r)?;
+    for p in &mut lista {
+        p.probado = true;
+    }
+    lista.sort_by_key(|p| {
+        SHADERS_PROBADOS
+            .iter()
+            .position(|s| *s == p.slug)
+            .unwrap_or(usize::MAX)
+    });
+    Ok(lista)
+}
+
+fn mas_descargados(tipo: &str, busqueda: &str) -> Result<Vec<Paquete>, String> {
     // Los shaders, solo los de Iris u OptiFine: los que el juego sabe abrir (como el navegador de
     // mods del launcher); los demás (Canvas, shaders de núcleo) no funcionan.
     let facetas = if tipo == "shader" {
@@ -226,7 +304,11 @@ pub fn modrinth(tipo: &str, busqueda: &str) -> Result<Vec<Paquete>, String> {
         url.push_str("&query=");
         url.push_str(&urlencode(busqueda.trim()));
     }
-    let r = json(&url)?;
+    paquetes(&json(&url)?)
+}
+
+/// Los resultados (`hits`) de una búsqueda de Modrinth.
+fn paquetes(r: &serde_json::Value) -> Result<Vec<Paquete>, String> {
     let hits = r["hits"].as_array().ok_or("Modrinth no contestó bien")?;
     Ok(hits
         .iter()
@@ -249,6 +331,7 @@ pub fn modrinth(tipo: &str, busqueda: &str) -> Result<Vec<Paquete>, String> {
                 slug: h["slug"].as_str().unwrap_or_default().to_string(),
                 icono: h["icon_url"].as_str().and_then(imagen),
                 captura: galeria.as_deref().and_then(imagen),
+                probado: false,
             }
         })
         .collect())

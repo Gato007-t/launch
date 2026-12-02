@@ -61,6 +61,33 @@ impl From<io::Error> for PackError {
     }
 }
 
+/// A pack folder's `shaders` folder: at its root, or else the shallowest one inside it (Iris
+/// takes the first it finds, so a repository extracted into a folder of its own loads).
+pub fn shaders_folder(path: &Path) -> Option<std::path::PathBuf> {
+    let mut level = vec![path.to_path_buf()];
+    for _ in 0..4 {
+        let mut next = Vec::new();
+        for dir in &level {
+            let root = dir.join(ROOT);
+            if root.is_dir() {
+                return Some(root);
+            }
+            let Ok(entries) = fs::read_dir(dir) else {
+                continue;
+            };
+            let mut inner: Vec<_> = entries
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| p.is_dir())
+                .collect();
+            inner.sort();
+            next.extend(inner);
+        }
+        level = next;
+    }
+    None
+}
+
 impl Pack {
     /// Opens a pack folder or a `.zip` archive.
     pub fn open(path: &Path) -> Result<Self, PackError> {
@@ -68,11 +95,7 @@ impl Pack {
             .file_name()
             .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
         let files = if path.is_dir() {
-            let root = path.join(ROOT);
-            if !root.is_dir() {
-                return Err(PackError::NoShadersFolder);
-            }
-            Files::Folder(root)
+            Files::Folder(shaders_folder(path).ok_or(PackError::NoShadersFolder)?)
         } else {
             Self::zip_files(fs::read(path)?)?
         };
@@ -96,7 +119,7 @@ impl Pack {
     fn zip_files(bytes: Vec<u8>) -> Result<Files, PackError> {
         let archive = ZipArchive::new(Cursor::new(Arc::from(bytes)))
             .map_err(|e| PackError::Zip(e.to_string()))?;
-        let mut entries = BTreeMap::new();
+        let mut names = Vec::with_capacity(archive.len());
         for i in 0..archive.len() {
             let Some(name) = archive.name_for_index(i) else {
                 continue;
@@ -104,11 +127,30 @@ impl Pack {
             let name = name
                 .map_err(|e| PackError::Zip(e.to_string()))?
                 .replace('\\', "/");
-            if let Some(inner) = name.strip_prefix(ROOT).and_then(|n| n.strip_prefix('/'))
-                && !inner.is_empty()
-                && !inner.ends_with('/')
-            {
-                entries.insert(inner.to_owned(), i);
+            names.push((i, name));
+        }
+        // Iris takes the first `shaders` folder in the archive, not only one at its root: a
+        // pack downloaded as a repository's zip (`Pack-main/shaders/...`) loads there. The
+        // shallowest one is taken, `shaders/` itself first.
+        let root = names
+            .iter()
+            .filter_map(|(_, name)| {
+                let parts: Vec<&str> = name.split('/').collect();
+                let at = parts[..parts.len().saturating_sub(1)]
+                    .iter()
+                    .position(|part| *part == ROOT)?;
+                Some((at, parts[..=at].join("/")))
+            })
+            .min();
+        let mut entries = BTreeMap::new();
+        if let Some((_, root)) = root {
+            for (i, name) in names {
+                if let Some(inner) = name.strip_prefix(&root).and_then(|n| n.strip_prefix('/'))
+                    && !inner.is_empty()
+                    && !inner.ends_with('/')
+                {
+                    entries.insert(inner.to_owned(), i);
+                }
             }
         }
         if entries.is_empty() {
@@ -334,8 +376,22 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_shaders_folder_inside_the_archive_is_the_pack_as_iris_takes_it() {
+        // A repository's zip: its `shaders` folder one level down.
+        let bytes = zip(&[
+            ("Pack-main/shaders/final.fsh", "void main() {}"),
+            ("Pack-main/shaders/lib/shaders/x.glsl", ""),
+            ("Pack-main/README.md", ""),
+        ]);
+        let pack = Pack::from_zip_bytes("P.zip", bytes).unwrap();
+        assert_eq!(pack.read_text("final.fsh").unwrap(), "void main() {}");
+        assert!(pack.exists("lib/shaders/x.glsl"));
+        assert!(!pack.exists("README.md"));
+    }
+
+    #[test]
     fn archives_without_a_shaders_folder_are_not_packs() {
-        let bytes = zip(&[("Pack/shaders/final.fsh", ""), ("readme.txt", "")]);
+        let bytes = zip(&[("Pack/final.fsh", ""), ("readme.txt", "")]);
         assert!(matches!(
             Pack::from_zip_bytes("P.zip", bytes),
             Err(PackError::NoShadersFolder)

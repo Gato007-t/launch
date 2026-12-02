@@ -147,7 +147,8 @@ fn entry(path: &Path) -> Option<Entry> {
         && path
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("zip"));
-    (zip || path.join("shaders").is_dir()).then(|| Entry {
+    // A folder's `shaders` folder may sit inside it, as Iris finds it (`shaders_folder`).
+    (zip || horizon_shaders::shaders_folder(path).is_some()).then(|| Entry {
         title: file.clone(),
         key: file.clone(),
         file,

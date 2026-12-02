@@ -545,6 +545,11 @@ fn translate(
     let chunk_fade = gbuffers
         .and_then(|g| g.attributes.iter().find(|(n, _)| n == "mc_chunkFade"))
         .filter(|_| uses_name(&vertex.code, "mc_chunkFade") && !v.globals.contains("mc_chunkFade"));
+    // Elsewhere (entities, block entities, other programs a pack shares terrain's vertex code
+    // with, as Eclipse does) it reads 1, fully faded in: nothing else fades.
+    let chunk_fade_fixed = chunk_fade.is_none()
+        && uses_name(&vertex.code, "mc_chunkFade")
+        && !v.globals.contains("mc_chunkFade");
     let header = |stage: &Stage| {
         let mut h = resources(&uniforms, &samplers, &images);
         match (alpha_test_ref, &part_ref) {
@@ -591,6 +596,9 @@ fn translate(
         if stage.kind == ShaderStage::Vertex {
             for decl in &private {
                 writeln!(h, "{decl}").unwrap();
+            }
+            if chunk_fade_fixed {
+                h.push_str("const float mc_chunkFade = 1.0;\n");
             }
         }
         if let (Some(inputs), ShaderStage::Vertex) = (gbuffers, stage.kind) {
@@ -2135,6 +2143,48 @@ mod tests {
                    vec2 size = atlasSize;\nvec3 a = vec3(rainStrength), b = a * 2.0, c;\n\
                    const float k = rainStrength > 0.5 ? 1.0 : 0.0;\nfloat w[] = float[](rainStrength, 1.0);\n\
                    void main() { c = b; gl_FragColor = vec4(a + c, size.x * k + w[0]); }\n";
+        let p = program(
+            &[("composite.vsh", VSH_120), ("composite.fsh", fsh)],
+            Target::Window,
+        );
+        assert!(p.is_ok(), "{:?}", p.err());
+    }
+
+    /// SEUS PTGI HRR 3 writes its globals with nothing after the comma
+    /// (`ivec2 v=ivec2(viewWidth,viewHeight),s=ivec2(6144,6144);`): the second declarator keeps
+    /// its type apart from its name.
+    #[test]
+    fn unspaced_global_declarators_read_uniforms() {
+        let fsh = "#version 330 compatibility\nuniform float viewWidth, viewHeight;\n\
+                   ivec2 v=ivec2(viewWidth,viewHeight),s=ivec2(6144,6144);\n\
+                   int z=v.x*v.y,y=37748736;\n\
+                   void main() { gl_FragColor = vec4(float(v.x + s.y + z + y)); }\n";
+        let p = program(
+            &[("composite.vsh", VSH_120), ("composite.fsh", fsh)],
+            Target::Window,
+        );
+        assert!(p.is_ok(), "{:?}", p.err());
+    }
+
+    /// Eclipse's vertex code, shared by terrain, entities and block entities, reads
+    /// `mc_chunkFade` (Iris's chunk fade-in) everywhere: outside terrain it reads 1.
+    #[test]
+    fn chunk_fade_reads_one_outside_terrain() {
+        let vsh = "#version 330 compatibility\nout float fade;\n\
+                   void main() { fade = abs(mc_chunkFade); gl_Position = ftransform(); }\n";
+        let fsh = "#version 330 compatibility\nin float fade;\n\
+                   void main() { gl_FragColor = vec4(fade); }\n";
+        let p = program(&[("composite.vsh", vsh), ("composite.fsh", fsh)], Target::Window);
+        assert!(p.is_ok(), "{:?}", p.err());
+    }
+
+    /// SEUS PTGI HRR 3's `J*=1.2,UnderwaterFog(J),J/=1.2;`: a `void` call inside the comma
+    /// operator, which GL drivers take.
+    #[test]
+    fn a_void_call_in_a_comma_sequence_translates() {
+        let fsh = "#version 330 compatibility\nvoid fog(inout vec3 c) { c *= 0.5; }\n\
+                   void main() { vec3 j = vec3(1.0); j *= 1.2, fog(j), j /= 1.2; \
+                   gl_FragColor = vec4(j, 1.0); }\n";
         let p = program(
             &[("composite.vsh", VSH_120), ("composite.fsh", fsh)],
             Target::Window,

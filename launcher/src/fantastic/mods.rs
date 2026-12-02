@@ -155,6 +155,9 @@ impl Launcher {
             "Mods y paquetes",
             if pestana_elegida == 0 {
                 "Los mods de Horizon (.hmod) de esta instalación.".into()
+            } else if clase == "shader" {
+                "Primero los probados en Fantastic Edition; después, lo más descargado de Modrinth."
+                    .into()
             } else {
                 "Desde Modrinth: lo más descargado de cada tipo.".into()
             },
@@ -235,7 +238,10 @@ impl Launcher {
                         .absolute()
                         .top(px(12.))
                         .left(px(12.))
-                        .child(sello("Destacado", ORO)),
+                        .flex()
+                        .gap(px(8.))
+                        .child(sello("Destacado", ORO))
+                        .children(primero.probado.then(|| sello("Probado", VERDE_AGUA_TEXTO))),
                 ),
         );
         let icono_destacado = |i: &web::Paquete, size: f32| {
@@ -332,6 +338,13 @@ impl Launcher {
                                         .top_0()
                                         .left_0()
                                         .size_full()
+                                }))
+                                .children(p.probado.then(|| {
+                                    div()
+                                        .absolute()
+                                        .top(px(10.))
+                                        .left(px(10.))
+                                        .child(sello("Probado", VERDE_AGUA_TEXTO))
                                 })),
                         )
                         .child(
@@ -382,7 +395,68 @@ impl Launcher {
             }
             filas = filas.child(f);
         }
-        pagina.child(destacado).child(filas)
+        let pagina = pagina.child(destacado).child(filas);
+        if clase != "shader" {
+            return pagina;
+        }
+        // SEUS no está en Modrinth y su licencia no deja que el launcher lo reparta: se baja de
+        // la web de Sonic Ether y se deja en la carpeta de shaders, donde el juego lo encuentra.
+        let carpeta = self.fantastic_carpeta_juego().join("shaderpacks");
+        pagina.child(
+            marco()
+                .flex_shrink_0()
+                .p(px(22.))
+                .flex()
+                .items_center()
+                .gap(px(18.))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .gap(px(6.))
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(10.))
+                                .child(
+                                    texto(16., FontWeight::EXTRA_BOLD, c(TINTA))
+                                        .child("SEUS Renewed y SEUS PTGI"),
+                                )
+                                .child(sello("Probado", VERDE_AGUA_TEXTO)),
+                        )
+                        .child(
+                            texto(13., FontWeight::NORMAL, c(0xc3cad6))
+                                .line_height(px(19.))
+                                .child(
+                                    "De Sonic Ether, fuera de Modrinth: su licencia no deja que el \
+                                     launcher lo reparta. Bájalo de su web y deja el .zip en la \
+                                     carpeta de shaders; el juego lo encuentra solo.",
+                                ),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .gap(px(10.))
+                        .child(
+                            boton("mods-seus", NOCHE, Tam::Chico)
+                                .child("Web de SEUS")
+                                .on_click(abrir("https://www.sonicether.com/seus/".to_string())),
+                        )
+                        .child(
+                            boton("mods-seus-carpeta", NOCHE, Tam::Chico)
+                                .child("Carpeta de shaders")
+                                .on_click(move |_, _, cx| {
+                                    let _ = std::fs::create_dir_all(&carpeta);
+                                    cx.open_with_system(&carpeta);
+                                }),
+                        ),
+                )
+                .child(esquinas_encima()),
+        )
     }
 }
 

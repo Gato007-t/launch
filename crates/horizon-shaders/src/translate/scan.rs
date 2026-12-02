@@ -1002,7 +1002,8 @@ impl<'p> Stage<'p> {
                 } else {
                     ""
                 };
-                format!(" {qualifier}{ty}")
+                // Spaced on both sides: a pack may write `a=x,b=y` with nothing after the comma.
+                format!(" {qualifier}{ty} ")
             } else {
                 String::new()
             };
