@@ -422,17 +422,25 @@ impl Game<'_> {
         let refresh = self.debug_refresh_rate().map_or("0".into(), |mhz| {
             debug_overlay::refresh_rate_label(f64::from(mhz) / 1000.0)
         });
-        // Horizon: with frame generation running, the frames reaching the screen too.
-        let generated = self
-            .renderer
-            .as_ref()
-            .and_then(|r| r.frame_generation_share())
-            .map_or(String::new(), |share| {
-                format!(
-                    " ({} fps FSR 3.1)",
-                    (self.fps * (1.0 + share)).round() as i32
-                )
-            });
+        // Horizon: with frame generation running, the frames reaching the screen too (NVIDIA's
+        // driver says how many it shows per real one).
+        let dlss_g = self.renderer.as_ref().and_then(|r| r.dlss_g_presented());
+        let generated = match dlss_g {
+            Some(shown) => format!(
+                " ({} fps DLSS x{shown})",
+                (self.fps * shown as f32).round() as i32
+            ),
+            None => self
+                .renderer
+                .as_ref()
+                .and_then(|r| r.frame_generation_share())
+                .map_or(String::new(), |share| {
+                    format!(
+                        " ({} fps FSR 3.1)",
+                        (self.fps * (1.0 + share)).round() as i32
+                    )
+                }),
+        };
         d.priority(format!(
             "{} fps{generated} T: {}{present} @{refresh}Hz",
             self.fps.round() as i32,

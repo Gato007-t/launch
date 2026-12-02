@@ -1231,8 +1231,19 @@ impl H {
                     back,
                 )
             }
+            // Once DLSS Frame Generation runs, only the multipliers this GPU makes (x2 on an
+            // RTX 40).
             H::FrameGeneration => {
-                g.frame_generation = step(&FrameGeneration::ALL, g.frame_generation, back)
+                let choices: Vec<FrameGeneration> = FrameGeneration::ALL
+                    .into_iter()
+                    .filter(|f| match out.dlss_g {
+                        Some(crate::gfx::FrameGenerationReport::Running { max, .. }) => {
+                            f.dlss_generated() <= max.max(1)
+                        }
+                        _ => true,
+                    })
+                    .collect();
+                g.frame_generation = step(&choices, g.frame_generation, back)
             }
             // Any choice tries HDR output again on a driver a start failed on.
             H::Hdr => {

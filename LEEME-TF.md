@@ -251,6 +251,11 @@ adelante, no pongas peros wey.»
 - **Con DLSS a la vez:** la instancia de Streamline sirve también al DLSS de reescalado (`dlss::instance_shared`).
 - **El CI** baja `streamline-sdk-v2.14.16.zip` de la Release de NVIDIA, comprueba su sha256
   (`32041e51…956b`) y mete junto al juego las 7 DLL firmadas, sus licencias y `packaging/windows/DLSS-G-NOTICE.txt`.
+- **Arreglo tras la primera prueba del dueño (RTX 4070 Laptop):** ni DLSS ni DLSS-G se encendían. El primer
+  dispositivo lo abre la pantalla de carga con `Graphics::default()` y todos los renderers después lo conservan,
+  así que el deseo de NVIDIA salía de los ajustes por defecto. Ahora el juego lo fija con los ajustes guardados
+  antes de abrirlo (`gfx::want_nvidia`, en `loading_screen.rs`). Con DLSS-G en marcha, F3 dice también los fps
+  que llegan a la pantalla («(112 fps DLSS x2)») y el ajuste solo ofrece los multiplicadores que la GPU hace.
 - **Lo que no se pudo probar aquí:** no hay tarjeta NVIDIA ni Windows. Si no arranca, el log del juego dice por qué
   (`target: streamline` trae el log de NVIDIA). Si el HUD tiembla o la imagen se arrastra, los vectores o la capa del
   HUD-less son lo primero a mirar.

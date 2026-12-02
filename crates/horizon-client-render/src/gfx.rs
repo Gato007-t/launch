@@ -499,6 +499,20 @@ mod cull;
 pub mod dlss;
 #[cfg(feature = "dlss")]
 pub mod dlss_g;
+
+/// NVIDIA DLSS (`gfx/dlss.rs`) and DLSS Frame Generation (`gfx/dlss_g.rs`) as the player's saved
+/// `settings` ask for them, before the game opens its first device: Vulkan's instance and device
+/// are then made for them, and every renderer after keeps that device. The loading screen's
+/// renderer is made with default settings, so these come from the game, not from `Renderer::new`.
+pub fn want_nvidia(settings: &crate::graphics::Graphics) {
+    #[cfg(feature = "dlss")]
+    {
+        dlss::set_wanted(settings.upscaler == crate::graphics::Upscaler::Dlss);
+        dlss_g::set_wanted(settings.frame_generation.dlss_generated() > 0);
+    }
+    #[cfg(not(feature = "dlss"))]
+    let _ = settings;
+}
 mod dx12_compiler;
 mod end_sky;
 pub mod entity_skin;
@@ -2581,13 +2595,8 @@ impl Renderer {
             None => {
                 let _step = crate::spans::startup::step("renderer.open_device");
                 {
-                    // DLSS opens its own Vulkan instance and device (`gfx/dlss.rs`).
-                    #[cfg(feature = "dlss")]
-                    dlss::set_wanted(settings.upscaler == crate::graphics::Upscaler::Dlss);
-                    // DLSS Frame Generation makes Vulkan's instance through Streamline
-                    // (`gfx/dlss_g.rs`).
-                    #[cfg(feature = "dlss")]
-                    dlss_g::set_wanted(settings.frame_generation.dlss_generated() > 0);
+                    // NVIDIA DLSS and DLSS Frame Generation open Vulkan their way when the
+                    // player's settings asked for them at the start (`want_nvidia`).
                     open_device(&window, offscreen, api, request.needs(layers)).await?
                 }
             }
@@ -6700,6 +6709,19 @@ impl Renderer {
 
     pub fn frame_generation_share(&self) -> Option<f32> {
         self.frame_gen.made_share
+    }
+    /// Frames shown per real one while NVIDIA DLSS Frame Generation runs (2 for x2), as its
+    /// driver last said; `None` while it doesn't.
+    pub fn dlss_g_presented(&self) -> Option<u32> {
+        #[cfg(feature = "dlss")]
+        {
+            self.dlss_g
+                .as_ref()
+                .map(|d| d.state.presented)
+                .filter(|&n| n > 1)
+        }
+        #[cfg(not(feature = "dlss"))]
+        None
     }
     /// NVIDIA DLSS in TAA's place (`Graphics::upscaler`): it runs where the device was opened
     /// for it at the start (`gfx/dlss.rs`); elsewhere TAA stays.
