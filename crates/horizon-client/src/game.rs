@@ -11235,6 +11235,9 @@ pub(crate) fn run_with(
         early_settings.horizon.watchdog_api = Some(api);
         early_settings.horizon.watchdog_driver = None;
     }
+    // Before any device: NVIDIA DLSS and DLSS Frame Generation as the saved settings ask. The
+    // first device (the loading screen's, made with default settings) is kept by every renderer.
+    horizon_client::gfx::want_nvidia(&early_settings.horizon);
     options
         .mods
         .capture_code_switches(&early_settings.mods.disabled);

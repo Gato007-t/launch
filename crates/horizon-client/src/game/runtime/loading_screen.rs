@@ -159,8 +159,6 @@ impl Loading {
             });
         let offscreen = self.options.as_ref().is_some_and(|o| o.offscreen);
         let boot_step = startup::step("renderer.boot");
-        // The first device: NVIDIA DLSS and DLSS Frame Generation as the saved settings ask.
-        horizon_client::gfx::want_nvidia(&self.settings.horizon);
         match loading_renderer(
             window.clone(),
             offscreen,
