@@ -160,8 +160,27 @@ impecable, y las letras mejóralas más las de fantastic edition, se ven cutres 
 - **Rótulo:** sprite propio `horizon/fantastic_edition` (176×22 de interfaz), letras en rejilla de píxeles,
   doradas, con relieve (`title_edition.rs`).
 
+## «No me deja ni siquiera jugar» (2 dic 2026)
+
+El dueño mandó una captura con la barra roja «No se pudo abrir el juego: Playing offline: This build of the
+launcher has no Microsoft sign-in (HORIZON_MSA_CLIENT_ID), so it can't start the game.»
+
+- **El juego sí abre sin la sesión.** Sin la app de Microsoft (`NOT_CONFIGURED`) la sesión guardada no se renueva
+  y el launcher juega sin ella (`developer_play::handle_game_session`, «Still play, offline, and say why»). Lo
+  probado aquí: un launcher con una cuenta guardada que tiene el juego y una sesión vieja, sin app de Microsoft,
+  pulsa JUGAR y el juego abre en «Fantastic Edition»; la barra de abajo dice JUGANDO.
+- **Lo que confundía era la barra:** `fantastic_error` ponía «No se pudo abrir el juego:» delante de todo, también
+  de ese aviso. Ahora (`fantastic/avisos.rs`) los avisos que dejan jugar salen en ámbar y en español («Juegas sin
+  conexión. El launcher aún no puede renovar tu sesión de Microsoft…») mientras se juega; los errores, en rojo.
+- **Un cierre de golpe no se veía** en la interfaz de Fantastic (la de Horizon tiene `crash_notice`): ahora una
+  tarjeta «El juego se cerró de golpe» con el motivo, «Ver el informe», «Copiar el informe» y los registros.
+  Probado tumbando el juego a propósito.
+- **`juego-windows.yml` abre el juego antes de publicar:** prepara Minecraft 26.3 en la máquina de Windows de
+  GitHub y abre un mundo nuevo 300 fotogramas con DirectX 12 por software (WARP). Si se cae, no se publica.
+- Los servidores online siguen necesitando la sesión: eso solo lo arregla la app de Azure (arriba).
+
 ## Siguiente paso
 
-1. Fusionar en `main`: `juego-windows.yml` publica la primera Nightly; comprobar que JUGAR la baja y la prepara.
+1. Si el juego se le cierra al dueño, la tarjeta nueva dice el motivo: con eso (o «Copiar el informe») se arregla.
 2. La app de Azure y su aprobación de Mojang (arriba).
 3. Lo que el dueño no quiera del layout (lo dirá él).
