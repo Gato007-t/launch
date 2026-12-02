@@ -1615,15 +1615,18 @@ pub struct GraphicsScreen {
     pub(crate) output: EffectiveOutput,
 }
 
+/// The description's lines: what a graphics API, DLSS or frame generation is doing takes more than
+/// two.
+const NOTE_LINES: usize = 3;
+
 impl Screen for GraphicsScreen {
     type Page = Page;
     type Row = Item;
     fn title(&self) -> &'static str {
         TITLE
     }
-    /// Three lines: what a graphics API, DLSS or frame generation is doing takes more than two.
     fn note_lines(&self) -> usize {
-        3
+        NOTE_LINES
     }
     /// The rows read the settings, and what the device and display offer.
     fn stamp(&self, s: &Settings) -> u64 {
@@ -2021,7 +2024,7 @@ mod tests {
         // column, mouseDragged moves the list with the pointer, onRelease lets go.
         let mut s = Settings::default();
         let mut ui = ui();
-        let cols = Columns::of(SIZE.0, SIZE.1);
+        let cols = Columns::of(SIZE.0, SIZE.1).with_note_lines(super::NOTE_LINES);
         let (_, content) = ui.lines_at(&s, SIZE);
         let x = cols.bar_x() + 2.0;
         let drag =
@@ -2108,7 +2111,7 @@ mod tests {
         ui.scroll(&s, SIZE, -1.0);
         assert_eq!(ui.scroll_amount(), before + 18.0);
         assert_eq!(s.gamma, 0.25);
-        let cols = Columns::of(SIZE.0, SIZE.1);
+        let cols = Columns::of(SIZE.0, SIZE.1).with_note_lines(super::NOTE_LINES);
         let (_, content) = ui.lines_at(&s, SIZE);
         ui.scroll(&s, SIZE, -1000.0);
         assert_eq!(ui.scroll_amount(), content - (cols.bottom - cols.top));
