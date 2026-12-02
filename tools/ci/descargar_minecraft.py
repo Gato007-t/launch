@@ -63,13 +63,16 @@ def permitida(biblioteca, sistema):
 
 
 def main():
-    args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    if len(args) != 1:
-        sys.exit(__doc__)
-    carpeta = os.path.abspath(args[0])
-    sistema = "linux"
-    if "--os" in sys.argv:
-        sistema = sys.argv[sys.argv.index("--os") + 1]
+    import argparse
+
+    lector = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    lector.add_argument("carpeta")
+    lector.add_argument("--assets", action="store_true")
+    # El valor de --os no es la carpeta (antes, «--os windows» contaba «windows» como una segunda carpeta).
+    lector.add_argument("--os", dest="sistema", choices=["linux", "windows", "osx"], default="linux")
+    opciones = lector.parse_args()
+    carpeta = os.path.abspath(opciones.carpeta)
+    sistema = opciones.sistema
     with open(os.path.join(RAIZ, "research-lock.json")) as f:
         lock = json.load(f)["minecraft"]
     version = lock["version"]
@@ -95,7 +98,7 @@ def main():
     with ThreadPoolExecutor(8) as hilos:
         list(hilos.map(lambda t: bajar(*t), trabajos))
 
-    if "--assets" in sys.argv:
+    if opciones.assets:
         indice = manifiesto["assetIndex"]
         ruta_indice = os.path.join(carpeta, "assets", "indexes", f"{indice['id']}.json")
         bajar(indice["url"], ruta_indice, indice["sha1"])
