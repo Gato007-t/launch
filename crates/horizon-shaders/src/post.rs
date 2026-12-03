@@ -2247,6 +2247,34 @@ mod tests {
         assert_eq!(post.images[0].size, ImageSize::Absolute([384, 256]));
     }
 
+    /// A buffer's size written as an option's macro (Complementary's reflections at
+    /// `REFLECTION_RES`, 0.5 by default) is the option's value.
+    #[test]
+    fn buffer_sizes_expand_the_options_macros() {
+        let pack = Pack::from_zip_bytes(
+            "size.zip",
+            crate::pack::tests::zip(&[
+                (
+                    "shaders/lib/common.glsl",
+                    "#define REFLECTION_RES 0.5 //[1.0 0.5]\n",
+                ),
+                (
+                    "shaders/shaders.properties",
+                    "size.buffer.colortex1 = REFLECTION_RES REFLECTION_RES\n\
+                     size.buffer.colortex7 = REFLECTION_RES REFLECTION_RES\n",
+                ),
+            ]),
+        )
+        .unwrap();
+        let mut macros = Macros::standard();
+        let (properties, _) = crate::read_properties(&pack, &mut macros);
+        let post = load_post(&pack, "", &properties, &macros, &GameInputs::default());
+        assert!(post.notes.is_empty(), "{:?}", post.notes);
+        for b in [1, 7] {
+            assert_eq!(post.sizes[b], Some(BufferSize::Relative([0.5, 0.5])));
+        }
+    }
+
     #[test]
     fn image_dimensions_keep_literals_and_reject_unknown_macros() {
         let pack = Pack::from_zip_bytes(
