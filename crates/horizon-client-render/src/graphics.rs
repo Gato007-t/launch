@@ -386,10 +386,7 @@ impl FarDetail {
     }
 }
 
-/// Frame generation: frames made between the real ones. The player picks one of `BASES`
-/// (`Graphics::frame_generation`) and, on an NVIDIA GPU, Horizon's experimental boost on top
-/// (`Graphics::frame_generation_boost`); the renderer runs the two together
-/// (`Graphics::frame_generation_mode`), the boosted modes below.
+/// Frame generation: frames made between the real ones.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum FrameGeneration {
     #[default]
@@ -401,75 +398,15 @@ pub enum FrameGeneration {
     DlssX2,
     DlssX3,
     DlssX4,
-    /// Horizon's experimental multi-frame generation, on an NVIDIA GPU (`gfx/frame_gen.rs`):
-    /// FSR 3.1's interpolation made for several frames between two real ones, 2, 3 or 4 of
-    /// them, on the GPU's shader cores (beyond what the driver's DLSS makes on an RTX 40).
-    BoostX3,
-    BoostX4,
-    BoostX5,
-    /// The experimental hybrid, on a GeForce RTX 40 or 50: Horizon's frame generation shows 2 to
-    /// 5 frames per real one (`horizon_frames`) and DLSS x2 makes one more ahead of each of them,
-    /// 4 to 10 in all (`gfx/dlss_g.rs`, `DlssG::hand_over_hybrid`). DLSS makes one frame per
-    /// present, so the total is always even: an x5 would have it skip one now and then.
-    DlssBoostX4,
-    DlssBoostX6,
-    DlssBoostX8,
-    DlssBoostX10,
 }
 impl FrameGeneration {
-    pub const ALL: [FrameGeneration; 12] = [
-        FrameGeneration::Off,
-        FrameGeneration::Fsr31,
-        FrameGeneration::DlssX2,
-        FrameGeneration::DlssX3,
-        FrameGeneration::DlssX4,
-        FrameGeneration::DlssBoostX4,
-        FrameGeneration::DlssBoostX6,
-        FrameGeneration::DlssBoostX8,
-        FrameGeneration::DlssBoostX10,
-        FrameGeneration::BoostX3,
-        FrameGeneration::BoostX4,
-        FrameGeneration::BoostX5,
-    ];
-    /// What Frame Generation offers: off, FSR 3.1 and NVIDIA's. The experimental boost is a
-    /// setting of its own below it (`FrameGenerationBoost`).
-    pub const BASES: [FrameGeneration; 5] = [
+    pub const ALL: [FrameGeneration; 5] = [
         FrameGeneration::Off,
         FrameGeneration::Fsr31,
         FrameGeneration::DlssX2,
         FrameGeneration::DlssX3,
         FrameGeneration::DlssX4,
     ];
-    /// `self` (one of `BASES`) with the experimental `boost` on top: the mode the renderer runs.
-    /// A boost `self` doesn't take leaves it as it is.
-    pub fn with_boost(self, boost: FrameGenerationBoost) -> Self {
-        use FrameGenerationBoost as B;
-        match (self, boost) {
-            (FrameGeneration::Fsr31, B::X3) => FrameGeneration::BoostX3,
-            (FrameGeneration::Fsr31, B::X4) => FrameGeneration::BoostX4,
-            (FrameGeneration::Fsr31, B::X5) => FrameGeneration::BoostX5,
-            (FrameGeneration::DlssX2, B::X4) => FrameGeneration::DlssBoostX4,
-            (FrameGeneration::DlssX2, B::X6) => FrameGeneration::DlssBoostX6,
-            (FrameGeneration::DlssX2, B::X8) => FrameGeneration::DlssBoostX8,
-            (FrameGeneration::DlssX2, B::X10) => FrameGeneration::DlssBoostX10,
-            _ => self,
-        }
-    }
-    /// A mode as its base and its boost: the boosted modes were Frame Generation's own choices
-    /// once, and a settings file from then still names them.
-    pub fn split(self) -> (Self, FrameGenerationBoost) {
-        use FrameGenerationBoost as B;
-        match self {
-            FrameGeneration::BoostX3 => (FrameGeneration::Fsr31, B::X3),
-            FrameGeneration::BoostX4 => (FrameGeneration::Fsr31, B::X4),
-            FrameGeneration::BoostX5 => (FrameGeneration::Fsr31, B::X5),
-            FrameGeneration::DlssBoostX4 => (FrameGeneration::DlssX2, B::X4),
-            FrameGeneration::DlssBoostX6 => (FrameGeneration::DlssX2, B::X6),
-            FrameGeneration::DlssBoostX8 => (FrameGeneration::DlssX2, B::X8),
-            FrameGeneration::DlssBoostX10 => (FrameGeneration::DlssX2, B::X10),
-            base => (base, B::Off),
-        }
-    }
     pub fn name(self) -> &'static str {
         match self {
             FrameGeneration::Off => "off",
@@ -477,13 +414,6 @@ impl FrameGeneration {
             FrameGeneration::DlssX2 => "dlss-x2",
             FrameGeneration::DlssX3 => "dlss-x3",
             FrameGeneration::DlssX4 => "dlss-x4",
-            FrameGeneration::BoostX3 => "boost-x3",
-            FrameGeneration::BoostX4 => "boost-x4",
-            FrameGeneration::BoostX5 => "boost-x5",
-            FrameGeneration::DlssBoostX4 => "dlss-boost-x4",
-            FrameGeneration::DlssBoostX6 => "dlss-boost-x6",
-            FrameGeneration::DlssBoostX8 => "dlss-boost-x8",
-            FrameGeneration::DlssBoostX10 => "dlss-boost-x10",
         }
     }
     pub fn label(self) -> &'static str {
@@ -493,167 +423,37 @@ impl FrameGeneration {
             FrameGeneration::DlssX2 => "DLSS x2",
             FrameGeneration::DlssX3 => "DLSS x3",
             FrameGeneration::DlssX4 => "DLSS x4",
-            FrameGeneration::BoostX3 => "x3 (Experimental)",
-            FrameGeneration::BoostX4 => "x4 (Experimental)",
-            FrameGeneration::BoostX5 => "x5 (Experimental)",
-            FrameGeneration::DlssBoostX4 => "DLSS x4 (Experimental)",
-            FrameGeneration::DlssBoostX6 => "DLSS x6 (Experimental)",
-            FrameGeneration::DlssBoostX8 => "DLSS x8 (Experimental)",
-            FrameGeneration::DlssBoostX10 => "DLSS x10 (Experimental)",
         }
     }
     /// Frames shown per real one by Horizon's own frame generation (`gfx/frame_gen.rs`): 2 for
-    /// FSR 3.1, 3 to 5 for the experimental ones, 2 to 5 under the hybrid's DLSS x2; `None` for
-    /// off and DLSS alone.
+    /// FSR 3.1; `None` for off and DLSS.
     pub fn horizon_frames(self) -> Option<u32> {
         match self {
-            FrameGeneration::Fsr31 | FrameGeneration::DlssBoostX4 => Some(2),
-            FrameGeneration::DlssBoostX6 => Some(3),
-            FrameGeneration::DlssBoostX8 => Some(4),
-            FrameGeneration::DlssBoostX10 => Some(5),
-            FrameGeneration::BoostX3 => Some(3),
-            FrameGeneration::BoostX4 => Some(4),
-            FrameGeneration::BoostX5 => Some(5),
+            FrameGeneration::Fsr31 => Some(2),
             _ => None,
-        }
-    }
-    /// One of the experimental modes, offered on an NVIDIA GPU only.
-    pub fn experimental(self) -> bool {
-        matches!(
-            self,
-            FrameGeneration::BoostX3
-                | FrameGeneration::BoostX4
-                | FrameGeneration::BoostX5
-                | FrameGeneration::DlssBoostX4
-                | FrameGeneration::DlssBoostX6
-                | FrameGeneration::DlssBoostX8
-                | FrameGeneration::DlssBoostX10
-        )
-    }
-    /// The experimental hybrid: Horizon's frames and DLSS x2's together.
-    pub fn hybrid(self) -> bool {
-        self.horizon_frames().is_some() && self.dlss_generated() > 0
-    }
-    /// The next lower mode under a hybrid (`DlssG::watch_hybrid`): x10 to x8, x8 to x6, x6 to
-    /// x4, x4 to DLSS x2 alone. Any other mode stays.
-    pub fn hybrid_lower(self) -> Self {
-        match self {
-            FrameGeneration::DlssBoostX10 => FrameGeneration::DlssBoostX8,
-            FrameGeneration::DlssBoostX8 => FrameGeneration::DlssBoostX6,
-            FrameGeneration::DlssBoostX6 => FrameGeneration::DlssBoostX4,
-            FrameGeneration::DlssBoostX4 => FrameGeneration::DlssX2,
-            other => other,
         }
     }
     /// Frames NVIDIA DLSS Frame Generation makes per real one in this mode: 0 outside DLSS.
     pub fn dlss_generated(self) -> u32 {
         match self {
-            FrameGeneration::DlssX2
-            | FrameGeneration::DlssBoostX4
-            | FrameGeneration::DlssBoostX6
-            | FrameGeneration::DlssBoostX8
-            | FrameGeneration::DlssBoostX10 => 1,
+            FrameGeneration::DlssX2 => 1,
             FrameGeneration::DlssX3 => 2,
             FrameGeneration::DlssX4 => 3,
             _ => 0,
         }
     }
+    /// A saved choice; the experimental modes that are gone read as what they ran on: Horizon's
+    /// `boost-x3..x5` as FSR 3.1, the hybrid's `dlss-boost-x4..x10` as DLSS x2.
     fn parse(s: &str) -> Self {
+        if s.starts_with("dlss-boost-") {
+            return FrameGeneration::DlssX2;
+        }
+        if s.starts_with("boost-") {
+            return FrameGeneration::Fsr31;
+        }
         Self::ALL
             .into_iter()
             .find(|f| f.name() == s)
-            .unwrap_or_default()
-    }
-}
-
-/// Whether Horizon's experimental frame generation runs on this GPU: an NVIDIA one, or any with
-/// `HORIZON_FRAMEGEN_ANY_GPU` set (to test it).
-pub fn experimental_frame_generation_offered(nvidia: bool) -> bool {
-    nvidia || std::env::var_os("HORIZON_FRAMEGEN_ANY_GPU").is_some()
-}
-
-/// Horizon's experimental frame generation on top of Frame Generation's choice, on an NVIDIA GPU
-/// (`Graphics::frame_generation_boost`), as frames shown per real one in all: over FSR 3.1,
-/// Horizon makes 2 to 4 frames between two real ones (x3 to x5); over DLSS x2, Horizon shows 2 to
-/// 5 frames per real one and DLSS x2 makes one more ahead of each (x4 to x10). DLSS x2 keeps
-/// running under it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum FrameGenerationBoost {
-    #[default]
-    Off,
-    X3,
-    X4,
-    X5,
-    X6,
-    X8,
-    X10,
-}
-impl FrameGenerationBoost {
-    pub const ALL: [FrameGenerationBoost; 7] = [
-        FrameGenerationBoost::Off,
-        FrameGenerationBoost::X3,
-        FrameGenerationBoost::X4,
-        FrameGenerationBoost::X5,
-        FrameGenerationBoost::X6,
-        FrameGenerationBoost::X8,
-        FrameGenerationBoost::X10,
-    ];
-    /// The boosts over `base`: x3 to x5 over FSR 3.1, x4 to x10 over DLSS x2, none over the rest.
-    pub fn choices(base: FrameGeneration) -> &'static [FrameGenerationBoost] {
-        use FrameGenerationBoost as B;
-        match base {
-            FrameGeneration::Fsr31 => &[B::Off, B::X3, B::X4, B::X5],
-            FrameGeneration::DlssX2 => &[B::Off, B::X4, B::X6, B::X8, B::X10],
-            _ => &[B::Off],
-        }
-    }
-    /// The boost over `base`, the nearest it takes: x6 over FSR 3.1 is its x5, x3 over DLSS x2
-    /// its x4, and none over DLSS x3.
-    pub fn over(self, base: FrameGeneration) -> Self {
-        let choices = Self::choices(base);
-        if choices.contains(&self) {
-            return self;
-        }
-        let shown = self.shown();
-        choices[1..]
-            .iter()
-            .copied()
-            .min_by_key(|c| c.shown().abs_diff(shown))
-            .unwrap_or(FrameGenerationBoost::Off)
-    }
-    /// Frames shown per real one in all (0 when off).
-    pub fn shown(self) -> u32 {
-        match self {
-            FrameGenerationBoost::Off => 0,
-            FrameGenerationBoost::X3 => 3,
-            FrameGenerationBoost::X4 => 4,
-            FrameGenerationBoost::X5 => 5,
-            FrameGenerationBoost::X6 => 6,
-            FrameGenerationBoost::X8 => 8,
-            FrameGenerationBoost::X10 => 10,
-        }
-    }
-    pub fn name(self) -> &'static str {
-        match self {
-            FrameGenerationBoost::Off => "off",
-            FrameGenerationBoost::X3 => "x3",
-            FrameGenerationBoost::X4 => "x4",
-            FrameGenerationBoost::X5 => "x5",
-            FrameGenerationBoost::X6 => "x6",
-            FrameGenerationBoost::X8 => "x8",
-            FrameGenerationBoost::X10 => "x10",
-        }
-    }
-    pub fn label(self) -> &'static str {
-        match self {
-            FrameGenerationBoost::Off => "Off",
-            other => other.name(),
-        }
-    }
-    fn parse(s: &str) -> Self {
-        Self::ALL
-            .into_iter()
-            .find(|b| b.name() == s)
             .unwrap_or_default()
     }
 }
@@ -1058,12 +858,6 @@ pub fn lod_distance_capped(distance: u32, info: &wgpu::AdapterInfo) -> u32 {
     }
 }
 impl Graphics {
-    /// What the renderer runs: Frame Generation's choice with the experimental boost on top
-    /// (the nearest it takes over that choice).
-    pub fn frame_generation_mode(&self) -> FrameGeneration {
-        self.frame_generation
-            .with_boost(self.frame_generation_boost.over(self.frame_generation))
-    }
     /// `lod_distance` as far terrain uses it on this adapter.
     pub fn lod_distance_on(&self, info: &wgpu::AdapterInfo) -> u32 {
         lod_distance_capped(self.lod_distance, info)
@@ -1193,10 +987,8 @@ pub struct Graphics {
     pub upscaling_sharpness: u32,
     /// F2 screenshots at this many times the game's resolution: 1, 2, 4 or 8.
     pub screenshot_quality: u32,
-    /// Frame generation (Horizon setting), off by default: one of `FrameGeneration::BASES`.
+    /// Frame generation (Horizon setting), off by default.
     pub frame_generation: FrameGeneration,
-    /// Horizon's experimental frame generation on top of it, on an NVIDIA GPU, off by default.
-    pub frame_generation_boost: FrameGenerationBoost,
     /// HDR output (HDR10, or scRGB), where the display path offers it.
     pub hdr: HdrMode,
     /// HDR paper white (where SDR white sits), in nits; 0 is Auto: the desktop's SDR
@@ -1237,6 +1029,11 @@ pub struct Graphics {
     /// pack uniforms still match. Off by default: vanilla loaders redraw every frame
     /// (or every `shadowInterval`), and a hit with a stale key shows old shadows.
     pub shadow_cache: bool,
+    /// Fantastic Edition: the guards wgpu adds to a shader pack's programs (an index clamp on
+    /// each array read, a counter in each loop, a check on each integer division), kept
+    /// (`gfx::set_pack_shader_checks`). Off by default: the programs run as written, as under
+    /// Iris on OpenGL, which adds none. On for a pack that misbehaves without them.
+    pub pack_shader_checks: bool,
     /// The graphics API (Windows only; see `GraphicsApi`).
     pub api: GraphicsApi,
     /// Backend hold after a GPU search watchdog timeout (`gfx::safe_start`): applied in memory
@@ -1302,7 +1099,6 @@ impl Default for Graphics {
             upscaling_sharpness: 85,
             screenshot_quality: 1,
             frame_generation: FrameGeneration::Off,
-            frame_generation_boost: FrameGenerationBoost::Off,
             hdr: HdrMode::Off,
             hdr_paper_white: 0,
             hdr_peak: 0,
@@ -1314,6 +1110,7 @@ impl Default for Graphics {
             safe_start: None,
             battery: false,
             shadow_cache: false,
+            pack_shader_checks: false,
             api: GraphicsApi::Auto,
             watchdog_api: None,
             watchdog_driver: None,
@@ -1480,17 +1277,7 @@ impl Graphics {
                         .filter(|q| SCREENSHOT_QUALITIES.contains(q))
                         .unwrap_or(1)
                 }
-                // A boosted mode from before the boost was a setting of its own.
-                "frameGeneration" => {
-                    let (base, boost) = FrameGeneration::parse(value).split();
-                    g.frame_generation = base;
-                    if boost != FrameGenerationBoost::Off {
-                        g.frame_generation_boost = boost;
-                    }
-                }
-                "frameGenerationBoost" => {
-                    g.frame_generation_boost = FrameGenerationBoost::parse(value)
-                }
+                "frameGeneration" => g.frame_generation = FrameGeneration::parse(value),
                 "hdr" => g.hdr = HdrMode::parse(value, g.hdr),
                 "hdrLook" => look = HdrLook::parse(value),
                 "hdrLighting" => lighting = Some(flag(lighting.unwrap_or(true))),
@@ -1509,6 +1296,7 @@ impl Graphics {
                 "safeStart" => g.safe_start = Some(value.to_owned()),
                 "batteryMode" => g.battery = flag(g.battery),
                 "shadowCache" => g.shadow_cache = flag(g.shadow_cache),
+                "packShaderChecks" => g.pack_shader_checks = flag(g.pack_shader_checks),
                 "batchTranslucent" => g.translucent_batching = flag(g.translucent_batching),
                 "graphicsApi" => g.api = GraphicsApi::from_name(value).unwrap_or_default(),
                 "watchdogApi" => g.watchdog_api = GraphicsApi::from_name(value),
@@ -1546,7 +1334,7 @@ impl Graphics {
     }
     pub fn serialize(&self) -> String {
         let mut text = format!(
-            "preset:{}\nlodDistance:{}\nfarDetail:{}\ncaveCulling:{}\nentityCulling:{}\nentityCullingPrecheck:{}\nparticleCulling:{}\nleafCulling:{}\nopaqueIce:{}\nblockEntityCacheShulkerBoxes:{}\nblockEntityCacheSigns:{}\nblockEntityCacheDecoratedPots:{}\nblockEntityCacheBells:{}\nblockEntityCacheChests:{}\nblockEntityCacheBanners:{}\nblockEntityCacheCopperGolemStatues:{}\nchunkUpdates:{}\nuploadBudgetKiB:{}\ntextureBudgetMiB:{}\nsky:{}\nfog:{}\nweather:{}\nanimatedTextures:{}\nditherCutoutMips:{}\npresentMode:{}\nframePacing:{}\nworkers:{}\noverlay:{}\nresolutionScale:{}\ndynamicResolution:{}\ntargetFps:{}\nfxaa:{}\ntaa:{}\nupscaling:{}\nupscalingSharpness:{}\nscreenshotQuality:{}\nframeGeneration:{}\nframeGenerationBoost:{}\nhdr:{}\nhdrPaperWhite:{}\nhdrPeak:{}\nhdrBlackLevel:{}\nhdrUiNits:{}\nhdrColorBoost:{}\nhdrLook:{}\nbatteryMode:{}\nshadowCache:{}\ngraphicsApi:{}\npickedShaderPack:{}\nbatchTranslucent:{}\ngpuCulling:{}\nparallelTick:{}\n",
+            "preset:{}\nlodDistance:{}\nfarDetail:{}\ncaveCulling:{}\nentityCulling:{}\nentityCullingPrecheck:{}\nparticleCulling:{}\nleafCulling:{}\nopaqueIce:{}\nblockEntityCacheShulkerBoxes:{}\nblockEntityCacheSigns:{}\nblockEntityCacheDecoratedPots:{}\nblockEntityCacheBells:{}\nblockEntityCacheChests:{}\nblockEntityCacheBanners:{}\nblockEntityCacheCopperGolemStatues:{}\nchunkUpdates:{}\nuploadBudgetKiB:{}\ntextureBudgetMiB:{}\nsky:{}\nfog:{}\nweather:{}\nanimatedTextures:{}\nditherCutoutMips:{}\npresentMode:{}\nframePacing:{}\nworkers:{}\noverlay:{}\nresolutionScale:{}\ndynamicResolution:{}\ntargetFps:{}\nfxaa:{}\ntaa:{}\nupscaling:{}\nupscalingSharpness:{}\nscreenshotQuality:{}\nframeGeneration:{}\nhdr:{}\nhdrPaperWhite:{}\nhdrPeak:{}\nhdrBlackLevel:{}\nhdrUiNits:{}\nhdrColorBoost:{}\nhdrLook:{}\nbatteryMode:{}\nshadowCache:{}\ngraphicsApi:{}\npickedShaderPack:{}\nbatchTranslucent:{}\ngpuCulling:{}\nparallelTick:{}\n",
             self.preset.name(),
             self.lod_distance,
             self.far_detail.name(),
@@ -1591,7 +1379,6 @@ impl Graphics {
             self.upscaling_sharpness,
             self.screenshot_quality,
             self.frame_generation.name(),
-            self.frame_generation_boost.name(),
             self.hdr.key(),
             self.hdr_paper_white,
             self.hdr_peak,
@@ -1609,6 +1396,9 @@ impl Graphics {
         );
         if let Some(driver) = &self.hdr_failed_start {
             text += &format!("hdrFailedStart:{driver}\n");
+        }
+        if self.pack_shader_checks {
+            text += "packShaderChecks:true\n";
         }
         if let Some(driver) = &self.safe_start {
             text += &format!("safeStart:{driver}\n");
@@ -1703,101 +1493,6 @@ pub use preset::apply_preset;
 mod tests {
     use super::*;
 
-    /// The experimental boost is a setting of its own under Frame Generation: a file from when
-    /// it was one of Frame Generation's choices reads as its base and the boost, DLSS x2 stays
-    /// under the hybrid's, and a boost the base doesn't take runs the nearest one it does.
-    /// Where DLSS-G drops its frames under the hybrid, the boost steps down one level at a time
-    /// to DLSS x2 alone, and no lower.
-    #[test]
-    fn a_hybrid_steps_down_to_dlss_x2_and_no_lower() {
-        let mut mode = FrameGeneration::DlssBoostX10;
-        let mut steps = vec![mode];
-        while mode.hybrid() {
-            mode = mode.hybrid_lower();
-            steps.push(mode);
-        }
-        assert_eq!(
-            steps,
-            [
-                FrameGeneration::DlssBoostX10,
-                FrameGeneration::DlssBoostX8,
-                FrameGeneration::DlssBoostX6,
-                FrameGeneration::DlssBoostX4,
-                FrameGeneration::DlssX2,
-            ]
-        );
-        assert_eq!(mode.hybrid_lower(), FrameGeneration::DlssX2);
-    }
-
-    #[test]
-    fn the_experimental_boost_is_its_own_setting_over_frame_generation() {
-        use FrameGeneration as F;
-        use FrameGenerationBoost as B;
-        for (file, base, boost, runs) in [
-            (
-                "frameGeneration:dlss-boost-x10\n",
-                F::DlssX2,
-                B::X10,
-                F::DlssBoostX10,
-            ),
-            (
-                "frameGeneration:dlss-boost-x8\n",
-                F::DlssX2,
-                B::X8,
-                F::DlssBoostX8,
-            ),
-            ("frameGeneration:boost-x4\n", F::Fsr31, B::X4, F::BoostX4),
-            ("frameGeneration:dlss-x2\n", F::DlssX2, B::Off, F::DlssX2),
-            (
-                "frameGeneration:dlss-x2\nframeGenerationBoost:x6\n",
-                F::DlssX2,
-                B::X6,
-                F::DlssBoostX6,
-            ),
-            // The nearest boost the base takes,
-            (
-                "frameGeneration:fsr3.1\nframeGenerationBoost:x10\n",
-                F::Fsr31,
-                B::X10,
-                F::BoostX5,
-            ),
-            (
-                "frameGeneration:dlss-x2\nframeGenerationBoost:x3\n",
-                F::DlssX2,
-                B::X3,
-                F::DlssBoostX4,
-            ),
-            // and none over DLSS x3 or off.
-            (
-                "frameGeneration:dlss-x3\nframeGenerationBoost:x6\n",
-                F::DlssX3,
-                B::X6,
-                F::DlssX3,
-            ),
-            (
-                "frameGeneration:off\nframeGenerationBoost:x4\n",
-                F::Off,
-                B::X4,
-                F::Off,
-            ),
-        ] {
-            let g = Graphics::parse(file);
-            assert_eq!(
-                (g.frame_generation, g.frame_generation_boost),
-                (base, boost),
-                "{file}"
-            );
-            assert!(F::BASES.contains(&g.frame_generation), "{file}");
-            let mode = g.frame_generation_mode();
-            assert_eq!(mode, runs, "{file}");
-            assert_eq!(Graphics::parse(&g.serialize()), g, "{file}");
-            // DLSS x2 keeps running under the hybrid.
-            if base == F::DlssX2 {
-                assert_eq!(mode.dlss_generated(), 1, "{file}");
-            }
-        }
-    }
-
     /// UI Brightness is saved in nits, 0 for Auto. An older file's share of Paper White reads
     /// as Auto at 100% or with Paper White on Auto, else as that share of it to the nearest step.
     #[test]
@@ -1846,6 +1541,23 @@ mod tests {
         assert_eq!(g.ui_nits(reported), 120);
         g.hdr_ui_nits = 400;
         assert_eq!((g.ui_nits(None), g.ui_nits(reported)), (400, 400));
+    }
+
+    /// The experimental frame generation modes are gone: one saved before reads as what ran
+    /// under it, the hybrid's as DLSS x2 and Horizon's x3 to x5 as FSR 3.1.
+    #[test]
+    fn a_saved_experimental_frame_generation_reads_as_what_ran_under_it() {
+        for (saved, reads) in [
+            ("dlss-boost-x10", FrameGeneration::DlssX2),
+            ("dlss-boost-x4", FrameGeneration::DlssX2),
+            ("boost-x5", FrameGeneration::Fsr31),
+            ("dlss-x2", FrameGeneration::DlssX2),
+            ("fsr3.1", FrameGeneration::Fsr31),
+            ("x99", FrameGeneration::Off),
+        ] {
+            let g = Graphics::parse(&format!("frameGeneration:{saved}\n"));
+            assert_eq!(g.frame_generation, reads, "{saved}");
+        }
     }
 
     /// Color Boost is saved as its percentage, 0 when the file has none, kept within 0..=100.
@@ -2087,7 +1799,6 @@ mod tests {
             upscaling_sharpness: 40,
             screenshot_quality: 4,
             frame_generation: FrameGeneration::Fsr31,
-            frame_generation_boost: FrameGenerationBoost::Off,
             hdr: HdrMode::On,
             hdr_paper_white: 240,
             hdr_peak: 1400,
@@ -2101,6 +1812,7 @@ mod tests {
             safe_start: Some("Dx12 10de:25a9 NVIDIA GeForce RTX 2050; ; 32.0.16.2124".into()),
             battery: true,
             shadow_cache: true,
+            pack_shader_checks: true,
             api: GraphicsApi::Dx12,
             watchdog_api: Some(GraphicsApi::OpenGl),
             watchdog_driver: Some("Dx12 10de:25a9 NVIDIA GeForce RTX 2050; ; 32.0.16.2124".into()),

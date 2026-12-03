@@ -594,6 +594,13 @@ impl Game<'_> {
         ) {
             self.reload_packs();
         }
+        // The shader pack is built again with its programs' guards on or off.
+        if horizon_client::gfx::set_pack_shader_checks(self.settings.horizon.pack_shader_checks) {
+            self.pack_ids = None;
+            if let Some(renderer) = &mut self.renderer {
+                renderer.drop_shader_packs();
+            }
+        }
         self.apply_fullscreen();
         // A failed HDR start that named no driver becomes the window's driver's, and another
         // driver's is dropped, so HDR output is tried again.
@@ -610,7 +617,7 @@ impl Game<'_> {
             r.gamma = s.gamma;
             r.improved_transparency = s.improved_transparency;
             // Before the present mode: DLSS Frame Generation keeps VSync off while it runs.
-            r.set_frame_generation(s.horizon.frame_generation_mode());
+            r.set_frame_generation(s.horizon.frame_generation);
             r.set_present_mode(s.vsync, s.horizon.present_mode);
             r.animated_textures = s.horizon.animated_textures;
             r.screenshot_quality = s.horizon.screenshot_quality;

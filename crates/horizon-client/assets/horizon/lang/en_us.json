@@ -1356,19 +1356,6 @@
   "DLSS x2": "DLSS x2",
   "DLSS x3": "DLSS x3",
   "DLSS x4": "DLSS x4",
-  "x3 (Experimental)": "x3 (Experimental)",
-  "x4 (Experimental)": "x4 (Experimental)",
-  "x5 (Experimental)": "x5 (Experimental)",
-  "Experimental: Horizon makes the extra frames itself on your NVIDIA GPU, several between real ones. Best above 60 real fps.": "Experimental: Horizon makes the extra frames itself on your NVIDIA GPU, several between real ones. Best above 60 real fps.",
-  "DLSS x4 (Experimental)": "DLSS x4 (Experimental)",
-  "DLSS x6 (Experimental)": "DLSS x6 (Experimental)",
-  "DLSS x8 (Experimental)": "DLSS x8 (Experimental)",
-  "Experimental: Horizon makes frames between the real ones and DLSS x2 one more ahead of each. Best above 60 real fps.": "Experimental: Horizon makes frames between the real ones and DLSS x2 one more ahead of each. Best above 60 real fps.",
-  "DLSS x10 (Experimental)": "DLSS x10 (Experimental)",
-  "Experimental Frame Generation": "Experimental Frame Generation",
-  "NVIDIA only: Horizon's own frames on top of FSR 3.1 or DLSS x2, which stays on.": "NVIDIA only: Horizon's own frames on top of FSR 3.1 or DLSS x2, which stays on.",
-  "NVIDIA's DLSS x2 dropped its frames at this boost, so the next lower one runs (beside it). Choose again to retry.": "NVIDIA's DLSS x2 dropped its frames at this boost, so the next lower one runs (beside it). Choose again to retry.",
-  "Over DLSS x2 once DLSS Frame Generation runs: see Frame Generation above.": "Over DLSS x2 once DLSS Frame Generation runs: see Frame Generation above.",
-  "Runs on an NVIDIA GPU only.": "Runs on an NVIDIA GPU only.",
-  "Only over FSR 3.1 or DLSS x2 in Frame Generation.": "Only over FSR 3.1 or DLSS x2 in Frame Generation."
+  "Pack Safety Checks": "Pack Safety Checks",
+  "Off: the pack's programs run as their author wrote them, as under Iris, which is faster. On: Horizon guards every array read, loop and division in them, for a pack that shows garbage or freezes without it. The pack loads again.": "Off: the pack's programs run as their author wrote them, as under Iris, which is faster. On: Horizon guards every array read, loop and division in them, for a pack that shows garbage or freezes without it. The pack loads again."
 }

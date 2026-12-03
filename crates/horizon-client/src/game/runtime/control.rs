@@ -189,16 +189,14 @@ impl Game<'_> {
         }
         self.add_async_occlusion_stats(&mut summary);
         // Frame generation: frames shown per real one over the last half second (Horizon's
-        // own, `made_share`, NVIDIA's driver's with DLSS-G, or both), as F3 shows them.
+        // own, `made_share`, or NVIDIA's driver's with DLSS-G), as F3 shows them.
         if let Some(r) = self.renderer.as_ref()
             && let Some(summary) = summary.as_object_mut()
         {
-            // Both in the experimental hybrid: DLSS's ahead of each of Horizon's presents.
-            let ours = r.frame_generation_share().map(|s| 1.0 + f64::from(s));
-            let shown = match (r.dlss_g_presented().map(f64::from), ours) {
-                (Some(dlss), Some(ours)) => Some(dlss * ours),
-                (dlss, ours) => dlss.or(ours),
-            };
+            let shown = r
+                .dlss_g_presented()
+                .map(f64::from)
+                .or_else(|| r.frame_generation_share().map(|s| 1.0 + f64::from(s)));
             if let Some(shown) = shown {
                 summary.insert("frame_generation_shown_per_real".into(), shown.into());
             }

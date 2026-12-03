@@ -342,7 +342,6 @@ pub enum Marker {
 }
 
 /// A frame's token: what its constants, tags and markers belong to.
-#[derive(Clone)]
 pub struct Frame {
     token: *mut abi::FrameToken,
     pub index: u32,
@@ -420,22 +419,9 @@ pub struct Tag<'a> {
 }
 
 /// The made frames: `generated` per real frame (0 off, 1 for x2, 2 for x3, 3 for x4).
-/// `parallel`: DLSS-G's work runs beside the game's queue instead of holding it until it ends
-/// (`sl::DLSSGQueueParallelismMode::eBlockNoClientQueues`, Vulkan only); the game then waits on
-/// `State::inputs_fence` before it changes a frame's tagged textures again
-/// (`Session::wait_inputs`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct Options {
     pub generated: u32,
-    pub parallel: bool,
-}
-
-/// DLSS-G's timeline semaphore and the value it reaches once it has read the inputs of the
-/// last present (`sl::DLSSGState::inputsProcessingCompletionFence`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct InputsFence {
-    semaphore: u64,
-    pub value: u64,
 }
 
 /// What DLSS-G reports (`sl::DLSSGState`).
@@ -450,9 +436,6 @@ pub struct State {
     /// The smallest side it runs at.
     pub min_size: u32,
     pub vram_bytes: u64,
-    /// Read on the thread that presented, right after a present: when DLSS-G is through with
-    /// that present's inputs.
-    pub inputs_fence: Option<InputsFence>,
 }
 
 impl State {
@@ -683,62 +666,7 @@ impl Session {
             status: raw.status,
             min_size: raw.min_width_or_height,
             vram_bytes: raw.estimated_vram_usage_in_bytes,
-            inputs_fence: (!raw.inputs_processing_completion_fence.is_null()).then_some(
-                InputsFence {
-                    semaphore: raw.inputs_processing_completion_fence as u64,
-                    value: raw.last_present_inputs_processing_completion_fence_value,
-                },
-            ),
         })
-    }
-
-    /// `vkWaitSemaphores` on `device` (Vulkan 1.2's, or `VK_KHR_timeline_semaphore`'s), when it
-    /// has one: `parallel` needs it (`wait_inputs`).
-    fn wait_semaphores(device: &wgpu::Device) -> Option<vk::PFN_vkWaitSemaphores> {
-        // Safety: only the device's handles are read while the guard lives.
-        let hal = unsafe { device.as_hal::<Vulkan>() }?;
-        let instance = hal.shared_instance().raw_instance();
-        let handle = hal.raw_device().handle();
-        [c"vkWaitSemaphores", c"vkWaitSemaphoresKHR"]
-            .iter()
-            // Safety: a live device of this instance and a function's name.
-            .find_map(|name| unsafe { instance.get_device_proc_addr(handle, name.as_ptr()) })
-            // Safety: the loader's pointer for that name has its signature.
-            .map(|f| unsafe {
-                std::mem::transmute::<unsafe extern "system" fn(), vk::PFN_vkWaitSemaphores>(f)
-            })
-    }
-
-    /// Whether the game can wait on DLSS-G's inputs on `device` (`Options::parallel`).
-    pub fn can_wait_inputs(device: &wgpu::Device) -> bool {
-        Self::wait_semaphores(device).is_some()
-    }
-
-    /// Waits, at most `timeout`, until DLSS-G is through with the inputs `fence` names. `Ok(false)`
-    /// when the time ran out.
-    pub fn wait_inputs(
-        device: &wgpu::Device,
-        fence: InputsFence,
-        timeout: std::time::Duration,
-    ) -> Result<bool, String> {
-        let wait = Self::wait_semaphores(device).ok_or("no vkWaitSemaphores")?;
-        // Safety: the device's handle, read while the guard lives.
-        let handle = unsafe { device.as_hal::<Vulkan>() }
-            .ok_or("not a Vulkan device")?
-            .raw_device()
-            .handle();
-        let semaphores = [vk::Semaphore::from_raw(fence.semaphore)];
-        let values = [fence.value];
-        let info = vk::SemaphoreWaitInfo::default()
-            .semaphores(&semaphores)
-            .values(&values);
-        let nanos = u64::try_from(timeout.as_nanos()).unwrap_or(u64::MAX);
-        // Safety: DLSS-G's timeline semaphore on this device; `info` outlives the call.
-        match unsafe { wait(handle, &info, nanos) } {
-            vk::Result::SUCCESS => Ok(true),
-            vk::Result::TIMEOUT => Ok(false),
-            e => Err(format!("vkWaitSemaphores: {e:?}")),
-        }
     }
 }
 
@@ -766,7 +694,7 @@ fn dlssg_options(options: Options) -> abi::DlssgOptions {
         ui_buffer_format: 0,
         on_error_callback: ptr::null(),
         b_reserved15: 2,
-        queue_parallelism_mode: u32::from(options.parallel),
+        queue_parallelism_mode: 0,
         enable_user_interface_recomposition: abi::FALSE,
         dynamic_target_frame_rate: 0.0,
     }
@@ -801,19 +729,10 @@ fn image_usage(usage: wgpu::TextureUsages, format: wgpu::TextureFormat) -> vk::I
 mod tests {
     #[test]
     fn options_ask_for_the_made_frames_or_turn_them_off() {
-        let x4 = super::dlssg_options(super::Options {
-            generated: 3,
-            parallel: false,
-        });
+        let x4 = super::dlssg_options(super::Options { generated: 3 });
         assert_eq!((x4.mode, x4.num_frames_to_generate), (1, 3));
-        assert_eq!(x4.queue_parallelism_mode, 0);
-        let off = super::dlssg_options(super::Options {
-            generated: 0,
-            parallel: true,
-        });
+        let off = super::dlssg_options(super::Options { generated: 0 });
         assert_eq!((off.mode, off.num_frames_to_generate), (0, 1));
-        // `eBlockNoClientQueues`.
-        assert_eq!(off.queue_parallelism_mode, 1);
     }
 
     #[test]

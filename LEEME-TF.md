@@ -422,6 +422,41 @@ cuando se ve que me da 1k de fps me los baja de golpe a 300 [...] algo está mal
   presentar sin generar mientras está encendido, y en una RTX 40 hace uno por present como mucho). Por eso los x8/x10
   sobre DLSS x2 bajan los fps reales; ahora deberían bajar bastante menos y nunca mostrar números falsos.
 
+## Fuera lo experimental, el DLSS x2 de antes y los programas de los packs sin las guardas de wgpu (3 dic 2026, día)
+
+El dueño, con capturas de x4/x6/x8/x10 (80/63/51/42 fps reales, 319–420 «en pantalla», pantalla de 240 Hz): «En vez de
+mejorar solo lo empeoro todo [...] quitar los frames experimentales del todo ya que fueron un fracaso [...] regrésame la
+potencia que tenía mi frame gen nativo». Y de los shaders: «optimizar [...] no cambiando como se ven si no como se
+procesan para hacerlos más eficientes con el api vulkan». Antes del híbrido su DLSS x2 daba 178 reales con Reflex y
+300–330 en pantalla; con el híbrido ya decía 140–150.
+
+- **Lo que se le explicó (medido en sus capturas):** cada present extra del híbrido costaba ~4 ms por fotograma real
+  (la mitad DLSS-G, que en una RTX 40 genera uno en cada present, la mitad nuestro). «En pantalla» eran presents de
+  verdad (los de NVIDIA, contados por su driver), pero una pantalla de 240 Hz no enseña más de 240 imágenes enteras:
+  lo experimental no le daba nada visible y le quitaba fotogramas reales. La generación de fotogramas nunca sube los
+  reales; para eso, cada fotograma real tiene que costar menos.
+- **Fuera todo lo experimental.** Sin el híbrido (x4–x10) ni los x3/x4/x5 de Horizon: Generación de fotogramas es Off,
+  FSR 3.1 y DLSS x2/x3/x4. `dlss_g.rs`, `frame_gen.rs`, la interpolación, `horizon-streamline`, la fila, F3 y
+  `horizon-ctl` vuelven a como estaban en 88a7bed (antes del híbrido): DLSS-G con su `queueParallelismMode` por defecto y
+  sin esperar su semáforo. Se fue `frame_gen/present_inputs.rs`. Se quedan el arreglo de la mano con shaders (en la
+  interpolación de FSR 3.1 y en las entradas de DLSS-G), el jitter de SEUS y el pasto de Eclipse. Un ajuste guardado
+  viejo se lee como lo que corría debajo: `dlss-boost-x*` como DLSS x2, `boost-x*` como FSR 3.1.
+- **Los programas del pack sin las guardas de wgpu** (`gfx/pack_post.rs` `program_module`). wgpu mete en todo shader que
+  no es suyo: una pinza en cada índice de array, un contador en cada bucle (`force_loop_bounding`) y una comprobación en
+  cada división entera; Iris (OpenGL) no tiene ninguna, y los packs están llenos de bucles (nubes, reflejos, sombras
+  suaves) que se pagan en cada píxel. Ahora los programas del pack se crean con `create_shader_module_trusted` sin ellas
+  (buffers e imágenes siguen con la robustez del driver). wgpu-hal solo quitaba las de índices en el camino directo de
+  Vulkan: `third_party/wgpu-hal/src/vulkan/device.rs` quita también el contador de bucles y las de división, como ya hacía
+  su camino por pipeline. Interruptor: Shader Packs → Built-in settings → «Pack Safety Checks» (`packShaderChecks`,
+  apagado = sin guardas); al cambiarlo el pack se vuelve a cargar. No se ha medido en NVIDIA (no hay aquí): lo dice F3
+  en su PC (grupo «shader pack», tiempo de GPU de cada programa).
+- **Copias entre pasadas:** revisadas. Son las mismas que hace Iris (los buffers volteados de vuelta a su lado
+  principal, depthtex1/2, shadowtex1) más las que wgpu exige (leer y escribir la misma textura en una pasada). Ninguna se
+  puede quitar sin cambiar la imagen.
+- **La caché de sombras ya existe** (Shader Packs → «Shadow Cache», apagada): reusa el mapa de sombras mientras nada
+  cambia, pero su llave incluye el tick y que no haya entidades que den sombra, así que casi nunca acierta en juego.
+  Pendiente si el dueño lo quiere: sombras del terreno cacheadas con las entidades encima cada fotograma.
+
 ## Siguiente paso
 
 1. Si el juego se le cierra al dueño, la tarjeta nueva dice el motivo: con eso (o «Copiar el informe») se arregla.

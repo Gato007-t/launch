@@ -43,6 +43,8 @@ pub(crate) enum Item {
     Reset,
     /// Horizon's own Shadow Cache (`Graphics::shadow_cache`), for every pack: not the pack's.
     ShadowCache,
+    /// Fantastic Edition: the guards wgpu adds to a pack's programs (`Graphics::pack_shader_checks`).
+    PackChecks,
     /// On the pack list, under In use: opens the picked pack's main screen, so its settings are
     /// one press away rather than only in the page list.
     PackSettings,
@@ -64,6 +66,10 @@ const PACK_SETTINGS: &str = "Settings made by the pack's author: they change onl
 pub(crate) const SHADOW_CACHE_ABOUT: &str = "Reuses the pack's shadow map while the sun and the \
      view stay still: faster, but the shadows of plants waving in the wind move in steps. Off by \
      default.";
+/// Pack Safety Checks' description.
+const PACK_CHECKS_ABOUT: &str = "Off: the pack's programs run as their author wrote them, as \
+     under Iris, which is faster. On: Horizon guards every array read, loop and division in them, \
+     for a pack that shows garbage or freezes without it. The pack loads again.";
 const NO_PACKS: &str = "No shader packs yet: open the pack folder and put some in it.";
 const PICK_A_PACK: &str = "Pick a shader pack. Picking the one in use turns shaders off.";
 const PENDING: &str = "Changed options apply with Apply, or when you leave.";
@@ -261,6 +267,7 @@ fn parts(item: Item, s: &Settings, screens: &[PackScreen]) -> (String, Option<St
         Item::Link(i) => (format!("{}...", screen_name(i, screens)), None),
         Item::Reset => (lang::get("Reset all options"), None),
         Item::ShadowCache => (lang::get("Shadow Cache"), Some(String::new())),
+        Item::PackChecks => (lang::get("Pack Safety Checks"), Some(String::new())),
         Item::PackSettings => (
             format!("{}...", lang::get(PACK_HEADING).replace("%s", pack_name(s))),
             None,
@@ -290,6 +297,7 @@ fn parts(item: Item, s: &Settings, screens: &[PackScreen]) -> (String, Option<St
 fn switch(item: Item, s: &Settings) -> Option<bool> {
     match item {
         Item::ShadowCache => Some(s.horizon.shadow_cache),
+        Item::PackChecks => Some(s.horizon.pack_shader_checks),
         Item::Pack(i) => Some(
             s.shader_packs
                 .get(usize::from(i))
@@ -369,6 +377,7 @@ fn description(item: Item, s: &Settings, screens: &[PackScreen]) -> String {
         Item::Folder => lang::get("Put shader pack .zip files or folders in it."),
         Item::Reset => lang::get("Puts every option of this pack back to its default."),
         Item::ShadowCache => lang::get(SHADOW_CACHE_ABOUT),
+        Item::PackChecks => lang::get(PACK_CHECKS_ABOUT),
         Item::PackSettings => lang::get(PACK_SETTINGS),
         Item::Profile => classic(s)
             .and_then(|o| o.comment("profile"))
@@ -434,7 +443,10 @@ fn pack_sheet(s: &Settings) -> Sheet<Tab, Item> {
         },
         Group {
             name: BUILT_IN,
-            rows: vec![row(Item::ShadowCache, s, &[])],
+            rows: vec![
+                row(Item::ShadowCache, s, &[]),
+                row(Item::PackChecks, s, &[]),
+            ],
         },
     ]);
     Sheet::new(Tab::Packs, lang::get(PACKS), about, groups)
@@ -514,7 +526,8 @@ impl shell::Screen for ShaderScreen {
             .collect();
         let options = (s.shader_options.as_ref()).map(|o| (&o.pack, &o.chosen, o.changed));
         let h = &s.horizon;
-        shell::stamp_of(&(&h.shader_pack, h.shadow_cache, packs, options, self.rays))
+        let switches = (h.shadow_cache, h.pack_shader_checks);
+        shell::stamp_of(&(&h.shader_pack, switches, packs, options, self.rays))
     }
     /// The pack list, then the picked pack's screens under its name: those the main screen links
     /// to in the page list, the ones farther in opened by their links.
@@ -579,6 +592,10 @@ impl shell::Screen for ShaderScreen {
             Item::Folder => vec![Output::Event(Event::OpenShaderPackFolder)],
             Item::ShadowCache => {
                 s.horizon.shadow_cache = !s.horizon.shadow_cache;
+                changed
+            }
+            Item::PackChecks => {
+                s.horizon.pack_shader_checks = !s.horizon.pack_shader_checks;
                 changed
             }
             // The shell follows a link (`link`).
@@ -670,6 +687,7 @@ impl shell::Screen for ShaderScreen {
     fn undo(&mut self, s: &mut Settings, before: &Settings) -> Vec<Output> {
         let mut outputs = Vec::new();
         s.horizon.shadow_cache = before.horizon.shadow_cache;
+        s.horizon.pack_shader_checks = before.horizon.pack_shader_checks;
         for (i, pack) in s.shader_packs.iter_mut().enumerate() {
             let was = before.shader_packs.iter().find(|p| p.key == pack.key);
             if let Some(was) = was.filter(|was| was.values != pack.values) {
@@ -711,7 +729,9 @@ impl shell::Screen for ShaderScreen {
         };
         let h = (&s.horizon, &before.horizon);
         let pick = h.0.shader_pack != h.1.shader_pack;
-        Some(pick || h.0.shadow_cache != h.1.shadow_cache || native || options)
+        let switches = h.0.shadow_cache != h.1.shadow_cache
+            || h.0.pack_shader_checks != h.1.pack_shader_checks;
+        Some(pick || switches || native || options)
     }
     /// A `shaders/` pack's options wait for Apply until the pack loads again with them.
     fn pending(&self, s: &Settings) -> bool {
@@ -1063,6 +1083,7 @@ mod tests {
             Item::Pack(1),
             Item::Folder,
             Item::ShadowCache,
+            Item::PackChecks,
         ];
         assert_eq!(seen, all);
     }

@@ -1896,6 +1896,16 @@ impl crate::Device for super::Device {
                         binding_array: naga::proc::BoundsCheckPolicy::Unchecked,
                     };
                 }
+                // Fantastic Edition: the module's other runtime checks, as the per-pipeline
+                // path below (`ShaderModule::Intermediate`) takes them; upstream's direct path
+                // kept the loop bound and the integer division checks of a trusted module.
+                if !desc.runtime_checks.force_loop_bounding {
+                    naga_options.force_loop_bounding = false;
+                }
+                if !desc.runtime_checks.ray_query_initialization_tracking {
+                    naga_options.ray_query_initialization_tracking = false;
+                }
+                naga_options.emit_int_div_checks = desc.runtime_checks.int_div_checks;
                 let spv = naga::back::spv::write_vec(
                     &naga_shader.module,
                     &naga_shader.info,

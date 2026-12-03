@@ -108,6 +108,9 @@ large_enum_variant = "allow"
 # hung the GPU until the kernel's Xid 109 timeout lost the device.
 # Fantastic Edition: samplers labelled `... [material]` take a mip LOD bias the renderer sets
 # (vulkan/mod.rs `set_material_mip_bias`), the one NVIDIA DLSS asks for (`gfx/dlss.rs`).
+# And a trusted module (`create_shader_module_trusted`) drops the loop bound and the integer
+# division checks on Vulkan's direct path too, not only the bounds checks (vulkan/device.rs):
+# shader packs' programs run without them (`gfx/pack_post.rs` `program_module`).
 # Drop this and the folder once a wgpu release has these fixes.
 [patch.crates-io]
 wgpu-hal = { path = "third_party/wgpu-hal" }

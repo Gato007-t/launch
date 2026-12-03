@@ -19,10 +19,9 @@
 //! VSync stays off while it runs (DLSS-G on Vulkan presents without it; `Renderer::set_present_mode`).
 
 use std::sync::{
-    Arc, Mutex, PoisonError,
-    atomic::{AtomicBool, AtomicU32, Ordering},
+    Mutex,
+    atomic::{AtomicBool, Ordering},
 };
-use std::time::Duration;
 
 use glam::{DMat4, DVec3, Mat4};
 use horizon_streamline as sl;
@@ -152,7 +151,8 @@ struct InputsUniform {
     jitter: [f32; 4],
 }
 
-use super::frame_gen::present_inputs::{self, DEPTH_FORMAT, MOTION_FORMAT, PresentInputs};
+const MOTION_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R32Float;
 
 /// A texture and its view.
 struct Kept {
@@ -185,110 +185,7 @@ fn kept(
     Kept { texture, view }
 }
 
-/// Frames in flight with frame generation's present thread (`frame_gen::GROUPS`): what a frame
-/// tags must stay until its last present, while the next frames are drawn.
-const SLOTS: usize = 3;
-
-/// One frame's tagged textures: motion vectors and depth at the world's size (the real frame's,
-/// and in the hybrid mode each made frame's, `present_inputs.rs`), and a HUD-less colour for each
-/// of its presents (the hybrid mode's made frames, then the real one; one otherwise).
-#[derive(Default)]
-struct Slot {
-    inputs: Option<([u32; 2], Kept, Kept)>,
-    made: Vec<(Kept, Kept)>,
-    hudless: Vec<Kept>,
-    /// When DLSS-G is through with the textures of the slot's last present (`after_present`):
-    /// with DLSS-G beside the game's queue (`DlssG::parallel`), the slot's next frame waits on it
-    /// before drawing into them (`DlssG::begin`).
-    fence: Arc<Mutex<Option<sl::InputsFence>>>,
-}
-
-/// What DLSS-G showed for each present (`sl::State::presented`: 2 when its frame went ahead of
-/// it, 1 when it dropped it), added up between two reads of its state (`hand_over_options`).
-#[derive(Default)]
-struct PresentCounts {
-    presents: AtomicU32,
-    shown: AtomicU32,
-}
-
-impl PresentCounts {
-    /// Frames shown per present since the last call; `None` without presents.
-    fn take(&self) -> Option<f32> {
-        let presents = self.presents.swap(0, Ordering::Relaxed);
-        let shown = self.shown.swap(0, Ordering::Relaxed);
-        (presents > 0).then(|| shown as f32 / presents as f32)
-    }
-}
-
-/// Right after a present, on the thread that made it (NVIDIA asks for it there): what DLSS-G
-/// showed for it, and when it is through with the present's tagged textures (`fence`).
-fn after_present(
-    session: &sl::Session,
-    counts: &PresentCounts,
-    fence: &Mutex<Option<sl::InputsFence>>,
-) {
-    let Ok(state) = session.state() else {
-        return;
-    };
-    counts.presents.fetch_add(1, Ordering::Relaxed);
-    counts.shown.fetch_add(state.presented, Ordering::Relaxed);
-    if let Some(f) = state.inputs_fence {
-        *fence.lock().unwrap_or_else(PoisonError::into_inner) = Some(f);
-    }
-}
-
-/// The longest a frame waits for DLSS-G to be through with its slot's textures: they're three
-/// frames old by then, so it is done long before; past this the frame draws anyway.
-const INPUTS_WAIT: Duration = Duration::from_millis(100);
-
-/// A tag that outlives the slot's borrow: the hybrid's, set on the present thread.
-struct OwnedTag {
-    buffer: sl::Buffer,
-    texture: wgpu::Texture,
-    view: wgpu::TextureView,
-    layout: sl::Layout,
-}
-
-impl OwnedTag {
-    fn new(buffer: sl::Buffer, kept: &Kept, layout: sl::Layout) -> Self {
-        Self {
-            buffer,
-            texture: kept.texture.clone(),
-            view: kept.view.clone(),
-            layout,
-        }
-    }
-}
-
-/// A present's constants and tags.
-fn set_present(
-    session: &sl::Session,
-    frame: &sl::Frame,
-    constants: &sl::Constants,
-    tags: &[OwnedTag],
-) -> (Result<(), String>, Result<(), String>) {
-    let tags: Vec<sl::Tag<'_>> = tags
-        .iter()
-        .map(|t| sl::Tag {
-            buffer: t.buffer,
-            texture: &t.texture,
-            view: &t.view,
-            layout: t.layout,
-            area: None,
-        })
-        .collect();
-    (
-        session.set_constants(frame, constants),
-        session.tag(frame, &tags),
-    )
-}
-
-/// What frame generation's present thread runs around a present (`k`: its place in the frame's
-/// group, made frames first; `before`): the hybrid mode's PC Latency markers.
-pub type PresentHook = super::frame_gen::PresentHook;
-
 /// The camera this frame, for `sl::Constants`.
-#[derive(Clone, Copy)]
 pub struct Camera {
     /// The world's projection and its camera-relative view (the pose in it), without jitter.
     pub projection: Mat4,
@@ -304,16 +201,7 @@ pub struct Camera {
 
 /// DLSS-G on this renderer's device.
 pub struct DlssG {
-    session: Arc<sl::Session>,
-    device: wgpu::Device,
-    /// DLSS-G's work runs beside the game's queue (`sl::Options::parallel`): without it, each
-    /// present holds the whole queue, the next frame's drawing included, until DLSS-G's frame is
-    /// made, once per present. The device must let the game wait on DLSS-G's fence.
-    parallel: bool,
-    /// What DLSS-G showed per present, counted on the thread that presented (`after_present`),
-    /// and the average over the last second (`hand_over_options`).
-    counts: Arc<PresentCounts>,
-    shown_measured: Option<f32>,
+    session: sl::Session,
     /// The token of the frame being made, and the last marker it was given (`Marker as u32`).
     frame: Option<(sl::Frame, Option<u32>)>,
     index: u32,
@@ -326,50 +214,17 @@ pub struct DlssG {
     pipeline: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
     uniform: wgpu::Buffer,
-    /// The frames' tagged textures, in turn (`SLOTS`), and this frame's.
-    slots: Vec<Slot>,
-    slot: usize,
-    /// The hybrid mode (an experimental DLSS x4 to x10): Horizon's own frame generation shows 2 to
-    /// 5 frames per real one and DLSS-G makes one more ahead of each (`hand_over_hybrid`).
-    pub hybrid: bool,
+    /// Motion vectors and depth at the world's size, the HUD-less colour at the screen's.
+    inputs: Option<([u32; 2], Kept, Kept)>,
+    hudless: Option<Kept>,
     /// The last frame's unjittered `view_proj` and camera, for the reprojection.
     previous: Option<(DMat4, DVec3)>,
-    /// The camera at the frame before, for the hybrid mode's presents between the two.
-    previous_camera: Option<Camera>,
-    /// This frame's camera and the one before (none after a reset), from `inputs`.
-    cameras: Option<(Camera, Option<Camera>)>,
     /// This frame's reprojection and whether the history starts again, once `inputs` ran.
     this_frame: Option<([[f32; 4]; 4], bool)>,
-    /// HUD-less colours made this frame (the last is the real frame's).
-    hudless_this_frame: usize,
-    /// The hybrid mode's made frames' depth and motion, and how many were made this frame.
-    present_inputs: PresentInputs,
-    made_this_frame: usize,
-    /// The hybrid mode's tokens handed over this frame, for their submission's marker.
-    hybrid_frames: Vec<sl::Frame>,
-    /// Said once each; the present thread's own once.
+    hudless_this_frame: bool,
+    /// Said once each.
     warned: std::collections::HashSet<&'static str>,
-    present_warned: Arc<AtomicBool>,
-    /// The mode the player chose last (`choose`).
-    chosen: Option<crate::graphics::FrameGeneration>,
-    /// Whether the hybrid ran since DLSS-G's state was last read, and how many reads in a row
-    /// found DLSS-G dropping its frames meanwhile (`watch_hybrid`).
-    hybrid_ran: bool,
-    hybrid_idle: u32,
-    /// DLSS-G could not keep its frames up under the chosen hybrid: the lower mode it runs
-    /// instead (a lower boost, or DLSS x2 alone), until the player chooses a mode again.
-    pub hybrid_step: Option<crate::graphics::FrameGeneration>,
-    /// The mode `choose` gave last.
-    applied: Option<crate::graphics::FrameGeneration>,
 }
-
-/// Reads of DLSS-G's state (one a second) in a row with DLSS-G dropping its frames under the
-/// hybrid before it steps down to the next lower boost.
-const HYBRID_IDLE_READS: u32 = 3;
-
-/// Frames DLSS-G shows per present, on average, below which it is dropping its frames under the
-/// hybrid (2 when it shows all of them).
-const HYBRID_KEPT: f32 = 1.75;
 
 impl DlssG {
     /// DLSS-G on `device`, when its instance was made through Streamline and the GPU can run it.
@@ -462,23 +317,13 @@ impl DlssG {
             mapped_at_creation: false,
         });
         let state = session.state().unwrap_or_default();
-        let parallel = sl::Session::can_wait_inputs(device);
         log::info!(
-            "Horizon renderer: DLSS Frame Generation ready (up to {} made frames per real one, x{}; {})",
+            "Horizon renderer: DLSS Frame Generation ready (up to {} made frames per real one, x{})",
             state.max_generated,
-            state.max_generated + 1,
-            if parallel {
-                "beside the game's queue"
-            } else {
-                "holding the game's queue: no vkWaitSemaphores"
-            }
+            state.max_generated + 1
         );
         Some(Self {
-            session: Arc::new(session),
-            device: device.clone(),
-            parallel,
-            counts: Arc::default(),
-            shown_measured: None,
+            session,
             frame: None,
             index: 0,
             wanted: 0,
@@ -488,24 +333,12 @@ impl DlssG {
             pipeline,
             layout,
             uniform,
-            slots: (0..SLOTS).map(|_| Slot::default()).collect(),
-            slot: 0,
-            hybrid: false,
+            inputs: None,
+            hudless: None,
             previous: None,
-            previous_camera: None,
-            cameras: None,
             this_frame: None,
-            hudless_this_frame: 0,
-            present_inputs: PresentInputs::new(device),
-            made_this_frame: 0,
-            hybrid_frames: Vec::new(),
+            hudless_this_frame: false,
             warned: Default::default(),
-            present_warned: Arc::default(),
-            chosen: None,
-            hybrid_ran: false,
-            hybrid_idle: 0,
-            hybrid_step: None,
-            applied: None,
         })
     }
 
@@ -523,69 +356,6 @@ impl DlssG {
             0 => self.wanted.min(1),
             max => self.wanted.min(max),
         }
-    }
-
-    /// The player chose `mode`: the mode to run, a lower one in a hybrid's place once DLSS-G
-    /// could not keep its frames up under it (`watch_hybrid`). Another choice tries again.
-    pub fn choose(
-        &mut self,
-        mode: crate::graphics::FrameGeneration,
-    ) -> crate::graphics::FrameGeneration {
-        if self.chosen != Some(mode) {
-            self.chosen = Some(mode);
-            self.hybrid_step = None;
-            self.hybrid_idle = 0;
-        }
-        let run = match self.hybrid_step {
-            Some(step) if mode.hybrid() => step,
-            _ => mode,
-        };
-        self.applied = Some(run);
-        run
-    }
-
-    /// The mode chosen last, once the hybrid stepped down under it and the renderer doesn't run
-    /// the lower mode yet: the renderer applies it again (`choose` then gives the lower one).
-    pub fn dropped_now(&self) -> Option<crate::graphics::FrameGeneration> {
-        self.chosen
-            .filter(|_| self.hybrid_step.is_some() && self.applied != self.hybrid_step)
-    }
-
-    /// Frames DLSS-G showed per present over the last second (2 at x2 while it shows all of
-    /// its frames), counted present by present; DLSS-G's last word before any present.
-    pub fn shown_per_present(&self) -> f32 {
-        self.shown_measured.unwrap_or(self.state.presented as f32)
-    }
-
-    /// Under the hybrid, DLSS-G shows one frame of its own ahead of each present. When it drops
-    /// them (`HYBRID_KEPT`) for `HYBRID_IDLE_READS` reads in a row (its presents come too close
-    /// or its pacing lags), the boost steps down one level (x10 to x8, x8 to x6, x6 to x4, x4 to
-    /// DLSS x2 alone), never below DLSS x2.
-    fn watch_hybrid(&mut self) {
-        if !std::mem::take(&mut self.hybrid_ran) || self.shown_per_present() >= HYBRID_KEPT {
-            self.hybrid_idle = 0;
-            return;
-        }
-        self.hybrid_idle += 1;
-        if self.hybrid_idle < HYBRID_IDLE_READS {
-            return;
-        }
-        self.hybrid_idle = 0;
-        let Some(running) = self.applied.filter(|m| m.hybrid()) else {
-            return;
-        };
-        let lower = running.hybrid_lower();
-        self.hybrid_step = Some(lower);
-        log::warn!(
-            "Horizon renderer: DLSS Frame Generation showed {:.2} frames per present under the \
-             experimental {} for {HYBRID_IDLE_READS} s ({}): it runs at {} instead",
-            self.shown_per_present(),
-            running.label(),
-            self.state
-                .problem()
-                .unwrap_or("its frames came too close or late"),
-            lower.label(),
-        );
     }
 
     fn warn(&mut self, what: &'static str, e: String) {
@@ -635,34 +405,11 @@ impl DlssG {
         self.mark(sl::Marker::SimulationEnd);
         self.mark(sl::Marker::RenderSubmitStart);
         self.this_frame = None;
-        self.hudless_this_frame = 0;
-        self.made_this_frame = 0;
-        self.slot = (self.slot + 1) % SLOTS;
-        // Beside the game's queue, DLSS-G may still read this slot's textures from its last
-        // present: this frame draws into them once it is through (NVIDIA's rule for it).
-        if self.parallel {
-            let fence = self.slots[self.slot]
-                .fence
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .take();
-            if let Some(fence) = fence {
-                match sl::Session::wait_inputs(&self.device, fence, INPUTS_WAIT) {
-                    Ok(true) => {}
-                    Ok(false) => self.warn(
-                        "its inputs took long",
-                        format!("over {} ms", INPUTS_WAIT.as_millis()),
-                    ),
-                    Err(e) => self.warn("waiting for its inputs", e),
-                }
-            }
-        }
+        self.hudless_this_frame = false;
     }
 
     /// Depth and motion vectors from this frame's world `depth` (Horizon's, or a shader pack's
-    /// `pack` one), at its size. In the hybrid mode, with `made` frames of Horizon's presented
-    /// ahead of this one, the real frame's motion is from the last of them, and each made frame
-    /// gets its own depth and motion from this depth (`present_inputs.rs`).
+    /// `pack` one), at its size.
     #[allow(clippy::too_many_arguments)]
     pub fn inputs(
         &mut self,
@@ -672,18 +419,16 @@ impl DlssG {
         depth: &wgpu::TextureView,
         pack: bool,
         camera: &Camera,
-        made: usize,
     ) {
         if self.generated() == 0 {
             return;
         }
         let extent = depth.texture().size();
         let size = [extent.width, extent.height];
-        let slot = &mut self.slots[self.slot];
-        if slot.inputs.as_ref().is_none_or(|(s, _, _)| *s != size) {
+        if self.inputs.as_ref().is_none_or(|(s, _, _)| *s != size) {
             let usage =
                 wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
-            slot.inputs = Some((
+            self.inputs = Some((
                 size,
                 kept(device, "DLSS-G motion vectors", size, MOTION_FORMAT, usage),
                 kept(device, "DLSS-G depth", size, DEPTH_FORMAT, usage),
@@ -694,31 +439,16 @@ impl DlssG {
             super::world_post::reprojection(previous, previous_camera, view_proj, camera.position)
         });
         self.previous = Some((view_proj, camera.position));
-        let before = self
-            .previous_camera
-            .replace(*camera)
-            .filter(|_| reprojection.is_some());
-        self.cameras = Some((*camera, before));
         let (reproject, reset) = match reprojection {
             Some(r) => (r.as_mat4().to_cols_array_2d(), false),
             None => (Mat4::IDENTITY.to_cols_array_2d(), true),
-        };
-        // The hybrid: the presents between the frame before and this one, made frames first.
-        let shown = made + 1;
-        let made = before.map_or(0, |_| made);
-        let real_reproject = match before {
-            Some(before) if made > 0 => present_camera(&before, camera, made, shown)
-                .1
-                .as_mat4()
-                .to_cols_array_2d(),
-            _ => reproject,
         };
         let jitter = camera.jitter_clip;
         queue.write_buffer(
             &self.uniform,
             0,
             bytemuck::bytes_of(&InputsUniform {
-                reproject: real_reproject,
+                reproject,
                 jitter: [jitter[0], jitter[1], if pack { 1.0 } else { 0.0 }, 0.0],
             }),
         );
@@ -736,7 +466,7 @@ impl DlssG {
                 },
             ],
         });
-        let (_, motion, depth_copy) = self.slots[self.slot].inputs.as_ref().expect("made above");
+        let (_, motion, depth_copy) = self.inputs.as_ref().expect("made above");
         let attachment = |view| {
             Some(wgpu::RenderPassColorAttachment {
                 view,
@@ -759,220 +489,54 @@ impl DlssG {
             pass.draw(0..3, 0..1);
         }
         self.this_frame = Some((reproject, reset));
-        if let Some(before) = before
-            && made > 0
-        {
-            let slot = &mut self.slots[self.slot];
-            if slot.made.len() < made
-                || slot
-                    .made
-                    .first()
-                    .is_some_and(|(m, _)| m.texture.size() != extent)
-            {
-                slot.made = (0..made.max(slot.made.len()))
-                    .map(|_| {
-                        let usage = present_inputs::USAGE;
-                        (
-                            kept(device, "DLSS-G made motion", size, MOTION_FORMAT, usage),
-                            kept(device, "DLSS-G made depth", size, DEPTH_FORMAT, usage),
-                        )
-                    })
-                    .collect();
-            }
-            let view_proj = |c: &Camera| (c.projection * c.view).as_dmat4();
-            let presents: Vec<_> = slot.made[..made]
-                .iter()
-                .enumerate()
-                .map(|(k, (motion, depth))| {
-                    let (at, reproject) = present_camera(&before, camera, k, shown);
-                    present_inputs::Present {
-                        // The real frame's clip space to this made frame's.
-                        to_present: super::world_post::reprojection(
-                            view_proj(&at),
-                            at.position,
-                            view_proj(camera),
-                            camera.position,
-                        )
-                        .as_mat4(),
-                        reproject: reproject.as_mat4(),
-                        motion: &motion.view,
-                        depth: &depth.view,
-                    }
-                })
-                .collect();
-            self.present_inputs
-                .run(device, queue, encoder, depth, pack, jitter, &presents);
-            self.made_this_frame = made;
-        }
     }
 
-    /// Keep the world as shown before the hand and HUD (`frame`, a picture at the screen's size):
-    /// DLSS-G tells the HUD apart by it. One per present, in their order: in the hybrid mode each
-    /// made frame's first, then the real one's. Its usage must allow copying from it.
+    /// Keep the world as shown before the hand and HUD (`frame`, the screen's picture): DLSS-G
+    /// tells the HUD apart by it. Its usage must allow copying from it.
     pub fn hudless(
         &mut self,
         device: &wgpu::Device,
         encoder: &mut wgpu::CommandEncoder,
         frame: &wgpu::Texture,
     ) {
-        if self.generated() == 0 || !frame.usage().contains(wgpu::TextureUsages::COPY_SRC) {
+        if self.generated() == 0
+            || self.this_frame.is_none()
+            || !frame.usage().contains(wgpu::TextureUsages::COPY_SRC)
+        {
             return;
         }
         let size = frame.size();
-        let n = self.hudless_this_frame;
-        let slot = &mut self.slots[self.slot];
-        let fits = |k: &Kept| k.texture.size() == size && k.texture.format() == frame.format();
-        if slot.hudless.get(n).is_none_or(|k| !fits(k)) {
-            let made = kept(
+        if self
+            .hudless
+            .as_ref()
+            .is_none_or(|h| h.texture.size() != size || h.texture.format() != frame.format())
+        {
+            self.hudless = Some(kept(
                 device,
                 "DLSS-G HUD-less colour",
                 [size.width, size.height],
                 frame.format(),
                 wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING,
-            );
-            match slot.hudless.get_mut(n) {
-                Some(k) => *k = made,
-                None => slot.hudless.push(made),
-            }
+            ));
         }
+        let hudless = self.hudless.as_ref().expect("made above");
         encoder.copy_texture_to_texture(
             frame.as_image_copy(),
-            slot.hudless[n].texture.as_image_copy(),
+            hudless.texture.as_image_copy(),
             size,
         );
-        self.hudless_this_frame += 1;
+        self.hudless_this_frame = true;
     }
 
     /// The camera, the tagged textures and the options, before the frame is submitted. Without
     /// `inputs` this frame (the title screen, a recording), the made frames are off.
     pub fn hand_over(&mut self, camera: &Camera) {
-        self.hand_over_options();
-        let Some((reproject, reset)) = self.this_frame else {
-            return;
-        };
-        if self.token().is_none() {
-            return;
-        }
-        let Some(constants) = self.constants(camera, reproject, reset) else {
-            return;
-        };
-        let Some((frame, _)) = self.frame.as_ref() else {
-            return;
-        };
-        let last = self.hudless_this_frame.checked_sub(1);
-        let (constants_set, tagged) = self.tag_frame(frame, &constants, last, None);
-        if let Err(e) = constants_set {
-            self.warn("the camera's constants", e);
-        }
-        if let Err(e) = tagged {
-            self.warn("its textures", e);
-        }
-    }
-
-    /// The hybrid mode's hand-over: a token for each of this frame's presents (`made` made frames
-    /// by Horizon's frame generation, then the real one), each with its own camera (between the
-    /// frame before and this one, where its made frame shows it), its own depth and motion
-    /// (`inputs`, the same `made`) and its own HUD-less colour. DLSS-G then makes a frame ahead
-    /// of each of these presents. Returns what the present thread runs around each present (their
-    /// PC Latency markers), or `None` when DLSS-G gets nothing this frame.
-    pub fn hand_over_hybrid(&mut self, made: usize) -> Option<PresentHook> {
-        self.hand_over_options();
-        let (reproject, reset) = self.this_frame?;
-        let (now, before) = self.cameras?;
-        self.token()?;
-        let (first, _) = self.frame.take()?;
-        let mut frames = vec![first];
-        for _ in 0..made {
-            self.index = self.index.wrapping_add(1);
-            match self.session.new_frame(self.index) {
-                Ok(frame) => {
-                    for marker in [
-                        sl::Marker::SimulationStart,
-                        sl::Marker::SimulationEnd,
-                        sl::Marker::RenderSubmitStart,
-                    ] {
-                        let _ = self.session.marker(&frame, marker);
-                    }
-                    frames.push(frame);
-                }
-                Err(e) => {
-                    self.warn("no frame token", e);
-                    return None;
-                }
-            }
-        }
-        let shown = frames.len();
-        // Each present's camera and textures, handed to DLSS-G right before that present on the
-        // present thread (`PresentStart`), not all at once here: under x6 to x10 the presents of
-        // the frame before are still being shown while this one's tokens are made, and DLSS-G
-        // keeps only so many frames' constants and tags at a time.
-        let mut presents = Vec::with_capacity(shown);
-        for k in 0..shown {
-            // A made frame's own depth and motion (`inputs`) are drawn without jitter.
-            let own = (k < self.made_this_frame).then_some(k);
-            let constants = match before {
-                Some(before) if shown > 1 => {
-                    let (mut to, reproject) = present_camera(&before, &now, k, shown);
-                    if own.is_some() {
-                        to.jitter_pixels = [0.0; 2];
-                    }
-                    self.constants(&to, reproject.as_mat4().to_cols_array_2d(), false)
-                }
-                _ => self.constants(&now, reproject, reset),
-            };
-            let constants = constants?;
-            let hudless = (k < self.hudless_this_frame).then_some(k);
-            presents.push((constants, self.tags(hudless, own)));
-        }
-        self.hybrid_ran |= made > 0;
-        self.hybrid_frames.clone_from(&frames);
-        let session = Arc::clone(&self.session);
-        let warned = Arc::clone(&self.present_warned);
-        let counts = Arc::clone(&self.counts);
-        let fence = Arc::clone(&self.slots[self.slot].fence);
-        Some(Arc::new(move |k: usize, before: bool| {
-            let Some(frame) = frames.get(k) else {
-                return;
-            };
-            if before {
-                if let Some((constants, tags)) = presents.get(k)
-                    && !tags.is_empty()
-                {
-                    let (constants_set, tagged) = set_present(&session, frame, constants, tags);
-                    if let Some(e) = constants_set.err().or(tagged.err())
-                        && !warned.swap(true, Ordering::Relaxed)
-                    {
-                        log::warn!(
-                            "Horizon renderer: DLSS Frame Generation: the hybrid frames' inputs ({e})"
-                        );
-                    }
-                }
-                let _ = session.marker(frame, sl::Marker::PresentStart);
-            } else {
-                let _ = session.marker(frame, sl::Marker::PresentEnd);
-                after_present(&session, &counts, &fence);
-            }
-        }))
-    }
-
-    /// The hybrid mode handed this frame to the present thread: the next one gets its token,
-    /// Reflex's sleep and its start, as after a present here.
-    pub fn handed_over(&mut self) {
-        self.frame = None;
-        self.token();
-    }
-
-    /// The options (made frames on or off) and, once a second, what DLSS-G reports.
-    fn hand_over_options(&mut self) {
         let generated = if self.this_frame.is_some() {
             self.generated()
         } else {
             0
         };
-        let options = sl::Options {
-            generated,
-            parallel: self.parallel,
-        };
+        let options = sl::Options { generated };
         if self.told != Some(options) {
             match self.session.set_options(options) {
                 Ok(()) => {
@@ -992,20 +556,17 @@ impl DlssG {
             self.read_at = Some(std::time::Instant::now());
             if let Ok(state) = self.session.state() {
                 self.state = state;
-                self.shown_measured = self.counts.take();
-                self.watch_hybrid();
             }
         }
-    }
-
-    /// The camera's constants this frame, with the slot's motion vectors' size.
-    fn constants(
-        &self,
-        camera: &Camera,
-        reproject: [[f32; 4]; 4],
-        reset: bool,
-    ) -> Option<sl::Constants> {
-        let size = self.slots[self.slot].inputs.as_ref()?.0;
+        let Some((reproject, reset)) = self.this_frame else {
+            return;
+        };
+        if self.token().is_none() {
+            return;
+        }
+        let Some((size, motion, depth)) = self.inputs.as_ref().map(|(s, m, d)| (*s, m, d)) else {
+            return;
+        };
         let previous_to_current = Mat4::from_cols_array_2d(&reproject).inverse();
         let rotation = camera.view;
         let row = |i: usize| {
@@ -1031,61 +592,49 @@ impl DlssG {
             depth_inverted: true,
             reset,
         };
-        Some(constants)
-    }
-
-    /// The textures a present's tags name: the slot's depth and motion vectors (the real
-    /// frame's, or the made frame `made`'s), and its HUD-less colour `hudless` (its place among
-    /// this frame's) when there is one. Empty without this frame's inputs.
-    fn tags(&self, hudless: Option<usize>, made: Option<usize>) -> Vec<OwnedTag> {
-        let slot = &self.slots[self.slot];
-        // The real frame's are drawn (a render pass), a made frame's computed (storage).
-        let (motion, depth, layout) = match made.and_then(|k| slot.made.get(k)) {
-            Some((motion, depth)) => (motion, depth, sl::Layout::General),
-            None => match slot.inputs.as_ref() {
-                Some((_, motion, depth)) => (motion, depth, sl::Layout::ColorAttachment),
-                None => return Vec::new(),
-            },
+        let Some((frame, _)) = self.frame.as_ref() else {
+            return;
         };
         let mut tags = vec![
-            OwnedTag::new(sl::Buffer::Depth, depth, layout),
-            OwnedTag::new(sl::Buffer::MotionVectors, motion, layout),
+            sl::Tag {
+                buffer: sl::Buffer::Depth,
+                texture: &depth.texture,
+                view: &depth.view,
+                layout: sl::Layout::ColorAttachment,
+                area: None,
+            },
+            sl::Tag {
+                buffer: sl::Buffer::MotionVectors,
+                texture: &motion.texture,
+                view: &motion.view,
+                layout: sl::Layout::ColorAttachment,
+                area: None,
+            },
         ];
-        if let Some(hudless) = hudless.and_then(|k| slot.hudless.get(k)) {
-            tags.push(OwnedTag::new(
-                sl::Buffer::HudlessColor,
-                hudless,
-                sl::Layout::TransferDst,
-            ));
+        if self.hudless_this_frame
+            && let Some(hudless) = &self.hudless
+        {
+            tags.push(sl::Tag {
+                buffer: sl::Buffer::HudlessColor,
+                texture: &hudless.texture,
+                view: &hudless.view,
+                layout: sl::Layout::TransferDst,
+                area: None,
+            });
         }
-        tags
-    }
-
-    /// `frame`'s constants and tags (`tags`).
-    fn tag_frame(
-        &self,
-        frame: &sl::Frame,
-        constants: &sl::Constants,
-        hudless: Option<usize>,
-        made: Option<usize>,
-    ) -> (Result<(), String>, Result<(), String>) {
-        let tags = self.tags(hudless, made);
-        if tags.is_empty() {
-            return (Ok(()), Ok(()));
+        let constants_set = self.session.set_constants(frame, &constants);
+        let tagged = self.session.tag(frame, &tags);
+        if let Err(e) = constants_set {
+            self.warn("the camera's constants", e);
         }
-        set_present(&self.session, frame, constants, &tags)
+        if let Err(e) = tagged {
+            self.warn("its textures", e);
+        }
     }
 
     /// The frame's commands were submitted.
     pub fn submitted(&mut self) {
-        if self.hybrid_frames.is_empty() {
-            self.mark(sl::Marker::RenderSubmitEnd);
-        }
-        for frame in std::mem::take(&mut self.hybrid_frames) {
-            if let Err(e) = self.session.marker(&frame, sl::Marker::RenderSubmitEnd) {
-                self.warn("a latency marker", e);
-            }
-        }
+        self.mark(sl::Marker::RenderSubmitEnd);
     }
 
     /// Around the present: Streamline's present shows the made frames before the real one.
@@ -1096,9 +645,6 @@ impl DlssG {
     /// The frame was presented: the next one gets its token, Reflex's sleep and its start.
     pub fn presented(&mut self) {
         self.mark(sl::Marker::PresentEnd);
-        if self.told.is_some_and(|o| o.generated > 0) {
-            after_present(&self.session, &self.counts, &self.slots[self.slot].fence);
-        }
         self.frame = None;
         self.token();
     }
@@ -1112,102 +658,5 @@ impl DlssG {
     /// again.
     pub fn skipped(&mut self) {
         self.previous = None;
-    }
-}
-
-/// The camera `t` of the way from `before` to `now` (0: `before`, 1: `now`): its position and the
-/// pose's translation along a line, its turn along the shortest arc, the projection `now`'s.
-fn camera_between(before: &Camera, now: &Camera, t: f32) -> Camera {
-    let (s0, r0, p0) = before.view.to_scale_rotation_translation();
-    let (s1, r1, p1) = now.view.to_scale_rotation_translation();
-    Camera {
-        view: Mat4::from_scale_rotation_translation(
-            s0.lerp(s1, t),
-            r0.slerp(r1, t),
-            p0.lerp(p1, t),
-        ),
-        position: before.position.lerp(now.position, f64::from(t)),
-        ..*now
-    }
-}
-
-/// The hybrid's present `k` of `shown` between the frame `before` and this one (`now`): the
-/// camera it shows the scene with, (k + 1) / `shown` of the way, and its clip space to the
-/// present before's (`world_post::reprojection`). One after another they make the real frame's.
-fn present_camera(before: &Camera, now: &Camera, k: usize, shown: usize) -> (Camera, DMat4) {
-    let at = |i: usize| camera_between(before, now, i as f32 / shown as f32);
-    let (from, to) = (at(k), at(k + 1));
-    let reproject = super::world_post::reprojection(
-        (from.projection * from.view).as_dmat4(),
-        from.position,
-        (to.projection * to.view).as_dmat4(),
-        to.position,
-    );
-    (to, reproject)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use glam::{Quat, Vec3};
-
-    fn camera(yaw: f32, pitch: f32, position: DVec3) -> Camera {
-        Camera {
-            projection: Mat4::perspective_infinite_reverse_rh(1.2, 16.0 / 9.0, 0.05),
-            view: Mat4::from_quat(Quat::from_rotation_x(pitch) * Quat::from_rotation_y(yaw)),
-            position,
-            jitter_clip: [0.0; 2],
-            jitter_pixels: [0.0; 2],
-            near: 0.05,
-            far: 512.0,
-            fov_y: 1.2,
-            aspect: 16.0 / 9.0,
-        }
-    }
-
-    /// DLSS-G's frames in the hybrid each go from one present to the next: the presents' steps,
-    /// one after another, are the real frame's whole turn and move, and each is part of it.
-    #[test]
-    fn the_hybrid_s_presents_add_up_to_the_real_frame_s_motion() {
-        let before = camera(0.0, 0.1, DVec3::new(10.0, 70.0, -4.0));
-        let now = camera(0.3, -0.05, DVec3::new(10.8, 70.2, -3.1));
-        let whole = super::super::world_post::reprojection(
-            (before.projection * before.view).as_dmat4(),
-            before.position,
-            (now.projection * now.view).as_dmat4(),
-            now.position,
-        );
-        for shown in [2, 3, 4] {
-            // Clip at the last present to clip at the first: from the real frame back.
-            let mut chained = DMat4::IDENTITY;
-            for k in 0..shown {
-                let (at, step) = present_camera(&before, &now, k, shown);
-                chained *= step;
-                assert!(
-                    !step.abs_diff_eq(DMat4::IDENTITY, 1e-3),
-                    "present {k} of {shown} moves"
-                );
-                assert!(
-                    !step.abs_diff_eq(whole, 1e-3),
-                    "present {k} of {shown} is a part"
-                );
-                if k + 1 == shown {
-                    assert!(at.position.abs_diff_eq(now.position, 1e-9));
-                }
-            }
-            assert!(
-                chained.abs_diff_eq(whole, 1e-4),
-                "x{shown}: {chained:?} against {whole:?}"
-            );
-        }
-        // Halfway, the camera is halfway along and halfway through its turn.
-        let half = camera_between(&before, &now, 0.5);
-        assert!(
-            half.position
-                .abs_diff_eq(DVec3::new(10.4, 70.1, -3.55), 1e-9)
-        );
-        let forward = |c: &Camera| c.view.inverse().transform_vector3(Vec3::NEG_Z);
-        let (a, b, m) = (forward(&before), forward(&now), forward(&half));
-        assert!((a.angle_between(m) - m.angle_between(b)).abs() < 1e-4);
     }
 }
