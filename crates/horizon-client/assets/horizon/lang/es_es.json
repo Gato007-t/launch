@@ -1054,6 +1054,7 @@
   "NVIDIA DLSS is running on your GeForce RTX's Tensor Cores. Upscaling picks its mode; Native is DLAA.": "NVIDIA DLSS funciona en los Tensor Cores de tu GeForce RTX. Upscaling elige su modo; Native es DLAA.",
   "DLSS isn't running: it needs a GeForce RTX, Vulkan and a restart after choosing it. TAA runs meanwhile.": "DLSS no funciona: necesita una GeForce RTX, Vulkan y reiniciar tras elegirlo. Mientras, funciona TAA.",
   "This build of the game has no DLSS: TAA runs.": "Esta versión del juego no trae DLSS: funciona TAA.",
+  "With a shader pack, Upscaling only applies while DLSS runs: without it the pack draws at full size, sharp.": "Con un shader pack, el reescalado solo se aplica con DLSS funcionando: sin él, el pack se dibuja a tamaño completo, nítido.",
   "TAA, or NVIDIA DLSS on a GeForce RTX with Vulkan. DLSS starts with the game.": "TAA, o NVIDIA DLSS en una GeForce RTX con Vulkan. DLSS arranca con el juego.",
   "Reuses the shadow map while sun and view hold still: wind-blown shadows step.": "Reutiliza el mapa de sombras si el sol y la vista no se mueven: las sombras con viento van a saltos.",
   "FSR 3.1 on any GPU; DLSS x2 to x4 on a GeForce RTX with Vulkan, from the start.": "FSR 3.1 en cualquier GPU; DLSS x2 a x4 en una GeForce RTX con Vulkan, desde el inicio.",

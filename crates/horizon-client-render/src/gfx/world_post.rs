@@ -418,9 +418,9 @@ impl Post {
     }
 
     /// The world's rendered size and the size it is shown at (TAA's history), smaller by the
-    /// upscaling ratio `pack` renders it for (`prepare`).
-    fn sizes(&self, window: [u32; 2], pack: bool) -> ([u32; 2], [u32; 2]) {
-        let upscale = if pack {
+    /// upscaling ratio `dlss_pack` renders it for (`prepare`).
+    fn sizes(&self, window: [u32; 2], dlss_pack: bool) -> ([u32; 2], [u32; 2]) {
+        let upscale = if dlss_pack {
             self.upscale
         } else if self.taa_on {
             self.taa_upscale()
@@ -510,17 +510,19 @@ impl Post {
     /// The world's colour and depth targets this frame, or `None` to draw
     /// it straight to the screen.
     /// `always`: a target even at scale 1 without anti-aliasing (a shader pack reads it).
-    /// `pack`: a `shaders/` pack reads the world, so it renders at the Upscaling ratio's share
-    /// of the window — the pack's own copy of it stretches the smaller picture back, and TAA,
-    /// which would divide for the same reason, never runs under it. Frame generation and a
-    /// native (API 0.2) pack also read the world but stretch nothing themselves: `false` keeps
-    /// them, and a frame without a pack, at TAA's sizes.
+    /// `dlss_pack`: a `shaders/` pack reads the world and NVIDIA DLSS rebuilds the window's
+    /// picture from the pack's, so the world renders at the Upscaling ratio's share of the
+    /// window. Without DLSS nothing would rebuild it: the pack's own copy of it would stretch
+    /// a smaller picture back (blurred, the leaves most), and TAA never runs under a `shaders/`
+    /// pack, so there the pack's world keeps the resolution scale's size (`false`). Frame
+    /// generation and a native (API 0.2) pack also read the world but stretch nothing
+    /// themselves: `false` keeps them, and a frame without a pack, at TAA's sizes.
     pub fn prepare(
         &mut self,
         device: &wgpu::Device,
         window: [u32; 2],
         always: bool,
-        pack: bool,
+        dlss_pack: bool,
     ) -> Option<(wgpu::TextureView, wgpu::TextureView)> {
         if self.scale == 1.0 && !self.antialias && !self.taa_on && !always {
             self.target = None;
@@ -529,7 +531,7 @@ impl Post {
         // The old target goes first: a slider drag would otherwise hold the old and the new
         // targets together, and the sum is what runs a small GPU out of memory.
         loop {
-            let (size, output) = self.sizes(window, pack);
+            let (size, output) = self.sizes(window, dlss_pack);
             let history_size = self.taa_on.then_some(output);
             if self
                 .target
@@ -1035,9 +1037,10 @@ mod tests {
         }
     }
 
-    /// A `shaders/` pack's own copy of the world stretches the smaller picture back to the
-    /// window, so the world renders at the Upscaling ratio's share of it: 1280×720 at
-    /// Performance's 2 is 640×360 (#16757). Without the pack the sizes stay what they were.
+    /// Where NVIDIA DLSS rebuilds a `shaders/` pack's picture, the world renders at the
+    /// Upscaling ratio's share of the window: 1280×720 at Performance's 2 is 640×360 (#16757).
+    /// Without DLSS (or without the pack) nothing rebuilds it and the pack's own copy would
+    /// only stretch it back, blurred: the world keeps the window's size.
     #[test]
     fn a_shaders_pack_s_world_renders_at_the_upscaling_ratio() {
         let _gpu = crate::gfx::test_gpu::lock();
@@ -1122,7 +1125,7 @@ mod tests {
         assert_eq!(post.size(), Some(scaled));
         let history = post.target.as_ref().and_then(|t| t.taa.as_ref());
         assert_eq!(history.map(|h| h.size), post.taa.then_some(scaled));
-        // A `shaders/` pack's world keeps the Upscaling ratio's share of the window.
+        // A `shaders/` pack's world DLSS rebuilds keeps the Upscaling ratio's share of the window.
         assert_eq!(post.sizes(window, true).0, [321, 181]);
         post.hold_upscale(false);
         assert_eq!(post.taa_render_size(window), [321, 181]);

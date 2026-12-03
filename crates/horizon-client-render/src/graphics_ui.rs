@@ -790,6 +790,18 @@ fn description(
                 None => "This build of the game has no DLSS: TAA runs.",
             }
         }
+        // A `shaders/` pack's world is drawn smaller only for DLSS to rebuild (TAA never runs
+        // under one, `WorldPost::prepare`): without DLSS, Upscaling leaves it at full size.
+        (Item::Horizon(H::Upscaling), _)
+            if !s.horizon.shader_pack.is_empty()
+                && !s.horizon.shader_pack.starts_with("horizon:")
+                && !(s.horizon.upscaler == crate::graphics::Upscaler::Dlss
+                    && !s.horizon.msaa4x
+                    && out.dlss == Some(true)) =>
+        {
+            "With a shader pack, Upscaling only applies while DLSS runs: without it the pack \
+             draws at full size, sharp."
+        }
         // Which API draws now, and that a change waits for the next start: the picture is the
         // same in all of them, so nothing on screen changes when the setting does.
         (Item::Horizon(H::GraphicsApi), _) if s.horizon.api != s.startup_api => {
@@ -3228,6 +3240,29 @@ mod tests {
                 "{code}"
             );
         }
+    }
+
+    /// Under a `shaders/` pack Upscaling waits for DLSS (the pack's world keeps its full size
+    /// without it), and its row says so; with DLSS running, or a native pack TAA rebuilds, the
+    /// row keeps its own description.
+    #[test]
+    fn upscaling_under_a_shaders_pack_says_it_waits_for_dlss() {
+        use crate::graphics::Upscaler;
+        let item = Item::Horizon(H::Upscaling);
+        let mut s = Settings::default();
+        assert_eq!(description(item, &s, &NONE, "own"), "own");
+        s.horizon.shader_pack = "ComplementaryReimagined_r5.10.zip".into();
+        assert_ne!(description(item, &s, &NONE, "own"), "own");
+        s.horizon.upscaler = Upscaler::Dlss;
+        let dlss = EffectiveOutput {
+            dlss: Some(true),
+            ..NONE
+        };
+        assert_ne!(description(item, &s, &NONE, "own"), "own");
+        assert_eq!(description(item, &s, &dlss, "own"), "own");
+        s.horizon.upscaler = Upscaler::Taa;
+        s.horizon.shader_pack = "horizon:warm".into();
+        assert_eq!(description(item, &s, &NONE, "own"), "own");
     }
 }
 

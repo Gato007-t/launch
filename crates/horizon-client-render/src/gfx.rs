@@ -6763,6 +6763,11 @@ impl Renderer {
         let _ = ratio;
     }
 
+    /// Whether DLSS rebuilds this frame's picture: chosen (`set_upscaler`) and ready.
+    fn dlss_runs(&self) -> bool {
+        self.dlss_on && self.dlss_status() == Some(true)
+    }
+
     /// Whether DLSS runs on this renderer: `None` in a build without it, `Some(false)` where
     /// the GPU, driver or graphics API can't (or it stopped), `Some(true)` when ready.
     pub fn dlss_status(&self) -> Option<bool> {
@@ -9580,11 +9585,14 @@ impl Renderer {
         let pack_reads_world = pack_post || native_post;
         // Before the frame chooses how it draws translucent things: the world's size decides
         // whether improved transparency has the room for its targets.
+        // A `shaders/` pack's world renders at the Upscaling ratio's share of the window only
+        // where DLSS rebuilds the pack's picture: without it the pack's `final` would stretch
+        // the smaller picture to the window, blurred (TAA never runs under such a pack).
         let scaled = self.world_post.prepare(
             &self.device,
             [self.config.width, self.config.height],
             pack_reads_world || fg || msaa_on || dlss_g_frame,
-            pack_post,
+            pack_post && self.dlss_runs(),
         );
         // GameRenderer.useImprovedTransparency. A shader pack keeps its own
         // path. Without the room for its targets (#13624) this frame draws translucent things
@@ -11884,8 +11892,8 @@ impl Renderer {
             // With DLSS the pack's `final` draws at the pack's own size, as if that were the
             // screen, and DLSS rebuilds the screen's from it (`pack_dlss` below).
             let window = [self.config.width, self.config.height];
-            let dlss_color = (self.dlss_on && self.dlss_status() == Some(true) && size != window)
-                .then(|| self.pack_dlss_color(size));
+            let dlss_color =
+                (self.dlss_runs() && size != window).then(|| self.pack_dlss_color(size));
             // DLSS rebuilds the pack's smaller picture from sub-pixel jitter in its projection
             // (`Dlss::pack_jitter`), as from TAA's in Horizon's own world. A pack with a TAA of
             // its own (SEUS, Photon, BSL...) jitters already and hands DLSS that TAA's settled

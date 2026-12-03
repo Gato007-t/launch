@@ -514,6 +514,23 @@ gráfica, shaders, DLSS [...] y estudia más a fondo cosas que se nos salten».
   (~2.8 ms por fotograma real en su tarjeta) es lo normal según la tabla de NVIDIA (1.35 ms en una 4090).
 - Falta: que el dueño mida con VSync sin generación (fps y F3 con «DLSS»).
 
+## Shaders borrosos sin DLSS (3 dic 2026, noche)
+
+El dueño: «sin el DLSS la imagen se ve algo borrosa, las hojas de los árboles, borroso todo cuando me movía [...] con
+los shaders».
+
+- **Por qué.** Con Reescalador TAA y Reescalado Equilibrado, un pack `shaders/` se dibujaba al 59 % de la ventana
+  (1 / 1.7) y su `final` lo estiraba a la pantalla, sin nada que lo reconstruyera: el TAA de Horizon no corre bajo
+  esos packs (como en Iris) y DLSS no estaba. El TAA del propio pack (Complementary lo tiene) solo suaviza, no sube
+  la resolución: borroso, y más en las hojas y al moverse.
+- **Arreglo.** El mundo de un pack `shaders/` solo se dibuja más pequeño cuando DLSS lo reconstruye (elegido y
+  funcionando: `Renderer::dlss_runs`); si no, va al tamaño de la Escala de resolución, sin el Reescalado
+  (`WorldPost::prepare`, su `dlss_pack`). Cubre también DLSS elegido en una tarjeta sin RTX, DLSS que se para a
+  media partida y las versiones sin DLSS. Los packs nativos (API 0.2) no cambian: ahí el TAA de Horizon sí
+  reconstruye.
+- En Opciones → Gráficos, la fila Reescalado lo dice con un pack `shaders/` y sin DLSS funcionando.
+- Con DLSS no cambia nada: el pack se dibuja a la proporción del Reescalado y DLSS rehace la pantalla.
+
 ## Siguiente paso
 
 1. Si el juego se le cierra al dueño, la tarjeta nueva dice el motivo: con eso (o «Copiar el informe») se arregla.
