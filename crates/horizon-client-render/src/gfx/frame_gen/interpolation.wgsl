@@ -50,7 +50,8 @@ struct Params {
     // The made frame's time between the previous frame (0) and this one (1): FSR's 0.5, or
     // 1/3, 2/3... when several frames are made between two real ones (Horizon's).
     t: f32,
-    _pad: u32,
+    // 1: the depth is a shader pack's, its first-person hand in it (`pack_hand`).
+    pack_hand: u32,
 };
 
 // The vector fields keep FSR's half vectors (the made frame's pixel to the previous frame's at
@@ -337,12 +338,24 @@ fn has_scene_changed() -> bool {
 // ffx_frameinterpolation_reconstruct_dilated_velocity_and_previous_depth.h, with the
 // motion vectors computed from the depth and the camera.
 fn camera_motion_vector(p: vec2<i32>, depth: f32) -> vec2<f32> {
+    // A shader pack's hand stays where it is on screen while the camera turns.
+    if params.pack_hand != 0u && is_pack_hand(depth) {
+        return vec2(0.0);
+    }
     let size = vec2<f32>(params.render_size);
     let uv = (vec2<f32>(p) + 0.5) / size - params.jitter / size;
     let ndc = vec2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
     let previous = params.reproject * vec4(ndc, depth, 1.0);
     let previous_uv = vec2(0.5, -0.5) * previous.xy / previous.w + 0.5;
     return previous_uv - uv;
+}
+
+// A shader pack draws its first-person hand with its depth scaled by `MC_HAND_DEPTH` (0.125)
+// around the middle of the range: GL's window depth 0.4375 to 0.5625, the same here reversed.
+// Packs tell it apart the same way (`depth < 0.56`); the world is that near only within a
+// tenth of a block of the camera.
+fn is_pack_hand(depth: f32) -> bool {
+    return depth >= 0.4375 && depth <= 0.5625;
 }
 
 fn load_input_depth(p: vec2<i32>) -> f32 {

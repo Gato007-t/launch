@@ -1360,10 +1360,15 @@
   "x4 (Experimental)": "x4 (Experimental)",
   "x5 (Experimental)": "x5 (Experimental)",
   "Experimental: Horizon makes the extra frames itself on your NVIDIA GPU, several between real ones. Best above 60 real fps.": "Experimental: Horizon makes the extra frames itself on your NVIDIA GPU, several between real ones. Best above 60 real fps.",
-  "The experimental modes run on an NVIDIA GPU only: FSR 3.1's x2 runs meanwhile.": "The experimental modes run on an NVIDIA GPU only: FSR 3.1's x2 runs meanwhile.",
   "DLSS x4 (Experimental)": "DLSS x4 (Experimental)",
   "DLSS x6 (Experimental)": "DLSS x6 (Experimental)",
   "DLSS x8 (Experimental)": "DLSS x8 (Experimental)",
   "Experimental: Horizon makes frames between the real ones and DLSS x2 one more ahead of each. Best above 60 real fps.": "Experimental: Horizon makes frames between the real ones and DLSS x2 one more ahead of each. Best above 60 real fps.",
-  "DLSS x10 (Experimental)": "DLSS x10 (Experimental)"
+  "DLSS x10 (Experimental)": "DLSS x10 (Experimental)",
+  "Experimental Frame Generation": "Experimental Frame Generation",
+  "NVIDIA only: Horizon's own frames on top of FSR 3.1 or DLSS x2, which stays on.": "NVIDIA only: Horizon's own frames on top of FSR 3.1 or DLSS x2, which stays on.",
+  "NVIDIA's DLSS x2 stopped making its frames with the experimental ones, so they were turned off: DLSS x2 runs alone. Choose again to retry.": "NVIDIA's DLSS x2 stopped making its frames with the experimental ones, so they were turned off: DLSS x2 runs alone. Choose again to retry.",
+  "Over DLSS x2 once DLSS Frame Generation runs: see Frame Generation above.": "Over DLSS x2 once DLSS Frame Generation runs: see Frame Generation above.",
+  "Runs on an NVIDIA GPU only.": "Runs on an NVIDIA GPU only.",
+  "Only over FSR 3.1 or DLSS x2 in Frame Generation.": "Only over FSR 3.1 or DLSS x2 in Frame Generation."
 }

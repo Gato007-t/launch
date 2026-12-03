@@ -213,6 +213,8 @@ pub struct Camera {
     pub near: f32,
     pub far: f32,
     pub fov_y: f32,
+    /// `depth` is a shader pack's, with its first-person hand in it (`Inputs::pack_hand`).
+    pub pack_hand: bool,
 }
 
 impl FrameGen {
@@ -632,6 +634,7 @@ impl FrameGen {
                 reset,
                 flow_vectors: gpu.flow.vectors(),
                 scene_change: gpu.flow.scene_change(),
+                pack_hand: camera.pack_hand,
             },
             &times,
             &mut keep,

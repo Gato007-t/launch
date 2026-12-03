@@ -458,6 +458,11 @@ impl Game<'_> {
             }
             (None, None) => String::new(),
         };
+        // DLSS-G stopped making its frames under the experimental mode: DLSS x2 runs alone.
+        let generated = match renderer.is_some_and(|r| r.frame_generation_boost_dropped()) {
+            true => format!("{generated} [experimental off: DLSS-G stopped under it]"),
+            false => generated,
+        };
         d.priority(format!(
             "{} fps{generated} T: {}{present} @{refresh}Hz",
             self.fps.round() as i32,

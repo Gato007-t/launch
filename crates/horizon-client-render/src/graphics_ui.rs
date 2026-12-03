@@ -7,9 +7,9 @@
 use crate::{
     gfx::EffectiveOutput,
     graphics::{
-        EntityCullingMode, FarDetail, FrameGeneration, GpuCullingMode, GraphicsApi, HdrLook,
-        HdrMode, HdrSetup as Setup, LeafCullingMode, Overlay, Pacing, ParallelTickMode,
-        ParticleCullingMode, PresentMode, Preset, Upscaling,
+        EntityCullingMode, FarDetail, FrameGeneration, FrameGenerationBoost, GpuCullingMode,
+        GraphicsApi, HdrLook, HdrMode, HdrSetup as Setup, LeafCullingMode, Overlay, Pacing,
+        ParallelTickMode, ParticleCullingMode, PresentMode, Preset, Upscaling,
     },
     graphics_style::Cost,
     lang,
@@ -108,6 +108,8 @@ pub enum H {
     UpscalingSharpness,
     ScreenshotQuality,
     FrameGeneration,
+    /// Horizon's experimental frame generation on top of Frame Generation's choice.
+    FrameGenerationBoost,
     Hdr,
     HdrBlackLevel,
     /// Starts HDR calibration (`crate::hdr_calibration`).
@@ -403,6 +405,11 @@ pub fn rows() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
                             H::FrameGeneration,
                             Medium,
                             "FSR 3.1 on any GPU; DLSS x2 to x4 on a GeForce RTX with Vulkan, from the start.",
+                        ),
+                        h(
+                            H::FrameGenerationBoost,
+                            High,
+                            "NVIDIA only: Horizon's own frames on top of FSR 3.1 or DLSS x2, which stays on.",
                         ),
                     ],
                 ),
@@ -734,28 +741,26 @@ fn description(
     text: &'static str,
 ) -> &'static str {
     match (item, setup(s, out)) {
-        // The experimental hybrid while DLSS Frame Generation runs: Horizon's frames and DLSS's.
-        (Item::Horizon(H::FrameGeneration), _)
-            if s.horizon.frame_generation.hybrid()
-                && out.nvidia
-                && matches!(
-                    out.dlss_g,
-                    Some(crate::gfx::FrameGenerationReport::Running { problem: None, .. })
-                ) =>
+        // The experimental boost: the hybrid while DLSS Frame Generation runs (DLSS x2 under it),
+        // Horizon's frames alone over FSR 3.1.
+        (Item::Horizon(H::FrameGenerationBoost), _)
+            if s.horizon.frame_generation_mode().experimental() =>
         {
-            "Experimental: Horizon makes frames between the real ones and DLSS x2 one more \
-             ahead of each. Best above 60 real fps."
-        }
-        // Horizon's experimental multi-frame generation (the hybrid's without DLSS-G: below).
-        (Item::Horizon(H::FrameGeneration), _)
-            if s.horizon.frame_generation.experimental()
-                && (!s.horizon.frame_generation.hybrid() || !out.nvidia) =>
-        {
-            if out.nvidia {
+            let mode = s.horizon.frame_generation_mode();
+            if out.frame_generation_boost_dropped {
+                "NVIDIA's DLSS x2 stopped making its frames with the experimental ones, so they \
+                 were turned off: DLSS x2 runs alone. Choose again to retry."
+            } else if !mode.hybrid() {
                 "Experimental: Horizon makes the extra frames itself on your NVIDIA GPU, several \
                  between real ones. Best above 60 real fps."
+            } else if matches!(
+                out.dlss_g,
+                Some(crate::gfx::FrameGenerationReport::Running { problem: None, .. })
+            ) {
+                "Experimental: Horizon makes frames between the real ones and DLSS x2 one more \
+                 ahead of each. Best above 60 real fps."
             } else {
-                "The experimental modes run on an NVIDIA GPU only: FSR 3.1's x2 runs meanwhile."
+                "Over DLSS x2 once DLSS Frame Generation runs: see Frame Generation above."
             }
         }
         // Whether DLSS Frame Generation runs, and why not.
@@ -1078,6 +1083,14 @@ impl H {
                 labelled("Screenshot Quality", format!("{}x", g.screenshot_quality))
             }
             H::FrameGeneration => labelled("Frame Generation", g.frame_generation.label()),
+            // Off where it can't run (`Item::blocked`), while the saved boost waits.
+            H::FrameGenerationBoost => labelled(
+                "Experimental Frame Generation",
+                match Item::Horizon(self).blocked(s, out) {
+                    Some(_) => FrameGenerationBoost::Off.label(),
+                    None => g.frame_generation_boost.over(g.frame_generation).label(),
+                },
+            ),
             // Off where the device can't draw HDR's frame (`Item::blocked`), as HDR is there,
             // while the saved mode waits for a device that can.
             H::Hdr if !out.hdr_frame_supported => labelled("HDR", HdrMode::Off.label()),
@@ -1256,9 +1269,9 @@ impl H {
                 )
             }
             // Once DLSS Frame Generation runs, only the multipliers this GPU makes (x2 on an
-            // RTX 40, and the hybrid's on it).
+            // RTX 40). The experimental boost is its own setting below.
             H::FrameGeneration => {
-                let choices: Vec<FrameGeneration> = FrameGeneration::ALL
+                let choices: Vec<FrameGeneration> = FrameGeneration::BASES
                     .into_iter()
                     .filter(|f| match out.dlss_g {
                         Some(crate::gfx::FrameGenerationReport::Running { max, .. }) => {
@@ -1266,10 +1279,17 @@ impl H {
                         }
                         _ => true,
                     })
-                    // The experimental modes run on an NVIDIA GPU only.
-                    .filter(|f| out.nvidia || !f.experimental())
                     .collect();
                 g.frame_generation = step(&choices, g.frame_generation, back)
+            }
+            // The boosts over Frame Generation's choice (`FrameGenerationBoost::choices`).
+            H::FrameGenerationBoost => {
+                let base = g.frame_generation;
+                g.frame_generation_boost = step(
+                    FrameGenerationBoost::choices(base),
+                    g.frame_generation_boost.over(base),
+                    back,
+                )
             }
             // Any choice tries HDR output again on a driver a start failed on.
             H::Hdr => {
@@ -1393,6 +1413,16 @@ impl Item {
             Item::Horizon(H::LeafCulling) if !s.horizon.vanilla_models(&s.resource_packs) => {
                 Some("Only with the default resource pack.")
             }
+            Item::Horizon(H::FrameGenerationBoost)
+                if !crate::graphics::experimental_frame_generation_offered(out.nvidia) =>
+            {
+                Some("Runs on an NVIDIA GPU only.")
+            }
+            Item::Horizon(H::FrameGenerationBoost)
+                if FrameGenerationBoost::choices(s.horizon.frame_generation).len() < 2 =>
+            {
+                Some("Only over FSR 3.1 or DLSS x2 in Frame Generation.")
+            }
             _ => None,
         }
     }
@@ -1500,6 +1530,7 @@ impl Item {
                         | H::Workers
                         | H::ParallelTick
                         | H::FrameGeneration
+                        | H::FrameGenerationBoost
                         | H::BatteryMode
                         | H::ShadowCache
                         | H::GraphicsApi

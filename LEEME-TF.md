@@ -265,9 +265,9 @@ adelante, no pongas peros wey.»
   con etiqueta ` [material]` (`set_material_mip_bias`, `Renderer::set_upscaler`). La salida de DLSS pasa por el
   afilado de «Upscaling Sharpness». F3 dice «(239 on screen, DLSS x2)»: el primer número son los fotogramas que
   hace el juego (lo que se siente al mover el ratón), el segundo los que llegan a la pantalla.
-- **El tope de 240 fps no es del juego** (F3: «T: inf (immediate)»; nada limita a los Hz): ya salía 239 con BSL
-  antes de DLSS. Es la pantalla de 240 Hz: la ventana compuesta por Windows o el VSync/G-Sync del Panel de
-  NVIDIA. Con DLSS-G x2 el ritmo de NVIDIA deja 240 en pantalla y por eso 120 reales.
+- **No hay tope de 240 fps** (F3: «T: inf (immediate)»). Corrección del dueño (3 dic): su pantalla va sin VSync de la
+  tarjeta y con DLSS x2 de NVIDIA ha visto 300–330 en pantalla (178 reales con Reflex). Los fps reales y los de
+  pantalla cambian siempre; no hay que limitar nada a los Hz de la pantalla.
 - **Lo que no se pudo probar aquí:** no hay tarjeta NVIDIA ni Windows. Si no arranca, el log del juego dice por qué
   (`target: streamline` trae el log de NVIDIA). Si el HUD tiembla o la imagen se arrastra, los vectores o la capa del
   HUD-less son lo primero a mirar.
@@ -359,6 +359,37 @@ El dueño: «los seus te dije que van mierda no es por rendimiento, es visualmen
   expresión por cada miembro del bloque aunque no se lea). Si el pack se mueve solo, DLSS no añade jitter
   (`Dlss::no_pack_jitter`). Los 19 packs del scratchpad: sí todos menos los vacíos (`real_packs_read` lo imprime).
 - No probado con NVIDIA aquí: si con DLSS apagado SEUS aún parpadea al dueño, es otra cosa (que lo diga).
+
+## Lo experimental aparte, x6/x8/x10 y la mano con shaders (3 dic 2026, noche)
+
+El dueño, con capturas y un vídeo: «el frame gen experimental fue un fracaso rotundo [...] no deben estar en las mismas
+[opciones], debajo de la opción de frame gen [...] el apartado por separado del Frame gen experimental [...] parece que
+me desactivas el frame gen de nvidia [...] peor de rendimiento y mi jugador desaparece y parpadea todo [...] cuando
+pongo el x10 me baja a un x5 [...] lo mismo que con x8». Y: «no compiles hasta que tengas el arreglo y todo lo metas
+de un solo». Y: «no te limites a que mi pantalla va a 240».
+
+- **Opción aparte.** «Frame Generation» solo tiene Off, FSR 3.1 y DLSS x2/x3/x4 (`FrameGeneration::BASES`). Debajo,
+  «Experimental Frame Generation» (`frameGenerationBoost`, `FrameGenerationBoost`): sobre FSR 3.1 da x3/x4/x5; sobre
+  DLSS x2 da x4/x6/x8/x10 y **DLSS x2 sigue puesto** debajo. Con DLSS x3/x4 u Off no se puede (fila bloqueada), y solo
+  en NVIDIA (`experimental_frame_generation_offered`). Los ajustes guardados de antes (`dlss-boost-x10`, `boost-x4`) se
+  leen como base + experimental (`FrameGeneration::split`; prueba `the_experimental_boost_is_its_own_setting_over_frame_generation`).
+  El renderer corre los dos juntos (`Graphics::frame_generation_mode`).
+- **x10 que se quedaba en x5 (y x8 en x4).** F3 decía «x5 experimental»: era DLSS-G sin hacer los suyos
+  (`num_frames_actually_presented` ≤ 1), solo los de Horizon. Antes se le daban a Streamline las constantes y las
+  texturas de todos los presents del frame de golpe al entregarlo; con 4–6 presents por frame real, más los del frame
+  anterior aún mostrándose, lo más probable (no se puede ver sin una NVIDIA) es que Streamline guarde pocas a la vez y
+  las primeras se pisaran: DLSS-G no encontraba las de ese present y no generaba. Ahora cada present recibe su cámara y sus texturas en el hilo de presentación justo antes de su
+  `PresentStart` (`hand_over_hybrid`, `set_present`, `OwnedTag`).
+- **Nunca peor que DLSS x2.** Si aun así DLSS-G no muestra ninguno suyo 3 s seguidas con lo experimental
+  (`watch_hybrid`), lo experimental se apaga solo y queda DLSS x2 como sin él (`DlssG::choose`); F3 añade
+  «[experimental off: DLSS-G stopped under it]», el log dice por qué y la fila lo explica. Elegirlo otra vez lo reintenta.
+- **La mano con shader packs** (desaparecía o se rompía en los fotogramas hechos): la mano de un pack está en la
+  ventana de profundidad 0,4375–0,5625 (`pack_hand.rs`: escala z 0,125). Se movía con la cámara como si fuera el mundo.
+  Ahora no lleva movimiento en la interpolación de Horizon (`is_pack_hand`, `interpolation.wgsl`), en las entradas de
+  DLSS-G (`INPUTS_WGSL`) ni en la profundidad y vectores de cada present (`present_inputs.rs`). Pruebas en GPU:
+  `a_shader_pack_s_hand_stays_still_as_the_camera_turns`, `a_shader_pack_s_hand_stays_on_screen_in_a_made_frame`.
+- **Rendimiento:** cada present del híbrido es un fotograma de DLSS-G (x10 = 5 por cada real) y eso cuesta GPU; los fps
+  reales bajan y los de pantalla suben. Sin tope a los Hz. No se pudo medir aquí (no hay NVIDIA): lo dice F3 en su PC.
 
 ## Siguiente paso
 

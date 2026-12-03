@@ -508,7 +508,7 @@ pub fn want_nvidia(settings: &crate::graphics::Graphics) {
     #[cfg(feature = "dlss")]
     {
         dlss::set_wanted(settings.upscaler == crate::graphics::Upscaler::Dlss);
-        dlss_g::set_wanted(settings.frame_generation.dlss_generated() > 0);
+        dlss_g::set_wanted(settings.frame_generation_mode().dlss_generated() > 0);
     }
     #[cfg(not(feature = "dlss"))]
     let _ = settings;
@@ -4637,8 +4637,9 @@ impl Renderer {
         // DLSS Frame Generation on this device, when its instance was made for it.
         #[cfg(feature = "dlss")]
         let dlss_g_state = dlss_g::DlssG::new(&device, &adapter).map(|mut d| {
-            d.wanted = settings.frame_generation.dlss_generated();
-            d.hybrid = settings.frame_generation.hybrid();
+            let mode = d.choose(settings.frame_generation_mode());
+            d.wanted = mode.dlss_generated();
+            d.hybrid = mode.hybrid();
             d
         });
         Ok(Self {
@@ -6635,6 +6636,7 @@ impl Renderer {
             dlss: self.dlss_status(),
             dlss_g: self.dlss_g_status(),
             nvidia: self.info.vendor == NVIDIA,
+            frame_generation_boost_dropped: self.frame_generation_boost_dropped(),
             ..self.output_with_rays()
         }
     }
@@ -6712,6 +6714,16 @@ impl Renderer {
 
     pub fn frame_generation_share(&self) -> Option<f32> {
         self.frame_gen.made_share
+    }
+    /// The experimental frame generation is off because DLSS-G stopped making its frames under
+    /// it (`DlssG::choose`): DLSS x2 runs alone.
+    pub fn frame_generation_boost_dropped(&self) -> bool {
+        #[cfg(feature = "dlss")]
+        {
+            self.dlss_g.as_ref().is_some_and(|d| d.hybrid_dropped)
+        }
+        #[cfg(not(feature = "dlss"))]
+        false
     }
     /// Frames shown per real one while NVIDIA DLSS Frame Generation runs (2 for x2), as its
     /// driver last said; `None` while it doesn't.
@@ -6887,14 +6899,21 @@ impl Renderer {
     /// Frame generation: FSR 3.1's frame interpolation, NVIDIA DLSS Frame Generation (on a device
     /// opened for it at the start, `gfx/dlss_g.rs`) or off.
     pub fn set_frame_generation(&mut self, mode: crate::graphics::FrameGeneration) {
+        // DLSS x2 alone where the hybrid was dropped (`DlssG::choose`).
+        #[cfg(feature = "dlss")]
+        let mode = match &mut self.dlss_g {
+            Some(dlss_g) => dlss_g.choose(mode),
+            None => mode,
+        };
         // Horizon's own: FSR 3.1's x2, or its experimental x3 to x5 on an NVIDIA GPU (x2 on
         // another, where the setting can't be picked: one saved from an NVIDIA one). The
         // hybrid's 2 to 5 run under DLSS x2, which makes one more ahead of each; without DLSS-G
         // they run alone.
         // `HORIZON_FRAMEGEN_ANY_GPU`: the experimental modes on any GPU, for testing them.
-        let any_gpu = std::env::var_os("HORIZON_FRAMEGEN_ANY_GPU").is_some();
+        let offered =
+            crate::graphics::experimental_frame_generation_offered(self.info.vendor == NVIDIA);
         let frames = mode.horizon_frames().map(|n| {
-            if mode.experimental() && self.info.vendor != NVIDIA && !any_gpu {
+            if mode.experimental() && !offered {
                 2
             } else {
                 n
@@ -8141,6 +8160,11 @@ impl Renderer {
             self.surface_unconfigured = false;
         }
         laps.lap("r_prepare");
+        // DLSS-G stopped making its frames under the experimental hybrid: DLSS x2 alone from here.
+        #[cfg(feature = "dlss")]
+        if let Some(mode) = self.dlss_g.as_ref().and_then(|d| d.dropped_now()) {
+            self.set_frame_generation(mode);
+        }
         // Frame generation: its present thread acquires and presents, this frame draws
         // into frames of its own. Not over menus that blur the frame, a shader pack's own post
         // passes, HDR output without the HUD's layer (or the float frame HDR was started
@@ -12099,6 +12123,7 @@ impl Renderer {
                 near: NEAR_PLANE,
                 far: frame.depth_far,
                 fov_y: frame.fov_degrees.to_radians(),
+                pack_hand: false,
             };
             let overlay = Overlay {
                 hand_quads: hand_quads * u32::from(!pack_draws_hand),
@@ -12130,6 +12155,8 @@ impl Renderer {
                 near: NEAR_PLANE,
                 far: frame.depth_far,
                 fov_y: frame.fov_degrees.to_radians(),
+                // The pack drew its hand into its picture and depth (`gbuffers_hand`).
+                pack_hand: pack_draws_hand,
             };
             let overlay = Overlay {
                 hand_quads: hand_quads * u32::from(!pack_draws_hand),

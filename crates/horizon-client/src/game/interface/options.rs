@@ -610,7 +610,7 @@ impl Game<'_> {
             r.gamma = s.gamma;
             r.improved_transparency = s.improved_transparency;
             // Before the present mode: DLSS Frame Generation keeps VSync off while it runs.
-            r.set_frame_generation(s.horizon.frame_generation);
+            r.set_frame_generation(s.horizon.frame_generation_mode());
             r.set_present_mode(s.vsync, s.horizon.present_mode);
             r.animated_textures = s.horizon.animated_textures;
             r.screenshot_quality = s.horizon.screenshot_quality;

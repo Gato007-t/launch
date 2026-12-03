@@ -48,6 +48,12 @@ fn real_depth(at: vec2<i32>, last: vec2<i32>) -> f32 {
     return select(d, 1.0 - d, pack);
 }
 
+// A shader pack's first-person hand: its depth is scaled by `MC_HAND_DEPTH` (GL's window depth
+// 0.4375 to 0.5625, the same reversed). It stays where it is on screen in every present.
+fn is_pack_hand(d: f32) -> bool {
+    return synth.jitter.z > 0.5 && d >= 0.4375 && d <= 0.5625;
+}
+
 @compute @workgroup_size(8, 8)
 fn scatter(@builtin(global_invocation_id) id: vec3<u32>) {
     let dims = textureDimensions(depth);
@@ -56,6 +62,10 @@ fn scatter(@builtin(global_invocation_id) id: vec3<u32>) {
     }
     let size = vec2<f32>(dims);
     let d = real_depth(vec2<i32>(id.xy), vec2<i32>(dims) - 1);
+    if is_pack_hand(d) {
+        atomicMax(&nearest[id.y * dims.x + id.x], bitcast<u32>(d) + 1u);
+        return;
+    }
     // The point this pixel shows, without the jitter that moved it.
     let uv = (vec2<f32>(id.xy) + 0.5) / size - synth.jitter.xy * vec2(0.5, -0.5);
     let ndc = vec2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
@@ -120,7 +130,8 @@ fn resolve(@builtin(global_invocation_id) id: vec3<u32>) {
     let ndc = vec2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
     let previous = synth.reproject * vec4(ndc, d, 1.0);
     let before = vec2(0.5, -0.5) * previous.xy / previous.w + 0.5;
-    textureStore(motion_out, at, vec4((before - uv) * size, 0.0, 0.0));
+    let motion = select((before - uv) * size, vec2(0.0), is_pack_hand(d));
+    textureStore(motion_out, at, vec4(motion, 0.0, 0.0));
     textureStore(depth_out, at, vec4(d, 0.0, 0.0, 0.0));
 }
 ";
@@ -339,6 +350,18 @@ mod tests {
     /// The world as seen from `x`: a box 2 blocks away on the left half of the screen (as the
     /// real frame shows it), a wall 5 blocks away behind it.
     fn real_depth(device: &wgpu::Device, queue: &wgpu::Queue) -> wgpu::Texture {
+        // Reversed infinite depth: near / distance.
+        let fragment = format!(
+            "select({wall}, {block}, p.x < {half})",
+            wall = NEAR / 5.0,
+            block = NEAR / 2.0,
+            half = SIZE[0] as f32 / 2.0,
+        );
+        depth_texture(device, queue, &fragment)
+    }
+
+    /// A depth texture whose texel at `p` (`@builtin(position)`) is the WGSL `fragment`.
+    fn depth_texture(device: &wgpu::Device, queue: &wgpu::Queue, fragment: &str) -> wgpu::Texture {
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: None,
             size: wgpu::Extent3d {
@@ -362,12 +385,8 @@ mod tests {
                         return vec4<f32>(uv * 2.0 - 1.0, 0.0, 1.0);
                     }}
                     @fragment fn fs(@builtin(position) p: vec4<f32>) -> @builtin(frag_depth) f32 {{
-                        return select({wall}, {block}, p.x < {half});
-                    }}",
-                    // Reversed infinite depth: near / distance.
-                    wall = NEAR / 5.0,
-                    block = NEAR / 2.0,
-                    half = SIZE[0] as f32 / 2.0,
+                        return {fragment};
+                    }}"
                 )
                 .into(),
             ),
@@ -573,6 +592,113 @@ mod tests {
             assert!(
                 (mx - moved).abs() < 0.05 && my.abs() < 0.05,
                 "motion at {x}: {:?} against {moved}",
+                motions[i]
+            );
+        }
+    }
+
+    /// A shader pack's picture: its first-person hand in the bottom right corner (drawn by
+    /// `gbuffers_hand` at `MC_HAND_DEPTH`'s depths, GL's window depth 0.5 here) over a wall 5
+    /// blocks away, its depth in GL's rows and not reversed. In a made frame of the camera
+    /// moving sideways the wall moves and the hand stays where it is on screen, its motion none.
+    #[test]
+    fn a_shader_pack_s_hand_stays_on_screen_in_a_made_frame() {
+        let Some((device, queue)) = crate::gfx::test_gpu::adapter()
+            .filter(|a| {
+                crate::gfx::test_gpu::supports_texture_usage(a, MOTION_FORMAT, USAGE)
+                    && crate::gfx::test_gpu::supports_texture_usage(a, DEPTH_FORMAT, USAGE)
+            })
+            .map(|a| crate::gfx::test_gpu::device(&a))
+        else {
+            return;
+        };
+        let aspect = SIZE[0] as f32 / SIZE[1] as f32;
+        let projection = Mat4::perspective_infinite_reverse_rh(FOV_Y, aspect, NEAR);
+        let view_proj = projection.as_dmat4();
+        let reprojection = |from: DVec3, to: DVec3| -> Mat4 {
+            let r: DMat4 = crate::gfx::world_post::reprojection(view_proj, from, view_proj, to);
+            r.as_mat4()
+        };
+        // GL's rows: the texture's first rows are the screen's bottom.
+        let wall = NEAR / 5.0;
+        let depth = depth_texture(
+            &device,
+            &queue,
+            &format!("select({}, 0.5, p.x >= 96.0 && p.y < 32.0)", 1.0 - wall),
+        );
+        let made = |format| {
+            device.create_texture(&wgpu::TextureDescriptor {
+                label: None,
+                size: depth.size(),
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage: USAGE | wgpu::TextureUsages::COPY_SRC,
+                view_formats: &[],
+            })
+        };
+        let (motion, made_depth) = (made(MOTION_FORMAT), made(DEPTH_FORMAT));
+        let (before, present, now) = (
+            DVec3::ZERO,
+            DVec3::new(-0.3, 0.0, 0.0),
+            DVec3::new(-0.6, 0.0, 0.0),
+        );
+        let mut inputs = PresentInputs::new(&device);
+        let mut encoder = device.create_command_encoder(&Default::default());
+        inputs.run(
+            &device,
+            &queue,
+            &mut encoder,
+            &depth.create_view(&Default::default()),
+            true,
+            [0.0; 2],
+            &[Present {
+                to_present: reprojection(present, now),
+                reproject: reprojection(before, present),
+                motion: &motion.create_view(&Default::default()),
+                depth: &made_depth.create_view(&Default::default()),
+            }],
+        );
+        queue.submit([encoder.finish()]);
+        let depths: Vec<f32> = read(&device, &queue, &made_depth)
+            .chunks(4)
+            .map(|b| f32::from_le_bytes(b.try_into().unwrap()))
+            .collect();
+        let motions: Vec<[f32; 2]> = read(&device, &queue, &motion)
+            .chunks(8)
+            .map(|b| {
+                [
+                    f16(u16::from_le_bytes([b[0], b[1]])),
+                    f16(u16::from_le_bytes([b[2], b[3]])),
+                ]
+            })
+            .collect();
+        let focal = SIZE[0] as f32 / 2.0 / aspect / (FOV_Y / 2.0).tan();
+        let wall_moved = -focal * 0.3 / 5.0;
+        let at = |x: usize, y: usize| y * SIZE[0] as usize + x;
+        // The hand, on the screen's bottom rows: where it was, still.
+        for (x, y) in [(100, 40), (110, 50), (127, 63), (96, 32)] {
+            let i = at(x, y);
+            assert!(
+                (depths[i] - 0.5).abs() < 1e-6,
+                "hand depth at {x},{y}: {}",
+                depths[i]
+            );
+            assert_eq!(motions[i], [0.0, 0.0], "hand motion at {x},{y}");
+        }
+        // The wall around it moves with the camera.
+        for (x, y) in [(20, 40), (60, 50), (110, 10), (127, 20)] {
+            let i = at(x, y);
+            assert!(
+                (depths[i] - wall).abs() < 1e-6,
+                "wall depth at {x},{y}: {}",
+                depths[i]
+            );
+            let [mx, my] = motions[i];
+            assert!(
+                (mx - wall_moved).abs() < 0.05 && my.abs() < 0.05,
+                "wall motion at {x},{y}: {:?} against {wall_moved}",
                 motions[i]
             );
         }

@@ -133,6 +133,11 @@ fn fs(@builtin(position) p: vec4<f32>) -> Out {
     let before = vec2(0.5, -0.5) * previous.xy / previous.w + 0.5;
     var out: Out;
     out.motion = vec4((before - uv) * size, 0.0, 0.0);
+    // A shader pack's first-person hand (its depth scaled by `MC_HAND_DEPTH`, 0.4375 to
+    // 0.5625) stays where it is on screen while the camera turns.
+    if pack && d >= 0.4375 && d <= 0.5625 {
+        out.motion = vec4(0.0);
+    }
     out.depth = d;
     return out;
 }
@@ -193,6 +198,48 @@ struct Slot {
     hudless: Vec<Kept>,
 }
 
+/// A tag that outlives the slot's borrow: the hybrid's, set on the present thread.
+struct OwnedTag {
+    buffer: sl::Buffer,
+    texture: wgpu::Texture,
+    view: wgpu::TextureView,
+    layout: sl::Layout,
+}
+
+impl OwnedTag {
+    fn new(buffer: sl::Buffer, kept: &Kept, layout: sl::Layout) -> Self {
+        Self {
+            buffer,
+            texture: kept.texture.clone(),
+            view: kept.view.clone(),
+            layout,
+        }
+    }
+}
+
+/// A present's constants and tags.
+fn set_present(
+    session: &sl::Session,
+    frame: &sl::Frame,
+    constants: &sl::Constants,
+    tags: &[OwnedTag],
+) -> (Result<(), String>, Result<(), String>) {
+    let tags: Vec<sl::Tag<'_>> = tags
+        .iter()
+        .map(|t| sl::Tag {
+            buffer: t.buffer,
+            texture: &t.texture,
+            view: &t.view,
+            layout: t.layout,
+            area: None,
+        })
+        .collect();
+    (
+        session.set_constants(frame, constants),
+        session.tag(frame, &tags),
+    )
+}
+
 /// What frame generation's present thread runs around a present (`k`: its place in the frame's
 /// group, made frames first; `before`): the hybrid mode's PC Latency markers.
 pub type PresentHook = super::frame_gen::PresentHook;
@@ -248,9 +295,23 @@ pub struct DlssG {
     made_this_frame: usize,
     /// The hybrid mode's tokens handed over this frame, for their submission's marker.
     hybrid_frames: Vec<sl::Frame>,
-    /// Said once each.
+    /// Said once each; the present thread's own once.
     warned: std::collections::HashSet<&'static str>,
+    present_warned: Arc<AtomicBool>,
+    /// The mode the player chose last (`choose`).
+    chosen: Option<crate::graphics::FrameGeneration>,
+    /// Whether the hybrid ran since DLSS-G's state was last read, and how many reads in a row
+    /// found DLSS-G showing none of its frames meanwhile (`watch_hybrid`).
+    hybrid_ran: bool,
+    hybrid_idle: u32,
+    /// DLSS-G stopped making its frames under the hybrid, which is off since: DLSS x2 runs
+    /// alone until the player chooses a mode again.
+    pub hybrid_dropped: bool,
 }
+
+/// Reads of DLSS-G's state (one a second) in a row without its frames under the hybrid before
+/// the hybrid is dropped.
+const HYBRID_IDLE_READS: u32 = 3;
 
 impl DlssG {
     /// DLSS-G on `device`, when its instance was made through Streamline and the GPU can run it.
@@ -371,6 +432,11 @@ impl DlssG {
             made_this_frame: 0,
             hybrid_frames: Vec::new(),
             warned: Default::default(),
+            present_warned: Arc::default(),
+            chosen: None,
+            hybrid_ran: false,
+            hybrid_idle: 0,
+            hybrid_dropped: false,
         })
     }
 
@@ -387,6 +453,49 @@ impl DlssG {
         match self.state.max_generated {
             0 => self.wanted.min(1),
             max => self.wanted.min(max),
+        }
+    }
+
+    /// The player chose `mode`: the mode to run, DLSS x2 alone in a hybrid's place once DLSS-G
+    /// stopped making its frames under it (`watch_hybrid`). Another choice tries again.
+    pub fn choose(
+        &mut self,
+        mode: crate::graphics::FrameGeneration,
+    ) -> crate::graphics::FrameGeneration {
+        if self.chosen != Some(mode) {
+            self.chosen = Some(mode);
+            self.hybrid_dropped = false;
+            self.hybrid_idle = 0;
+        }
+        match self.hybrid_dropped && mode.hybrid() {
+            true => crate::graphics::FrameGeneration::DlssX2,
+            false => mode,
+        }
+    }
+
+    /// The mode chosen last, once the hybrid was dropped under it and isn't yet off: the
+    /// renderer applies it again (`choose` then gives DLSS x2).
+    pub fn dropped_now(&self) -> Option<crate::graphics::FrameGeneration> {
+        self.chosen.filter(|_| self.hybrid && self.hybrid_dropped)
+    }
+
+    /// Under the hybrid, DLSS-G shows one frame of its own ahead of each present: when its
+    /// state says it showed none for `HYBRID_IDLE_READS` reads in a row, the hybrid is dropped
+    /// and DLSS x2 runs alone, as without Horizon's frames, never fewer than it.
+    fn watch_hybrid(&mut self) {
+        if !std::mem::take(&mut self.hybrid_ran) || self.state.presented > 1 {
+            self.hybrid_idle = 0;
+            return;
+        }
+        self.hybrid_idle += 1;
+        if self.hybrid_idle >= HYBRID_IDLE_READS && !self.hybrid_dropped {
+            self.hybrid_dropped = true;
+            log::warn!(
+                "Horizon renderer: DLSS Frame Generation showed none of its frames under the \
+                 experimental frame generation for {HYBRID_IDLE_READS} s ({}): that is off, \
+                 DLSS x2 runs alone",
+                self.state.problem().unwrap_or("no problem reported")
+            );
         }
     }
 
@@ -685,8 +794,12 @@ impl DlssG {
             }
         }
         let shown = frames.len();
-        let mut problems = Vec::new();
-        for (k, frame) in frames.iter().enumerate() {
+        // Each present's camera and textures, handed to DLSS-G right before that present on the
+        // present thread (`PresentStart`), not all at once here: under x6 to x10 the presents of
+        // the frame before are still being shown while this one's tokens are made, and DLSS-G
+        // keeps only so many frames' constants and tags at a time.
+        let mut presents = Vec::with_capacity(shown);
+        for k in 0..shown {
             // A made frame's own depth and motion (`inputs`) are drawn without jitter.
             let own = (k < self.made_this_frame).then_some(k);
             let constants = match before {
@@ -701,23 +814,32 @@ impl DlssG {
             };
             let constants = constants?;
             let hudless = (k < self.hudless_this_frame).then_some(k);
-            let (constants_set, tagged) = self.tag_frame(frame, &constants, hudless, own);
-            problems.extend(constants_set.err());
-            problems.extend(tagged.err());
+            presents.push((constants, self.tags(hudless, own)));
         }
-        if let Some(e) = problems.into_iter().next() {
-            self.warn("the hybrid frames' inputs", e);
-        }
+        self.hybrid_ran |= made > 0;
         self.hybrid_frames.clone_from(&frames);
         let session = Arc::clone(&self.session);
+        let warned = Arc::clone(&self.present_warned);
         Some(Arc::new(move |k: usize, before: bool| {
-            if let Some(frame) = frames.get(k) {
-                let marker = if before {
-                    sl::Marker::PresentStart
-                } else {
-                    sl::Marker::PresentEnd
-                };
-                let _ = session.marker(frame, marker);
+            let Some(frame) = frames.get(k) else {
+                return;
+            };
+            if before {
+                if let Some((constants, tags)) = presents.get(k)
+                    && !tags.is_empty()
+                {
+                    let (constants_set, tagged) = set_present(&session, frame, constants, tags);
+                    if let Some(e) = constants_set.err().or(tagged.err())
+                        && !warned.swap(true, Ordering::Relaxed)
+                    {
+                        log::warn!(
+                            "Horizon renderer: DLSS Frame Generation: the hybrid frames' inputs ({e})"
+                        );
+                    }
+                }
+                let _ = session.marker(frame, sl::Marker::PresentStart);
+            } else {
+                let _ = session.marker(frame, sl::Marker::PresentEnd);
             }
         }))
     }
@@ -756,6 +878,7 @@ impl DlssG {
             self.read_at = Some(std::time::Instant::now());
             if let Ok(state) = self.session.state() {
                 self.state = state;
+                self.watch_hybrid();
             }
         }
     }
@@ -796,9 +919,34 @@ impl DlssG {
         Some(constants)
     }
 
-    /// `frame`'s constants and tags: the slot's depth and motion vectors (the real frame's, or the
-    /// made frame `made`'s), and its HUD-less colour `hudless` (its place among this frame's) when
-    /// there is one.
+    /// The textures a present's tags name: the slot's depth and motion vectors (the real
+    /// frame's, or the made frame `made`'s), and its HUD-less colour `hudless` (its place among
+    /// this frame's) when there is one. Empty without this frame's inputs.
+    fn tags(&self, hudless: Option<usize>, made: Option<usize>) -> Vec<OwnedTag> {
+        let slot = &self.slots[self.slot];
+        // The real frame's are drawn (a render pass), a made frame's computed (storage).
+        let (motion, depth, layout) = match made.and_then(|k| slot.made.get(k)) {
+            Some((motion, depth)) => (motion, depth, sl::Layout::General),
+            None => match slot.inputs.as_ref() {
+                Some((_, motion, depth)) => (motion, depth, sl::Layout::ColorAttachment),
+                None => return Vec::new(),
+            },
+        };
+        let mut tags = vec![
+            OwnedTag::new(sl::Buffer::Depth, depth, layout),
+            OwnedTag::new(sl::Buffer::MotionVectors, motion, layout),
+        ];
+        if let Some(hudless) = hudless.and_then(|k| slot.hudless.get(k)) {
+            tags.push(OwnedTag::new(
+                sl::Buffer::HudlessColor,
+                hudless,
+                sl::Layout::TransferDst,
+            ));
+        }
+        tags
+    }
+
+    /// `frame`'s constants and tags (`tags`).
     fn tag_frame(
         &self,
         frame: &sl::Frame,
@@ -806,44 +954,11 @@ impl DlssG {
         hudless: Option<usize>,
         made: Option<usize>,
     ) -> (Result<(), String>, Result<(), String>) {
-        let slot = &self.slots[self.slot];
-        // The real frame's are drawn (a render pass), a made frame's computed (storage).
-        let (motion, depth, layout) = match made.and_then(|k| slot.made.get(k)) {
-            Some((motion, depth)) => (motion, depth, sl::Layout::General),
-            None => match slot.inputs.as_ref() {
-                Some((_, motion, depth)) => (motion, depth, sl::Layout::ColorAttachment),
-                None => return (Ok(()), Ok(())),
-            },
-        };
-        let mut tags = vec![
-            sl::Tag {
-                buffer: sl::Buffer::Depth,
-                texture: &depth.texture,
-                view: &depth.view,
-                layout,
-                area: None,
-            },
-            sl::Tag {
-                buffer: sl::Buffer::MotionVectors,
-                texture: &motion.texture,
-                view: &motion.view,
-                layout,
-                area: None,
-            },
-        ];
-        if let Some(hudless) = hudless.and_then(|k| slot.hudless.get(k)) {
-            tags.push(sl::Tag {
-                buffer: sl::Buffer::HudlessColor,
-                texture: &hudless.texture,
-                view: &hudless.view,
-                layout: sl::Layout::TransferDst,
-                area: None,
-            });
+        let tags = self.tags(hudless, made);
+        if tags.is_empty() {
+            return (Ok(()), Ok(()));
         }
-        (
-            self.session.set_constants(frame, constants),
-            self.session.tag(frame, &tags),
-        )
+        set_present(&self.session, frame, constants, &tags)
     }
 
     /// The frame's commands were submitted.

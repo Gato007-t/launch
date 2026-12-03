@@ -69,6 +69,9 @@ pub struct Inputs<'a> {
     /// (`OpticalFlow::vectors`, `scene_change`).
     pub flow_vectors: &'a wgpu::TextureView,
     pub scene_change: &'a wgpu::Buffer,
+    /// `depth` is a shader pack's, its first-person hand in it (at `MC_HAND_DEPTH`'s depths):
+    /// the hand keeps its place on screen instead of moving with the camera.
+    pub pack_hand: bool,
 }
 
 /// `interpolation.wgsl`'s `Params`.
@@ -88,7 +91,8 @@ struct Params {
     /// The made frame's time between the previous frame (0) and this one (1): FSR's 0.5, or
     /// 1/3, 2/3... when several are made between two real frames.
     t: f32,
-    _pad: u32,
+    /// 1: the depth is a shader pack's, with its first-person hand in it (`Inputs::pack_hand`).
+    pack_hand: u32,
 }
 
 /// Frames made between two real ones at most (x5): the parameter slots `dispatch_times` keeps.
@@ -444,7 +448,7 @@ impl Interpolation {
             tan_half_fov: (0.5 * inputs.fov_y).tan() * render[0] as f32 / render[1].max(1) as f32,
             level_size: [0; 2],
             t: 0.5,
-            _pad: 0,
+            pack_hand: u32::from(inputs.pack_hand),
         };
         for (k, &t) in times.iter().enumerate() {
             let base = Params { t, ..base };
@@ -708,18 +712,21 @@ mod tests {
         object: Option<[f32; 2]>,
         expected: [i32; 2],
     ) -> Option<[f32; 3]> {
-        interpolate_times(seed, shifts, reproject, object, &[(0.5, expected)])
+        interpolate_times(seed, shifts, reproject, object, &[(0.5, expected)], false)
             .map(|errors| errors[0])
     }
 
     /// As `interpolate`, with the frames made at each `(time, expected)` in one dispatch: the
     /// error of each against its expected shift, and the last two real frames' against it.
+    /// `hand`: a shader pack's hand in the bottom right quarter ([`HAND`]), still on screen in
+    /// every frame and at `MC_HAND_DEPTH`'s depth, over the moving picture (`pack_hand`).
     fn interpolate_times(
         seed: u32,
         shifts: &[[i32; 2]],
         reproject: Mat4,
         object: Option<[f32; 2]>,
         made_at: &[(f32, [i32; 2])],
+        hand: bool,
     ) -> Option<Vec<[f32; 3]>> {
         let (device, queue) = of::device()?;
         let size = [512, 288];
@@ -752,6 +759,9 @@ mod tests {
             }),
             ..Default::default()
         });
+        if hand {
+            draw_hand_depth(&device, &mut encoder, &depth);
+        }
         queue.submit([encoder.finish()]);
         let object_motion = device.create_texture(&wgpu::TextureDescriptor {
             label: None,
@@ -787,7 +797,10 @@ mod tests {
         let frames: Vec<_> = shifts
             .iter()
             .map(|s| {
-                let pixels = of::pattern(size, seed, *s);
+                let mut pixels = of::pattern(size, seed, *s);
+                if hand {
+                    over_hand(&mut pixels, size, seed);
+                }
                 // COPY_SRC as the frame generation's world texture has.
                 let t = device.create_texture(&wgpu::TextureDescriptor {
                     label: None,
@@ -859,6 +872,7 @@ mod tests {
                     reset: i == 0,
                     flow_vectors: flow.vectors(),
                     scene_change: flow.scene_change(),
+                    pack_hand: hand,
                 },
                 &times,
                 &mut |encoder, k| {
@@ -881,7 +895,10 @@ mod tests {
                     .chunks(2)
                     .map(|c| f16(u16::from_le_bytes([c[0], c[1]])))
                     .collect();
-                let truth = of::pattern(size, seed, *expected);
+                let mut truth = of::pattern(size, seed, *expected);
+                if hand {
+                    over_hand(&mut truth, size, seed);
+                }
                 let error = |pixels: &dyn Fn(usize) -> f32| {
                     let (mut sum, mut count) = (0.0, 0.0);
                     for y in 32..size[1] as usize - 32 {
@@ -954,7 +971,7 @@ mod tests {
         let reproject = Mat4::from_translation(glam::Vec3::new(32.0 / size[0], 0.0, 0.0));
         let shifts = [[0, 0], [-16, 0], [-32, 0], [-48, 0]];
         let made_at = [(0.25, [-36, 0]), (0.5, [-40, 0]), (0.75, [-44, 0])];
-        let Some(errors) = interpolate_times(1, &shifts, reproject, None, &made_at) else {
+        let Some(errors) = interpolate_times(1, &shifts, reproject, None, &made_at, false) else {
             return;
         };
         for ((t, _), [made, previous, current]) in made_at.iter().zip(&errors) {
@@ -982,5 +999,113 @@ mod tests {
             made * 4.0 < previous.min(current),
             "{made} against {previous} and {current}"
         );
+    }
+
+    /// Where `interpolate_times`' shader pack hand is: the bottom right quarter, in pixels.
+    const HAND: [u32; 4] = [256, 144, 512, 288];
+
+    /// The hand's own picture over `pixels` (RGBA8 at `size`): another pattern, the same in
+    /// every frame.
+    fn over_hand(pixels: &mut [u8], size: [u32; 2], seed: u32) {
+        let hand = of::pattern(size, seed + 7, [0, 0]);
+        for y in HAND[1]..HAND[3] {
+            for x in HAND[0]..HAND[2] {
+                let i = ((y * size[0] + x) * 4) as usize;
+                pixels[i..i + 4].copy_from_slice(&hand[i..i + 4]);
+            }
+        }
+    }
+
+    /// The pack's hand in the world's depth as frame generation gets it from a pack
+    /// (`FrameGen::pack_depth`: GL's window depth reversed): 0.5, inside `MC_HAND_DEPTH`'s range.
+    fn draw_hand_depth(
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        depth: &wgpu::TextureView,
+    ) {
+        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: None,
+            source: wgpu::ShaderSource::Wgsl(
+                format!(
+                    "@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {{
+                        let uv = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u));
+                        return vec4<f32>(uv * 2.0 - 1.0, 0.0, 1.0);
+                    }}
+                    @fragment fn fs(@builtin(position) p: vec4<f32>) -> @builtin(frag_depth) f32 {{
+                        if p.x < {x} || p.y < {y} {{ discard; }}
+                        return 0.5;
+                    }}",
+                    x = HAND[0],
+                    y = HAND[1],
+                )
+                .into(),
+            ),
+        });
+        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: None,
+            layout: None,
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some("vs"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            primitive: Default::default(),
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: wgpu::TextureFormat::Depth32Float,
+                depth_write_enabled: Some(true),
+                depth_compare: Some(wgpu::CompareFunction::Always),
+                stencil: Default::default(),
+                bias: Default::default(),
+            }),
+            multisample: Default::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some("fs"),
+                compilation_options: Default::default(),
+                targets: &[],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: None,
+            color_attachments: &[],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: depth,
+                depth_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: wgpu::StoreOp::Store,
+                }),
+                stencil_ops: None,
+            }),
+            ..Default::default()
+        });
+        pass.set_pipeline(&pipeline);
+        pass.draw(0..3, 0..1);
+    }
+
+    /// A shader pack draws its first-person hand into its picture and depth: with the camera
+    /// turning, the made frames (x4: a quarter, half and three quarters of the way) keep the
+    /// hand where it is on screen and move the world behind it, instead of dragging the hand
+    /// with the world (it tore apart and vanished in the made frames).
+    #[test]
+    fn a_shader_pack_s_hand_stays_still_as_the_camera_turns() {
+        let _gpu = crate::gfx::test_gpu::lock();
+        let size = [512.0, 288.0];
+        let reproject = Mat4::from_translation(glam::Vec3::new(32.0 / size[0], 0.0, 0.0));
+        let shifts = [[0, 0], [-16, 0], [-32, 0], [-48, 0]];
+        let made_at = [(0.25, [-36, 0]), (0.5, [-40, 0]), (0.75, [-44, 0])];
+        let Some(errors) = interpolate_times(1, &shifts, reproject, None, &made_at, true) else {
+            return;
+        };
+        // The error counts the hand (a quarter of the measured picture) and the world: both
+        // where they belong, as the frames without a hand.
+        for ((t, _), [made, previous, current]) in made_at.iter().zip(&errors) {
+            assert!(
+                made * 3.0 < previous.min(*current),
+                "at {t}: {made} against {previous} and {current}"
+            );
+        }
     }
 }
