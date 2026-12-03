@@ -747,9 +747,9 @@ fn description(
             if s.horizon.frame_generation_mode().experimental() =>
         {
             let mode = s.horizon.frame_generation_mode();
-            if out.frame_generation_boost_dropped {
-                "NVIDIA's DLSS x2 stopped making its frames with the experimental ones, so they \
-                 were turned off: DLSS x2 runs alone. Choose again to retry."
+            if out.frame_generation_boost_stepped.is_some() {
+                "NVIDIA's DLSS x2 dropped its frames at this boost, so the next lower one runs \
+                 (beside it). Choose again to retry."
             } else if !mode.hybrid() {
                 "Experimental: Horizon makes the extra frames itself on your NVIDIA GPU, several \
                  between real ones. Best above 60 real fps."
@@ -1084,11 +1084,25 @@ impl H {
             }
             H::FrameGeneration => labelled("Frame Generation", g.frame_generation.label()),
             // Off where it can't run (`Item::blocked`), while the saved boost waits.
+            // With the lower boost that runs beside it where DLSS-G dropped its frames at this
+            // one (`Renderer::frame_generation_boost_stepped`): "x10 → x6", "x4 → Off".
             H::FrameGenerationBoost => labelled(
                 "Experimental Frame Generation",
-                match Item::Horizon(self).blocked(s, out) {
-                    Some(_) => FrameGenerationBoost::Off.label(),
-                    None => g.frame_generation_boost.over(g.frame_generation).label(),
+                match (
+                    Item::Horizon(self).blocked(s, out),
+                    out.frame_generation_boost_stepped,
+                ) {
+                    (Some(_), _) => FrameGenerationBoost::Off.label().to_string(),
+                    (None, Some(runs)) => format!(
+                        "{} → {}",
+                        g.frame_generation_boost.over(g.frame_generation).label(),
+                        lang::get(runs.split().1.label())
+                    ),
+                    (None, None) => g
+                        .frame_generation_boost
+                        .over(g.frame_generation)
+                        .label()
+                        .to_string(),
                 },
             ),
             // Off where the device can't draw HDR's frame (`Item::blocked`), as HDR is there,

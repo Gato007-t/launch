@@ -534,6 +534,17 @@ impl FrameGeneration {
     pub fn hybrid(self) -> bool {
         self.horizon_frames().is_some() && self.dlss_generated() > 0
     }
+    /// The next lower mode under a hybrid (`DlssG::watch_hybrid`): x10 to x8, x8 to x6, x6 to
+    /// x4, x4 to DLSS x2 alone. Any other mode stays.
+    pub fn hybrid_lower(self) -> Self {
+        match self {
+            FrameGeneration::DlssBoostX10 => FrameGeneration::DlssBoostX8,
+            FrameGeneration::DlssBoostX8 => FrameGeneration::DlssBoostX6,
+            FrameGeneration::DlssBoostX6 => FrameGeneration::DlssBoostX4,
+            FrameGeneration::DlssBoostX4 => FrameGeneration::DlssX2,
+            other => other,
+        }
+    }
     /// Frames NVIDIA DLSS Frame Generation makes per real one in this mode: 0 outside DLSS.
     pub fn dlss_generated(self) -> u32 {
         match self {
@@ -1695,6 +1706,29 @@ mod tests {
     /// The experimental boost is a setting of its own under Frame Generation: a file from when
     /// it was one of Frame Generation's choices reads as its base and the boost, DLSS x2 stays
     /// under the hybrid's, and a boost the base doesn't take runs the nearest one it does.
+    /// Where DLSS-G drops its frames under the hybrid, the boost steps down one level at a time
+    /// to DLSS x2 alone, and no lower.
+    #[test]
+    fn a_hybrid_steps_down_to_dlss_x2_and_no_lower() {
+        let mut mode = FrameGeneration::DlssBoostX10;
+        let mut steps = vec![mode];
+        while mode.hybrid() {
+            mode = mode.hybrid_lower();
+            steps.push(mode);
+        }
+        assert_eq!(
+            steps,
+            [
+                FrameGeneration::DlssBoostX10,
+                FrameGeneration::DlssBoostX8,
+                FrameGeneration::DlssBoostX6,
+                FrameGeneration::DlssBoostX4,
+                FrameGeneration::DlssX2,
+            ]
+        );
+        assert_eq!(mode.hybrid_lower(), FrameGeneration::DlssX2);
+    }
+
     #[test]
     fn the_experimental_boost_is_its_own_setting_over_frame_generation() {
         use FrameGeneration as F;

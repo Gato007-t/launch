@@ -203,9 +203,9 @@ pub struct EffectiveOutput {
     pub(crate) dlss_g: Option<FrameGenerationReport>,
     /// The GPU is an NVIDIA one: the experimental frame generation modes are offered.
     pub(crate) nvidia: bool,
-    /// The experimental frame generation was turned off: DLSS-G stopped making its frames
-    /// under it (`Renderer::frame_generation_boost_dropped`).
-    pub(crate) frame_generation_boost_dropped: bool,
+    /// The mode the renderer runs instead of the chosen experimental one: DLSS-G could not keep
+    /// its frames up under it (`Renderer::frame_generation_boost_stepped`).
+    pub(crate) frame_generation_boost_stepped: Option<crate::graphics::FrameGeneration>,
 }
 
 /// What a renderer's ray tracing is to a shader pack with `[ray_tracing]` (spec #16011 item 5).
@@ -254,7 +254,7 @@ impl EffectiveOutput {
         dlss: None,
         dlss_g: None,
         nvidia: false,
-        frame_generation_boost_dropped: false,
+        frame_generation_boost_stepped: None,
     };
     /// This output while a shader pack runs (`pack`), a `shaders/` one or one of Horizon's
     /// own: it lights its world itself, and Horizon lifts nothing.
@@ -398,7 +398,7 @@ pub(crate) fn resolve_output(
         dlss: None,
         dlss_g: None,
         nvidia: false,
-        frame_generation_boost_dropped: false,
+        frame_generation_boost_stepped: None,
     }
 }
 

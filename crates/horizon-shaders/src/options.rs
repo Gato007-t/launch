@@ -102,9 +102,63 @@ pub fn read_properties(
     macros: &mut crate::Macros,
 ) -> (crate::Properties, Vec<String>) {
     let text = pack.read_text("shaders.properties").unwrap_or_default();
-    let properties = crate::Properties::parse(&text, &properties_macros(pack, macros));
-    let notes = crate::Macros::feature_notes(&properties);
+    let mut properties = crate::Properties::parse(&text, &properties_macros(pack, macros));
+    let mut path_note = None;
+    // Horizon has no tessellation stage, so a program that keeps one is skipped (its terrain then
+    // draws with a fallback program, without what the pack draws there). A pack that offers a
+    // path for loaders without it behind `NO_TESSELLATION_PATH` (Eclipse's shader grass: its
+    // properties turn the stage off and its settings turn the grass off with it) is read on
+    // that path, and its programs see the macro too.
+    let tessellated = tessellated_programs(pack, &properties);
+    if !tessellated.is_empty() && !macros.is_defined(NO_TESSELLATION_PATH) {
+        let mut without = macros.clone();
+        without.define(NO_TESSELLATION_PATH, "");
+        let reparsed = crate::Properties::parse(&text, &properties_macros(pack, &without));
+        let left = tessellated_programs(pack, &reparsed);
+        if left.len() < tessellated.len() {
+            // By program name: a pack has the same program in each dimension's folder.
+            let freed: BTreeSet<&str> = tessellated
+                .iter()
+                .filter(|p| !left.contains(p))
+                .map(|p| p.rsplit_once('/').map_or(p.as_str(), |(_, name)| name))
+                .collect();
+            let freed: Vec<&str> = freed.into_iter().collect();
+            path_note = Some(format!(
+                "tessellation is not supported: read on the pack's own path without it \
+                 (`{NO_TESSELLATION_PATH}`), which draws {} without it",
+                freed.join(", ")
+            ));
+            *macros = without;
+            properties = reparsed;
+        }
+    }
+    let mut notes = crate::Macros::feature_notes(&properties);
+    notes.extend(path_note);
     (properties, notes)
+}
+
+/// The macro Iris defines on Vulkan under macOS, which has no tessellation or geometry stage;
+/// packs (Eclipse) put their path for a loader without tessellation behind it.
+const NO_TESSELLATION_PATH: &str = "MC_OS_MAC_VK";
+
+/// The programs with a tessellation stage (`<program>.tcs` or `.tes`) that `properties` keeps
+/// on (`iext.tessellation.<program>` is not `false`), as `folder/name` (`name` at the root).
+fn tessellated_programs(pack: &Pack, properties: &crate::Properties) -> Vec<String> {
+    let mut out: Vec<String> = pack
+        .all_files()
+        .into_iter()
+        .filter_map(|file| {
+            let (stem, ext) = file.rsplit_once('.')?;
+            if ext != "tcs" && ext != "tes" {
+                return None;
+            }
+            let (folder, name) = stem.rsplit_once('/').unwrap_or(("", stem));
+            (!crate::post::stage_off(properties, folder, "tessellation", name))
+                .then(|| stem.to_owned())
+        })
+        .collect();
+    out.dedup();
+    out
 }
 
 /// An option the player can change (8.1): a switch (`values` are `false` and `true`), a value
@@ -428,6 +482,56 @@ iris.features.required = NOT_A_FEATURE
             notes,
             ["the pack requires `NOT_A_FEATURE`, which is not supported yet"]
         );
+    }
+
+    /// A preset that draws terrain with a tessellation stage (Eclipse's shader grass) is read on
+    /// the pack's own path for loaders without one: the stage is off and the programs see the
+    /// macro that turns the grass off. A pack with no such path, or no tessellation, is read as
+    /// it was.
+    #[test]
+    fn a_tessellated_preset_takes_the_packs_path_without_tessellation() {
+        let pack = |properties: &str| {
+            let bytes = crate::pack::tests::zip(&[
+                ("shaders/lib/settings.glsl", "#define GRASS\n"),
+                (
+                    "shaders/world0/gbuffers_terrain.vsh",
+                    "#ifdef GRASS\n#endif\n",
+                ),
+                ("shaders/world0/gbuffers_terrain.fsh", ""),
+                ("shaders/world0/gbuffers_terrain.tcs", ""),
+                ("shaders/world0/gbuffers_terrain.tes", ""),
+                ("shaders/shaders.properties", properties),
+            ]);
+            Pack::from_zip_bytes("p.zip", bytes).unwrap()
+        };
+        let read = |pack: &Pack| {
+            let mut macros = crate::Macros::standard();
+            let (properties, notes) = read_properties(pack, &mut macros);
+            (
+                properties
+                    .get("iext.tessellation.gbuffers_terrain")
+                    .map(str::to_owned),
+                macros.is_defined("MC_OS_MAC_VK"),
+                notes,
+            )
+        };
+        let with_path = pack(
+            "#if !defined GRASS || defined MC_OS_MAC_VK\n\
+             iext.tessellation.gbuffers_terrain=false\n#endif\n",
+        );
+        let (stage, path, notes) = read(&with_path);
+        assert_eq!(stage.as_deref(), Some("false"));
+        assert!(path);
+        assert_eq!(notes.len(), 1);
+        assert!(
+            notes[0].contains("draws gbuffers_terrain without"),
+            "{notes:?}"
+        );
+
+        let (stage, path, notes) = read(&pack("screen = x\n"));
+        assert_eq!(stage, None);
+        assert!(!path);
+        assert!(notes.is_empty());
     }
 
     /// `shaders.properties` and the programs see `IRIS_FEATURE_<name>` for each feature Horizon

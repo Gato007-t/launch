@@ -6636,7 +6636,7 @@ impl Renderer {
             dlss: self.dlss_status(),
             dlss_g: self.dlss_g_status(),
             nvidia: self.info.vendor == NVIDIA,
-            frame_generation_boost_dropped: self.frame_generation_boost_dropped(),
+            frame_generation_boost_stepped: self.frame_generation_boost_stepped(),
             ..self.output_with_rays()
         }
     }
@@ -6715,25 +6715,27 @@ impl Renderer {
     pub fn frame_generation_share(&self) -> Option<f32> {
         self.frame_gen.made_share
     }
-    /// The experimental frame generation is off because DLSS-G stopped making its frames under
-    /// it (`DlssG::choose`): DLSS x2 runs alone.
-    pub fn frame_generation_boost_dropped(&self) -> bool {
+    /// The lower mode that runs instead of the chosen experimental one: DLSS-G could not keep
+    /// its frames up under it (`DlssG::watch_hybrid`). `None` while the chosen one runs.
+    pub fn frame_generation_boost_stepped(&self) -> Option<crate::graphics::FrameGeneration> {
         #[cfg(feature = "dlss")]
         {
-            self.dlss_g.as_ref().is_some_and(|d| d.hybrid_dropped)
+            self.dlss_g.as_ref().and_then(|d| d.hybrid_step)
         }
         #[cfg(not(feature = "dlss"))]
-        false
+        None
     }
-    /// Frames shown per real one while NVIDIA DLSS Frame Generation runs (2 for x2), as its
-    /// driver last said; `None` while it doesn't.
-    pub fn dlss_g_presented(&self) -> Option<u32> {
+    /// Frames shown per present while NVIDIA DLSS Frame Generation runs (2.0 at x2 while it
+    /// shows all of its frames), counted present by present over the last second; `None`
+    /// while it doesn't run.
+    pub fn dlss_g_presented(&self) -> Option<f32> {
         #[cfg(feature = "dlss")]
         {
             self.dlss_g
                 .as_ref()
-                .map(|d| d.state.presented)
-                .filter(|&n| n > 1)
+                .filter(|d| d.wanted > 0)
+                .map(|d| d.shown_per_present())
+                .filter(|&n| n > 1.05)
         }
         #[cfg(not(feature = "dlss"))]
         None
@@ -6899,7 +6901,7 @@ impl Renderer {
     /// Frame generation: FSR 3.1's frame interpolation, NVIDIA DLSS Frame Generation (on a device
     /// opened for it at the start, `gfx/dlss_g.rs`) or off.
     pub fn set_frame_generation(&mut self, mode: crate::graphics::FrameGeneration) {
-        // DLSS x2 alone where the hybrid was dropped (`DlssG::choose`).
+        // A lower mode where the hybrid stepped down (`DlssG::choose`).
         #[cfg(feature = "dlss")]
         let mode = match &mut self.dlss_g {
             Some(dlss_g) => dlss_g.choose(mode),
@@ -8160,7 +8162,7 @@ impl Renderer {
             self.surface_unconfigured = false;
         }
         laps.lap("r_prepare");
-        // DLSS-G stopped making its frames under the experimental hybrid: DLSS x2 alone from here.
+        // DLSS-G could not keep its frames up under the experimental hybrid: the next lower mode.
         #[cfg(feature = "dlss")]
         if let Some(mode) = self.dlss_g.as_ref().and_then(|d| d.dropped_now()) {
             self.set_frame_generation(mode);

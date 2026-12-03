@@ -391,6 +391,37 @@ de un solo». Y: «no te limites a que mi pantalla va a 240».
 - **Rendimiento:** cada present del híbrido es un fotograma de DLSS-G (x10 = 5 por cada real) y eso cuesta GPU; los fps
   reales bajan y los de pantalla suben. Sin tope a los Hz. No se pudo medir aquí (no hay NVIDIA): lo dice F3 en su PC.
 
+## DLSS-G sin frenar el juego y el pasto de Eclipse (3 dic 2026, madrugada)
+
+El dueño (Nightly e12f92c, RTX 4070 Laptop, 1080p): «los presets del shader eclipse [...] solo el recomendado high
+funciona» y «los frames experimentales [...] me los baja a 30 40, el x2 nativo mio de nvidia me los baja a 140 150 [...]
+cuando se ve que me da 1k de fps me los baja de golpe a 300 [...] algo está mal que se te está escapando».
+
+- **Eclipse sin terreno en los presets con pasto** (HIGH_GRASS, ALTERNATE_HIGH_GRASS, VERY_HIGH, ULTRA: llevan
+  `SHADER_GRASS_SETTING`). Su `gbuffers_terrain` usa teselación (y geometría), que Horizon no tiene: el programa se
+  saltaba y el terreno salía con `gbuffers_textured_lit`. Eclipse trae su propio camino para cargadores sin teselación
+  detrás de `MC_OS_MAC_VK` (sus `shaders.properties` apagan `iext.tessellation/geometry.gbuffers_terrain` y su
+  `settings.glsl` hace `#undef SHADER_GRASS`). `read_properties` (`horizon-shaders/src/options.rs`) ahora, si un programa
+  se quedaría con teselación, relee las propiedades con esa macro; si así la apaga, la define también para los
+  programas (`NO_TESSELLATION_PATH`) y lo dice en el log. Comprobado con el zip real en los 11 presets: todos cargan su
+  `gbuffers_terrain` y los de pasto además su rayo de faro. Prueba: `a_tessellated_preset_takes_the_packs_path_without_tessellation`.
+- **Lo que se escapaba: DLSS-G bloqueaba nuestra cola de la GPU en cada present.** Streamline tiene
+  `DLSSGOptions::queueParallelismMode`; estaba en el valor por defecto (`eBlockPresentingClientQueue`): tras cada
+  present, la única cola de wgpu se queda parada hasta que DLSS-G termina su fotograma, así que el render del siguiente
+  no se solapa nunca con el de NVIDIA. En el híbrido eso pasa en cada present (x10 = 5 veces por fotograma real). Ahora
+  va `eBlockNoClientQueues` (solo Vulkan, como Horizon), y se cumple su regla: tras cada present, en el hilo que presenta,
+  se lee `inputsProcessingCompletionFence` (`after_present`) y el siguiente fotograma que reusa esas texturas espera ese
+  valor del semáforo de NVIDIA (`DlssG::begin`, `Session::wait_inputs`, `vkWaitSemaphores`, máx. 100 ms) antes de
+  dibujar en ellas. Si el dispositivo no tiene `vkWaitSemaphores`, sigue como antes (el log lo dice al empezar).
+- **El «1k» y el bajón de golpe a 300.** F3 multiplicaba por lo que DLSS-G dijo en una sola lectura por segundo (2),
+  aunque estuviera tirando la mayoría de sus fotogramas. Ahora se cuenta present a present (`PresentCounts`,
+  `shown_per_present`) y F3 da la media real («DLSS x1.6» si tira algunos). Y en vez de apagar lo experimental de golpe
+  cuando DLSS-G no alcanza (menos de 1,75 suyos por present 3 s seguidas), **baja un escalón**: x10 → x8 → x6 → x4 → DLSS
+  x2 solo (`FrameGeneration::hybrid_lower`, `watch_hybrid`). La fila lo muestra («x10 → x6») y F3 también.
+- Lo que no cambia: con la GPU ya al 100 %, cada present del híbrido sigue siendo un fotograma de DLSS-G (NVIDIA no deja
+  presentar sin generar mientras está encendido, y en una RTX 40 hace uno por present como mucho). Por eso los x8/x10
+  sobre DLSS x2 bajan los fps reales; ahora deberían bajar bastante menos y nunca mostrar números falsos.
+
 ## Siguiente paso
 
 1. Si el juego se le cierra al dueño, la tarjeta nueva dice el motivo: con eso (o «Copiar el informe») se arregla.

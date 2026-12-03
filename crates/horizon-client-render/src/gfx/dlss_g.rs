@@ -19,9 +19,10 @@
 //! VSync stays off while it runs (DLSS-G on Vulkan presents without it; `Renderer::set_present_mode`).
 
 use std::sync::{
-    Arc, Mutex,
-    atomic::{AtomicBool, Ordering},
+    Arc, Mutex, PoisonError,
+    atomic::{AtomicBool, AtomicU32, Ordering},
 };
+use std::time::Duration;
 
 use glam::{DMat4, DVec3, Mat4};
 use horizon_streamline as sl;
@@ -196,7 +197,49 @@ struct Slot {
     inputs: Option<([u32; 2], Kept, Kept)>,
     made: Vec<(Kept, Kept)>,
     hudless: Vec<Kept>,
+    /// When DLSS-G is through with the textures of the slot's last present (`after_present`):
+    /// with DLSS-G beside the game's queue (`DlssG::parallel`), the slot's next frame waits on it
+    /// before drawing into them (`DlssG::begin`).
+    fence: Arc<Mutex<Option<sl::InputsFence>>>,
 }
+
+/// What DLSS-G showed for each present (`sl::State::presented`: 2 when its frame went ahead of
+/// it, 1 when it dropped it), added up between two reads of its state (`hand_over_options`).
+#[derive(Default)]
+struct PresentCounts {
+    presents: AtomicU32,
+    shown: AtomicU32,
+}
+
+impl PresentCounts {
+    /// Frames shown per present since the last call; `None` without presents.
+    fn take(&self) -> Option<f32> {
+        let presents = self.presents.swap(0, Ordering::Relaxed);
+        let shown = self.shown.swap(0, Ordering::Relaxed);
+        (presents > 0).then(|| shown as f32 / presents as f32)
+    }
+}
+
+/// Right after a present, on the thread that made it (NVIDIA asks for it there): what DLSS-G
+/// showed for it, and when it is through with the present's tagged textures (`fence`).
+fn after_present(
+    session: &sl::Session,
+    counts: &PresentCounts,
+    fence: &Mutex<Option<sl::InputsFence>>,
+) {
+    let Ok(state) = session.state() else {
+        return;
+    };
+    counts.presents.fetch_add(1, Ordering::Relaxed);
+    counts.shown.fetch_add(state.presented, Ordering::Relaxed);
+    if let Some(f) = state.inputs_fence {
+        *fence.lock().unwrap_or_else(PoisonError::into_inner) = Some(f);
+    }
+}
+
+/// The longest a frame waits for DLSS-G to be through with its slot's textures: they're three
+/// frames old by then, so it is done long before; past this the frame draws anyway.
+const INPUTS_WAIT: Duration = Duration::from_millis(100);
 
 /// A tag that outlives the slot's borrow: the hybrid's, set on the present thread.
 struct OwnedTag {
@@ -262,6 +305,15 @@ pub struct Camera {
 /// DLSS-G on this renderer's device.
 pub struct DlssG {
     session: Arc<sl::Session>,
+    device: wgpu::Device,
+    /// DLSS-G's work runs beside the game's queue (`sl::Options::parallel`): without it, each
+    /// present holds the whole queue, the next frame's drawing included, until DLSS-G's frame is
+    /// made, once per present. The device must let the game wait on DLSS-G's fence.
+    parallel: bool,
+    /// What DLSS-G showed per present, counted on the thread that presented (`after_present`),
+    /// and the average over the last second (`hand_over_options`).
+    counts: Arc<PresentCounts>,
+    shown_measured: Option<f32>,
     /// The token of the frame being made, and the last marker it was given (`Marker as u32`).
     frame: Option<(sl::Frame, Option<u32>)>,
     index: u32,
@@ -301,17 +353,23 @@ pub struct DlssG {
     /// The mode the player chose last (`choose`).
     chosen: Option<crate::graphics::FrameGeneration>,
     /// Whether the hybrid ran since DLSS-G's state was last read, and how many reads in a row
-    /// found DLSS-G showing none of its frames meanwhile (`watch_hybrid`).
+    /// found DLSS-G dropping its frames meanwhile (`watch_hybrid`).
     hybrid_ran: bool,
     hybrid_idle: u32,
-    /// DLSS-G stopped making its frames under the hybrid, which is off since: DLSS x2 runs
-    /// alone until the player chooses a mode again.
-    pub hybrid_dropped: bool,
+    /// DLSS-G could not keep its frames up under the chosen hybrid: the lower mode it runs
+    /// instead (a lower boost, or DLSS x2 alone), until the player chooses a mode again.
+    pub hybrid_step: Option<crate::graphics::FrameGeneration>,
+    /// The mode `choose` gave last.
+    applied: Option<crate::graphics::FrameGeneration>,
 }
 
-/// Reads of DLSS-G's state (one a second) in a row without its frames under the hybrid before
-/// the hybrid is dropped.
+/// Reads of DLSS-G's state (one a second) in a row with DLSS-G dropping its frames under the
+/// hybrid before it steps down to the next lower boost.
 const HYBRID_IDLE_READS: u32 = 3;
+
+/// Frames DLSS-G shows per present, on average, below which it is dropping its frames under the
+/// hybrid (2 when it shows all of them).
+const HYBRID_KEPT: f32 = 1.75;
 
 impl DlssG {
     /// DLSS-G on `device`, when its instance was made through Streamline and the GPU can run it.
@@ -404,13 +462,23 @@ impl DlssG {
             mapped_at_creation: false,
         });
         let state = session.state().unwrap_or_default();
+        let parallel = sl::Session::can_wait_inputs(device);
         log::info!(
-            "Horizon renderer: DLSS Frame Generation ready (up to {} made frames per real one, x{})",
+            "Horizon renderer: DLSS Frame Generation ready (up to {} made frames per real one, x{}; {})",
             state.max_generated,
-            state.max_generated + 1
+            state.max_generated + 1,
+            if parallel {
+                "beside the game's queue"
+            } else {
+                "holding the game's queue: no vkWaitSemaphores"
+            }
         );
         Some(Self {
             session: Arc::new(session),
+            device: device.clone(),
+            parallel,
+            counts: Arc::default(),
+            shown_measured: None,
             frame: None,
             index: 0,
             wanted: 0,
@@ -436,7 +504,8 @@ impl DlssG {
             chosen: None,
             hybrid_ran: false,
             hybrid_idle: 0,
-            hybrid_dropped: false,
+            hybrid_step: None,
+            applied: None,
         })
     }
 
@@ -456,47 +525,67 @@ impl DlssG {
         }
     }
 
-    /// The player chose `mode`: the mode to run, DLSS x2 alone in a hybrid's place once DLSS-G
-    /// stopped making its frames under it (`watch_hybrid`). Another choice tries again.
+    /// The player chose `mode`: the mode to run, a lower one in a hybrid's place once DLSS-G
+    /// could not keep its frames up under it (`watch_hybrid`). Another choice tries again.
     pub fn choose(
         &mut self,
         mode: crate::graphics::FrameGeneration,
     ) -> crate::graphics::FrameGeneration {
         if self.chosen != Some(mode) {
             self.chosen = Some(mode);
-            self.hybrid_dropped = false;
+            self.hybrid_step = None;
             self.hybrid_idle = 0;
         }
-        match self.hybrid_dropped && mode.hybrid() {
-            true => crate::graphics::FrameGeneration::DlssX2,
-            false => mode,
-        }
+        let run = match self.hybrid_step {
+            Some(step) if mode.hybrid() => step,
+            _ => mode,
+        };
+        self.applied = Some(run);
+        run
     }
 
-    /// The mode chosen last, once the hybrid was dropped under it and isn't yet off: the
-    /// renderer applies it again (`choose` then gives DLSS x2).
+    /// The mode chosen last, once the hybrid stepped down under it and the renderer doesn't run
+    /// the lower mode yet: the renderer applies it again (`choose` then gives the lower one).
     pub fn dropped_now(&self) -> Option<crate::graphics::FrameGeneration> {
-        self.chosen.filter(|_| self.hybrid && self.hybrid_dropped)
+        self.chosen
+            .filter(|_| self.hybrid_step.is_some() && self.applied != self.hybrid_step)
     }
 
-    /// Under the hybrid, DLSS-G shows one frame of its own ahead of each present: when its
-    /// state says it showed none for `HYBRID_IDLE_READS` reads in a row, the hybrid is dropped
-    /// and DLSS x2 runs alone, as without Horizon's frames, never fewer than it.
+    /// Frames DLSS-G showed per present over the last second (2 at x2 while it shows all of
+    /// its frames), counted present by present; DLSS-G's last word before any present.
+    pub fn shown_per_present(&self) -> f32 {
+        self.shown_measured.unwrap_or(self.state.presented as f32)
+    }
+
+    /// Under the hybrid, DLSS-G shows one frame of its own ahead of each present. When it drops
+    /// them (`HYBRID_KEPT`) for `HYBRID_IDLE_READS` reads in a row (its presents come too close
+    /// or its pacing lags), the boost steps down one level (x10 to x8, x8 to x6, x6 to x4, x4 to
+    /// DLSS x2 alone), never below DLSS x2.
     fn watch_hybrid(&mut self) {
-        if !std::mem::take(&mut self.hybrid_ran) || self.state.presented > 1 {
+        if !std::mem::take(&mut self.hybrid_ran) || self.shown_per_present() >= HYBRID_KEPT {
             self.hybrid_idle = 0;
             return;
         }
         self.hybrid_idle += 1;
-        if self.hybrid_idle >= HYBRID_IDLE_READS && !self.hybrid_dropped {
-            self.hybrid_dropped = true;
-            log::warn!(
-                "Horizon renderer: DLSS Frame Generation showed none of its frames under the \
-                 experimental frame generation for {HYBRID_IDLE_READS} s ({}): that is off, \
-                 DLSS x2 runs alone",
-                self.state.problem().unwrap_or("no problem reported")
-            );
+        if self.hybrid_idle < HYBRID_IDLE_READS {
+            return;
         }
+        self.hybrid_idle = 0;
+        let Some(running) = self.applied.filter(|m| m.hybrid()) else {
+            return;
+        };
+        let lower = running.hybrid_lower();
+        self.hybrid_step = Some(lower);
+        log::warn!(
+            "Horizon renderer: DLSS Frame Generation showed {:.2} frames per present under the \
+             experimental {} for {HYBRID_IDLE_READS} s ({}): it runs at {} instead",
+            self.shown_per_present(),
+            running.label(),
+            self.state
+                .problem()
+                .unwrap_or("its frames came too close or late"),
+            lower.label(),
+        );
     }
 
     fn warn(&mut self, what: &'static str, e: String) {
@@ -549,6 +638,25 @@ impl DlssG {
         self.hudless_this_frame = 0;
         self.made_this_frame = 0;
         self.slot = (self.slot + 1) % SLOTS;
+        // Beside the game's queue, DLSS-G may still read this slot's textures from its last
+        // present: this frame draws into them once it is through (NVIDIA's rule for it).
+        if self.parallel {
+            let fence = self.slots[self.slot]
+                .fence
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .take();
+            if let Some(fence) = fence {
+                match sl::Session::wait_inputs(&self.device, fence, INPUTS_WAIT) {
+                    Ok(true) => {}
+                    Ok(false) => self.warn(
+                        "its inputs took long",
+                        format!("over {} ms", INPUTS_WAIT.as_millis()),
+                    ),
+                    Err(e) => self.warn("waiting for its inputs", e),
+                }
+            }
+        }
     }
 
     /// Depth and motion vectors from this frame's world `depth` (Horizon's, or a shader pack's
@@ -820,6 +928,8 @@ impl DlssG {
         self.hybrid_frames.clone_from(&frames);
         let session = Arc::clone(&self.session);
         let warned = Arc::clone(&self.present_warned);
+        let counts = Arc::clone(&self.counts);
+        let fence = Arc::clone(&self.slots[self.slot].fence);
         Some(Arc::new(move |k: usize, before: bool| {
             let Some(frame) = frames.get(k) else {
                 return;
@@ -840,6 +950,7 @@ impl DlssG {
                 let _ = session.marker(frame, sl::Marker::PresentStart);
             } else {
                 let _ = session.marker(frame, sl::Marker::PresentEnd);
+                after_present(&session, &counts, &fence);
             }
         }))
     }
@@ -858,7 +969,10 @@ impl DlssG {
         } else {
             0
         };
-        let options = sl::Options { generated };
+        let options = sl::Options {
+            generated,
+            parallel: self.parallel,
+        };
         if self.told != Some(options) {
             match self.session.set_options(options) {
                 Ok(()) => {
@@ -878,6 +992,7 @@ impl DlssG {
             self.read_at = Some(std::time::Instant::now());
             if let Ok(state) = self.session.state() {
                 self.state = state;
+                self.shown_measured = self.counts.take();
                 self.watch_hybrid();
             }
         }
@@ -981,6 +1096,9 @@ impl DlssG {
     /// The frame was presented: the next one gets its token, Reflex's sleep and its start.
     pub fn presented(&mut self) {
         self.mark(sl::Marker::PresentEnd);
+        if self.told.is_some_and(|o| o.generated > 0) {
+            after_present(&self.session, &self.counts, &self.slots[self.slot].fence);
+        }
         self.frame = None;
         self.token();
     }

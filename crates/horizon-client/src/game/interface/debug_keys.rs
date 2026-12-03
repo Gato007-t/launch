@@ -431,20 +431,32 @@ impl Game<'_> {
         let ours = renderer
             .and_then(|r| r.frame_generation_share())
             .map(|share| 1.0 + share);
+        // A multiplier as F3 says it: whole when it is ("x2"), with a decimal while DLSS-G drops
+        // some of its frames ("x1.6").
+        let times = |x: f32| {
+            if (x - x.round()).abs() < 0.05 {
+                format!("{}", x.round() as i32)
+            } else {
+                format!("{x:.1}")
+            }
+        };
         let generated = match (dlss_g, ours) {
-            // The experimental hybrid: DLSS x2 ahead of each of Horizon's presents.
+            // The experimental hybrid: DLSS-G's frames ahead of each of Horizon's presents, as
+            // many as it showed (counted present by present).
             (Some(dlss), Some(ours)) if ours >= 1.5 => {
-                let shown = dlss as f32 * ours;
+                let shown = dlss * ours;
                 format!(
-                    " ({} on screen, DLSS x{dlss} + Horizon x{} = x{} experimental)",
+                    " ({} on screen, DLSS x{} + Horizon x{} = x{} experimental)",
                     (self.fps * shown).round() as i32,
+                    times(dlss),
                     ours.round() as i32,
-                    shown.round() as i32
+                    times(shown)
                 )
             }
             (Some(shown), _) => format!(
-                " ({} on screen, DLSS x{shown})",
-                (self.fps * shown as f32).round() as i32
+                " ({} on screen, DLSS x{})",
+                (self.fps * shown).round() as i32,
+                times(shown)
             ),
             (None, Some(ours)) => {
                 // Above one made frame per real one: the experimental modes (x3 to x5).
@@ -458,10 +470,13 @@ impl Game<'_> {
             }
             (None, None) => String::new(),
         };
-        // DLSS-G stopped making its frames under the experimental mode: DLSS x2 runs alone.
-        let generated = match renderer.is_some_and(|r| r.frame_generation_boost_dropped()) {
-            true => format!("{generated} [experimental off: DLSS-G stopped under it]"),
-            false => generated,
+        // DLSS-G dropped its frames at the chosen boost: a lower one runs.
+        let generated = match renderer.and_then(|r| r.frame_generation_boost_stepped()) {
+            Some(runs) => format!(
+                "{generated} [experimental lowered to {}: DLSS-G dropped its frames]",
+                runs.label()
+            ),
+            None => generated,
         };
         d.priority(format!(
             "{} fps{generated} T: {}{present} @{refresh}Hz",

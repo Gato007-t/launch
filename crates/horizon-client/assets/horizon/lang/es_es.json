@@ -1079,7 +1079,7 @@
   "DLSS x10 (Experimental)": "DLSS x10 (Experimental)",
   "Experimental Frame Generation": "Generación de fotogramas experimental",
   "NVIDIA only: Horizon's own frames on top of FSR 3.1 or DLSS x2, which stays on.": "Solo NVIDIA: fotogramas propios de Horizon sobre FSR 3.1 o DLSS x2, que sigue activo.",
-  "NVIDIA's DLSS x2 stopped making its frames with the experimental ones, so they were turned off: DLSS x2 runs alone. Choose again to retry.": "El DLSS x2 de NVIDIA dejó de hacer sus fotogramas con los experimentales, así que se apagaron: funciona solo el DLSS x2. Vuelve a elegirlo para reintentar.",
+  "NVIDIA's DLSS x2 dropped its frames at this boost, so the next lower one runs (beside it). Choose again to retry.": "El DLSS x2 de NVIDIA tiraba sus fotogramas con este aumento, así que funciona el siguiente más bajo (al lado). Vuelve a elegirlo para reintentar.",
   "Over DLSS x2 once DLSS Frame Generation runs: see Frame Generation above.": "Sobre DLSS x2 en cuanto funcione DLSS Frame Generation: mira Generación de fotogramas, arriba.",
   "Runs on an NVIDIA GPU only.": "Solo funciona en una GPU NVIDIA.",
   "Only over FSR 3.1 or DLSS x2 in Frame Generation.": "Solo sobre FSR 3.1 o DLSS x2 en Generación de fotogramas."

@@ -1776,7 +1776,7 @@ fn located(pp: &Preprocessed, list: &[crate::preprocess::Diagnostic]) -> Vec<Str
 /// Iris's `iext.<stage>.<program> = false` (`stage`: `tessellation` or `geometry`): the pack's
 /// own switch for drawing the program without that stage, which Eclipse sets where a loader
 /// doesn't offer it.
-fn stage_off(properties: &Properties, folder: &str, stage: &str, name: &str) -> bool {
+pub(crate) fn stage_off(properties: &Properties, folder: &str, stage: &str, name: &str) -> bool {
     [
         format!("iext.{stage}.{folder}/{name}"),
         format!("iext.{stage}.{name}"),
