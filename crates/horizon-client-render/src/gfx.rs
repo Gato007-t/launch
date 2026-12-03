@@ -11875,9 +11875,13 @@ impl Renderer {
             let dlss_color = (self.dlss_on && self.dlss_status() == Some(true) && size != window)
                 .then(|| self.pack_dlss_color(size));
             // DLSS rebuilds the pack's smaller picture from sub-pixel jitter in its projection
-            // (`Dlss::pack_jitter`), as from TAA's in Horizon's own world.
+            // (`Dlss::pack_jitter`), as from TAA's in Horizon's own world. A pack with a TAA of
+            // its own (SEUS, Photon, BSL...) jitters already and hands DLSS that TAA's settled
+            // picture: a second jitter on top would move under its TAA, and DLSS would shift a
+            // picture that never moved, every frame (the flicker and blur), so it gets none.
             #[cfg(feature = "dlss")]
             let pack_jitter = match (&dlss_color, self.dlss.as_mut()) {
+                (Some(_), Some(dlss)) if post.jitters() => dlss.no_pack_jitter(),
                 (Some(_), Some(dlss)) => {
                     dlss.pack_jitter(size, window[0] as f32 / size[0].max(1) as f32)
                 }

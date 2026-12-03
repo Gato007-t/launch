@@ -700,6 +700,8 @@ pub struct PackPost {
     shadow_cache: ShadowCache,
     /// Immutable eligibility of the finalized shadow programs for temporal reuse.
     shadow_cache_eligible: bool,
+    /// The pack jitters its own projection for its TAA (`Post::jitters`).
+    jitters: bool,
     /// What draws terrain (`gbuffers_terrain` or its fallback), between `prepare` and `deferred`;
     /// when the pack draws terrain in two parts, solid terrain only (`gbuffers_terrain_solid` or
     /// its fallback).
@@ -2517,6 +2519,7 @@ impl PackPost {
     ) -> Result<(Self, Vec<Job>), Refused> {
         // What the pack's shaders need of its storage buffers, before its parts move out.
         let minimums = post.buffer_minimums();
+        let jitters = post.jitters();
         let features = device.features();
         let formats: [wgpu::TextureFormat; BUFFERS] = std::array::from_fn(|i| {
             let f = post.config.buffers[i].format;
@@ -3488,6 +3491,7 @@ impl PackPost {
             timing: None,
             center_depth: None,
             export_depth_since: None,
+            jitters,
             custom,
             atlas: world.atlas.as_ref().map(|a| a.0.clone()),
             material_maps: world.material_maps,
@@ -5449,14 +5453,21 @@ impl PackPost {
         hasher.finish()
     }
 
-    /// `depthtex0` as the pack left it this frame, in GL's rows and window depth (0 at the near
-    /// plane): frame generation follows the camera through it (`FrameGen::pack_depth`).
+    /// Whether the pack jitters its own projection for a TAA of its own (`Post::jitters`): its
+    /// picture comes out of that TAA, and DLSS adds no jitter to it.
+    #[cfg_attr(not(feature = "dlss"), allow(dead_code))]
+    pub fn jitters(&self) -> bool {
+        self.jitters
+    }
+
     /// Sub-pixel jitter for this frame's projection, in clip space (`gbufferProjection` and what
     /// it draws): NVIDIA DLSS rebuilds the pack's smaller picture from it (`Dlss::pack_jitter`).
     pub fn set_jitter(&mut self, jitter: [f32; 2]) {
         self.uniforms.jitter = jitter;
     }
 
+    /// `depthtex0` as the pack left it this frame, in GL's rows and window depth (0 at the near
+    /// plane): frame generation follows the camera through it (`FrameGen::pack_depth`).
     pub fn scene_depth(&self) -> Option<&wgpu::TextureView> {
         self.targets.as_ref().map(|t| &t.depth)
     }

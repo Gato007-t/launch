@@ -520,6 +520,12 @@ impl Dlss {
         self.pack_jitter
     }
 
+    /// Under a shader pack that jitters its own projection: no jitter of DLSS's (`pack_jitter`).
+    pub(super) fn no_pack_jitter(&mut self) -> [f32; 2] {
+        self.pack_jitter = [0.0; 2];
+        self.pack_jitter
+    }
+
     /// The shader pack's jitter this frame (`pack_jitter`), zero without one.
     pub(super) fn last_pack_jitter(&self) -> [f32; 2] {
         self.pack_jitter

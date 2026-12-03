@@ -21,6 +21,7 @@ mod condition;
 mod config;
 mod custom;
 mod discover;
+mod jitter;
 mod lang;
 mod macros;
 mod options;

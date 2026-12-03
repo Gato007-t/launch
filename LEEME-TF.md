@@ -341,6 +341,25 @@ un x8» y «el que sigue después de x8».
   perfil nunca casaba, así que «siguiente perfil» volvía al primero. Ahora toma la forma de la opción y, si no está,
   el número más cercano (`screens.rs`, `listed_value`).
 
+## SEUS (y los demás con TAA propio) parpadeaban con DLSS (3 dic 2026)
+
+El dueño: «los seus te dije que van mierda no es por rendimiento, es visualmente parpadea y toda la mierda».
+
+- Sin DLSS, SEUS PTGI se asienta bien: exportado a 60 fps fijos (`horizon-ctl export`), la imagen queda quieta (de un
+  fotograma al siguiente cambia ~1,4 de 255 de media). El parpadeo en lavapipe era de los pocos fps: el TAA de SEUS pesa
+  el fotograma nuevo según `frameTime`. La cadena del pack (ping-pong de buffers, `colortex6` sin borrar) está bien.
+- Con DLSS: SEUS (y casi todos: Photon, BSL, Complementary, Bliss, Kappa, Nostalgia, Solas, Sildur's, MakeUp,
+  Eclipse, SDV) ya meten su propio jitter en el vertex del terreno para su TAA. Encima le poníamos el jitter de DLSS
+  (`Dlss::pack_jitter`) en `gbufferProjection`. Dos jitter: el TAA del pack reproyectaba su historia con el nuestro
+  de por medio, y DLSS recibía la imagen ya asentada del TAA diciéndole que estaba movida medio píxel, así que la
+  movía cada fotograma (parpadeo y emborronado; lo de Eclipse también).
+- Ahora `Post::jitters` (`horizon-shaders/src/jitter.rs`) mira si el vertex de los programas del mundo lee
+  `frameCounter`, directo o por un uniform del pack que sale de él (`framemod8`, `frameMod`, `taa_offset` por
+  variables, `Custom::following`). Solo cuenta lo que el shader usa de verdad (naga `compact`: el front de GLSL hace una
+  expresión por cada miembro del bloque aunque no se lea). Si el pack se mueve solo, DLSS no añade jitter
+  (`Dlss::no_pack_jitter`). Los 19 packs del scratchpad: sí todos menos los vacíos (`real_packs_read` lo imprime).
+- No probado con NVIDIA aquí: si con DLSS apagado SEUS aún parpadea al dueño, es otra cosa (que lo diga).
+
 ## Siguiente paso
 
 1. Si el juego se le cierra al dueño, la tarjeta nueva dice el motivo: con eso (o «Copiar el informe») se arregla.
