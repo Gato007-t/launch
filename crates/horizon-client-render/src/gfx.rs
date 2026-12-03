@@ -4638,6 +4638,7 @@ impl Renderer {
         #[cfg(feature = "dlss")]
         let dlss_g_state = dlss_g::DlssG::new(&device, &adapter).map(|mut d| {
             d.wanted = settings.frame_generation.dlss_generated();
+            d.hybrid = settings.frame_generation.hybrid();
             d
         });
         Ok(Self {
@@ -6887,7 +6888,9 @@ impl Renderer {
     /// opened for it at the start, `gfx/dlss_g.rs`) or off.
     pub fn set_frame_generation(&mut self, mode: crate::graphics::FrameGeneration) {
         // Horizon's own: FSR 3.1's x2, or its experimental x3 to x5 on an NVIDIA GPU (x2 on
-        // another, where the setting can't be picked: one saved from an NVIDIA one).
+        // another, where the setting can't be picked: one saved from an NVIDIA one). The
+        // hybrid's 2 to 5 run under DLSS x2, which makes one more ahead of each; without DLSS-G
+        // they run alone.
         // `HORIZON_FRAMEGEN_ANY_GPU`: the experimental modes on any GPU, for testing them.
         let any_gpu = std::env::var_os("HORIZON_FRAMEGEN_ANY_GPU").is_some();
         let frames = mode.horizon_frames().map(|n| {
@@ -6906,6 +6909,8 @@ impl Renderer {
         #[cfg(feature = "dlss")]
         if let Some(dlss_g) = &mut self.dlss_g {
             dlss_g.wanted = mode.dlss_generated();
+            // The hybrid's DLSS x2 over Horizon's frames, while those run.
+            dlss_g.hybrid = mode.hybrid() && fsr;
         }
     }
     /// NVIDIA DLSS Frame Generation on this renderer: `None` in a build without it.
@@ -12209,11 +12214,23 @@ impl Renderer {
             hand_view_proj,
         };
         // DLSS Frame Generation's inputs, before the hand and HUD: depth and motion vectors from
-        // the world's depth (a shader pack's own), the world as shown, and the camera.
+        // the world's depth (a shader pack's own), the world as shown, and the camera. In the
+        // experimental hybrid, Horizon's made frames are presents too, each with DLSS-G's frame
+        // ahead of it: the present thread marks them (`dlss_g_hook`).
+        #[cfg_attr(not(feature = "dlss"), allow(unused_mut))]
+        let mut dlss_g_hook: Option<frame_gen::PresentHook> = None;
+        #[cfg_attr(not(feature = "dlss"), allow(unused_mut, unused_variables))]
+        let mut dlss_g_hybrid = false;
         #[cfg(feature = "dlss")]
         if self.surface.is_some()
             && let Some(dlss_g) = &mut self.dlss_g
         {
+            dlss_g_hybrid = dlss_g.hybrid && fg && dlss_g_frame && !frame_gen::generated_only();
+            // Presents between this real frame and the one before: Horizon's made ones, then it.
+            let made = match dlss_g_hybrid && fg_made {
+                true => 1 + self.frame_gen.extra_count(),
+                false => 0,
+            };
             let view = views.primary();
             // A shader pack drew with DLSS's jitter of its own (`Dlss::pack_jitter`).
             let pack_jitter = match &self.dlss {
@@ -12257,6 +12274,7 @@ impl Renderer {
                             depth,
                             pack,
                             &camera,
+                            made,
                         );
                     }
                     None => dlss_g.skipped(),
@@ -12268,7 +12286,11 @@ impl Renderer {
             } else {
                 dlss_g.skipped();
             }
-            dlss_g.hand_over(&camera);
+            if dlss_g_hybrid {
+                dlss_g_hook = dlss_g.hand_over_hybrid(made);
+            } else {
+                dlss_g.hand_over(&camera);
+            }
         }
         let readback =
             self.draw_overlay(&mut encoder, frame, &view_target, &target_texture, &overlay);
@@ -12586,7 +12608,12 @@ impl Renderer {
                 self.configure_surface();
             }
         } else if let Some((real, generated)) = fg_frames {
-            self.present_generated(real, generated, fg_made);
+            self.present_generated(real, generated, fg_made, dlss_g_hook);
+            // The hybrid: the present thread marks this frame's presents; the next frame starts.
+            #[cfg(feature = "dlss")]
+            if dlss_g_hybrid && let Some(dlss_g) = &mut self.dlss_g {
+                dlss_g.handed_over();
+            }
         }
         if self.surface.is_none() {
             // No swapchain paces offscreen frames: keep two on the GPU at most.

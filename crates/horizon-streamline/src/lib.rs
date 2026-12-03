@@ -342,6 +342,7 @@ pub enum Marker {
 }
 
 /// A frame's token: what its constants, tags and markers belong to.
+#[derive(Clone)]
 pub struct Frame {
     token: *mut abi::FrameToken,
     pub index: u32,

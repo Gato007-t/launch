@@ -734,8 +734,23 @@ fn description(
     text: &'static str,
 ) -> &'static str {
     match (item, setup(s, out)) {
-        // Horizon's experimental multi-frame generation.
-        (Item::Horizon(H::FrameGeneration), _) if s.horizon.frame_generation.experimental() => {
+        // The experimental hybrid while DLSS Frame Generation runs: Horizon's frames and DLSS's.
+        (Item::Horizon(H::FrameGeneration), _)
+            if s.horizon.frame_generation.hybrid()
+                && out.nvidia
+                && matches!(
+                    out.dlss_g,
+                    Some(crate::gfx::FrameGenerationReport::Running { problem: None, .. })
+                ) =>
+        {
+            "Experimental: Horizon makes frames between the real ones and DLSS x2 one more \
+             ahead of each. Best above 60 real fps."
+        }
+        // Horizon's experimental multi-frame generation (the hybrid's without DLSS-G: below).
+        (Item::Horizon(H::FrameGeneration), _)
+            if s.horizon.frame_generation.experimental()
+                && (!s.horizon.frame_generation.hybrid() || !out.nvidia) =>
+        {
             if out.nvidia {
                 "Experimental: Horizon makes the extra frames itself on your NVIDIA GPU, several \
                  between real ones. Best above 60 real fps."
@@ -1241,7 +1256,7 @@ impl H {
                 )
             }
             // Once DLSS Frame Generation runs, only the multipliers this GPU makes (x2 on an
-            // RTX 40).
+            // RTX 40, and the hybrid's on it).
             H::FrameGeneration => {
                 let choices: Vec<FrameGeneration> = FrameGeneration::ALL
                     .into_iter()

@@ -17,6 +17,9 @@ mod hdr_tests;
 mod interpolation;
 pub(in crate::gfx) mod motion;
 mod optical_flow;
+// The experimental hybrid's made frames' depth and motion, for DLSS-G (`dlss_g.rs`).
+#[cfg_attr(not(feature = "dlss"), allow(dead_code))]
+pub(in crate::gfx) mod present_inputs;
 
 use glam::{DMat4, DVec3, Mat4};
 use std::{
@@ -654,6 +657,12 @@ impl FrameGen {
         self.extra.clone()
     }
 
+    /// How many `extra_frames` there are this frame (the hybrid's presents, `gfx/dlss_g.rs`).
+    #[cfg_attr(not(feature = "dlss"), allow(dead_code))]
+    pub fn extra_count(&self) -> usize {
+        self.extra.len()
+    }
+
     /// Draw the made frame `k` (0 is the first, `generate`'s) onto `screen`.
     pub fn show_made(
         &self,
@@ -676,7 +685,13 @@ impl FrameGen {
 
     /// Hand this frame's pair to the present thread, after the frame's submission: the
     /// made frame (when `made`) goes first.
-    pub fn present(&mut self, real: wgpu::Texture, generated: wgpu::Texture, made: bool) {
+    pub fn present(
+        &mut self,
+        real: wgpu::Texture,
+        generated: wgpu::Texture,
+        made: bool,
+        hook: Option<PresentHook>,
+    ) {
         let now = Instant::now();
         if let Some(last) = self.last {
             // A real frame's time, smoothed: the made frame shows for half of it.
@@ -702,6 +717,7 @@ impl FrameGen {
                 real: generated,
                 spare,
                 interval: self.interval,
+                hook: None,
             }
         } else if made {
             let mut made = vec![generated];
@@ -711,6 +727,7 @@ impl FrameGen {
                 real,
                 spare: Vec::new(),
                 interval: self.interval,
+                hook,
             }
         } else {
             let mut spare = extra;
@@ -720,6 +737,7 @@ impl FrameGen {
                 real,
                 spare,
                 interval: self.interval,
+                hook,
             }
         };
         let _ = send.send(group);
@@ -780,6 +798,10 @@ impl super::Renderer {
             camera,
             peak,
         );
+        // The hybrid: DLSS-G's HUD-less colour for the made frame's present.
+        if made && peak.is_none() {
+            self.dlss_g_hudless(encoder, made_onto.1);
+        }
         // With HDR output, a reset's world too under the debug view, which shows `generated`.
         if made || peak.is_some() && generated_only() {
             self.draw_overlay(encoder, frame, made_onto.0, made_onto.1, overlay);
@@ -801,6 +823,9 @@ impl super::Renderer {
                 };
                 self.frame_gen
                     .show_made(encoder, &self.world_post, onto_view, i + 1);
+                if peak.is_none() {
+                    self.dlss_g_hudless(encoder, onto);
+                }
                 self.draw_overlay(encoder, frame, onto_view, onto, overlay);
                 if let Some(hdr) = &self.hdr {
                     hdr.present_staged(&mut self.uploads, encoder, &extra, None);
@@ -815,6 +840,22 @@ impl super::Renderer {
         made
     }
 
+    /// The experimental hybrid (`dlss_g::DlssG::hand_over_hybrid`): a made frame's world before
+    /// its hand and HUD (`made`, at the screen's size) for DLSS Frame Generation, in the order
+    /// the frames are presented; the real frame's follows, after `draw_generated`.
+    fn dlss_g_hudless(&mut self, encoder: &mut wgpu::CommandEncoder, made: &wgpu::Texture) {
+        #[cfg(feature = "dlss")]
+        if self.surface.is_some()
+            && !generated_only()
+            && let Some(dlss_g) = &mut self.dlss_g
+            && dlss_g.hybrid
+        {
+            dlss_g.hudless(&self.device, encoder, made);
+        }
+        #[cfg(not(feature = "dlss"))]
+        let _ = (encoder, made);
+    }
+
     /// Hands this frame's pair to the present thread (`FrameGen::present`); once it has
     /// presented, HDR output has shown a frame (`hdr_start`).
     pub(super) fn present_generated(
@@ -822,8 +863,9 @@ impl super::Renderer {
         real: wgpu::Texture,
         generated: wgpu::Texture,
         made: bool,
+        hook: Option<PresentHook>,
     ) {
-        self.frame_gen.present(real, generated, made);
+        self.frame_gen.present(real, generated, made, hook);
         if self.frame_gen.shown() {
             self.drop_hdr_marker();
         }
@@ -851,6 +893,11 @@ fn frame(device: &wgpu::Device, config: &wgpu::SurfaceConfiguration) -> wgpu::Te
     })
 }
 
+/// What the present thread runs right before (`true`) and after (`false`) presenting the frame
+/// `k` of a group (its made frames from 0, then the real one): DLSS Frame Generation's latency
+/// markers in the hybrid mode (`dlss_g::DlssG::hand_over_hybrid`).
+pub type PresentHook = Arc<dyn Fn(usize, bool) + Send + Sync>;
+
 /// One real frame's frames for the present thread: the `made` ones and then the `real` one,
 /// spread evenly over an `interval` (the first now); `spare` goes straight back.
 struct Group {
@@ -858,6 +905,7 @@ struct Group {
     real: wgpu::Texture,
     spare: Vec<wgpu::Texture>,
     interval: Duration,
+    hook: Option<PresentHook>,
 }
 
 /// Waits until `due`: a sleep to a millisecond before, then a spin, so that the made frames
@@ -924,7 +972,7 @@ impl Presenter {
         let thread = thread::Builder::new()
             .name("Frame generation present".into())
             .spawn(move || {
-                let show = |texture: &wgpu::Texture| {
+                let show = |texture: &wgpu::Texture, hook: Option<(&PresentHook, usize)>| {
                     if failed_here.load(Ordering::Relaxed) {
                         return;
                     }
@@ -955,22 +1003,29 @@ impl Presenter {
                     if notify_before_present(vsync) {
                         window.pre_present_notify();
                     }
+                    if let Some((hook, k)) = hook {
+                        hook(k, true);
+                    }
                     queue.present(target);
+                    if let Some((hook, k)) = hook {
+                        hook(k, false);
+                    }
                     shown_here.store(true, Ordering::Relaxed);
                 };
                 while let Ok(group) = receive.recv() {
                     // The made frames and the real one, a share of the interval apart each.
                     let shown = group.made.len() as u32 + 1;
+                    let hook = group.hook.as_ref();
                     let start = Instant::now();
                     for (k, made) in group.made.into_iter().enumerate() {
                         wait_until(start + group.interval * k as u32 / shown);
-                        show(&made);
+                        show(&made, hook.map(|h| (h, k)));
                         let _ = give.send(made);
                     }
                     if shown > 1 {
                         wait_until(start + group.interval * (shown - 1) / shown);
                     }
-                    show(&group.real);
+                    show(&group.real, hook.map(|h| (h, shown as usize - 1)));
                     let _ = give.send(group.real);
                     for spare in group.spare {
                         let _ = give.send(spare);

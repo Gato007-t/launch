@@ -378,19 +378,6 @@ impl Interpolation {
         }
     }
 
-    /// The frame halfway between the previous dispatch's `color` and this one's, into
-    /// `output`. Keeps what it needs of this frame for the next dispatch.
-    #[cfg(test)]
-    pub fn dispatch(
-        &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        encoder: &mut wgpu::CommandEncoder,
-        inputs: &Inputs,
-    ) {
-        self.dispatch_times(device, queue, encoder, inputs, &[0.5], &mut |_, _| {});
-    }
-
     /// The frames at `times` (between the previous dispatch's `color`, 0, and this one's, 1;
     /// at most [`MAX_MADE`]) one after another into `output`: after each, `made` runs with its
     /// index, to take it from there before the next one overwrites it. What doesn't depend on

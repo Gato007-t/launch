@@ -309,6 +309,33 @@ que vaya hermoso el juego sin tirones [...] que de verdad se inyecten».
   el x2 de FSR; `HORIZON_FRAMEGEN_ANY_GPU=1` lo deja probar en cualquiera). `horizon-ctl stats` da
   `frame_generation_shown_per_real` (aquí: 4,0 con x4, 2,0 con x2). F3: «(N on screen, x4 experimental)».
 
+## Híbrido: DLSS x2 de NVIDIA + fotogramas de Horizon a la vez, x4 a x10 (3 dic 2026)
+
+El dueño: «que de base mi frame gen x2 y al mismo tiempo inyectar más con nuestro motor experimental [...] le mandamos
+frame real, nvidia regresa el suyo y le inyectamos el extra nuestro motor [...] un trabajo impecable». Luego: «Agrega
+un x8» y «el que sigue después de x8».
+
+- Cómo: Horizon presenta 2 a 5 fotogramas por cada real (sus hechos y el real), cada uno es un present para DLSS-G con
+  su propio token de Streamline, y DLSS-G hace uno suyo antes de cada present. Total = 2 × presents: `DLSS x4/x6/x8/x10
+  (Experimental)` (`dlss-boost-x4..x10`, `FrameGeneration::hybrid`). Siempre par: un x5 haría que DLSS se saltara uno
+  de vez en cuando (tirones). Los x3/x4/x5 sin NVIDIA-G se quedan para quien no tiene una RTX 40.
+- `dlss_g.rs`, `hand_over_hybrid`: un token por present (el del principio del frame para el primero, Reflex duerme una
+  vez por frame real), cada uno con su cámara a (k+1)/n del camino entre el frame anterior y este (`present_camera`:
+  posición en línea, giro por el arco corto), sus constantes, su profundidad, sus vectores y su color sin HUD. El hilo
+  de presentación de `frame_gen.rs` pone `PresentStart`/`PresentEnd` de cada token alrededor de su present
+  (`PresentHook`); `RenderSubmitEnd` de todos tras el submit; el siguiente frame toma token al entregar (`handed_over`).
+  Tres juegos de texturas (`SLOTS`) porque el hilo presenta hasta dos frames por detrás del que se dibuja.
+- Profundidad y vectores propios de cada fotograma hecho (`frame_gen/present_inputs.rs`): la profundidad del real se
+  reproyecta a la cámara de ese present (gana el más cercano; un hueco con los dos lados llenos es la superficie, uno
+  junto a un borde es el fondo, lo más lejano a 16 px), sin el jitter, y el vector va al present anterior. El del real
+  va desde el último hecho. Exacto para el mundo; los mobs que se mueven solos llevan el de la cámara (como en el x2
+  normal) y los sigue el flujo óptico de NVIDIA. Prueba en GPU: `a_made_frame_gets_its_own_depth_and_motion` (caja
+  delante de una pared, la cámara de lado: cada cosa su profundidad y su movimiento, y el hueco que deja la caja es
+  pared). `the_hybrid_s_presents_add_up_to_the_real_frame_s_motion`: los pasos encadenados dan el del frame real.
+- Sin DLSS-G corriendo (otra GPU, sin Streamline) el híbrido corre solo con los fotogramas de Horizon. F3:
+  «(N on screen, DLSS x2 + Horizon xM = xT experimental)»; `frame_generation_shown_per_real` multiplica los dos.
+- No probado aquí con NVIDIA (no hay en el contenedor): lo prueba el dueño en su 4070.
+
 - **Perfiles de shaders (Eclipse se quedaba en «Personalizado»)**: sus perfiles escriben `SCALE_FACTOR=0.7` donde la
   opción lista `0.70` (y `shadowMapResolution:3172`, que no lista): se comparaba como texto, el valor se tiraba y el
   perfil nunca casaba, así que «siguiente perfil» volvía al primero. Ahora toma la forma de la opción y, si no está,

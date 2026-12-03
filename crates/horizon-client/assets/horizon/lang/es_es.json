@@ -1072,5 +1072,10 @@
   "x4 (Experimental)": "x4 (Experimental)",
   "x5 (Experimental)": "x5 (Experimental)",
   "Experimental: Horizon makes the extra frames itself on your NVIDIA GPU, several between real ones. Best above 60 real fps.": "Experimental: Horizon hace los fotogramas extra en tu GPU NVIDIA, varios entre cada dos reales. Va mejor por encima de 60 fps reales.",
-  "The experimental modes run on an NVIDIA GPU only: FSR 3.1's x2 runs meanwhile.": "Los modos experimentales solo van en una GPU NVIDIA: mientras, funciona el x2 de FSR 3.1."
+  "The experimental modes run on an NVIDIA GPU only: FSR 3.1's x2 runs meanwhile.": "Los modos experimentales solo van en una GPU NVIDIA: mientras, funciona el x2 de FSR 3.1.",
+  "DLSS x4 (Experimental)": "DLSS x4 (Experimental)",
+  "DLSS x6 (Experimental)": "DLSS x6 (Experimental)",
+  "DLSS x8 (Experimental)": "DLSS x8 (Experimental)",
+  "Experimental: Horizon makes frames between the real ones and DLSS x2 one more ahead of each. Best above 60 real fps.": "Experimental: Horizon hace fotogramas entre los reales y DLSS x2 uno más antes de cada uno. Va mejor por encima de 60 fps reales.",
+  "DLSS x10 (Experimental)": "DLSS x10 (Experimental)"
 }

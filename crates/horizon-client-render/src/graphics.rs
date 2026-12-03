@@ -404,14 +404,26 @@ pub enum FrameGeneration {
     BoostX3,
     BoostX4,
     BoostX5,
+    /// The experimental hybrid, on a GeForce RTX 40 or 50: Horizon's frame generation shows 2 to
+    /// 5 frames per real one (`horizon_frames`) and DLSS x2 makes one more ahead of each of them,
+    /// 4 to 10 in all (`gfx/dlss_g.rs`, `DlssG::hand_over_hybrid`). DLSS makes one frame per
+    /// present, so the total is always even: an x5 would have it skip one now and then.
+    DlssBoostX4,
+    DlssBoostX6,
+    DlssBoostX8,
+    DlssBoostX10,
 }
 impl FrameGeneration {
-    pub const ALL: [FrameGeneration; 8] = [
+    pub const ALL: [FrameGeneration; 12] = [
         FrameGeneration::Off,
         FrameGeneration::Fsr31,
         FrameGeneration::DlssX2,
         FrameGeneration::DlssX3,
         FrameGeneration::DlssX4,
+        FrameGeneration::DlssBoostX4,
+        FrameGeneration::DlssBoostX6,
+        FrameGeneration::DlssBoostX8,
+        FrameGeneration::DlssBoostX10,
         FrameGeneration::BoostX3,
         FrameGeneration::BoostX4,
         FrameGeneration::BoostX5,
@@ -426,6 +438,10 @@ impl FrameGeneration {
             FrameGeneration::BoostX3 => "boost-x3",
             FrameGeneration::BoostX4 => "boost-x4",
             FrameGeneration::BoostX5 => "boost-x5",
+            FrameGeneration::DlssBoostX4 => "dlss-boost-x4",
+            FrameGeneration::DlssBoostX6 => "dlss-boost-x6",
+            FrameGeneration::DlssBoostX8 => "dlss-boost-x8",
+            FrameGeneration::DlssBoostX10 => "dlss-boost-x10",
         }
     }
     pub fn label(self) -> &'static str {
@@ -438,13 +454,21 @@ impl FrameGeneration {
             FrameGeneration::BoostX3 => "x3 (Experimental)",
             FrameGeneration::BoostX4 => "x4 (Experimental)",
             FrameGeneration::BoostX5 => "x5 (Experimental)",
+            FrameGeneration::DlssBoostX4 => "DLSS x4 (Experimental)",
+            FrameGeneration::DlssBoostX6 => "DLSS x6 (Experimental)",
+            FrameGeneration::DlssBoostX8 => "DLSS x8 (Experimental)",
+            FrameGeneration::DlssBoostX10 => "DLSS x10 (Experimental)",
         }
     }
     /// Frames shown per real one by Horizon's own frame generation (`gfx/frame_gen.rs`): 2 for
-    /// FSR 3.1, 3 to 5 for the experimental ones; `None` for off and DLSS.
+    /// FSR 3.1, 3 to 5 for the experimental ones, 2 to 5 under the hybrid's DLSS x2; `None` for
+    /// off and DLSS alone.
     pub fn horizon_frames(self) -> Option<u32> {
         match self {
-            FrameGeneration::Fsr31 => Some(2),
+            FrameGeneration::Fsr31 | FrameGeneration::DlssBoostX4 => Some(2),
+            FrameGeneration::DlssBoostX6 => Some(3),
+            FrameGeneration::DlssBoostX8 => Some(4),
+            FrameGeneration::DlssBoostX10 => Some(5),
             FrameGeneration::BoostX3 => Some(3),
             FrameGeneration::BoostX4 => Some(4),
             FrameGeneration::BoostX5 => Some(5),
@@ -455,13 +479,27 @@ impl FrameGeneration {
     pub fn experimental(self) -> bool {
         matches!(
             self,
-            FrameGeneration::BoostX3 | FrameGeneration::BoostX4 | FrameGeneration::BoostX5
+            FrameGeneration::BoostX3
+                | FrameGeneration::BoostX4
+                | FrameGeneration::BoostX5
+                | FrameGeneration::DlssBoostX4
+                | FrameGeneration::DlssBoostX6
+                | FrameGeneration::DlssBoostX8
+                | FrameGeneration::DlssBoostX10
         )
+    }
+    /// The experimental hybrid: Horizon's frames and DLSS x2's together.
+    pub fn hybrid(self) -> bool {
+        self.horizon_frames().is_some() && self.dlss_generated() > 0
     }
     /// Frames NVIDIA DLSS Frame Generation makes per real one in this mode: 0 outside DLSS.
     pub fn dlss_generated(self) -> u32 {
         match self {
-            FrameGeneration::DlssX2 => 1,
+            FrameGeneration::DlssX2
+            | FrameGeneration::DlssBoostX4
+            | FrameGeneration::DlssBoostX6
+            | FrameGeneration::DlssBoostX8
+            | FrameGeneration::DlssBoostX10 => 1,
             FrameGeneration::DlssX3 => 2,
             FrameGeneration::DlssX4 => 3,
             _ => 0,

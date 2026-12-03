@@ -423,32 +423,40 @@ impl Game<'_> {
             debug_overlay::refresh_rate_label(f64::from(mhz) / 1000.0)
         });
         // Horizon: with frame generation running, the frames reaching the screen too (NVIDIA's
-        // driver says how many it shows per real one).
-        let dlss_g = self.renderer.as_ref().and_then(|r| r.dlss_g_presented());
-        let generated = match dlss_g {
-            // The first number is the frames the game makes (what input and the world run at),
-            // this one what reaches the screen with the made ones between them.
-            Some(shown) => format!(
+        // driver says how many it shows per present; Horizon's own share is measured). The first
+        // number is the frames the game makes (what input and the world run at), this one what
+        // reaches the screen with the made ones between them.
+        let renderer = self.renderer.as_ref();
+        let dlss_g = renderer.and_then(|r| r.dlss_g_presented());
+        let ours = renderer
+            .and_then(|r| r.frame_generation_share())
+            .map(|share| 1.0 + share);
+        let generated = match (dlss_g, ours) {
+            // The experimental hybrid: DLSS x2 ahead of each of Horizon's presents.
+            (Some(dlss), Some(ours)) if ours >= 1.5 => {
+                let shown = dlss as f32 * ours;
+                format!(
+                    " ({} on screen, DLSS x{dlss} + Horizon x{} = x{} experimental)",
+                    (self.fps * shown).round() as i32,
+                    ours.round() as i32,
+                    shown.round() as i32
+                )
+            }
+            (Some(shown), _) => format!(
                 " ({} on screen, DLSS x{shown})",
                 (self.fps * shown as f32).round() as i32
             ),
-            None => self
-                .renderer
-                .as_ref()
-                .and_then(|r| r.frame_generation_share())
-                .map_or(String::new(), |share| {
-                    // Above one made frame per real one: the experimental modes (x3 to x5).
-                    let shown = (1.0 + share).round() as i32;
-                    let name = if shown >= 3 {
-                        format!("x{shown} experimental")
-                    } else {
-                        "FSR 3.1".to_string()
-                    };
-                    format!(
-                        " ({} on screen, {name})",
-                        (self.fps * (1.0 + share)).round() as i32
-                    )
-                }),
+            (None, Some(ours)) => {
+                // Above one made frame per real one: the experimental modes (x3 to x5).
+                let shown = ours.round() as i32;
+                let name = if shown >= 3 {
+                    format!("x{shown} experimental")
+                } else {
+                    "FSR 3.1".to_string()
+                };
+                format!(" ({} on screen, {name})", (self.fps * ours).round() as i32)
+            }
+            (None, None) => String::new(),
         };
         d.priority(format!(
             "{} fps{generated} T: {}{present} @{refresh}Hz",
