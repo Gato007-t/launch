@@ -47,8 +47,22 @@ struct Params {
     tan_half_fov: f32,
     // A mip level's size, for the pyramid passes.
     level_size: vec2<i32>,
-    _pad: vec2<u32>,
+    // The made frame's time between the previous frame (0) and this one (1): FSR's 0.5, or
+    // 1/3, 2/3... when several frames are made between two real ones (Horizon's).
+    t: f32,
+    _pad: u32,
 };
+
+// The vector fields keep FSR's half vectors (the made frame's pixel to the previous frame's at
+// t = 0.5); at another time its pixel is 2t of the full vector from the previous frame's and
+// 2(1 - t) from this one's. At 0.5 both are the half vector, as in FSR.
+fn to_previous(half_mv: vec2<f32>) -> vec2<f32> {
+    return half_mv * (2.0 * params.t);
+}
+
+fn to_current(half_mv: vec2<f32>) -> vec2<f32> {
+    return half_mv * (2.0 * (1.0 - params.t));
+}
 
 @group(0) @binding(0) var<uniform> params: Params;
 @group(0) @binding(1) var linear_clamp: sampler;
@@ -282,8 +296,8 @@ fn load_inpainted_game_field_mv(uv: vec2<f32>) -> VectorFieldEntry {
         e.low_priority = v.w;
         e.in_painted = true;
     }
-    e.neg_outside = !is_uv_inside(uv - e.motion_vector);
-    e.pos_outside = !is_uv_inside(uv + e.motion_vector);
+    e.neg_outside = !is_uv_inside(uv - to_current(e.motion_vector));
+    e.pos_outside = !is_uv_inside(uv + to_previous(e.motion_vector));
     e.velocity = length(e.motion_vector);
     return e;
 }
@@ -310,8 +324,8 @@ fn sample_optical_flow_field(uv: vec2<f32>) -> VectorFieldEntry {
         e.high_priority /= weight_sum;
         e.low_priority /= weight_sum;
     }
-    e.neg_outside = !is_uv_inside(uv - e.motion_vector);
-    e.pos_outside = !is_uv_inside(uv + e.motion_vector);
+    e.neg_outside = !is_uv_inside(uv - to_current(e.motion_vector));
+    e.pos_outside = !is_uv_inside(uv + to_previous(e.motion_vector));
     e.velocity = length(e.motion_vector);
     return e;
 }
@@ -399,7 +413,7 @@ fn reconstruct_previous_depth_pass(@builtin(global_invocation_id) gid: vec3<u32>
     if !is_on_screen(p, params.render_size) {
         return;
     }
-    let mv = textureLoad(dilated_mv, p, 0).xy * 0.5;
+    let mv = textureLoad(dilated_mv, p, 0).xy * (1.0 - params.t);
     let depth = textureLoad(dilated_depth, p, 0).x;
     let uv = (vec2<f32>(p) + 0.5) / vec2<f32>(params.render_size);
     let b = bilinear(uv + mv, params.render_size);
@@ -436,7 +450,7 @@ fn game_motion_vector_field_pass(@builtin(global_invocation_id) gid: vec3<u32>) 
     let depth = textureLoad(dilated_depth, p, 0).x;
     let mv = textureLoad(dilated_mv, p, 0).xy;
     let half_mv = mv * 0.5;
-    let interpolated_uv = uv + half_mv;
+    let interpolated_uv = uv + mv * (1.0 - params.t);
     let high_primary = priority_from_view_depth(device_to_view_depth(depth));
     let previous = textureSampleLevel(previous_color, linear_clamp, uv + mv, 0.0).rgb;
     let current = textureSampleLevel(current_color, linear_clamp, uv, 0.0).rgb;
@@ -457,7 +471,7 @@ fn game_motion_vector_field_pass(@builtin(global_invocation_id) gid: vec3<u32>) 
         var primary_hits = 0u;
         let step_scale = length(1.0 / size);
         let step_mv = normalize(mv);
-        let break_dist = min(length(half_mv), length(vec2(0.5, 0.5)));
+        let break_dist = min(length(mv * (1.0 - params.t)), length(vec2(0.5, 0.5)));
         for (var s = step_scale; s <= break_dist && write_secondary; s += step_scale) {
             let secondary_uv = interpolated_uv - step_mv * s;
             let sb = bilinear(secondary_uv, params.render_size);
@@ -574,7 +588,7 @@ fn optical_flow_vector_field_pass(@builtin(global_invocation_id) gid: vec3<u32>)
         let low = u32(round(min_divided_by_max(previous_luma, current_luma) * f32(PRIORITY_LOW_MAX)))
             * u32(is_uv_inside(uv + v));
         let packed = pack_entries(true, high, low, half_mv);
-        let b = bilinear(uv + half_mv, params.optical_flow_size);
+        let b = bilinear(uv + v * (1.0 - params.t), params.optical_flow_size);
         for (var i = 0; i < 4; i++) {
             let q = b.base + bilinear_offset(i);
             if is_on_screen(q, params.optical_flow_size) {
@@ -632,15 +646,14 @@ fn disocclusion_mask_pass(@builtin(global_invocation_id) gid: vec3<u32>) {
     let uv = (vec2<f32>(p) + 0.5) / vec2<f32>(params.render_size);
     let game = load_inpainted_game_field_mv(uv);
     var mask = vec2(
-        1.0 - compute_depth_clip(0u, uv + game.motion_vector, depth),
-        1.0 - compute_depth_clip(1u, uv - game.motion_vector, depth),
+        1.0 - compute_depth_clip(0u, uv + to_previous(game.motion_vector), depth),
+        1.0 - compute_depth_clip(1u, uv - to_current(game.motion_vector), depth),
     );
     mask = vec2<f32>(mask >= vec2(EPSILON));
-    let source_mv = game.motion_vector * 2.0;
     let size = vec2<f32>(params.render_size);
-    let previous = vec2<i32>((uv + source_mv) * size);
+    let previous = vec2<i32>((uv + to_previous(game.motion_vector) * 2.0) * size);
     mask.x = saturate(mask.x + f32(!is_on_screen(previous, params.render_size)));
-    let current = vec2<i32>((uv - source_mv) * size);
+    let current = vec2<i32>((uv - to_current(game.motion_vector) * 2.0) * size);
     mask.y = saturate(mask.y + f32(!is_on_screen(current, params.render_size)));
     textureStore(disocclusion_out, p, vec4(mask, 0.0, 0.0));
 }
@@ -689,16 +702,18 @@ fn interpolate_pass(@builtin(global_invocation_id) gid: vec3<u32>) {
     var disocclusion_factor = vec2<f32>(
         saturate(textureSampleLevel(disocclusion, linear_clamp, uv, 0.0).xy) == vec2(1.0),
     );
-    let previous_game = sample_bilinear(false, uv, game.motion_vector);
-    let current_game = sample_bilinear(true, uv, -game.motion_vector);
-    let previous_of = sample_bilinear(false, uv, flow.motion_vector);
-    let current_of = sample_bilinear(true, uv, -flow.motion_vector);
+    let previous_game = sample_bilinear(false, uv, to_previous(game.motion_vector));
+    let current_game = sample_bilinear(true, uv, -to_current(game.motion_vector));
+    let previous_of = sample_bilinear(false, uv, to_previous(flow.motion_vector));
+    let current_of = sample_bilinear(true, uv, -to_current(flow.motion_vector));
     disocclusion_factor.x *= f32(!game.pos_outside);
     disocclusion_factor.y *= f32(!game.neg_outside);
     in_painting = saturate(max(in_painting, f32(length(disocclusion_factor) <= EPSILON)));
-    var t = 0.5;
-    t += 0.5 * (1.0 - disocclusion_factor.x);
-    t -= 0.5 * (1.0 - disocclusion_factor.y);
+    // The previous frame's share at the made frame's time, all of one where the other can't
+    // see the pixel (FSR's 0.5 +- 0.5).
+    var t = params.t;
+    t += (1.0 - params.t) * (1.0 - disocclusion_factor.x);
+    t -= params.t * (1.0 - disocclusion_factor.y);
     var color = mix(previous_game.raw, current_game.raw, saturate(t));
     let disoccluded = saturate(1.0 - min(disocclusion_factor.x, disocclusion_factor.y));
     if previous_game.weight_sum == 0.0 {
@@ -711,7 +726,7 @@ fn interpolate_pass(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
     var of_t = 1.0;
     if previous_of.weight_sum > 0.0 && current_of.weight_sum > 0.0 {
-        of_t = 0.5;
+        of_t = params.t;
     } else if previous_of.weight_sum > 0.0 {
         of_t = 0.0;
     }

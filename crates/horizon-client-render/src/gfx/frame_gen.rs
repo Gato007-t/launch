@@ -29,8 +29,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// Frames to draw into: a pair being drawn, a pair waiting and a pair being shown.
-const FRAMES: usize = 6;
+/// Groups of frames to draw into (each a real frame and its made ones): one being drawn, one
+/// waiting and one being shown.
+const GROUPS: usize = 3;
 
 /// `HORIZON_FRAMEGEN_DEBUG=generated`: show only made frames (AMD's debug view), so a
 /// screenshot or an offscreen frame is the made one; `motion`: the same, each made frame
@@ -86,6 +87,11 @@ pub struct FrameGen {
     pub made_share: Option<f32>,
     /// With a shader pack: its `depthtex0` as the world's depth (`pack_depth`).
     pack_depth: Option<PackDepth>,
+    /// Frames shown per real one: 2 (one made frame halfway, FSR 3.1's), up to 5 (Horizon's
+    /// experimental multi-frame generation: made frames at 1/n, 2/n... of the way).
+    multiplier: u32,
+    /// This frame's made frames after the first (`frames`), for a multiplier above 2.
+    extra: Vec<wgpu::Texture>,
 }
 
 /// A shader pack's depth turned into the world's (`FrameGen::pack_depth`).
@@ -186,6 +192,9 @@ struct Gpu {
     output_group: wgpu::BindGroup,
     /// The next interpolation has no previous frame.
     reset: bool,
+    /// Each made frame's world, copied from the interpolation's output in turn, and its
+    /// binding (a multiplier above 2).
+    made: Vec<(wgpu::Texture, wgpu::BindGroup)>,
 }
 
 /// This frame's camera, for the interpolation.
@@ -224,6 +233,18 @@ impl FrameGen {
             shown_since: Instant::now(),
             made_share: None,
             pack_depth: None,
+            multiplier: 2,
+            extra: Vec::new(),
+        }
+    }
+
+    /// Frames shown per real one (2 to 5): above 2, several frames are made between two real
+    /// ones (experimental). A change starts the present thread again with room for them.
+    pub fn set_multiplier(&mut self, multiplier: u32) {
+        let multiplier = multiplier.clamp(2, interpolation::MAX_MADE as u32 + 1);
+        if multiplier != self.multiplier {
+            self.multiplier = multiplier;
+            self.stop();
         }
     }
 
@@ -248,6 +269,7 @@ impl FrameGen {
     /// reconfigured or the renderer acquires from it itself.
     pub fn stop(&mut self) {
         self.presenter = None;
+        self.extra.clear();
         self.made_share = None;
         (self.real, self.made) = (0, 0);
         self.last = None;
@@ -409,23 +431,43 @@ impl FrameGen {
             let generated = self.offscreen_generated.clone().expect("made above");
             return Some((real, generated));
         };
-        if self.presenter.as_ref().is_some_and(|p| p.config != *config) {
+        let group = self.multiplier as usize;
+        if self
+            .presenter
+            .as_ref()
+            .is_some_and(|p| p.config != *config || p.group != group)
+        {
             self.presenter = None;
         }
         let presenter = self.presenter.get_or_insert_with(|| {
-            Presenter::start(device, queue, surface.clone(), window.clone(), config)
+            Presenter::start(
+                device,
+                queue,
+                surface.clone(),
+                window.clone(),
+                config,
+                group,
+            )
         });
-        // A closed channel: the thread died.
-        let pair = if presenter.failed() {
-            None
-        } else {
-            presenter.free.recv().ok().zip(presenter.free.recv().ok())
-        };
-        if pair.is_none() {
+        // A closed channel: the thread died. A real frame, its made one and the extra ones.
+        let mut frames = Vec::with_capacity(group);
+        if !presenter.failed() {
+            while frames.len() < group {
+                match presenter.free.recv() {
+                    Ok(frame) => frames.push(frame),
+                    Err(_) => break,
+                }
+            }
+        }
+        if frames.len() < group {
             self.stop();
             self.paused = true;
+            return None;
         }
-        pair
+        let real = frames.remove(0);
+        let generated = frames.remove(0);
+        self.extra = frames;
+        Some((real, generated))
     }
 
     /// The world's target at the screen's size this frame, where `Post::finish` draws, in
@@ -472,6 +514,7 @@ impl FrameGen {
                 interpolation,
                 world,
                 reset: true,
+                made: Vec::new(),
             });
         }
         self.gpu.as_ref().expect("made above").world.clone()
@@ -527,7 +570,49 @@ impl FrameGen {
         let object_motion = motion.draw(device, encoder, &camera.depth);
         gpu.flow
             .dispatch(device, queue, encoder, &gpu.world, peak, reset);
-        gpu.interpolation.dispatch(
+        // Above x2, every made frame's world is kept apart (`show_made`) as the next one is made.
+        let times = if self.extra.is_empty() {
+            vec![0.5]
+        } else {
+            let n = self.multiplier;
+            (1..n).map(|k| k as f32 / n as f32).collect()
+        };
+        let several = times.len() > 1;
+        if several && gpu.made.len() < times.len() {
+            let size = gpu.size;
+            gpu.made = (0..times.len())
+                .map(|_| {
+                    let texture = device.create_texture(&wgpu::TextureDescriptor {
+                        label: Some("Frame generation made frame"),
+                        size: wgpu::Extent3d {
+                            width: size[0],
+                            height: size[1],
+                            depth_or_array_layers: 1,
+                        },
+                        mip_level_count: 1,
+                        sample_count: 1,
+                        dimension: wgpu::TextureDimension::D2,
+                        format: wgpu::TextureFormat::Rgba16Float,
+                        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                        view_formats: &[],
+                    });
+                    let group = post.bind(device, &texture.create_view(&Default::default()));
+                    (texture, group)
+                })
+                .collect();
+        }
+        let output = gpu.interpolation.output().texture().clone();
+        let made_worlds: Vec<wgpu::Texture> = gpu.made.iter().map(|(t, _)| t.clone()).collect();
+        let mut keep = |encoder: &mut wgpu::CommandEncoder, k: usize| {
+            if several && let Some(target) = made_worlds.get(k) {
+                encoder.copy_texture_to_texture(
+                    output.as_image_copy(),
+                    target.as_image_copy(),
+                    output.size(),
+                );
+            }
+        };
+        gpu.interpolation.dispatch_times(
             device,
             queue,
             encoder,
@@ -545,6 +630,8 @@ impl FrameGen {
                 flow_vectors: gpu.flow.vectors(),
                 scene_change: gpu.flow.scene_change(),
             },
+            &times,
+            &mut keep,
         );
         gpu.reset = false;
         if debug() == Some("motion") {
@@ -553,10 +640,31 @@ impl FrameGen {
         }
         if reset {
             post.finish_with(encoder, generated, &gpu.world_group, None);
+        } else if several {
+            post.finish_with(encoder, generated, &gpu.made[0].1, None);
         } else {
             post.finish_with(encoder, generated, &gpu.output_group, None);
         }
         !reset
+    }
+
+    /// The made frames after the first this frame (a multiplier above 2), to draw with
+    /// `show_made` and hand over with the rest (`present`).
+    pub fn extra_frames(&self) -> Vec<wgpu::Texture> {
+        self.extra.clone()
+    }
+
+    /// Draw the made frame `k` (0 is the first, `generate`'s) onto `screen`.
+    pub fn show_made(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        post: &super::world_post::Post,
+        screen: &wgpu::TextureView,
+        k: usize,
+    ) {
+        if let Some((_, group)) = self.gpu.as_ref().and_then(|g| g.made.get(k)) {
+            post.finish_with(encoder, screen, group, None);
+        }
     }
 
     /// The present thread presented a frame.
@@ -577,7 +685,8 @@ impl FrameGen {
         }
         self.last = Some(now);
         self.real += 1;
-        self.made += u32::from(made && !generated_only());
+        let extra = std::mem::take(&mut self.extra);
+        self.made += u32::from(made && !generated_only()) * (1 + extra.len() as u32);
         if now - self.shown_since >= Duration::from_millis(500) {
             self.made_share = Some(self.made as f32 / self.real as f32);
             (self.real, self.made, self.shown_since) = (0, 0, now);
@@ -585,29 +694,35 @@ impl FrameGen {
         let Some(send) = self.presenter.as_ref().and_then(|p| p.send.as_ref()) else {
             return;
         };
-        let pair = if generated_only() {
-            Pair {
-                first: None,
-                second: generated,
-                spare: Some(real),
+        let group = if generated_only() {
+            let mut spare = extra;
+            spare.push(real);
+            Group {
+                made: Vec::new(),
+                real: generated,
+                spare,
                 interval: self.interval,
             }
         } else if made {
-            Pair {
-                first: Some(generated),
-                second: real,
-                spare: None,
+            let mut made = vec![generated];
+            made.extend(extra);
+            Group {
+                made,
+                real,
+                spare: Vec::new(),
                 interval: self.interval,
             }
         } else {
-            Pair {
-                first: None,
-                second: real,
-                spare: Some(generated),
+            let mut spare = extra;
+            spare.push(generated);
+            Group {
+                made: Vec::new(),
+                real,
+                spare,
                 interval: self.interval,
             }
         };
-        let _ = send.send(pair);
+        let _ = send.send(group);
     }
 }
 
@@ -672,6 +787,26 @@ impl super::Renderer {
                 hdr.present_staged(&mut self.uploads, encoder, generated, None);
             }
         }
+        // Above x2, the made frames after the first: each takes its world, the hand and HUD over
+        // it and, with HDR output, the frame's last pass, as the first does.
+        if made && !generated_only() {
+            for (i, extra) in self.frame_gen.extra_frames().into_iter().enumerate() {
+                let extra_view = extra.create_view(&wgpu::TextureViewDescriptor {
+                    format: Some(extra.format().remove_srgb_suffix()),
+                    ..Default::default()
+                });
+                let (onto_view, onto) = match peak {
+                    Some(_) => (view_target, target),
+                    None => (&extra_view, &extra),
+                };
+                self.frame_gen
+                    .show_made(encoder, &self.world_post, onto_view, i + 1);
+                self.draw_overlay(encoder, frame, onto_view, onto, overlay);
+                if let Some(hdr) = &self.hdr {
+                    hdr.present_staged(&mut self.uploads, encoder, &extra, None);
+                }
+            }
+        }
         if peak.is_some() {
             let debug = made && generated_only();
             self.frame_gen
@@ -716,13 +851,28 @@ fn frame(device: &wgpu::Device, config: &wgpu::SurfaceConfiguration) -> wgpu::Te
     })
 }
 
-/// One real frame's frames for the present thread: `first` (the made frame) now,
-/// `second` (the real one) half an `interval` later; `spare` goes straight back.
-struct Pair {
-    first: Option<wgpu::Texture>,
-    second: wgpu::Texture,
-    spare: Option<wgpu::Texture>,
+/// One real frame's frames for the present thread: the `made` ones and then the `real` one,
+/// spread evenly over an `interval` (the first now); `spare` goes straight back.
+struct Group {
+    made: Vec<wgpu::Texture>,
+    real: wgpu::Texture,
+    spare: Vec<wgpu::Texture>,
     interval: Duration,
+}
+
+/// Waits until `due`: a sleep to a millisecond before, then a spin, so that the made frames
+/// show evenly spaced (a sleep alone can be late by a scheduler tick).
+fn wait_until(due: Instant) {
+    let now = Instant::now();
+    if due <= now {
+        return;
+    }
+    if let Some(sleep) = (due - now).checked_sub(Duration::from_millis(1)) {
+        thread::sleep(sleep);
+    }
+    while Instant::now() < due {
+        std::hint::spin_loop();
+    }
 }
 
 /// Whether the present thread may call `Window::pre_present_notify`.
@@ -739,7 +889,9 @@ fn notify_before_present(vsync: bool) -> bool {
 /// The thread that copies frames to the swapchain and presents them on time.
 struct Presenter {
     config: wgpu::SurfaceConfiguration,
-    send: Option<mpsc::SyncSender<Pair>>,
+    /// Frames per group (the multiplier): the pool holds `GROUPS` of them.
+    group: usize,
+    send: Option<mpsc::SyncSender<Group>>,
     free: mpsc::Receiver<wgpu::Texture>,
     /// The surface gave something other than a frame: the renderer takes it back.
     failed: Arc<AtomicBool>,
@@ -755,11 +907,12 @@ impl Presenter {
         surface: Arc<wgpu::Surface<'static>>,
         window: Arc<winit::window::Window>,
         config: &wgpu::SurfaceConfiguration,
+        group: usize,
     ) -> Self {
-        // One pair waiting at most: the renderer then waits as for a swapchain image.
-        let (send, receive) = mpsc::sync_channel::<Pair>(1);
+        // One group waiting at most: the renderer then waits as for a swapchain image.
+        let (send, receive) = mpsc::sync_channel::<Group>(1);
         let (give, free) = mpsc::channel();
-        for _ in 0..FRAMES {
+        for _ in 0..GROUPS * group {
             let _ = give.send(frame(device, config));
         }
         let (device, queue) = (device.clone(), queue.clone());
@@ -805,21 +958,21 @@ impl Presenter {
                     queue.present(target);
                     shown_here.store(true, Ordering::Relaxed);
                 };
-                while let Ok(pair) = receive.recv() {
-                    if let Some(first) = pair.first {
-                        let shown = Instant::now();
-                        show(&first);
-                        let _ = give.send(first);
-                        // ponytail: sleep pacing; a spin for the last half millisecond
-                        // if it shows uneven on some systems.
-                        let due = shown + pair.interval / 2;
-                        if let Some(wait) = due.checked_duration_since(Instant::now()) {
-                            thread::sleep(wait);
-                        }
+                while let Ok(group) = receive.recv() {
+                    // The made frames and the real one, a share of the interval apart each.
+                    let shown = group.made.len() as u32 + 1;
+                    let start = Instant::now();
+                    for (k, made) in group.made.into_iter().enumerate() {
+                        wait_until(start + group.interval * k as u32 / shown);
+                        show(&made);
+                        let _ = give.send(made);
                     }
-                    show(&pair.second);
-                    let _ = give.send(pair.second);
-                    if let Some(spare) = pair.spare {
+                    if shown > 1 {
+                        wait_until(start + group.interval * (shown - 1) / shown);
+                    }
+                    show(&group.real);
+                    let _ = give.send(group.real);
+                    for spare in group.spare {
                         let _ = give.send(spare);
                     }
                 }
@@ -827,6 +980,7 @@ impl Presenter {
             .expect("spawn the frame generation present thread");
         Self {
             config: config.clone(),
+            group,
             send: Some(send),
             free,
             failed,

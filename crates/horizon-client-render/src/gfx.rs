@@ -6633,6 +6633,7 @@ impl Renderer {
             backend: Some(self.info.backend),
             dlss: self.dlss_status(),
             dlss_g: self.dlss_g_status(),
+            nvidia: self.info.vendor == NVIDIA,
             ..self.output_with_rays()
         }
     }
@@ -6885,11 +6886,23 @@ impl Renderer {
     /// Frame generation: FSR 3.1's frame interpolation, NVIDIA DLSS Frame Generation (on a device
     /// opened for it at the start, `gfx/dlss_g.rs`) or off.
     pub fn set_frame_generation(&mut self, mode: crate::graphics::FrameGeneration) {
-        let fsr = mode == crate::graphics::FrameGeneration::Fsr31;
+        // Horizon's own: FSR 3.1's x2, or its experimental x3 to x5 on an NVIDIA GPU (x2 on
+        // another, where the setting can't be picked: one saved from an NVIDIA one).
+        // `HORIZON_FRAMEGEN_ANY_GPU`: the experimental modes on any GPU, for testing them.
+        let any_gpu = std::env::var_os("HORIZON_FRAMEGEN_ANY_GPU").is_some();
+        let frames = mode.horizon_frames().map(|n| {
+            if mode.experimental() && self.info.vendor != NVIDIA && !any_gpu {
+                2
+            } else {
+                n
+            }
+        });
+        let fsr = frames.is_some();
         if !fsr {
             self.frame_gen.stop();
         }
         self.frame_gen.on = fsr;
+        self.frame_gen.set_multiplier(frames.unwrap_or(2));
         #[cfg(feature = "dlss")]
         if let Some(dlss_g) = &mut self.dlss_g {
             dlss_g.wanted = mode.dlss_generated();
@@ -13066,6 +13079,8 @@ fn camera_section(camera: DVec3, min_y: i32) -> SectionKey {
 
 /// The near plane of the world's projection, in blocks.
 const NEAR_PLANE: f32 = 0.05;
+/// NVIDIA's PCI vendor id: the experimental frame generation modes run on its GPUs only.
+const NVIDIA: u32 = 0x10de;
 
 /// Counts and offsets `Renderer::draw_overlay` draws from this frame's buffers.
 struct Overlay {

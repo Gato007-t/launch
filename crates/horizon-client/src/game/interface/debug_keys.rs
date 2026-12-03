@@ -437,8 +437,15 @@ impl Game<'_> {
                 .as_ref()
                 .and_then(|r| r.frame_generation_share())
                 .map_or(String::new(), |share| {
+                    // Above one made frame per real one: the experimental modes (x3 to x5).
+                    let shown = (1.0 + share).round() as i32;
+                    let name = if shown >= 3 {
+                        format!("x{shown} experimental")
+                    } else {
+                        "FSR 3.1".to_string()
+                    };
                     format!(
-                        " ({} fps FSR 3.1)",
+                        " ({} on screen, {name})",
                         (self.fps * (1.0 + share)).round() as i32
                     )
                 }),

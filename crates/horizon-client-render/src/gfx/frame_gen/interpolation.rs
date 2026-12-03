@@ -85,8 +85,14 @@ struct Params {
     reset: u32,
     tan_half_fov: f32,
     level_size: [i32; 2],
-    _pad: [u32; 2],
+    /// The made frame's time between the previous frame (0) and this one (1): FSR's 0.5, or
+    /// 1/3, 2/3... when several are made between two real frames.
+    t: f32,
+    _pad: u32,
 }
+
+/// Frames made between two real ones at most (x5): the parameter slots `dispatch_times` keeps.
+pub const MAX_MADE: usize = 4;
 
 /// The game vector field pyramid's levels (`LoadInpaintedGameFieldMv`) and the
 /// inpainting pyramid's (`ComputeInpainting`).
@@ -135,10 +141,10 @@ pub struct Interpolation {
     display: [u32; 2],
     pipelines: Pipelines,
     sampler: wgpu::Sampler,
-    /// The passes' constants, and each pyramid level's.
-    params: wgpu::Buffer,
-    game_level_params: Vec<wgpu::Buffer>,
-    inpainting_level_params: Vec<wgpu::Buffer>,
+    /// The passes' constants, and each pyramid level's: a set for each made frame.
+    params: Vec<wgpu::Buffer>,
+    game_level_params: Vec<Vec<wgpu::Buffer>>,
+    inpainting_level_params: Vec<Vec<wgpu::Buffer>>,
     counters: wgpu::Buffer,
     interpolated: wgpu::TextureView,
     output: wgpu::TextureView,
@@ -339,9 +345,13 @@ impl Interpolation {
                 min_filter: wgpu::FilterMode::Linear,
                 ..Default::default()
             }),
-            params: uniform(device),
-            game_level_params: (0..GAME_LEVELS).map(|_| uniform(device)).collect(),
-            inpainting_level_params: (0..INPAINTING_LEVELS).map(|_| uniform(device)).collect(),
+            params: (0..MAX_MADE).map(|_| uniform(device)).collect(),
+            game_level_params: (0..MAX_MADE)
+                .map(|_| (0..GAME_LEVELS).map(|_| uniform(device)).collect())
+                .collect(),
+            inpainting_level_params: (0..MAX_MADE)
+                .map(|_| (0..INPAINTING_LEVELS).map(|_| uniform(device)).collect())
+                .collect(),
             counters: storage(device, "Frame interpolation counters", 8),
             interpolated: view(texture(
                 device,
@@ -370,6 +380,7 @@ impl Interpolation {
 
     /// The frame halfway between the previous dispatch's `color` and this one's, into
     /// `output`. Keeps what it needs of this frame for the next dispatch.
+    #[cfg(test)]
     pub fn dispatch(
         &mut self,
         device: &wgpu::Device,
@@ -377,6 +388,23 @@ impl Interpolation {
         encoder: &mut wgpu::CommandEncoder,
         inputs: &Inputs,
     ) {
+        self.dispatch_times(device, queue, encoder, inputs, &[0.5], &mut |_, _| {});
+    }
+
+    /// The frames at `times` (between the previous dispatch's `color`, 0, and this one's, 1;
+    /// at most [`MAX_MADE`]) one after another into `output`: after each, `made` runs with its
+    /// index, to take it from there before the next one overwrites it. What doesn't depend on
+    /// the time (the dilated depth and vectors, the previous frame's depth) is made once.
+    pub fn dispatch_times(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        inputs: &Inputs,
+        times: &[f32],
+        made: &mut dyn FnMut(&mut wgpu::CommandEncoder, usize),
+    ) {
+        let times = &times[..times.len().min(MAX_MADE)];
         let color = inputs.color.texture();
         let mut reset = inputs.reset;
         if self
@@ -428,38 +456,62 @@ impl Interpolation {
             reset: u32::from(reset),
             tan_half_fov: (0.5 * inputs.fov_y).tan() * render[0] as f32 / render[1].max(1) as f32,
             level_size: [0; 2],
-            _pad: [0; 2],
+            t: 0.5,
+            _pad: 0,
         };
-        queue.write_buffer(&self.params, 0, bytemuck::bytes_of(&base));
-        let level_params = |buffers: &[wgpu::Buffer], sizes: &[[u32; 2]]| {
-            for (buffer, size) in buffers.iter().zip(sizes) {
-                let params = Params {
-                    level_size: size.map(|v| v as i32),
-                    ..base
-                };
-                queue.write_buffer(buffer, 0, bytemuck::bytes_of(&params));
-            }
-        };
-        level_params(&self.game_level_params, &r.game_pyramid.sizes);
-        level_params(
-            &self.inpainting_level_params,
-            &self.inpainting_pyramid.sizes,
-        );
-        for b in [
-            &r.rec_prev_depth,
-            &r.rec_interp_depth,
-            &r.game_x,
-            &r.game_y,
-            &r.of_x,
-            &r.of_y,
-        ] {
-            encoder.clear_buffer(b, 0, None);
+        for (k, &t) in times.iter().enumerate() {
+            let base = Params { t, ..base };
+            queue.write_buffer(&self.params[k], 0, bytemuck::bytes_of(&base));
+            let level_params = |buffers: &[wgpu::Buffer], sizes: &[[u32; 2]]| {
+                for (buffer, size) in buffers.iter().zip(sizes) {
+                    let params = Params {
+                        level_size: size.map(|v| v as i32),
+                        ..base
+                    };
+                    queue.write_buffer(buffer, 0, bytemuck::bytes_of(&params));
+                }
+            };
+            level_params(&self.game_level_params[k], &r.game_pyramid.sizes);
+            level_params(
+                &self.inpainting_level_params[k],
+                &self.inpainting_pyramid.sizes,
+            );
         }
+        encoder.clear_buffer(&r.rec_prev_depth, 0, None);
         if reset {
             encoder.clear_buffer(&self.counters, 0, None);
         }
+        for (k, _) in times.iter().enumerate() {
+            for b in [&r.rec_interp_depth, &r.game_x, &r.game_y, &r.of_x, &r.of_y] {
+                encoder.clear_buffer(b, 0, None);
+            }
+            self.made_at(device, encoder, inputs, &previous, reset, k);
+            made(encoder, k);
+        }
+        encoder.copy_texture_to_texture(
+            color.as_image_copy(),
+            previous_texture.as_image_copy(),
+            color.size(),
+        );
+    }
+
+    /// The passes of the made frame in slot `k` (its time is in its parameters); the first
+    /// also dilates this frame's depth and vectors and counts the frame.
+    fn made_at(
+        &self,
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        inputs: &Inputs,
+        previous: &wgpu::TextureView,
+        reset: bool,
+        k: usize,
+    ) {
+        let r = self.render.as_ref().expect("made by dispatch_times");
+        let flow_size = self
+            .display
+            .map(|v| v.div_ceil(super::optical_flow::BLOCK_SIZE) as i32);
         let p = &self.pipelines;
-        let params = || whole(&self.params);
+        let params = || whole(&self.params[k]);
         let sampler = || wgpu::BindingResource::Sampler(&self.sampler);
         let groups =
             |pipeline, entries: &[(u32, wgpu::BindingResource)]| bind(device, pipeline, entries);
@@ -482,13 +534,7 @@ impl Interpolation {
                 (23, whole(&self.counters)),
             ],
         );
-        let colors = || {
-            [
-                (3, view(inputs.color)),
-                (4, view(&previous)),
-                (1, sampler()),
-            ]
-        };
+        let colors = || [(3, view(inputs.color)), (4, view(previous)), (1, sampler())];
         let reconstruct = groups(
             &p.reconstruct_previous_depth,
             &[
@@ -510,7 +556,7 @@ impl Interpolation {
         let game_pyramid: Vec<_> = (0..r.game_pyramid.sizes.len())
             .map(|i| {
                 let mut entries = vec![
-                    (0, whole(&self.game_level_params[i])),
+                    (0, whole(&self.game_level_params[k][i])),
                     (26, view(&r.game_pyramid.levels[i])),
                 ];
                 if i == 0 {
@@ -560,7 +606,7 @@ impl Interpolation {
         let inpainting_pyramid: Vec<_> = (0..self.inpainting_pyramid.sizes.len())
             .map(|i| {
                 let mut entries = vec![
-                    (0, whole(&self.inpainting_level_params[i])),
+                    (0, whole(&self.inpainting_level_params[k][i])),
                     (26, view(&self.inpainting_pyramid.levels[i])),
                 ];
                 if i == 0 {
@@ -593,8 +639,10 @@ impl Interpolation {
             pass.set_bind_group(0, group, &[]);
             pass.dispatch_workgroups(x, y, 1);
         };
-        run(&p.prepare, &prepare, (rx, ry));
-        run(&p.setup, &setup, (1, 1));
+        if k == 0 {
+            run(&p.prepare, &prepare, (rx, ry));
+            run(&p.setup, &setup, (1, 1));
+        }
         if !reset {
             run(&p.reconstruct_previous_depth, &reconstruct, (rx, ry));
             run(&p.game_motion_vector_field, &game_field, (rx, ry));
@@ -627,12 +675,6 @@ impl Interpolation {
             run(pipeline, group, groups_for(*size));
         }
         run(&p.inpainting, &inpainting, (dx, dy));
-        drop(pass);
-        encoder.copy_texture_to_texture(
-            color.as_image_copy(),
-            previous_texture.as_image_copy(),
-            color.size(),
-        );
     }
 
     /// The interpolated frame: `display` size, `Rgba16Float`, sampled; its colour is
@@ -679,6 +721,19 @@ mod tests {
         object: Option<[f32; 2]>,
         expected: [i32; 2],
     ) -> Option<[f32; 3]> {
+        interpolate_times(seed, shifts, reproject, object, &[(0.5, expected)])
+            .map(|errors| errors[0])
+    }
+
+    /// As `interpolate`, with the frames made at each `(time, expected)` in one dispatch: the
+    /// error of each against its expected shift, and the last two real frames' against it.
+    fn interpolate_times(
+        seed: u32,
+        shifts: &[[i32; 2]],
+        reproject: Mat4,
+        object: Option<[f32; 2]>,
+        made_at: &[(f32, [i32; 2])],
+    ) -> Option<Vec<[f32; 3]>> {
         let (device, queue) = of::device()?;
         let size = [512, 288];
         let depth = device.create_texture(&wgpu::TextureDescriptor {
@@ -776,10 +831,31 @@ mod tests {
                 (t.create_view(&Default::default()), pixels)
             })
             .collect();
+        let times: Vec<f32> = made_at.iter().map(|(t, _)| *t).collect();
+        let kept: Vec<wgpu::Texture> = times
+            .iter()
+            .map(|_| {
+                device.create_texture(&wgpu::TextureDescriptor {
+                    label: None,
+                    size: wgpu::Extent3d {
+                        width: size[0],
+                        height: size[1],
+                        depth_or_array_layers: 1,
+                    },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: wgpu::TextureFormat::Rgba16Float,
+                    usage: wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::COPY_SRC,
+                    view_formats: &[],
+                })
+            })
+            .collect();
         for (i, (color, _)) in frames.iter().enumerate() {
             let mut encoder = device.create_command_encoder(&Default::default());
             flow.dispatch(&device, &queue, &mut encoder, color, None, i == 0);
-            interpolation.dispatch(
+            let output = interpolation.output.texture().clone();
+            interpolation.dispatch_times(
                 &device,
                 &queue,
                 &mut encoder,
@@ -797,34 +873,49 @@ mod tests {
                     flow_vectors: flow.vectors(),
                     scene_change: flow.scene_change(),
                 },
+                &times,
+                &mut |encoder, k| {
+                    encoder.copy_texture_to_texture(
+                        output.as_image_copy(),
+                        kept[k].as_image_copy(),
+                        output.size(),
+                    );
+                },
             );
             queue.submit([encoder.finish()]);
         }
-        let out = of::read(&device, &queue, interpolation.output.texture(), 8);
-        let made: Vec<f32> = out
-            .chunks(2)
-            .map(|c| f16(u16::from_le_bytes([c[0], c[1]])))
-            .collect();
-        let truth = of::pattern(size, seed, expected);
         let n = frames.len();
-        let error = |pixels: &dyn Fn(usize) -> f32| {
-            let (mut sum, mut count) = (0.0, 0.0);
-            for y in 32..size[1] as usize - 32 {
-                for x in 32..size[0] as usize - 32 {
-                    for c in 0..3 {
-                        let i = (y * size[0] as usize + x) * 4 + c;
-                        sum += (pixels(i) - f32::from(truth[i]) / 255.0).abs();
-                        count += 1.0;
+        let errors = made_at
+            .iter()
+            .zip(&kept)
+            .map(|((_, expected), kept)| {
+                let out = of::read(&device, &queue, kept, 8);
+                let made: Vec<f32> = out
+                    .chunks(2)
+                    .map(|c| f16(u16::from_le_bytes([c[0], c[1]])))
+                    .collect();
+                let truth = of::pattern(size, seed, *expected);
+                let error = |pixels: &dyn Fn(usize) -> f32| {
+                    let (mut sum, mut count) = (0.0, 0.0);
+                    for y in 32..size[1] as usize - 32 {
+                        for x in 32..size[0] as usize - 32 {
+                            for c in 0..3 {
+                                let i = (y * size[0] as usize + x) * 4 + c;
+                                sum += (pixels(i) - f32::from(truth[i]) / 255.0).abs();
+                                count += 1.0;
+                            }
+                        }
                     }
-                }
-            }
-            sum / count
-        };
-        Some([
-            error(&|i| made[i]),
-            error(&|i| f32::from(frames[n - 2].1[i]) / 255.0),
-            error(&|i| f32::from(frames[n - 1].1[i]) / 255.0),
-        ])
+                    sum / count
+                };
+                [
+                    error(&|i| made[i]),
+                    error(&|i| f32::from(frames[n - 2].1[i]) / 255.0),
+                    error(&|i| f32::from(frames[n - 1].1[i]) / 255.0),
+                ]
+            })
+            .collect();
+        Some(errors)
     }
 
     /// Something moving on its own (the camera still): the optical flow puts the made
@@ -865,6 +956,26 @@ mod tests {
             made * 4.0 < previous.min(current),
             "{made} against {previous} and {current}"
         );
+    }
+
+    /// Horizon's multi-frame generation (x4): three frames between two real ones, at a quarter,
+    /// half and three quarters of the camera's turn, each where the view was at its time.
+    #[test]
+    fn makes_frames_at_a_quarter_half_and_three_quarters_of_the_turn() {
+        let _gpu = crate::gfx::test_gpu::lock();
+        let size = [512.0, 288.0];
+        let reproject = Mat4::from_translation(glam::Vec3::new(32.0 / size[0], 0.0, 0.0));
+        let shifts = [[0, 0], [-16, 0], [-32, 0], [-48, 0]];
+        let made_at = [(0.25, [-36, 0]), (0.5, [-40, 0]), (0.75, [-44, 0])];
+        let Some(errors) = interpolate_times(1, &shifts, reproject, None, &made_at) else {
+            return;
+        };
+        for ((t, _), [made, previous, current]) in made_at.iter().zip(&errors) {
+            assert!(
+                made * 3.0 < previous.min(*current),
+                "at {t}: {made} against {previous} and {current}"
+            );
+        }
     }
 
     /// Something moving on its own with its own motion vectors (the camera still): the

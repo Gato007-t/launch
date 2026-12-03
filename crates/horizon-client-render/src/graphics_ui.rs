@@ -734,6 +734,15 @@ fn description(
     text: &'static str,
 ) -> &'static str {
     match (item, setup(s, out)) {
+        // Horizon's experimental multi-frame generation.
+        (Item::Horizon(H::FrameGeneration), _) if s.horizon.frame_generation.experimental() => {
+            if out.nvidia {
+                "Experimental: Horizon makes the extra frames itself on your NVIDIA GPU, several \
+                 between real ones. Best above 60 real fps."
+            } else {
+                "The experimental modes run on an NVIDIA GPU only: FSR 3.1's x2 runs meanwhile."
+            }
+        }
         // Whether DLSS Frame Generation runs, and why not.
         (Item::Horizon(H::FrameGeneration), _)
             if s.horizon.frame_generation.dlss_generated() > 0 =>
@@ -1242,6 +1251,8 @@ impl H {
                         }
                         _ => true,
                     })
+                    // The experimental modes run on an NVIDIA GPU only.
+                    .filter(|f| out.nvidia || !f.experimental())
                     .collect();
                 g.frame_generation = step(&choices, g.frame_generation, back)
             }

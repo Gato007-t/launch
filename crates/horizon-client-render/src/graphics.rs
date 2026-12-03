@@ -398,14 +398,23 @@ pub enum FrameGeneration {
     DlssX2,
     DlssX3,
     DlssX4,
+    /// Horizon's experimental multi-frame generation, on an NVIDIA GPU (`gfx/frame_gen.rs`):
+    /// FSR 3.1's interpolation made for several frames between two real ones, 2, 3 or 4 of
+    /// them, on the GPU's shader cores (beyond what the driver's DLSS makes on an RTX 40).
+    BoostX3,
+    BoostX4,
+    BoostX5,
 }
 impl FrameGeneration {
-    pub const ALL: [FrameGeneration; 5] = [
+    pub const ALL: [FrameGeneration; 8] = [
         FrameGeneration::Off,
         FrameGeneration::Fsr31,
         FrameGeneration::DlssX2,
         FrameGeneration::DlssX3,
         FrameGeneration::DlssX4,
+        FrameGeneration::BoostX3,
+        FrameGeneration::BoostX4,
+        FrameGeneration::BoostX5,
     ];
     pub fn name(self) -> &'static str {
         match self {
@@ -414,6 +423,9 @@ impl FrameGeneration {
             FrameGeneration::DlssX2 => "dlss-x2",
             FrameGeneration::DlssX3 => "dlss-x3",
             FrameGeneration::DlssX4 => "dlss-x4",
+            FrameGeneration::BoostX3 => "boost-x3",
+            FrameGeneration::BoostX4 => "boost-x4",
+            FrameGeneration::BoostX5 => "boost-x5",
         }
     }
     pub fn label(self) -> &'static str {
@@ -423,7 +435,28 @@ impl FrameGeneration {
             FrameGeneration::DlssX2 => "DLSS x2",
             FrameGeneration::DlssX3 => "DLSS x3",
             FrameGeneration::DlssX4 => "DLSS x4",
+            FrameGeneration::BoostX3 => "x3 (Experimental)",
+            FrameGeneration::BoostX4 => "x4 (Experimental)",
+            FrameGeneration::BoostX5 => "x5 (Experimental)",
         }
+    }
+    /// Frames shown per real one by Horizon's own frame generation (`gfx/frame_gen.rs`): 2 for
+    /// FSR 3.1, 3 to 5 for the experimental ones; `None` for off and DLSS.
+    pub fn horizon_frames(self) -> Option<u32> {
+        match self {
+            FrameGeneration::Fsr31 => Some(2),
+            FrameGeneration::BoostX3 => Some(3),
+            FrameGeneration::BoostX4 => Some(4),
+            FrameGeneration::BoostX5 => Some(5),
+            _ => None,
+        }
+    }
+    /// One of the experimental modes, offered on an NVIDIA GPU only.
+    pub fn experimental(self) -> bool {
+        matches!(
+            self,
+            FrameGeneration::BoostX3 | FrameGeneration::BoostX4 | FrameGeneration::BoostX5
+        )
     }
     /// Frames NVIDIA DLSS Frame Generation makes per real one in this mode: 0 outside DLSS.
     pub fn dlss_generated(self) -> u32 {
@@ -431,7 +464,7 @@ impl FrameGeneration {
             FrameGeneration::DlssX2 => 1,
             FrameGeneration::DlssX3 => 2,
             FrameGeneration::DlssX4 => 3,
-            FrameGeneration::Off | FrameGeneration::Fsr31 => 0,
+            _ => 0,
         }
     }
     fn parse(s: &str) -> Self {

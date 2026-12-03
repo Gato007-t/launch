@@ -201,6 +201,8 @@ pub struct EffectiveOutput {
     /// NVIDIA DLSS Frame Generation on this renderer (`Renderer::dlss_g_status`): `None` in a
     /// build without it.
     pub(crate) dlss_g: Option<FrameGenerationReport>,
+    /// The GPU is an NVIDIA one: the experimental frame generation modes are offered.
+    pub(crate) nvidia: bool,
 }
 
 /// What a renderer's ray tracing is to a shader pack with `[ray_tracing]` (spec #16011 item 5).
@@ -248,6 +250,7 @@ impl EffectiveOutput {
         backend: None,
         dlss: None,
         dlss_g: None,
+        nvidia: false,
     };
     /// This output while a shader pack runs (`pack`), a `shaders/` one or one of Horizon's
     /// own: it lights its world itself, and Horizon lifts nothing.
@@ -390,6 +393,7 @@ pub(crate) fn resolve_output(
         backend: None,
         dlss: None,
         dlss_g: None,
+        nvidia: false,
     }
 }
 

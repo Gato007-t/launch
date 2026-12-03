@@ -291,6 +291,24 @@ Kappa tampoco [...] me faltó el Super Duper Vanilla [...] pon todos esos shader
 - **Launcher, pestaña Shaders**: primero los 13 probados (`web::SHADERS_PROBADOS`, con sello «Probado»), después lo
   más descargado. SEUS no está en Modrinth y su licencia no deja repartirlo: tarjeta con su web y la carpeta.
 
+## Generación de fotogramas experimental x3, x4, x5 en NVIDIA (3 dic 2026)
+
+El dueño: «podemos poner x3, x4 hasta x5 experimentales, pero bien hechos [...] solo para la gráfica de nvidia [...]
+que vaya hermoso el juego sin tirones [...] que de verdad se inyecten».
+
+- DLSS-G en una RTX 40 se queda en x2 (lo limita el driver de NVIDIA; x3/x4 son de las RTX 50), y no se puede apilar
+  otro generador encima del suyo dentro del juego: sus fotogramas se hacen en el driver al presentar. Así que x3, x4 y
+  x5 los hace el generador propio de Horizon (la interpolación de FSR 3.1) en los núcleos de la GPU, en vez de DLSS-G.
+- `interpolation.wgsl`: el fotograma hecho ya no está fijo en la mitad (`params.t`; hacia el anterior `2t` del vector
+  guardado, hacia el actual `2(1-t)`; en 0,5 es FSR tal cual). `dispatch_times` hace varios en un despacho (un juego de
+  parámetros por fotograma, `MAX_MADE` = 4) y lo que no depende de `t` una sola vez. Prueba:
+  `makes_frames_at_a_quarter_half_and_three_quarters_of_the_turn`.
+- `frame_gen.rs`: multiplicador 2..5, cada fotograma hecho con su mano y HUD encima (y HDR igual que el real), el hilo
+  de presentación los reparte a partes iguales del intervalo con espera precisa (sueño y giro el último milisegundo).
+- Ajuste «Frame Generation»: `x3 (Experimental)`, `x4`, `x5` (`boost-x3..5`), solo con GPU NVIDIA (en otra se queda en
+  el x2 de FSR; `HORIZON_FRAMEGEN_ANY_GPU=1` lo deja probar en cualquiera). `horizon-ctl stats` da
+  `frame_generation_shown_per_real` (aquí: 4,0 con x4, 2,0 con x2). F3: «(N on screen, x4 experimental)».
+
 ## Siguiente paso
 
 1. Si el juego se le cierra al dueño, la tarjeta nueva dice el motivo: con eso (o «Copiar el informe») se arregla.

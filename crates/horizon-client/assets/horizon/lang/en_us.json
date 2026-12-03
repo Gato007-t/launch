@@ -1355,5 +1355,10 @@
   "NVIDIA DLSS Frame Generation is running on your GeForce RTX, with Reflex. VSync stays off meanwhile.": "NVIDIA DLSS Frame Generation is running on your GeForce RTX, with Reflex. VSync stays off meanwhile.",
   "DLSS x2": "DLSS x2",
   "DLSS x3": "DLSS x3",
-  "DLSS x4": "DLSS x4"
+  "DLSS x4": "DLSS x4",
+  "x3 (Experimental)": "x3 (Experimental)",
+  "x4 (Experimental)": "x4 (Experimental)",
+  "x5 (Experimental)": "x5 (Experimental)",
+  "Experimental: Horizon makes the extra frames itself on your NVIDIA GPU, several between real ones. Best above 60 real fps.": "Experimental: Horizon makes the extra frames itself on your NVIDIA GPU, several between real ones. Best above 60 real fps.",
+  "The experimental modes run on an NVIDIA GPU only: FSR 3.1's x2 runs meanwhile.": "The experimental modes run on an NVIDIA GPU only: FSR 3.1's x2 runs meanwhile."
 }
