@@ -151,13 +151,40 @@ fn profile_values(
                     None => (word, "true".to_owned()),
                 },
             };
-            if !options.contains_key(option) || out.iter().any(|(n, _)| n == option) {
+            let Some(listed) = options.get(option) else {
+                continue;
+            };
+            if out.iter().any(|(n, _)| n == option) {
                 continue;
             }
-            out.push((option.to_owned(), value));
+            out.push((option.to_owned(), listed_value(listed, value)));
         }
     }
     out
+}
+
+/// The option's own spelling of a profile's `value`, as the menu sets and compares it: its
+/// listed `0.70` for a profile's `0.7` (Eclipse), and the nearest listed number for one the option
+/// doesn't list (Eclipse's `shadowMapResolution:3172` among 3072 and 3584). Otherwise the
+/// value is dropped where it is set (`Pack::with_chosen`) and the profile never shows as chosen.
+fn listed_value(option: &PackOption, value: String) -> String {
+    if option.values.contains(&value) {
+        return value;
+    }
+    let Ok(wanted) = value.parse::<f64>() else {
+        return value;
+    };
+    option
+        .values
+        .iter()
+        .filter_map(|listed| {
+            listed
+                .parse::<f64>()
+                .ok()
+                .map(|n| (listed, (n - wanted).abs()))
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map_or(value, |(listed, _)| listed.clone())
 }
 
 #[cfg(test)]
@@ -227,6 +254,31 @@ mod tests {
         assert_eq!(
             screens.current_profile(|n| values.get(n).map(|v| (*v).to_owned())),
             Some("low")
+        );
+    }
+
+    /// Eclipse's profiles write `SCALE_FACTOR=0.7` where the option lists `0.70`, and a
+    /// `shadowMapResolution` the option doesn't list: each profile still sets and shows.
+    #[test]
+    fn profile_values_take_the_option_s_spelling_of_the_number() {
+        let mut scale = option("SCALE", "0.75", false).1;
+        scale.values = ["0.60", "0.70", "0.75", "1.0"].map(String::from).to_vec();
+        let mut shadows = option("RES", "2048", false).1;
+        shadows.values = ["2048", "3072", "3584"].map(String::from).to_vec();
+        let options = BTreeMap::from([("SCALE".to_owned(), scale), ("RES".to_owned(), shadows)]);
+        let text = "screen = <profile>\nprofile.LOW = SCALE:0.7 RES:3172\nprofile.ULTRA = SCALE=1.0 RES=3584\n";
+        let screens = Screens::parse(&Properties::parse(text, &Macros::standard()), &options);
+        assert_eq!(
+            screens.profiles[0].1,
+            [
+                ("SCALE".to_owned(), "0.70".to_owned()),
+                ("RES".to_owned(), "3072".to_owned())
+            ]
+        );
+        let values = BTreeMap::from([("SCALE", "0.70"), ("RES", "3072")]);
+        assert_eq!(
+            screens.current_profile(|n| values.get(n).map(|v| (*v).to_owned())),
+            Some("LOW")
         );
     }
 }

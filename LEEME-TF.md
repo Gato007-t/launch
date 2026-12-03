@@ -309,6 +309,11 @@ que vaya hermoso el juego sin tirones [...] que de verdad se inyecten».
   el x2 de FSR; `HORIZON_FRAMEGEN_ANY_GPU=1` lo deja probar en cualquiera). `horizon-ctl stats` da
   `frame_generation_shown_per_real` (aquí: 4,0 con x4, 2,0 con x2). F3: «(N on screen, x4 experimental)».
 
+- **Perfiles de shaders (Eclipse se quedaba en «Personalizado»)**: sus perfiles escriben `SCALE_FACTOR=0.7` donde la
+  opción lista `0.70` (y `shadowMapResolution:3172`, que no lista): se comparaba como texto, el valor se tiraba y el
+  perfil nunca casaba, así que «siguiente perfil» volvía al primero. Ahora toma la forma de la opción y, si no está,
+  el número más cercano (`screens.rs`, `listed_value`).
+
 ## Siguiente paso
 
 1. Si el juego se le cierra al dueño, la tarjeta nueva dice el motivo: con eso (o «Copiar el informe») se arregla.
