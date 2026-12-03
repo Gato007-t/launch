@@ -1394,8 +1394,8 @@ fn compile(stage: &Stage, text: &str, header_lines: usize) -> Result<naga::Modul
     };
     // naga's frontend refuses a few things GL takes: a scalar's swizzle (`f.x`, GLSL 4.20), a
     // matrix column's component written to (`m[1].y =`) and `min`/`max`/`clamp` of a `uint` and
-    // integer literals, and a function prototype declared again. Each refusal is rewritten where
-    // naga points, and the source parsed again.
+    // integer literals, a function prototype declared again, and a variable named as its struct.
+    // Each refusal is rewritten where naga points, and the source parsed again.
     let mut text = std::borrow::Cow::Borrowed(text);
     let mut tries = 0;
     let mut module = loop {
@@ -1406,6 +1406,7 @@ fn compile(stage: &Stage, text: &str, header_lines: usize) -> Result<naga::Modul
                 scalar_swizzle(&text, e)
                     .or_else(|| unsigned_literals(&text, e))
                     .or_else(|| repeated_prototype(&text, e))
+                    .or_else(|| shadowed_type(&text, e))
             }) {
                 Some(fixed) if tries < 256 => text = fixed.into(),
                 _ => return parse(&text),
@@ -1533,6 +1534,125 @@ fn scalar_swizzle(text: &str, e: &naga::front::glsl::Error) -> Option<String> {
         out.replace_range(r, ")");
         out.insert_str(start, &format!("vec{}(", field.len()));
     }
+    Some(out)
+}
+
+/// `text` with a variable that takes its own struct's name (`faceData faceData = getFaceData(...)`,
+/// Complementary's reflections) renamed: GLSL lets the name hide the type in its scope, naga keeps
+/// reading it as the type and refuses its first use (`e`). The last such declaration before the
+/// error is renamed from its name to the end of its block (a parameter's: its function's body).
+fn shadowed_type(text: &str, e: &naga::front::glsl::Error) -> Option<String> {
+    let b = text.as_bytes();
+    let error = e.meta.to_range()?.start.min(b.len());
+    let word = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
+    let word_at = |i: usize, name: &str| {
+        text[i..].starts_with(name)
+            && (i == 0 || !word(b[i - 1]))
+            && !b.get(i + name.len()).is_some_and(|&c| word(c))
+    };
+    let skip_space = |mut i: usize| {
+        while b.get(i).is_some_and(u8::is_ascii_whitespace) {
+            i += 1;
+        }
+        i
+    };
+    let is_struct = |name: &str| {
+        let mut from = 0;
+        while let Some(k) = text[from..].find("struct") {
+            let s = from + k;
+            from = s + 6;
+            let n = skip_space(from);
+            if word_at(s, "struct") && n > from && word_at(n, name) {
+                return true;
+            }
+        }
+        false
+    };
+    // The last `T T` before the error, `T` a struct.
+    let mut found = None;
+    let mut i = 0;
+    while i < error {
+        if !word(b[i]) || i > 0 && word(b[i - 1]) {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < b.len() && word(b[i]) {
+            i += 1;
+        }
+        let name = &text[start..i];
+        let var = skip_space(i);
+        if var > i && var < error && !b[start].is_ascii_digit() && word_at(var, name) {
+            let next = skip_space(var + name.len());
+            if matches!(b.get(next), Some(b'=' | b';' | b',' | b'[' | b')')) && is_struct(name) {
+                found = Some((start, var, name));
+            }
+        }
+    }
+    let (start, var, name) = found?;
+    // Where its scope ends: a parameter's (or a `for`'s) after the body that follows its `)`,
+    // a local's at its block's `}`.
+    let mut level = 0i32;
+    let mut in_parens = false;
+    for &c in b[..start].iter().rev() {
+        match c {
+            b')' => level += 1,
+            b'(' if level == 0 => {
+                in_parens = true;
+                break;
+            }
+            b'(' => level -= 1,
+            b';' | b'{' | b'}' if level == 0 => break,
+            _ => {}
+        }
+    }
+    let matching = |from: usize, open: u8, close: u8| {
+        let mut level = 0i32;
+        for (k, &c) in b.iter().enumerate().skip(from) {
+            if c == open {
+                level += 1;
+            } else if c == close {
+                level -= 1;
+                if level < 0 {
+                    return Some(k);
+                }
+            }
+        }
+        None
+    };
+    let end = if in_parens {
+        let close = matching(var, b'(', b')')?;
+        let after = skip_space(close + 1);
+        if b.get(after) == Some(&b'{') {
+            matching(after + 1, b'{', b'}').map_or(b.len(), |k| k + 1)
+        } else {
+            text[after..].find(';').map_or(b.len(), |k| after + k + 1)
+        }
+    } else {
+        matching(var, b'{', b'}').unwrap_or(b.len())
+    };
+    if error >= end {
+        return None;
+    }
+    let mut renamed = format!("{name}_v");
+    while (text.match_indices(renamed.as_str())).any(|(k, _)| word_at(k, &renamed)) {
+        renamed.push_str("_v");
+    }
+    let mut out = String::with_capacity(text.len() + 64);
+    out.push_str(&text[..var]);
+    let mut k = var;
+    while k < end {
+        let member = text[..k].trim_end().ends_with('.');
+        if word_at(k, name) && !member {
+            out.push_str(&renamed);
+            k += name.len();
+        } else {
+            let c = text[k..].chars().next()?;
+            out.push(c);
+            k += c.len_utf8();
+        }
+    }
+    out.push_str(&text[end..]);
     Some(out)
 }
 
@@ -4010,6 +4130,26 @@ in VertexData {{ {member} }} vIn;
             ("lib/bad.glsl", 3),
             "{errors:?}"
         );
+    }
+
+    /// A variable named as its own struct hides the type in its scope (Complementary's
+    /// `faceData faceData = getFaceData(...)`); outside it the name is the type again.
+    #[test]
+    fn variables_named_as_their_struct_translate() {
+        let fsh = "#version 330\nuniform float k;\nout vec4 c;\n\
+                   struct faceData { vec2 bounds; float light; };\n\
+                   faceData getFaceData(float x) { return faceData(vec2(x), x * 0.5); }\n\
+                   float lit(faceData faceData) { return faceData.light; }\n\
+                   void main() {\n    float s = 0.0;\n    {\n        \
+                   faceData faceData = getFaceData(k);\n        \
+                   if (faceData.bounds.x < 1e-6) s = 1.0;\n        \
+                   faceData.light = faceData.light * 2.0;\n        s += lit(faceData);\n    }\n    \
+                   faceData other = faceData(vec2(s), k);\n    c = vec4(other.bounds, other.light, s);\n}\n";
+        let p = program(
+            &[("composite.vsh", VSH_120), ("composite.fsh", fsh)],
+            Target::Buffers,
+        );
+        assert!(p.is_ok(), "{:?}", p.err());
     }
 
     /// Swizzled scalars, GLSL 4.20's (Kappa's weather map: `noise(p).x`).

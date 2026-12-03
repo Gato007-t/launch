@@ -457,6 +457,25 @@ procesan para hacerlos más eficientes con el api vulkan». Antes del híbrido s
   cambia, pero su llave incluye el tick y que no haya entidades que den sombra, así que casi nunca acierta en juego.
   Pendiente si el dueño lo quiere: sombras del terreno cacheadas con las entidades encima cada fotograma.
 
+## El composite de Complementary con los reflejos del mundo y F3 sin pasadas viejas (3 dic 2026, tarde)
+
+El dueño mandó Photon en su PC (1080p, DLSS Calidad): sin generación 226 reales (CPU 3.6 ms, GPU 3.9 ms); con DLSS x2
+145 reales y 295 en pantalla (DLSS-G cuesta ~2.5 ms por fotograma real). En su pantalla de 240 Hz, con Photon le va
+mejor sin generación. Y de Complementary: «me van como que peor que antes [...] antes con frame gen llegaba arriba de 100».
+
+- **El `composite` de Complementary se saltaba** con la luz de colores y los reflejos del mundo encendidos
+  (`WORLD_SPACE_REFLECTIONS`, así lo tiene él): `worldSpaceRef.glsl` declara `faceData faceData = getFaceData(...)`, una
+  variable con el nombre de su struct. GLSL deja que el nombre tape al tipo en su bloque; naga lo seguía leyendo como el
+  tipo («Expected LeftParen, found Dot»). `translate/mod.rs` `shadowed_type`: cuando naga lo rechaza, la variable se
+  renombra desde su nombre hasta el final de su bloque (la de un parámetro, hasta el final de su función), como el
+  resto de arreglos guiados por el error. Con las dos Complementary r5.10 y esas opciones: 27 programas, 0 fallan
+  (antes 3 `composite` saltados).
+- **F3 enseñaba pasadas que ya no corren** («Menu blur 0.25 ms» jugando): `pack_timing.rs` nunca olvidaba una pasada.
+  Ahora una pasada que no corre en un fotograma cronometrado cuenta como hueco; tras una ventana (15) sin correr, F3 ya
+  no la enseña. La mediana es la de los fotogramas en que sí corrió.
+- Falta: capturas de F3 del dueño con Complementary (sin generación y con DLSS x2) en esta build, para ver qué pasada
+  pesa. Ojo: con el `composite` ya cargado, los reflejos del mundo corren de verdad y cuestan lo suyo.
+
 ## Siguiente paso
 
 1. Si el juego se le cierra al dueño, la tarjeta nueva dice el motivo: con eso (o «Copiar el informe») se arregla.
