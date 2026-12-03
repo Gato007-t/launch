@@ -541,6 +541,7 @@ mod material_animate;
 #[cfg(test)]
 mod material_animation_tests;
 pub mod safe_start;
+mod vsync_pacing;
 pub use hdr::{Calibration as HdrCalibration, Output as HdrOutput};
 pub use output::{
     DisplayReading, EffectiveOutput, FrameConfiguration, FrameGenerationReport, FrameRequest,
@@ -1557,6 +1558,8 @@ pub struct Renderer {
     /// Splitscreen: the caller waits for the GPU once every player has submitted
     /// (`wait_in_flight`), so one player's work overlaps the GPU drawing another's.
     pub paced_elsewhere: bool,
+    /// VSync's pacing of a window's frames (`gfx/vsync_pacing.rs`).
+    vsync: vsync_pacing::Pacing,
     /// Which steps of the first frame on this device still go to the log
     /// (see `startup_step`).
     first_frame: FirstFrame,
@@ -4660,6 +4663,7 @@ impl Renderer {
             frame_export: None,
             in_flight: std::collections::VecDeque::new(),
             paced_elsewhere: false,
+            vsync: vsync_pacing::Pacing::default(),
             first_frame: if previous.is_none() {
                 FirstFrame::Acquire
             } else {
@@ -6786,12 +6790,19 @@ impl Renderer {
             if let Some((commands, output)) =
                 dlss.evaluate(&self.device, &self.queue, encoder, &frame, upscale, hdr)
             {
+                // NGX's commands go between the two encoders: timed from the end of the first
+                // to the start of the second, F3 lists them with Horizon's passes.
+                let span =
+                    (self.own_timing.as_mut()).and_then(|t| t.encoder_begin(encoder, "DLSS"));
                 let before = std::mem::replace(
                     encoder,
                     self.device.create_command_encoder(&Default::default()),
                 );
                 self.dlss_pending.push(before.finish());
                 self.dlss_pending.push(commands);
+                if let Some(t) = &mut self.own_timing {
+                    t.encoder_end(encoder, span);
+                }
                 let group = self.world_post.bind(&self.device, &output);
                 self.world_post
                     .show_dlss(encoder, screen, &group, self.own_timing.as_mut());
@@ -6871,12 +6882,19 @@ impl Renderer {
             if let Some((commands, output)) =
                 dlss.evaluate(&self.device, &self.queue, encoder, &frame, upscale, hdr)
             {
+                // NGX's commands go between the two encoders: timed from the end of the first
+                // to the start of the second, F3 lists them with Horizon's passes.
+                let span =
+                    (self.own_timing.as_mut()).and_then(|t| t.encoder_begin(encoder, "DLSS"));
                 let before = std::mem::replace(
                     encoder,
                     self.device.create_command_encoder(&Default::default()),
                 );
                 self.dlss_pending.push(before.finish());
                 self.dlss_pending.push(commands);
+                if let Some(t) = &mut self.own_timing {
+                    t.encoder_end(encoder, span);
+                }
                 let group = self.world_post.bind(&self.device, &output);
                 self.world_post
                     .show_dlss(encoder, screen, &group, self.own_timing.as_mut());
@@ -8197,6 +8215,7 @@ impl Renderer {
         // The present thread failed: this frame acquires as without frame generation.
         let fg = fg_frames.is_some();
         let mut fg_made = false;
+        self.pace_vsync(fg);
         let acquired = if fg {
             None
         } else {
@@ -12481,10 +12500,14 @@ impl Renderer {
         }
         // What ran before DLSS and NGX's commands, in that order, then the rest of the frame.
         let dlss = std::mem::take(&mut self.dlss_pending);
+        // The swapchain image, where the acquire left its wait to the submission (`pace_vsync`):
+        // waited for here, outside wgpu's locks, and counted as waiting, not work.
+        wgpu::hal::vulkan::wait_for_acquired_image();
         let submission = crate::spans::time("submit", || {
             self.queue
                 .submit(copies.into_iter().chain(dlss).chain([commands]))
         });
+        self.last_wait += self.vsync.take_image_wait();
         #[cfg(feature = "dlss")]
         if self.surface.is_some()
             && let Some(dlss_g) = &mut self.dlss_g
@@ -12503,7 +12526,9 @@ impl Renderer {
         }
         if let Some(timer) = &mut self.gpu_timer {
             timer.submitted(&self.queue);
+            let from = self.gpu_times.len();
             timer.collect(&self.device, &mut self.gpu_times);
+            self.vsync.note_gpu(&self.gpu_times[from..]);
         }
         self.pack_timing_submitted();
         if let Some(timer) = &mut self.own_timing {
@@ -12599,6 +12624,8 @@ impl Renderer {
             if !self.paced_elsewhere {
                 self.wait_in_flight();
             }
+        } else {
+            self.vsync_submitted(submission, fg);
         }
         self.last_wait += present.elapsed();
         // Inside the present's time already.

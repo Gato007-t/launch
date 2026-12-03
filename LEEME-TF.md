@@ -488,6 +488,32 @@ mejor sin generación. Y de Complementary: «me van como que peor que antes [...
 - Falta: capturas de F3 del dueño con Complementary en esta build. Ojo: con el `composite` ya cargado, los reflejos del
   mundo corren de verdad y cuestan lo suyo (ahora a la resolución que pide el pack).
 
+## VSync sin dejar la gráfica parada y DLSS en F3 (3 dic 2026, noche)
+
+El dueño (RTX 4070 Laptop, 1080p, 240 Hz, DLSS Balanceado, Complementary ULTRA): sin generación 190 fps con «frame
+5.3, cpu 3.4, gpu 4.7» (VSync, `fifo`); con DLSS x2 128 reales y 257 en pantalla. Pidió «optimiza al máximo [...] la
+gráfica, shaders, DLSS [...] y estudia más a fondo cosas que se nos salten».
+
+- **La gráfica se quedaba parada con VSync.** Si la GPU tarda 4.7 ms, el techo es 213 fps, y se veían 190: ~0.6 ms por
+  fotograma sin trabajo. En Windows con FIFO, wgpu espera la imagen del swapchain en la CPU *dentro del acquire* (un
+  fence, para el ritmo con el swapchain DXGI del driver), antes de grabar el fotograma; la imagen vuelve en un
+  vblank, el fotograma se graba (3.4 ms) solo desde ahí y la GPU espera. Simulado con sus números: 200 fps así, 213
+  dejando la espera para justo antes del envío. Cambio en `third_party/wgpu-hal` (`set_acquire_wait_at_submit`,
+  `wait_for_acquired_image`): el acquire vuelve enseguida y la espera se hace antes del `submit`, fuera de los bloqueos
+  de wgpu; la GPU nunca espera una imagen que tenga la pantalla. `gfx/vsync_pacing.rs` lo pide solo cuando la GPU es
+  el lado lento (su tiempo, suavizado, ≥ 85 % de un refresco del monitor); si no, la espera sigue donde estaba.
+- **Un fotograma como mucho esperando en la GPU** (Windows, Vulkan, VSync): tras presentar, la CPU espera a que la GPU
+  acabe el fotograma anterior antes de leer la entrada del siguiente. Simulado: mismo fps y menos latencia (4.7 ms de
+  GPU: 12.6 → 11.5 ms; 8 ms: 21.6 → 18.1 ms). Con DLSS-G no cambia nada: va sin VSync y lo marca Reflex.
+- **DLSS en F3**: los comandos de NGX salen como «DLSS» entre las pasadas de Horizon (marca de tiempo al final del
+  encoder de antes y al principio del de después). En su tarjeta, DLSS Balanceado con el modelo transformer (preset K,
+  el de NVIDIA por defecto) debería salir ~1 ms: es casi todo lo que no es del pack. El modelo CNN (preset E) cuesta
+  la mitad, pero NVIDIA lo da por obsoleto y se ve peor: no se tocó.
+- Mirado y ya bien (como Iris): terreno sólido de delante hacia atrás, sin oclusión por GPU con pack, sin mezcla de
+  más, formatos de los buffers, culling de sombras, programas sin las guardas de wgpu, copias entre pasadas. DLSS-G
+  (~2.8 ms por fotograma real en su tarjeta) es lo normal según la tabla de NVIDIA (1.35 ms en una 4090).
+- Falta: que el dueño mida con VSync sin generación (fps y F3 con «DLSS»).
+
 ## Siguiente paso
 
 1. Si el juego se le cierra al dueño, la tarjeta nueva dice el motivo: con eso (o «Copiar el informe») se arregla.

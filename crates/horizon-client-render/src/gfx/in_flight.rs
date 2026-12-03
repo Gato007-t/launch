@@ -46,7 +46,9 @@ impl Renderer {
         let submission = self.queue.landed();
         if let Some(timer) = &mut self.gpu_timer {
             timer.submitted(&self.queue);
+            let from = self.gpu_times.len();
             timer.collect(&self.device, &mut self.gpu_times);
+            self.vsync.note_gpu(&self.gpu_times[from..]);
         }
         self.pack_timing_submitted();
         if let Some(timer) = &mut self.own_timing {

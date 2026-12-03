@@ -275,12 +275,13 @@ impl Surface for NativeSurface {
         // Horizon: NVIDIA's driver on a Wayland surface gets it in every present mode, so the CPU
         // waits until the compositor has given the image back and no submission waits for that on
         // the GPU (`acquire_on_cpu`).
+        let gpu_never_waits = acquire_on_cpu(device.shared.vendor_id, self.wayland);
         let fence = if (cfg!(target_os = "windows")
             && matches!(
                 config.present_mode,
                 wgt::PresentMode::Fifo | wgt::PresentMode::FifoRelaxed
             ))
-            || acquire_on_cpu(device.shared.vendor_id, self.wayland)
+            || gpu_never_waits
         {
             let raw = unsafe {
                 device
@@ -314,6 +315,10 @@ impl Surface for NativeSurface {
             device: Arc::clone(&device.shared),
             images,
             fence,
+            fence_state: Arc::new(AcquireFenceState::default()),
+            // Horizon: only a fence for frame pacing can be waited for at the first submission.
+            fence_waits_at_submit: fence.is_some() && !gpu_never_waits,
+            acquires: 0,
             config: config.clone(),
             acquire_semaphores,
             next_acquire_index: 0,
@@ -339,6 +344,13 @@ pub(crate) struct NativeSwapchain {
     images: Vec<vk::Image>,
     /// Fence used to wait on the acquired image.
     fence: Option<vk::Fence>,
+    /// Horizon: which acquire signals `fence` without anyone having waited for it yet.
+    fence_state: Arc<AcquireFenceState>,
+    /// Horizon: `fence` is there for frame pacing only, so its wait can be left to the image's
+    /// first submission (`set_acquire_wait_at_submit`).
+    fence_waits_at_submit: bool,
+    /// Horizon: acquires so far, numbering them for `fence_state`.
+    acquires: u64,
     config: crate::SurfaceConfiguration,
 
     /// Semaphores used between image acquisition and the first submission
@@ -412,6 +424,21 @@ impl Swapchain for NativeSwapchain {
         };
 
         if let Some(fence) = self.fence {
+            // Horizon: an acquire nobody waited for still signals it; give it five seconds.
+            {
+                let mut last = LAST_UNWAITED
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                if last
+                    .as_ref()
+                    .is_some_and(|l| Arc::ptr_eq(&l.state, &self.fence_state))
+                {
+                    *last = None;
+                }
+            }
+            if self.fence_state.unwaited.lock().take().is_some() {
+                let _ = wait_acquire_fence(&device.shared.raw, fence, u64::MAX);
+            }
             unsafe { device.shared.raw.destroy_fence(fence, None) }
         }
 
@@ -488,6 +515,22 @@ impl Swapchain for NativeSwapchain {
 
         let acquire_fence = self.fence.unwrap_or_else(vk::Fence::null);
 
+        // Horizon: the fence of an earlier acquire whose image was given up before its first
+        // submission is still to be waited for, before it is passed again.
+        let mut unwaited = self.fence_state.unwaited.lock();
+        if let (Some(fence), Some(_)) = (self.fence, *unwaited) {
+            if !wait_acquire_fence(&self.device.raw, fence, timeout_ns)
+                .map_err(map_host_device_oom_and_lost_err)?
+            {
+                return Err(crate::SurfaceError::Lost);
+            }
+            unsafe { self.device.raw.reset_fences(&[fence]) }
+                .map_err(map_host_device_oom_and_lost_err)?;
+            *unwaited = None;
+        }
+        self.acquires += 1;
+        let deferred = self.fence_waits_at_submit && crate::vulkan::acquire_wait_at_submit();
+
         // will block if no image is available
         let (index, suboptimal) = match unsafe {
             profiling::scope!("vkAcquireNextImageKHR");
@@ -519,42 +562,24 @@ impl Swapchain for NativeSwapchain {
         };
 
         if let Some(fence) = self.fence {
-            unsafe {
-                // The `wait_all` argument must be `true` to avoid crash on some Android devices. See https://github.com/gfx-rs/wgpu/pull/8769
-                //
+            if deferred {
+                // Horizon: waited for by the image's first submission (`wait_before_submit`).
+                *unwaited = Some(self.acquires);
+            } else {
                 // Horizon: the image is ours from here, so a wait that times out goes on (a
-                // compositor slow to give the image back stalls this thread, never the GPU), with a
-                // warning a second, for up to five seconds; then the swapchain is given up as lost
-                // and the caller makes a new one.
-                let step = timeout_ns.clamp(1_000_000, 1_000_000_000);
-                let started = std::time::Instant::now();
-                let mut warned = 0;
-                loop {
-                    match self.device.raw.wait_for_fences(&[fence], true, step) {
-                        Ok(()) => break,
-                        Err(vk::Result::TIMEOUT) => {
-                            let waited = started.elapsed();
-                            if waited >= core::time::Duration::from_secs(5) {
-                                return Err(crate::SurfaceError::Lost);
-                            }
-                            if waited.as_secs() > warned {
-                                warned = waited.as_secs();
-                                log::warn!(
-                                    "the presentation engine has held a swapchain image for {:.1} s",
-                                    waited.as_secs_f32()
-                                );
-                            }
-                        }
-                        Err(other) => return Err(map_host_device_oom_and_lost_err(other).into()),
-                    }
+                // compositor slow to give the image back stalls this thread, never the GPU),
+                // with a warning a second, for up to five seconds; then the swapchain is given
+                // up as lost and the caller makes a new one.
+                if !wait_acquire_fence(&self.device.raw, fence, timeout_ns)
+                    .map_err(map_host_device_oom_and_lost_err)?
+                {
+                    return Err(crate::SurfaceError::Lost);
                 }
-
-                self.device
-                    .raw
-                    .reset_fences(&[fence])
+                unsafe { self.device.raw.reset_fences(&[fence]) }
                     .map_err(map_host_device_oom_and_lost_err)?;
             }
         }
+        drop(unwaited);
 
         drop(acquire_semaphore_guard);
         // We only advance the surface semaphores if we successfully acquired an image, otherwise
@@ -569,6 +594,19 @@ impl Swapchain for NativeSwapchain {
         }
 
         let identity = self.device.texture_identity_factory.next();
+
+        let unwaited_fence = deferred
+            .then_some(self.fence)
+            .flatten()
+            .map(|fence| UnwaitedFence {
+                device: self.device.raw.clone(),
+                fence,
+                state: Arc::clone(&self.fence_state),
+                acquire: self.acquires,
+            });
+        *LAST_UNWAITED
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = unwaited_fence.clone();
 
         let texture = crate::vulkan::SurfaceTexture {
             index,
@@ -587,6 +625,7 @@ impl Swapchain for NativeSwapchain {
             metadata: Box::new(NativeSurfaceTextureMetadata {
                 acquire_semaphores: acquire_semaphore_arc,
                 present_semaphores: present_semaphore_arc,
+                unwaited_fence,
             }),
         };
         Ok(crate::AcquiredSurfaceTexture {
@@ -932,9 +971,111 @@ impl SwapchainPresentSemaphores {
 struct NativeSurfaceTextureMetadata {
     acquire_semaphores: Arc<Mutex<SwapchainAcquireSemaphore>>,
     present_semaphores: Arc<Mutex<SwapchainPresentSemaphores>>,
+    /// Horizon: the acquire fence this image's first submission waits for, where its acquire
+    /// left that wait to it (`set_acquire_wait_at_submit`).
+    unwaited_fence: Option<UnwaitedFence>,
+}
+
+/// Horizon: which acquire signals a swapchain's acquire fence with nobody having waited for it.
+#[derive(Debug, Default)]
+struct AcquireFenceState {
+    unwaited: Mutex<Option<u64>>,
+}
+
+/// Horizon: an acquire's fence, to wait for before its image's first submission.
+#[derive(Clone)]
+struct UnwaitedFence {
+    device: ash::Device,
+    fence: vk::Fence,
+    state: Arc<AcquireFenceState>,
+    /// The acquire's number: a later acquire may have waited for the fence already.
+    acquire: u64,
+}
+
+impl UnwaitedFence {
+    /// Waits for the fence unless that was done (by an earlier submission of the image, by the
+    /// caller ahead of it, or by a later acquire), and counts the wait in `ACQUIRE_WAITED`.
+    fn wait(&self) {
+        let mut state = self.state.unwaited.lock();
+        if *state != Some(self.acquire) {
+            return;
+        }
+        let started = std::time::Instant::now();
+        // Not signalled within five seconds: the GPU waits for the image instead (the acquire
+        // semaphore), and the next acquire waits for the fence before passing it again.
+        if let Ok(true) = wait_acquire_fence(&self.device, self.fence, 1_000_000_000) {
+            if unsafe { self.device.reset_fences(&[self.fence]) }.is_ok() {
+                *state = None;
+            }
+        }
+        let nanos = u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX);
+        crate::vulkan::ACQUIRE_WAITED.fetch_add(nanos, core::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+/// Horizon: the last acquire that left its wait for the image to the submission, so the caller
+/// can wait for it before submitting (`wait_for_acquired_image`), outside wgpu's locks.
+static LAST_UNWAITED: std::sync::Mutex<Option<UnwaitedFence>> = std::sync::Mutex::new(None);
+
+/// Horizon: waits for the last image acquired without waiting for it, if nobody has yet.
+pub(crate) fn wait_last_unwaited() {
+    let last = LAST_UNWAITED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .take();
+    if let Some(last) = last {
+        last.wait();
+    }
+}
+
+impl core::fmt::Debug for UnwaitedFence {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("UnwaitedFence")
+            .field("fence", &self.fence)
+            .field("acquire", &self.acquire)
+            .finish()
+    }
+}
+
+/// Horizon: waits for an acquire `fence`, in steps of `timeout_ns` (1 ms to 1 s) with a warning
+/// a second, for up to five seconds: whether it was signalled by then.
+fn wait_acquire_fence(
+    device: &ash::Device,
+    fence: vk::Fence,
+    timeout_ns: u64,
+) -> Result<bool, vk::Result> {
+    // The `wait_all` argument must be `true` to avoid crash on some Android devices. See https://github.com/gfx-rs/wgpu/pull/8769
+    let step = timeout_ns.clamp(1_000_000, 1_000_000_000);
+    let started = std::time::Instant::now();
+    let mut warned = 0;
+    loop {
+        match unsafe { device.wait_for_fences(&[fence], true, step) } {
+            Ok(()) => return Ok(true),
+            Err(vk::Result::TIMEOUT) => {
+                let waited = started.elapsed();
+                if waited >= core::time::Duration::from_secs(5) {
+                    return Ok(false);
+                }
+                if waited.as_secs() > warned {
+                    warned = waited.as_secs();
+                    log::warn!(
+                        "the presentation engine has held a swapchain image for {:.1} s",
+                        waited.as_secs_f32()
+                    );
+                }
+            }
+            Err(other) => return Err(other),
+        }
+    }
 }
 
 impl SurfaceTextureMetadata for NativeSurfaceTextureMetadata {
+    fn wait_before_submit(&self) {
+        if let Some(unwaited) = &self.unwaited_fence {
+            unwaited.wait();
+        }
+    }
+
     fn get_semaphore_guard(&self) -> Box<dyn SwapchainSubmissionSemaphoreGuard + '_> {
         Box::new(NativeSwapchainSubmissionSemaphoreGuard {
             acquire_semaphore_guard: self

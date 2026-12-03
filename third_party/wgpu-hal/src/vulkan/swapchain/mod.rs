@@ -99,6 +99,10 @@ pub(super) trait SurfaceTextureMetadata: Debug + Send + Sync + 'static {
     /// Returns a guard which can yield the semaphores needed for submission using this swapchain texture.
     fn get_semaphore_guard(&self) -> Box<dyn SwapchainSubmissionSemaphoreGuard + '_>;
 
+    /// Horizon: waits, before the image's first submission, for an acquire that left its wait
+    /// for it there (`set_acquire_wait_at_submit`).
+    fn wait_before_submit(&self) {}
+
     /// Allows downcasting to the concrete type.
     fn as_any(&self) -> &dyn Any;
 }
