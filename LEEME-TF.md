@@ -457,7 +457,7 @@ procesan para hacerlos más eficientes con el api vulkan». Antes del híbrido s
   cambia, pero su llave incluye el tick y que no haya entidades que den sombra, así que casi nunca acierta en juego.
   Pendiente si el dueño lo quiere: sombras del terreno cacheadas con las entidades encima cada fotograma.
 
-## El composite de Complementary con los reflejos del mundo y F3 sin pasadas viejas (3 dic 2026, tarde)
+## El composite de Complementary, sus reflejos a media resolución y F3 sin pasadas viejas (3 dic 2026, tarde)
 
 El dueño mandó Photon en su PC (1080p, DLSS Calidad): sin generación 226 reales (CPU 3.6 ms, GPU 3.9 ms); con DLSS x2
 145 reales y 295 en pantalla (DLSS-G cuesta ~2.5 ms por fotograma real). En su pantalla de 240 Hz, con Photon le va
@@ -473,8 +473,20 @@ mejor sin generación. Y de Complementary: «me van como que peor que antes [...
 - **F3 enseñaba pasadas que ya no corren** («Menu blur 0.25 ms» jugando): `pack_timing.rs` nunca olvidaba una pasada.
   Ahora una pasada que no corre en un fotograma cronometrado cuenta como hueco; tras una ventana (15) sin correr, F3 ya
   no la enseña. La mediana es la de los fotogramas en que sí corrió.
-- Falta: capturas de F3 del dueño con Complementary (sin generación y con DLSS x2) en esta build, para ver qué pasada
-  pesa. Ojo: con el `composite` ya cargado, los reflejos del mundo corren de verdad y cuestan lo suyo.
+- **Los reflejos de Complementary iban a resolución completa** («¿no revisaste el shader para ver qué podrías arreglar
+  para que fuera más eficiente?»). Su `shaders.properties` pide `size.buffer.colortex1 = REFLECTION_RES REFLECTION_RES`
+  (y colortex7), con `REFLECTION_RES` 0.5, una opción del pack: según el propio pack, Iris lo lee así desde la 1.7, y el
+  `composite` (los reflejos del mundo, que solo escribe esos dos buffers) corre a media resolución, un cuarto de los
+  píxeles. Nosotros solo expandíamos macros en `uniform.`, `variable.` e `image.`; el valor quedaba sin leer («not a
+  buffer and a size», también en el log del dueño) y los buffers a tamaño completo. `properties.rs` expande también
+  `size.buffer.` (prueba `buffer_sizes_expand_the_options_macros`). Medido aquí (lavapipe, la escena de la piscina con
+  hierro, oro y diamante, ULTRA del dueño): `composite` 54 ms contra 212 ms a resolución completa, la imagen casi igual.
+- Lo demás, medido por pasada con las opciones del dueño (ULTRA: luz de colores 256, reflejos del mundo, sombras a 224
+  bloques): casi todo es del pack, como en Iris (el mapa de sombras con la voxelización, el relleno de la luz de colores
+  en `shadowcomp`, el terreno, `composite1`); las pasadas de Horizon son ~2 %. Para más fps reales: bajar la luz de
+  colores (128 son 8 veces menos vóxeles que 256) o apagar los reflejos del mundo.
+- Falta: capturas de F3 del dueño con Complementary en esta build. Ojo: con el `composite` ya cargado, los reflejos del
+  mundo corren de verdad y cuestan lo suyo (ahora a la resolución que pide el pack).
 
 ## Siguiente paso
 
