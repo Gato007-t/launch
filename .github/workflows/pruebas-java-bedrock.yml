@@ -10,6 +10,8 @@ on:
     paths:
       - 'pruebas-java-bedrock/**'
       - '.github/workflows/pruebas-java-bedrock.yml'
+      - 'crates/horizon-bots/**'
+      - 'crates/horizon-protocol/**'
   workflow_dispatch:
 
 permissions:
@@ -27,7 +29,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: pruebas-java-bedrock
+          persist-credentials: false
+      # El jugador de Java: el bot de Horizon (crates/horizon-bots), un cliente de la 26.3 de verdad
+      - name: Rust
+        run: |
+          rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal
+          rustup default "$(cat tools/ci/rust-version)"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: pruebas-java-bedrock
+      - name: Bot de Java (horizon-bots)
+        run: cargo build --release -p horizon-bots
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -42,6 +54,7 @@ jobs:
         run: bash pruebas-java-bedrock/probar.sh
         env:
           TRABAJO: ${{ github.workspace }}/servidor
+          HORIZON_BOTS: ${{ github.workspace }}/target/release/horizon-bots
       - name: Resumen
         if: always()
         run: |
@@ -59,6 +72,7 @@ jobs:
           path: |
             servidor/informe.txt
             servidor/*.log
+            servidor/bot_java.json
             servidor/logs/
             servidor/plugins/Geyser-Spigot/config.yml
             servidor/plugins/floodgate/config.yml

@@ -1,14 +1,27 @@
 // Un jugador de Bedrock (bedrock-protocol, sin cuenta de Xbox: Geyser va en offline en la prueba) que entra por
 // Geyser, saluda por el chat y se queda ESPERA segundos. Imprime «RESULTADO bedrock: …» y sale con 0 si entró.
+const fs = require('fs')
+const os = require('os')
+const path = require('path')
+
+// raknet-native busca su binario en prebuilds/linux-<versión del kernel>-x64 y solo trae el de «linux-5»; el binario
+// sirve en cualquier kernel (probado en el 6): se enlaza con el nombre que busca
+try {
+  const pre = path.join(path.dirname(require.resolve('raknet-native/package.json')), 'prebuilds')
+  const want = path.join(pre, `${process.platform}-${os.release().split('.', 1)[0]}-${process.arch}`)
+  const have = path.join(pre, `${process.platform}-5-${process.arch}`)
+  if (!fs.existsSync(want) && fs.existsSync(have)) fs.symlinkSync(have, want)
+} catch (e) {
+  console.log(`bedrock: no se pudo preparar raknet-native (${e.message})`)
+}
 const bedrock = require('bedrock-protocol')
 
 const version = process.env.BOT_BEDROCK_VERSION || '1.26.60'
 const espera = Number(process.env.ESPERA || 40) * 1000
 let entro = false
 
-// (RakNet: raknet-node. raknet-native solo trae binarios para el kernel de Linux 5 y jsp-raknet, el de JavaScript, no
-// llega a conectar con Geyser 2.12)
-const backend = process.env.BOT_BEDROCK_RAKNET || 'raknet-node'
+// (RakNet nativo; jsp-raknet, el de JavaScript, no llega a conectar con Geyser 2.12, y raknet-node no admite su versión)
+const backend = process.env.BOT_BEDROCK_RAKNET || 'raknet-native'
 const client = bedrock.createClient({ host: '127.0.0.1', port: 19132, username: 'BotBedrock', offline: true, version, raknetBackend: backend })
 const limite = setTimeout(() => {
   console.log(`RESULTADO bedrock: MAL, no entró en 120 s (versión ${version})`)

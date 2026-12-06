@@ -44,6 +44,9 @@ online-mode=false
 enforce-secure-profile=false
 white-list=false
 enforce-whitelist=false
+gamemode=creative
+force-gamemode=true
+allow-flight=true
 server-port=25565
 motd=Tierras Fantasticas - pruebas Java y Bedrock
 level-type=minecraft\:flat
@@ -136,27 +139,48 @@ PB=$(python3 "$AQUI/ping.py" bedrock 127.0.0.1 19132)
 if echo "$PB" | grep -q '"ok": true'; then bien "Bedrock: $PB"; else mal "Bedrock: $PB"; fi
 
 # 4) Un jugador de Java y uno de Bedrock a la vez
+# Java: el bot de Horizon (crates/horizon-bots), un cliente de la 26.3 de verdad (en creativo, como pide; sin chat).
+# Bedrock: bedrock-protocol (cliente 26.60), entra por Geyser y escribe en el chat.
+# Aparte, sin contar como fallo: mineflayer con un cliente 26.1, que entra por ViaBackwards.
+HORIZON_BOTS="${HORIZON_BOTS:-$AQUI/../target/release/horizon-bots}"
 nota ""
-nota "== 3. Jugadores: uno de Java ($BOT_JAVA_VERSION, por ViaBackwards) y uno de Bedrock ($BOT_BEDROCK_VERSION, por Geyser)"
+nota "== 3. Jugadores: uno de Java 26.3 (bot de Horizon) y uno de Bedrock $BOT_BEDROCK_VERSION (por Geyser), a la vez"
 export BOT_JAVA_VERSION BOT_BEDROCK_VERSION ESPERA=45
-( cd "$AQUI/bots" && node java.js ) > bot_java.log 2>&1 &
-BJ=$!
+if [ -x "$HORIZON_BOTS" ]; then
+  "$HORIZON_BOTS" --server 127.0.0.1:25565 --bots 1 --behaviour idle --seconds 40 --name BotJava --report "$TRABAJO/bot_java.json" > bot_java.log 2>&1 &
+  BJ=$!
+else
+  mal "no está el bot de Horizon ($HORIZON_BOTS): cargo build --release -p horizon-bots"
+  BJ=""
+fi
 ( cd "$AQUI/bots" && node bedrock.js ) > bot_bedrock.log 2>&1 &
 BB=$!
 sleep 30
 orden "list"
 sleep 3
-wait "$BJ"; RJ=$?
+RJ=1
+if [ -n "$BJ" ]; then wait "$BJ"; RJ=$?; fi
 wait "$BB"; RB=$?
-LJ=$(grep -m1 'RESULTADO java' bot_java.log); LB=$(grep -m1 'RESULTADO bedrock' bot_bedrock.log)
-if [ "$RJ" -eq 0 ]; then bien "${LJ:-java: sin resultado}"; else mal "${LJ:-java: sin resultado} (ver bot_java.log)"; tail -n 15 bot_java.log | tee -a "$INFORME"; fi
+if [ "$RJ" -eq 0 ] && grep -q "BotJava0 joined the game" servidor.log; then
+  bien "Java 26.3: BotJava0 entró ($(grep -o '"spawn[^}]*' bot_java.log | head -n1))"
+else
+  mal "Java 26.3: el bot de Horizon no entró (ver bot_java.log)"; tail -n 15 bot_java.log | tee -a "$INFORME"
+fi
+LB=$(grep -m1 'RESULTADO bedrock' bot_bedrock.log)
 if [ "$RB" -eq 0 ]; then bien "${LB:-bedrock: sin resultado}"; else mal "${LB:-bedrock: sin resultado} (ver bot_bedrock.log)"; tail -n 15 bot_bedrock.log | tee -a "$INFORME"; fi
 LISTA=$(grep -E "There are [0-9]+ of a max" servidor.log | tail -n1)
 if echo "$LISTA" | grep -q "There are 2 of"; then bien "los dos a la vez: $LISTA"; else mal "no estaban los dos a la vez: ${LISTA:-sin respuesta a /list}"; fi
-for q in "BotJava joined the game" "BotBedrock joined the game" "hola desde Java" "hola desde Bedrock"; do
+for q in "BotJava0 joined the game" "BotBedrock joined the game" "hola desde Bedrock"; do
   if grep -q -- "$q" servidor.log; then bien "en el registro del servidor: «$q»"; else mal "no está en el registro del servidor: «$q»"; fi
 done
-grep -i -E "joined the game|left the game|<BotJava>|<BotBedrock>|hola desde" servidor.log | tee -a "$INFORME"
+
+# 5) Aparte: un cliente de Java más viejo (26.1, mineflayer) por ViaBackwards
+nota ""
+nota "== 4. Aparte (no cuenta): un cliente de Java 26.1 (mineflayer) por ViaBackwards"
+( cd "$AQUI/bots" && ESPERA=15 node java.js ) > bot_java_261.log 2>&1
+nota "  · $(grep -m1 'RESULTADO java' bot_java_261.log) $(grep -m1 'echado' bot_java_261.log | grep -v RESULTADO)"
+nota "  · servidor: $(grep -E 'BotJava (lost connection|left)' servidor.log | tail -n1 | sed -E 's/^\[[^]]*\] //')"
+grep -i -E "joined the game|left the game|lost connection|<BotBedrock>|hola desde" servidor.log | tee -a "$INFORME"
 
 parar
 kill "$SOSTEN" 2>/dev/null
