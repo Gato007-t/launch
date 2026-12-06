@@ -106,7 +106,9 @@ if [ -f "$GEYSER_CFG" ]; then
   sed -i -E 's/^([[:space:]]*auth-type:[[:space:]]*).*/\1offline/' "$GEYSER_CFG"
   sed -i -E 's/^([[:space:]]*transport:[[:space:]]*).*/\1both/' "$GEYSER_CFG"
   sed -i -E 's/^([[:space:]]*webrtc-port:[[:space:]]*).*/\119133/' "$GEYSER_CFG"
-  nota "Geyser: $(grep -n -E 'auth-type|^[[:space:]]*port:|webrtc-port|transport:' "$GEYSER_CFG" | tr '\n' ' ')"
+  # (solo en la prueba: el bot de Bedrock no tiene cuenta de Xbox. En el servidor de verdad se queda en true, con Floodgate)
+  sed -i -E 's/^([[:space:]]*validate-bedrock-login:[[:space:]]*).*/\1false/' "$GEYSER_CFG"
+  nota "Geyser: $(grep -E '^[[:space:]]*(auth-type|port|webrtc-port|transport|validate-bedrock-login):' "$GEYSER_CFG" | sed -E 's/^[[:space:]]+//' | tr '\n' ' ')"
 else
   mal "Geyser no creó $GEYSER_CFG"
 fi
@@ -178,6 +180,7 @@ done
 nota ""
 nota "== 4. Aparte (no cuenta): un cliente de Java 26.1 (mineflayer) por ViaBackwards"
 ( cd "$AQUI/bots" && ESPERA=15 node java.js ) > bot_java_261.log 2>&1
+sleep 2
 nota "  · $(grep -m1 'RESULTADO java' bot_java_261.log) $(grep -m1 'echado' bot_java_261.log | grep -v RESULTADO)"
 nota "  · servidor: $(grep -E 'BotJava (lost connection|left)' servidor.log | tail -n1 | sed -E 's/^\[[^]]*\] //')"
 grep -i -E "joined the game|left the game|lost connection|<BotBedrock>|hola desde" servidor.log | tee -a "$INFORME"

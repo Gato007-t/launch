@@ -51,6 +51,10 @@ client.on('spawn', () => {
   }, espera)
 })
 client.on('text', (p) => console.log(`bedrock chat: ${p.message} ${JSON.stringify(p.parameters || [])}`))
+client.on('disconnect', (p) => {
+  console.log(`RESULTADO bedrock: MAL, desconectado: ${p.message || JSON.stringify(p)}`)
+  process.exit(1)
+})
 client.on('kick', (r) => {
   console.log(`RESULTADO bedrock: MAL, echado: ${JSON.stringify(r)}`)
   process.exit(1)
