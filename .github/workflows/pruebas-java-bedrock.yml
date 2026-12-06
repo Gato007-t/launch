@@ -1,0 +1,65 @@
+name: pruebas-java-bedrock
+# Servidor de pruebas de Tierras Fantásticas para Java y Bedrock: Paper 26.3 con Geyser y Floodgate (y ViaVersion y
+# ViaBackwards), en una máquina de GitHub. Lo monta, lo arranca y entran un jugador de Java y uno de Bedrock
+# (pruebas-java-bedrock/probar.sh). Solo en la rama pruebas-java-bedrock (o a mano); no toca nada del juego ni del
+# launcher. El informe sale en el resumen de la ejecución y, con los registros, en sus Artifacts.
+
+on:
+  push:
+    branches: [pruebas-java-bedrock]
+    paths:
+      - 'pruebas-java-bedrock/**'
+      - '.github/workflows/pruebas-java-bedrock.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pruebas-java-bedrock-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  servidor:
+    name: Java y Bedrock 26.3
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: pruebas-java-bedrock
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Bots
+        working-directory: pruebas-java-bedrock/bots
+        run: npm install --no-audit --no-fund --ignore-scripts
+      - name: Montar, arrancar y probar
+        run: bash pruebas-java-bedrock/probar.sh
+        env:
+          TRABAJO: ${{ github.workspace }}/servidor
+      - name: Resumen
+        if: always()
+        run: |
+          {
+            echo '## Servidor de pruebas Java y Bedrock 26.3'
+            echo '```'
+            cat servidor/informe.txt 2>/dev/null || echo 'sin informe'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Registros
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: registros-java-bedrock
+          path: |
+            servidor/informe.txt
+            servidor/*.log
+            servidor/logs/
+            servidor/plugins/Geyser-Spigot/config.yml
+            servidor/plugins/floodgate/config.yml
+          retention-days: 14

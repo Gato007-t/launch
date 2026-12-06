@@ -1,0 +1,9 @@
+{
+  "name": "pruebas-java-bedrock-bots",
+  "private": true,
+  "description": "Un jugador de Java y uno de Bedrock que entran al servidor de pruebas, hablan y se quedan un rato.",
+  "dependencies": {
+    "bedrock-protocol": "3.61.0",
+    "mineflayer": "4.39.0"
+  }
+}
