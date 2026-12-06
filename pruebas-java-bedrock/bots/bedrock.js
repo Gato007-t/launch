@@ -36,9 +36,10 @@ client.on('spawn', () => {
   console.log(`RESULTADO bedrock: entró como ${client.username} (cliente ${version})`)
   setTimeout(() => {
     try {
+      // (el paquete de texto de la 26.60: con «category» y «has_filtered_message»)
       client.queue('text', {
-        type: 'chat', needs_translation: false, source_name: client.username, xuid: '', platform_chat_id: '',
-        filtered_message: '', message: 'hola desde Bedrock'
+        needs_translation: false, category: 'authored', type: 'chat', source_name: client.username,
+        message: 'hola desde Bedrock', xuid: '', platform_chat_id: '', has_filtered_message: false
       })
     } catch (e) {
       console.log(`bedrock: no se pudo mandar el chat (${e.message})`)
