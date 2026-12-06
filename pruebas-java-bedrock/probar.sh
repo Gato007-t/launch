@@ -42,6 +42,8 @@ echo "eula=true" > eula.txt
 cat > server.properties <<EOF
 online-mode=false
 enforce-secure-profile=false
+white-list=false
+enforce-whitelist=false
 server-port=25565
 motd=Tierras Fantasticas - pruebas Java y Bedrock
 level-type=minecraft\:flat
@@ -92,11 +94,16 @@ fi
 sleep 5
 parar
 
-# Geyser sin cuentas de Xbox para los bots (en el servidor de verdad sería «floodgate»)
+# Geyser:
+# - sin cuentas de Xbox para los bots (en el servidor de verdad sería «floodgate»);
+# - Geyser 2.12 acepta por defecto solo NetherNet, la conexión nueva de Bedrock (WebRTC, con señalización por TCP en el
+#   19132). «both» acepta también RakNet (la de siempre, UDP 19132), que es la del bot; NetherNet va al UDP 19133.
 GEYSER_CFG=plugins/Geyser-Spigot/config.yml
 if [ -f "$GEYSER_CFG" ]; then
   sed -i -E 's/^([[:space:]]*auth-type:[[:space:]]*).*/\1offline/' "$GEYSER_CFG"
-  nota "Geyser: $(grep -n -E 'auth-type|^[[:space:]]*port:' "$GEYSER_CFG" | tr '\n' ' ')"
+  sed -i -E 's/^([[:space:]]*transport:[[:space:]]*).*/\1both/' "$GEYSER_CFG"
+  sed -i -E 's/^([[:space:]]*webrtc-port:[[:space:]]*).*/\119133/' "$GEYSER_CFG"
+  nota "Geyser: $(grep -n -E 'auth-type|^[[:space:]]*port:|webrtc-port|transport:' "$GEYSER_CFG" | tr '\n' ' ')"
 else
   mal "Geyser no creó $GEYSER_CFG"
 fi
@@ -109,8 +116,8 @@ if esperar servidor.log "Done (" 420; then
 else
   mal "el segundo arranque no terminó (ver servidor.log)"
 fi
-if esperar servidor.log "Started Geyser" 120; then
-  bien "Geyser: $(grep -o 'Started Geyser.*' servidor.log | head -n1)"
+if esperar servidor.log "Run /geyser help" 120; then
+  bien "Geyser arrancado: $(grep -i -E 'Geyser-Spigot\] (Started|Built-in signaling|.*RakNet|.*NetherNet|.*listening)' servidor.log | sed -E 's/^\[[^]]*\] //' | tr '\n' ' ')"
 else
   mal "Geyser no arrancó (ver servidor.log)"
   grep -i -E "geyser|floodgate" servidor.log | tail -n 20 | tee -a "$INFORME"
