@@ -14,6 +14,9 @@ const limite = setTimeout(() => {
 
 bot.once('spawn', () => {
   entro = true
+  // (quieto: la física de mineflayer 26.1, traducida por ViaBackwards a la 26.3, hace que el servidor lo eche por
+  // «movimiento no válido»; aquí solo se prueba entrar y hablar)
+  bot.physicsEnabled = false
   const p = bot.entity.position
   console.log(`RESULTADO java: entró como ${bot.username} (cliente ${version}) en ${p.x.toFixed(1)} ${p.y.toFixed(1)} ${p.z.toFixed(1)}, modo ${bot.game.gameMode}`)
   setTimeout(() => bot.chat('hola desde Java'), 2000)

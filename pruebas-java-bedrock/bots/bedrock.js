@@ -6,8 +6,10 @@ const version = process.env.BOT_BEDROCK_VERSION || '1.26.60'
 const espera = Number(process.env.ESPERA || 40) * 1000
 let entro = false
 
-// (RakNet en JavaScript puro: el nativo, raknet-native, necesita compilarse y no siempre se puede)
-const client = bedrock.createClient({ host: '127.0.0.1', port: 19132, username: 'BotBedrock', offline: true, version, raknetBackend: 'jsp-raknet' })
+// (RakNet: raknet-node. raknet-native solo trae binarios para el kernel de Linux 5 y jsp-raknet, el de JavaScript, no
+// llega a conectar con Geyser 2.12)
+const backend = process.env.BOT_BEDROCK_RAKNET || 'raknet-node'
+const client = bedrock.createClient({ host: '127.0.0.1', port: 19132, username: 'BotBedrock', offline: true, version, raknetBackend: backend })
 const limite = setTimeout(() => {
   console.log(`RESULTADO bedrock: MAL, no entró en 120 s (versión ${version})`)
   process.exit(1)
