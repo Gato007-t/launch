@@ -1,0 +1,142 @@
+name: Compilar
+
+# Compila en máquinas de GitHub. Los datos van cifrados (datos.age); cada trabajo pide su clave con llave.sh y lo que
+# sale se guarda cifrado. Solo en la rama «compilar».
+
+on:
+  push:
+    branches: [compilar]
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: compilar
+  cancel-in-progress: true
+
+jobs:
+  compilar:
+    name: Compilar
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v4
+      - name: Herramientas
+        run: |
+          sudo apt-get update -qq > /dev/null
+          sudo apt-get install -y -qq age zip ffmpeg > /dev/null
+      - name: Clave
+        env:
+          TOKEN: ${{ github.token }}
+        run: bash llave.sh compilar
+      - name: Datos
+        id: datos
+        run: |
+          mkdir -p "$RUNNER_TEMP/d" && age -d -i "$KEY" datos.age | tar -xz -C "$RUNNER_TEMP/d"
+          echo "m=$(cat "$RUNNER_TEMP/d/m.txt")" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/caches/forge_gradle
+            ~/.gradle/wrapper
+          key: c-${{ github.run_id }}
+          restore-keys: c-
+      - uses: actions/cache/restore@v4
+        id: m
+        with:
+          path: ~/m
+          key: m-${{ steps.datos.outputs.m }}
+      - name: Paso
+        id: paso
+        run: |
+          export D="$RUNNER_TEMP/d" O="$RUNNER_TEMP/o" M="$HOME/m"
+          bash "$D/paso.sh" compilar > "$RUNNER_TEMP/salida.txt" 2>&1 && echo bien || { echo mal; exit 1; }
+      - name: Salida
+        if: always()
+        run: |
+          [ -n "${KEY:-}" ] || exit 0
+          mkdir -p "$RUNNER_TEMP/o" && cp "$RUNNER_TEMP/salida.txt" "$RUNNER_TEMP/o/" 2> /dev/null || true
+          tar -czf - -C "$RUNNER_TEMP/o" . | age -r "$(age-keygen -y "$KEY")" -o "$RUNNER_TEMP/o.age"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: c
+          path: ${{ runner.temp }}/o.age
+          retention-days: 3
+          compression-level: 0
+      - uses: actions/cache/save@v4
+        if: success()
+        continue-on-error: true
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/caches/forge_gradle
+            ~/.gradle/wrapper
+          key: c-${{ github.run_id }}
+      - uses: actions/cache/save@v4
+        if: always() && steps.m.outputs.cache-hit != 'true' && steps.paso.outputs.completo == 'si'
+        continue-on-error: true
+        with:
+          path: ~/m
+          key: m-${{ steps.datos.outputs.m }}
+
+  probar:
+    name: Probar
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v4
+      - name: Herramientas
+        run: |
+          sudo apt-get update -qq > /dev/null
+          sudo apt-get install -y -qq age zip ffmpeg xvfb libgl1-mesa-dri libglx-mesa0 mesa-utils > /dev/null
+      - name: Clave
+        env:
+          TOKEN: ${{ github.token }}
+        run: bash llave.sh probar
+      - name: Datos
+        id: datos
+        run: |
+          mkdir -p "$RUNNER_TEMP/d" && age -d -i "$KEY" datos.age | tar -xz -C "$RUNNER_TEMP/d"
+          echo "m=$(cat "$RUNNER_TEMP/d/m.txt")" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/caches/forge_gradle
+            ~/.gradle/wrapper
+          key: c-${{ github.run_id }}
+          restore-keys: c-
+      - uses: actions/cache/restore@v4
+        id: m
+        with:
+          path: ~/m
+          key: m-${{ steps.datos.outputs.m }}
+      - name: Paso
+        id: paso
+        run: |
+          export D="$RUNNER_TEMP/d" O="$RUNNER_TEMP/o" M="$HOME/m"
+          bash "$D/paso.sh" probar > "$RUNNER_TEMP/salida.txt" 2>&1 && echo bien || { echo mal; exit 1; }
+      - name: Salida
+        if: always()
+        run: |
+          [ -n "${KEY:-}" ] || exit 0
+          mkdir -p "$RUNNER_TEMP/o" && cp "$RUNNER_TEMP/salida.txt" "$RUNNER_TEMP/o/" 2> /dev/null || true
+          tar -czf - -C "$RUNNER_TEMP/o" . | age -r "$(age-keygen -y "$KEY")" -o "$RUNNER_TEMP/o.age"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p
+          path: ${{ runner.temp }}/o.age
+          retention-days: 3
+          compression-level: 0
