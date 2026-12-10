@@ -195,19 +195,22 @@ jobs:
     needs: [elegir, juntar]
     if: always() && (needs.juntar.result == 'success' || needs.elegir.outputs.desde != '')
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - name: Herramientas
         run: |
           sudo apt-get update -qq > /dev/null
-          sudo apt-get install -y -qq age zip xvfb libgl1-mesa-dri libglx-mesa0 mesa-utils > /dev/null
+          sudo apt-get install -y -qq age zip ffmpeg xvfb libgl1-mesa-dri libglx-mesa0 mesa-utils > /dev/null
       - name: Clave
         env:
           TOKEN: ${{ github.token }}
         run: bash llave.sh paquete
       - name: Datos
-        run: mkdir -p "$RUNNER_TEMP/d" && age -d -i "$KEY" datos.age | tar -xz -C "$RUNNER_TEMP/d"
+        id: datos
+        run: |
+          mkdir -p "$RUNNER_TEMP/d" && age -d -i "$KEY" datos.age | tar -xz -C "$RUNNER_TEMP/d"
+          echo "m=$(cat "$RUNNER_TEMP/d/m.txt" 2> /dev/null)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -219,6 +222,11 @@ jobs:
             ~/.gradle/wrapper
           key: g-${{ github.run_id }}
           restore-keys: g-
+      - uses: actions/cache/restore@v4
+        id: m
+        with:
+          path: ~/m
+          key: m-${{ steps.datos.outputs.m }}
       - uses: actions/download-artifact@v4
         with:
           name: j
@@ -226,6 +234,7 @@ jobs:
           run-id: ${{ needs.elegir.outputs.desde || github.run_id }}
           github-token: ${{ github.token }}
       - name: Paso
+        id: paso
         run: |
           export D="$RUNNER_TEMP/d" T="$RUNNER_TEMP/t" O="$RUNNER_TEMP/o"
           bash "$D/paso.sh" paquete > "$RUNNER_TEMP/salida.txt" 2>&1 && echo bien || { echo mal; exit 1; }
@@ -242,27 +251,36 @@ jobs:
           path: ${{ runner.temp }}/o.age
           retention-days: 3
           compression-level: 0
+      - uses: actions/cache/save@v4
+        if: always() && steps.m.outputs.cache-hit != 'true' && steps.paso.outputs.completo == 'si'
+        continue-on-error: true
+        with:
+          path: ~/m
+          key: m-${{ steps.datos.outputs.m }}
 
   servidor:
     name: Servidor
     needs: [elegir, preparar, juntar]
     if: always() && (needs.juntar.result == 'success' || needs.elegir.outputs.desde != '')
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - name: Herramientas
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL &
           sudo apt-get update -qq > /dev/null
-          sudo apt-get install -y -qq age zip xvfb libgl1-mesa-dri libglx-mesa0 mesa-utils > /dev/null
+          sudo apt-get install -y -qq age zip ffmpeg xvfb libgl1-mesa-dri libglx-mesa0 mesa-utils > /dev/null
           wait; df -h / | tail -n 1
       - name: Clave
         env:
           TOKEN: ${{ github.token }}
         run: bash llave.sh servidor
       - name: Datos
-        run: mkdir -p "$RUNNER_TEMP/d" && age -d -i "$KEY" datos.age | tar -xz -C "$RUNNER_TEMP/d"
+        id: datos
+        run: |
+          mkdir -p "$RUNNER_TEMP/d" && age -d -i "$KEY" datos.age | tar -xz -C "$RUNNER_TEMP/d"
+          echo "m=$(cat "$RUNNER_TEMP/d/m.txt" 2> /dev/null)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -274,6 +292,11 @@ jobs:
             ~/.gradle/wrapper
           key: g-${{ github.run_id }}
           restore-keys: g-
+      - uses: actions/cache/restore@v4
+        id: m
+        with:
+          path: ~/m
+          key: m-${{ steps.datos.outputs.m }}
       - uses: actions/download-artifact@v4
         with:
           name: j
@@ -287,6 +310,7 @@ jobs:
           run-id: ${{ needs.elegir.outputs.desde || github.run_id }}
           github-token: ${{ github.token }}
       - name: Paso
+        id: paso
         run: |
           export D="$RUNNER_TEMP/d" T="$RUNNER_TEMP/t" O="$RUNNER_TEMP/o"
           bash "$D/paso.sh" servidor > "$RUNNER_TEMP/salida.txt" 2>&1 && echo bien || { echo mal; exit 1; }
