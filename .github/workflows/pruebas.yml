@@ -9,14 +9,28 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 concurrency:
   group: pruebas
   cancel-in-progress: true
 
 jobs:
+  elegir:
+    # con «desde.txt» (el número de una ejecución anterior) solo Paquete y Servidor, con lo de aquella ejecución
+    name: Elegir
+    runs-on: ubuntu-latest
+    outputs:
+      desde: ${{ steps.e.outputs.desde }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: e
+        run: echo "desde=$(cat desde.txt 2> /dev/null | tr -dc 0-9)" | tee -a "$GITHUB_OUTPUT"
+
   preparar:
     name: Preparar
+    needs: elegir
+    if: needs.elegir.outputs.desde == ''
     runs-on: ubuntu-latest
     timeout-minutes: 100
     steps:
@@ -178,7 +192,8 @@ jobs:
 
   paquete:
     name: Paquete
-    needs: juntar
+    needs: [elegir, juntar]
+    if: always() && (needs.juntar.result == 'success' || needs.elegir.outputs.desde != '')
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -208,6 +223,8 @@ jobs:
         with:
           name: j
           path: ${{ runner.temp }}/t/in/j
+          run-id: ${{ needs.elegir.outputs.desde || github.run_id }}
+          github-token: ${{ github.token }}
       - name: Paso
         run: |
           export D="$RUNNER_TEMP/d" T="$RUNNER_TEMP/t" O="$RUNNER_TEMP/o"
@@ -228,7 +245,8 @@ jobs:
 
   servidor:
     name: Servidor
-    needs: [preparar, juntar]
+    needs: [elegir, preparar, juntar]
+    if: always() && (needs.juntar.result == 'success' || needs.elegir.outputs.desde != '')
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -260,10 +278,14 @@ jobs:
         with:
           name: j
           path: ${{ runner.temp }}/t/in/j
+          run-id: ${{ needs.elegir.outputs.desde || github.run_id }}
+          github-token: ${{ github.token }}
       - uses: actions/download-artifact@v4
         with:
           name: m
           path: ${{ runner.temp }}/t/in/m
+          run-id: ${{ needs.elegir.outputs.desde || github.run_id }}
+          github-token: ${{ github.token }}
       - name: Paso
         run: |
           export D="$RUNNER_TEMP/d" T="$RUNNER_TEMP/t" O="$RUNNER_TEMP/o"
