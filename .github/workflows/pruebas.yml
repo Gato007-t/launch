@@ -22,15 +22,18 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       desde: ${{ steps.e.outputs.desde }}
+      entregar: ${{ steps.e.outputs.entregar }}
     steps:
       - uses: actions/checkout@v4
       - id: e
-        run: echo "desde=$(cat desde.txt 2> /dev/null | tr -dc 0-9)" | tee -a "$GITHUB_OUTPUT"
+        run: |
+          echo "desde=$(cat desde.txt 2> /dev/null | tr -dc 0-9)" | tee -a "$GITHUB_OUTPUT"
+          echo "entregar=$(cat entregar.txt 2> /dev/null | tr -dc 0-9)" | tee -a "$GITHUB_OUTPUT"
 
   preparar:
     name: Preparar
     needs: elegir
-    if: needs.elegir.outputs.desde == ''
+    if: needs.elegir.outputs.desde == '' && needs.elegir.outputs.entregar == ''
     runs-on: ubuntu-latest
     timeout-minutes: 100
     steps:
@@ -193,7 +196,7 @@ jobs:
   paquete:
     name: Paquete
     needs: [elegir, juntar]
-    if: always() && (needs.juntar.result == 'success' || needs.elegir.outputs.desde != '')
+    if: always() && needs.elegir.outputs.entregar == '' && (needs.juntar.result == 'success' || needs.elegir.outputs.desde != '')
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -261,7 +264,7 @@ jobs:
   servidor:
     name: Servidor
     needs: [elegir, preparar, juntar]
-    if: always() && (needs.juntar.result == 'success' || needs.elegir.outputs.desde != '')
+    if: always() && needs.elegir.outputs.entregar == '' && (needs.juntar.result == 'success' || needs.elegir.outputs.desde != '')
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -326,4 +329,42 @@ jobs:
           name: s
           path: ${{ runner.temp }}/o.age
           retention-days: 3
+          compression-level: 0
+
+  entregar:
+    # con «entregar.txt» (el número de una ejecución): el archivo de su «Paquete», como artefacto «prueba»
+    name: Entregar
+    needs: elegir
+    if: needs.elegir.outputs.entregar != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Herramientas
+        run: |
+          sudo apt-get update -qq > /dev/null
+          sudo apt-get install -y -qq age > /dev/null
+      - name: Clave
+        env:
+          TOKEN: ${{ github.token }}
+        run: bash llave.sh entregar
+      - uses: actions/download-artifact@v4
+        with:
+          name: a
+          path: ${{ runner.temp }}/a
+          run-id: ${{ needs.elegir.outputs.entregar }}
+          github-token: ${{ github.token }}
+      - name: Paso
+        run: |
+          {
+            set -e
+            mkdir -p "$RUNNER_TEMP/x" "$RUNNER_TEMP/prueba"
+            age -d -i "$KEY" "$RUNNER_TEMP/a/o.age" | tar -xz -C "$RUNNER_TEMP/x" --wildcards './*.jar'
+            mv "$(ls "$RUNNER_TEMP"/x/*.jar | head -n 1)" "$RUNNER_TEMP/prueba/prueba.jar"
+          } > "$RUNNER_TEMP/salida.txt" 2>&1 && echo bien || { echo mal; exit 1; }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prueba
+          path: ${{ runner.temp }}/prueba/prueba.jar
+          retention-days: 7
           compression-level: 0
