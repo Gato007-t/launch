@@ -17,19 +17,19 @@ mod tests {
     #[test]
     fn package_roots_are_matched_as_path_components() {
         for path in [
-            "/usr/bin/horizon-launcher",
-            "/nix/store/hash-horizon/bin/horizon-launcher",
-            "/app/bin/horizon-launcher",
+            "/usr/bin/majestic-launcher",
+            "/nix/store/hash-majestic/bin/majestic-launcher",
+            "/app/bin/majestic-launcher",
         ] {
             assert!(package_managed(Path::new(path)), "{path}");
         }
         for path in [
-            "/home/player/Downloads/Horizon.AppImage",
-            "/usr/local/bin/horizon-launcher",
-            "/usr-backup/horizon-launcher",
-            "/nix/storehouse/horizon-launcher",
-            "/application/horizon-launcher",
-            "/tmp/.mount_Horizon/usr/bin/horizon-launcher",
+            "/home/player/Downloads/Majestic.AppImage",
+            "/usr/local/bin/majestic-launcher",
+            "/usr-backup/majestic-launcher",
+            "/nix/storehouse/majestic-launcher",
+            "/application/majestic-launcher",
+            "/tmp/.mount_Majestic/usr/bin/majestic-launcher",
         ] {
             assert!(!package_managed(Path::new(path)), "{path}");
         }

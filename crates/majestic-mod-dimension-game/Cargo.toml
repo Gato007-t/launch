@@ -1,0 +1,23 @@
+[package]
+name = "majestic-mod-dimension-game"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "The game with a native mod that adds levels, for tools/mod_dimensions_e2e.py"
+
+[dependencies]
+majestic-client = { path = "../majestic-client" }
+majestic-mod-api = { path = "../majestic-mod-api" }
+majestic-mod-package = { path = "../majestic-mod-package", default-features = false, features = ["index"] }
+log = "0.4"
+
+majestic-mod-host = { path = "../majestic-mod-host" }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+majestic-mod-wasm = { path = "../majestic-mod-wasm", features = ["runtime-fixture"] }
+tempfile = "3"
+wat = "1.261"

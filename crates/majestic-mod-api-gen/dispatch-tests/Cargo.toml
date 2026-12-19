@@ -1,0 +1,22 @@
+[package]
+name = "majestic-mod-api-gen-tests"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "Generated mod API dispatch contract tests"
+
+[dependencies]
+majestic-core = { path = "../../majestic-core" }
+majestic-mod-api-macros = { path = "../../majestic-mod-api-macros" }
+majestic-client-core = { path = "../../majestic-client-core" }
+majestic-mod-runtime = { path = "../../majestic-mod-runtime" }
+log = "0.4"
+serde_json = "1"
+
+[build-dependencies]
+majestic-mod-api-gen = { path = ".." }
+
+[lints]
+workspace = true

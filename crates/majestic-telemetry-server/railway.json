@@ -1,0 +1,29 @@
+{
+  "$schema": "https://railway.com/railway.schema.json",
+  "build": {
+    "builder": "DOCKERFILE",
+    "dockerfilePath": "crates/majestic-telemetry-server/Dockerfile",
+    "watchPatterns": [
+      "/crates/majestic-telemetry/**",
+      "/crates/majestic-addresses/**",
+      "/crates/majestic-bench/**",
+      "/crates/majestic-core/**",
+      "/crates/majestic-guest-stack/**",
+      "/crates/majestic-hooks/**",
+      "/crates/majestic-perf-format/**",
+      "/crates/majestic-platform/**",
+      "/crates/majestic-system/**",
+      "/crates/majestic-telemetry-server/**",
+      "/Cargo.toml"
+    ]
+  },
+  "deploy": {
+    "healthcheckPath": "/healthz",
+    "healthcheckTimeout": 60,
+    "restartPolicyType": "ON_FAILURE",
+    "restartPolicyMaxRetries": 5,
+    "multiRegionConfig": {
+      "europe-west4-drams3a": { "numReplicas": 1 }
+    }
+  }
+}

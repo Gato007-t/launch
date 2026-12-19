@@ -9,9 +9,9 @@
 
 From the files the branch changes since its merge base with --base (committed or not) it decides what to run:
 rustfmt, and clippy with warnings denied exactly as CI's verify job runs it (the whole workspace with the game's code
-mods, plus the server build when horizon-client is affected); the tests of the touched crates, with the features
+mods, plus the server build when majestic-client is affected); the tests of the touched crates, with the features
 CI's workspace-wide run gives them; the launcher (its own workspace) the same way when CI's launcher job would run
-(tools/ci/rust_changes.py --launcher); crates/horizon-theme/tokens.css against horizon-theme; Cargo.lock changing
+(tools/ci/rust_changes.py --launcher); crates/majestic-theme/tokens.css against majestic-theme; Cargo.lock changing
 only with a Cargo.toml; the Python tests (always, as in CI) and the public-tree check; and the vanilla harnesses the
 changes can affect, picked as CI's parity job picks them (tools/parity.py --changed). As in CI (parity-scope in
 .github/workflows/ci.yml), the harnesses run only when the branch changes a harness, an oracle, a probe or the
@@ -47,7 +47,7 @@ if os.name == "nt":
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-FLEET_SHARED = Path.home() / "code" / "horizon-parity" / "shared-local" / "parity-shared"
+FLEET_SHARED = Path.home() / "code" / "majestic-parity" / "shared-local" / "parity-shared"
 if "PARITY_SHARED" not in os.environ and not (ROOT / ".local" / "minecraft").exists() and FLEET_SHARED.is_dir():
     # A fleet worktree without vanilla data still knows each harness's dependencies.
     os.environ["PARITY_SHARED"] = str(FLEET_SHARED)
@@ -57,7 +57,7 @@ from tools.ci import rust_changes  # noqa: E402
 RBUILD = Path.home() / "fleet" / "rbuild"
 LINE_LIMIT = 3000
 # What rbuild's login shell needs on each fleet machine before cargo (it adds sccache itself). The ThinkPad no
-# longer builds (2026-10-26: it keeps the AI pool and a few services; Linux work goes to playhorizon's runner).
+# longer builds (2026-10-26: it keeps the AI pool and a few services; Linux work goes to playmajestic's runner).
 HOST_SETUP = {
     "macmini": "source ~/.cargo/env; export PATH=/opt/homebrew/bin:$PATH CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-10}",
     "local": "",
@@ -66,7 +66,7 @@ HOST_SETUP = {
 # workspace (as its second runner does), so the vanilla data, preparations, recorded harness dependencies, passes and
 # machine slots are CI's; the parity state and probe builds stay per checkout.
 HARNESS_SETUP = {
-    "macmini": """export RUNNER_WORKSPACE="$HOME/.actions-runners/horizon/_work/horizon" RUNNER_TEMP="$(mktemp -d)"
+    "macmini": """export RUNNER_WORKSPACE="$HOME/.actions-runners/majestic/_work/majestic" RUNNER_TEMP="$(mktemp -d)"
 export GITHUB_PATH="$RUNNER_TEMP/path" GITHUB_ENV="$RUNNER_TEMP/env"
 bash tools/ci/runner-env.sh || exit 1
 while read -r entry; do PATH="$entry:$PATH"; done < "$GITHUB_PATH"; set -a; . "$GITHUB_ENV"; set +a
@@ -83,10 +83,10 @@ in_shell() { if [ "$(uname)" = Linux ] && ! pkg-config --exists xkbcommon 2>/dev
 # The launcher's tests write where the launcher keeps its data: the native build log, the build lease and the native
 # build cache it trims, versions. As every run (AGENTS.md), they get a scratch home, removed afterwards, never the
 # player's own (#16877). A step that can't make one stops: the tests would use the player's data.
-LAUNCHER_TEST_HOME = (("HORIZON_LAUNCHER_HOME", "launcher"), ("HORIZON_HOME", "game"),
-                      ("HORIZON_LAUNCHER_LOCATION_FILE", "location.json"), ("XDG_DATA_HOME", "data"),
-                      ("XDG_CONFIG_HOME", "config"), ("HORIZON_LAUNCHER_TRASH", "trash"),
-                      ("HORIZON_LAUNCHER_CLIPBOARD", "clipboard"), ("HORIZON_LAUNCHER_DESKTOP", "desktop"))
+LAUNCHER_TEST_HOME = (("MAJESTIC_LAUNCHER_HOME", "launcher"), ("MAJESTIC_HOME", "game"),
+                      ("MAJESTIC_LAUNCHER_LOCATION_FILE", "location.json"), ("XDG_DATA_HOME", "data"),
+                      ("XDG_CONFIG_HOME", "config"), ("MAJESTIC_LAUNCHER_TRASH", "trash"),
+                      ("MAJESTIC_LAUNCHER_CLIPBOARD", "clipboard"), ("MAJESTIC_LAUNCHER_DESKTOP", "desktop"))
 LAUNCHER_TEST_SCRATCH = ("scratch=$(mktemp -d) && trap 'rm -rf \"$scratch\"' EXIT && export "
                          + " ".join(f'{name}="$scratch/{path}"' for name, path in LAUNCHER_TEST_HOME)
                          + " || { echo 'pr_ready: no scratch home for the launcher tests' >&2; exit 1; }")
@@ -104,14 +104,14 @@ def launcher_test_base():
 
 
 # Build-script inputs outside the crates: catalog-only edits still need to build and test their consumers.
-MOD_API_INPUTS = ("crates/horizon-mod-vocab/src/hooks/",)
+MOD_API_INPUTS = ("crates/majestic-mod-vocab/src/hooks/",)
 # The generated dispatch surface: edits here change what the dispatch tests compile and run. The registry is its
 # own crate with its own suite; a `--manifest-path` run keeps both out of the workspace selection above.
-DISPATCH_TESTS = "crates/horizon-mod-api-gen/dispatch-tests/Cargo.toml"
-DISPATCH_TEST_INPUTS = ("crates/horizon-mod-api-gen/", "crates/horizon-mod-api-macros/",
-                        "crates/horizon-mod-api/",
-                        "crates/horizon-mod-vocab/", *MOD_API_INPUTS)
-MOD_REGISTRY = "crates/horizon-mod-registry/Cargo.toml"
+DISPATCH_TESTS = "crates/majestic-mod-api-gen/dispatch-tests/Cargo.toml"
+DISPATCH_TEST_INPUTS = ("crates/majestic-mod-api-gen/", "crates/majestic-mod-api-macros/",
+                        "crates/majestic-mod-api/",
+                        "crates/majestic-mod-vocab/", *MOD_API_INPUTS)
+MOD_REGISTRY = "crates/majestic-mod-registry/Cargo.toml"
 
 def is_doc(path):
     return path.endswith(".md")
@@ -137,14 +137,14 @@ def touched_crates(paths, packages):
         if is_doc(path):
             continue
         if path.startswith(MOD_API_INPUTS):
-            crates.update({"horizon-client", "horizon-client-render", "horizon-mod-api-gen"})
+            crates.update({"majestic-client", "majestic-client-render", "majestic-mod-api-gen"})
             continue
-        if "horizon-client-lib" in packages and path.startswith("crates/horizon-client/"):
-            relative = path.removeprefix("crates/horizon-client/")
+        if "majestic-client-lib" in packages and path.startswith("crates/majestic-client/"):
+            relative = path.removeprefix("crates/majestic-client/")
             gameplay = relative in {"Cargo.toml", "build.rs", "windows-segment-heap.manifest",
                                     "src/lib.rs", "src/main.rs", "src/entry.rs", "src/game.rs"} \
                 or relative.startswith(("src/game/", "tests/it/"))
-            crates.add("horizon-client" if gameplay else "horizon-client-lib")
+            crates.add("majestic-client" if gameplay else "majestic-client-lib")
             continue
         owners = [name for name, directory in packages.items() if path.startswith(directory.rstrip("/") + "/")]
         if owners:
@@ -157,11 +157,11 @@ def area(path):
     if is_doc(path) or path.startswith(("tests/", "mods/", "docs/", "roadmap/")) or path == "research-lock.json" or \
             (path.startswith("tools/") and not path.startswith("tools/ci/")):
         return None
-    if path.startswith(("launcher/", "crates/horizon-prepare/")):
+    if path.startswith(("launcher/", "crates/majestic-prepare/")):
         return "launcher"
     if path.startswith((".github/", "tools/ci/")):
         return "CI"
-    if path.startswith("crates/horizon-theme/"):
+    if path.startswith("crates/majestic-theme/"):
         return None  # the design system feeds the game, the launcher and the website (its tokens.css) alike
     return "game"
 
@@ -198,8 +198,8 @@ def suggested_label(paths, exporter_paths=frozenset()):
 # CI's parity-scope (.github/workflows/ci.yml): a pull request runs its harnesses itself only when it changes a
 # harness, an oracle, a probe or the runner. parity-main runs the others on main, a batch of merges at a time.
 PARITY_SCOPE = re.compile(
-    r"^(tools/test_[a-z0-9_]+_parity\.py|tools/(parity[a-z_]*|lab)\.py|tools/parity_hosts\.json|mods/horizon/src/test/"
-    r"|crates/[^/]+/examples/|crates/horizon-client/src/game/[a-z_]*(fixture|harness)\.rs"
+    r"^(tools/test_[a-z0-9_]+_parity\.py|tools/(parity[a-z_]*|lab)\.py|tools/parity_hosts\.json|mods/majestic/src/test/"
+    r"|crates/[^/]+/examples/|crates/majestic-client/src/game/[a-z_]*(fixture|harness)\.rs"
     r"|\.github/workflows/parity[a-z-]*\.yml)")
 
 
@@ -479,7 +479,7 @@ def dependent_crates(crates, dependencies):
 
 def prepare_key():
     """tools/ci/vanilla-data.sh's preparation key, for a copy without Git history."""
-    listing = git("ls-files", "-s", "crates/horizon-prepare", "mods/horizon/src/test/java", "research-lock.json",
+    listing = git("ls-files", "-s", "crates/majestic-prepare", "mods/majestic/src/test/java", "research-lock.json",
                   "tools/ci/vanilla-data.sh", "tools/ci/seed_prepared_extras.py", "tools/prepare_output.py")
     return hashlib.sha256(listing.encode()).hexdigest()[:16]
 
@@ -523,7 +523,7 @@ def parity_summary(output):
 
 # CI's lint (.github/workflows/ci.yml verify): collect warnings across the whole graph before rejecting them.
 CI_CLIPPY = "python3 tools/ci/check_warnings.py cargo clippy --keep-going --workspace --all-targets --locked"
-CI_CLIPPY_SERVER = "python3 tools/ci/check_warnings.py cargo clippy --keep-going -p horizon-client -p horizon-game -p horizon-mod-host --all-targets --locked --no-default-features"
+CI_CLIPPY_SERVER = "python3 tools/ci/check_warnings.py cargo clippy --keep-going -p majestic-client -p majestic-game -p majestic-mod-host --all-targets --locked --no-default-features"
 
 
 # CI installs the current stable each run (rustup toolchain install stable), and Rust ships one every six weeks
@@ -570,19 +570,19 @@ def mark_old_rust(steps, warning):
 
 def mod_features(crates):
     """The features CI's workspace-wide test run gives these crates. Cargo unifies features over the packages it
-    builds, so a crate tested alone needs the ones the workspace would have turned on for it: horizon-mod-package' index."""
-    return " --features horizon-mod-package/index" if crates is not None and "horizon-mod-package" in crates else ""
+    builds, so a crate tested alone needs the ones the workspace would have turned on for it: majestic-mod-package' index."""
+    return " --features majestic-mod-package/index" if crates is not None and "majestic-mod-package" in crates else ""
 
 
-# What horizon-client's full content-root tests load (mod_content_tests.rs). They take minutes on prepared data, so
+# What majestic-client's full content-root tests load (mod_content_tests.rs). They take minutes on prepared data, so
 # they are #[ignore]d and run here only when one of these changes.
-CONTENT_ROOT = ("crates/horizon-client/src/mod_content", "crates/horizon-client-render/src/assets.rs", "crates/horizon-items/",
-                "crates/horizon-mod-package/", "crates/horizon-assets/")
-CONTENT_ROOT_TESTS = "cargo test --locked -p horizon-client-lib --lib mod_content::tests:: -- --ignored"
+CONTENT_ROOT = ("crates/majestic-client/src/mod_content", "crates/majestic-client-render/src/assets.rs", "crates/majestic-items/",
+                "crates/majestic-mod-package/", "crates/majestic-assets/")
+CONTENT_ROOT_TESTS = "cargo test --locked -p majestic-client-lib --lib mod_content::tests:: -- --ignored"
 
 # holder::tests spawns target/<profile>/examples/holder_actor beside its test binary.
 # --tests does not build that executable; use the same explicit prerequisite as CI.
-HOLDER_ACTOR = "cargo build --locked -p horizon-mod-package --features runtime-process --example holder_actor"
+HOLDER_ACTOR = "cargo build --locked -p majestic-mod-package --features runtime-process --example holder_actor"
 
 
 def plan(args, base, changed, crates_of, libraries, dependencies):
@@ -600,7 +600,7 @@ def plan(args, base, changed, crates_of, libraries, dependencies):
     # the touched crates and their dependents did (14-32 s against 14-17 s on the Mac mini, 2026-10-26).
     clippy_crates = dependent_crates(crates, dependencies)
     clippy = CI_CLIPPY
-    if clippy_crates is None or "horizon-client" in clippy_crates:
+    if clippy_crates is None or "majestic-client" in clippy_crates:
         clippy = f'status=0\n{CI_CLIPPY} || status=$?\n{CI_CLIPPY_SERVER} || status=$?\nexit "$status"'
     test_skip = None if crates is None or crates else "no crate touched"
     doc_crates = sorted(libraries if crates is None else libraries.intersection(crates))
@@ -623,7 +623,7 @@ def plan(args, base, changed, crates_of, libraries, dependencies):
         Step("rustfmt", "python3 tools/ci/format_scan.py", skip=None if rust else no_rust),
         Step("clippy", clippy, skip=None if rust else no_rust),
         Step("holder actor", HOLDER_ACTOR,
-             skip=None if crates is None or "horizon-mod-package" in crates or launcher
+             skip=None if crates is None or "majestic-mod-package" in crates or launcher
              else "holder tests untouched"),
         Step("tests" + (": workspace" if crates is None else f": {', '.join(crates)}" if crates else ""),
              f"cargo test --locked {selection}{mod_features(crates)} --tests",
@@ -633,13 +633,13 @@ def plan(args, base, changed, crates_of, libraries, dependencies):
         Step("content root tests", CONTENT_ROOT_TESTS, summary=tests_passed,
              skip=None if crates is None or any(p.startswith(CONTENT_ROOT) for p in changed)
              else "content root untouched"),
-        Step("tokens.css up to date", "cargo test --locked -p horizon-theme --lib tokens_css_is_up_to_date",
-             skip=None if any(p.startswith(("crates/horizon-theme/", "xtask/")) for p in changed)
+        Step("tokens.css up to date", "cargo test --locked -p majestic-theme --lib tokens_css_is_up_to_date",
+             skip=None if any(p.startswith(("crates/majestic-theme/", "xtask/")) for p in changed)
              else "theme untouched"),
     ]
     dispatch_skip = None if any(path.startswith(DISPATCH_TEST_INPUTS) for path in changed) \
         else "dispatch surface untouched"
-    registry_skip = None if any(path.startswith("crates/horizon-mod-registry/") for path in changed) \
+    registry_skip = None if any(path.startswith("crates/majestic-mod-registry/") for path in changed) \
         else "mod registry untouched"
     for name, manifest, skip in (("dispatch tests", DISPATCH_TESTS, dispatch_skip),
                                  ("mod registry tests", MOD_REGISTRY, registry_skip)):
@@ -660,7 +660,7 @@ def plan(args, base, changed, crates_of, libraries, dependencies):
                           skip=launcher_skip, summary=tests_passed if name == "launcher tests" else None))
     harness = Step("Parity", summary=parity_summary)
     affected = affected_here(changed)
-    local_data = (ROOT / ".local" / "minecraft").exists() and (ROOT / ".local" / "horizon-client").exists()
+    local_data = (ROOT / ".local" / "minecraft").exists() and (ROOT / ".local" / "majestic-client").exists()
     in_scope = args.harnesses or runs_parity(changed)
     if not args.quick and not in_scope:
         # What CI does with this pull request: nothing here, parity-main on main.
@@ -687,7 +687,7 @@ def plan(args, base, changed, crates_of, libraries, dependencies):
         harness.where, harness.command = "here", f"PARITY_HOSTS= python3 tools/parity.py --changed {shlex.quote(base)} --timeout 1500"
     else:
         listing = "\n".join(sorted(changed))
-        harness.command = f"""export HORIZON_PREPARE_KEY={prepare_key()}
+        harness.command = f"""export MAJESTIC_PREPARE_KEY={prepare_key()}
 {HARNESS_SETUP[args.host]}
 cat > "$RUNNER_TEMP/changed" <<'PR_READY_CHANGED'
 {listing}
@@ -696,7 +696,7 @@ PARITY_HOSTS= python3 tools/parity.py --changed-files "$RUNNER_TEMP/changed" --t
     datafix = getattr(args, 'datafix', False)
     harness.datafix_selected = datafix
     if not datafix:
-        print('datafix parity not run: opt in with --datafix and a private HORIZON_DATAFIX_ROOT (default checkout .local/datafix).', file=sys.stderr)
+        print('datafix parity not run: opt in with --datafix and a private MAJESTIC_DATAFIX_ROOT (default checkout .local/datafix).', file=sys.stderr)
         if harness.command:
             harness.command += ' --exclude datafix'
     steps.append(harness)
@@ -807,7 +807,7 @@ def run_windows(steps, verbose, environment=None):
         elif step.name == "launcher tests":
             command = ["cargo", "test", "--locked", "--lib", "--bins"]
             cwd = ROOT / "launcher"
-            scratch = tempfile.mkdtemp(prefix="horizon-launcher-tests-", dir=launcher_test_base())
+            scratch = tempfile.mkdtemp(prefix="majestic-launcher-tests-", dir=launcher_test_base())
             env.update({name: os.path.join(scratch, path) for name, path in LAUNCHER_TEST_HOME})
         elif step.name == "Parity":
             command = shlex.split(step.command)
@@ -933,14 +933,14 @@ def block(args, base, merge_base, changed, counts, steps, label, elapsed, revisi
         detail = f" {step.detail}" if step.detail else ""
         lines.append(f"| {step.name} | {MARK[step.status]}{detail}{took} |")
     content = next((step for step in steps if step.name == "content root tests"), None)
-    resource_override = os.environ.get("HORIZON_TEST_RESOURCES")
+    resource_override = os.environ.get("MAJESTIC_TEST_RESOURCES")
     resources = lab.RESOURCES.relative_to(lab.ROOT)
     resource_roots = [Path(resource_override)] if resource_override is not None else [
         ROOT / resources, ROOT.parent.parent / resources]
     if args.host == "local" and not any((root / "gameplay-facts.json").is_file() for root in resource_roots):
         data_tests = "data-backed tests not run: no prepared data here"
     elif content and content.status in {"pass", "fail"}:
-        data_tests = f"data-backed tests: horizon-client-lib mod_content::tests:: (--ignored): {content.detail or content.status}"
+        data_tests = f"data-backed tests: majestic-client-lib mod_content::tests:: (--ignored): {content.detail or content.status}"
     else:
         data_tests = "data-backed tests not run: content root untouched"
     lines.append(f"| Data-backed cargo tests | {data_tests} |")
@@ -957,7 +957,7 @@ def main():
     parser.add_argument("--harnesses", action="store_true",
                         help="run the affected harnesses even when the branch changes no harness, oracle, probe or runner")
     parser.add_argument("--verbose", action="store_true", help="show every check's output")
-    parser.add_argument('--datafix', action='store_true', help='opt in to datafix parity downloads in a private HORIZON_DATAFIX_ROOT')
+    parser.add_argument('--datafix', action='store_true', help='opt in to datafix parity downloads in a private MAJESTIC_DATAFIX_ROOT')
     args = parser.parse_args()
     if args.host != "local" and not RBUILD.exists():
         parser.error(f"--host {args.host} needs {RBUILD}; without the fleet, run it here (no --host)")

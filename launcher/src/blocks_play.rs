@@ -4,7 +4,7 @@ use super::*;
 impl Launcher {
     pub(crate) fn play_page(&mut self, cx: &mut Context<Self>) -> Div {
         let t = self.theme;
-        // A Java instance plays Mojang's game: no Horizon version, nothing of Horizon's to prepare.
+        // A Java instance plays Mojang's game: no Majestic version, nothing of Majestic's to prepare.
         let java = self.selected_instance().and_then(|i| i.java.clone());
         let Some(tag) = self
             .selected()
@@ -18,12 +18,12 @@ impl Launcher {
             let failed = match (&self.installing, &self.install_error, &self.releases) {
                 (Some(_), _, _) => None,
                 (None, Some((tag, e)), _) => Some((
-                    tr("Couldn't download Horizon.").to_string(),
+                    tr("Couldn't download Majestic.").to_string(),
                     e.clone(),
                     Some(tag.clone()),
                 )),
                 (None, None, Load::Failed(e)) => Some((
-                    tr("Couldn't get the list of Horizon versions.").to_string(),
+                    tr("Couldn't get the list of Majestic versions.").to_string(),
                     e.clone(),
                     None,
                 )),
@@ -110,7 +110,7 @@ impl Launcher {
                 .children(memory);
         };
         let prepared = backend::is_prepared(&tag);
-        // Prepared without sounds (arismoko/horizon#1035): Prepare again is the fix, so it stands out.
+        // Prepared without sounds (arismoko/majestic#1035): Prepare again is the fix, so it stands out.
         let silent = prepared && !backend::has_sounds(&tag);
         let version = java
             .as_ref()
@@ -118,7 +118,7 @@ impl Launcher {
         let left = self.download_left();
         let steps = self.preparing.then(|| self.steps(&version, left));
 
-        // Not prepared: an owner can have Horizon download Minecraft from Mojang; without an
+        // Not prepared: an owner can have Majestic download Minecraft from Mojang; without an
         // owner there is nothing to play, so signing in comes first.
         let first = (!prepared && !self.preparing)
             .then_some(self.owner)
@@ -132,7 +132,7 @@ impl Launcher {
                 &[("version", &version)],
             ),
             Some(true) => trf(
-                "Not prepared. Horizon can download Minecraft {version} from Mojang for your account, or use your own install.",
+                "Not prepared. Majestic can download Minecraft {version} from Mojang for your account, or use your own install.",
                 &[("version", &version)],
             ),
             Some(false) => trf(
@@ -208,7 +208,7 @@ impl Launcher {
             || {
                 div()
                     .child(if owner {
-                        tr("None needed: Horizon downloads Minecraft from Mojang for your account.")
+                        tr("None needed: Majestic downloads Minecraft from Mojang for your account.")
                     } else {
                         tr("Not found. Choose the folder where your launcher keeps Minecraft.")
                     })
@@ -326,7 +326,7 @@ impl Launcher {
                 .children(self.glass_build_notice(cx))
         } else {
             let hero = match &java {
-                // Its own game: the Minecraft version and the loader, never Horizon's.
+                // Its own game: the Minecraft version and the loader, never Majestic's.
                 Some(j) => {
                     let game = match &j.loader {
                         Some(l) => format!("{version} · {} {}", l.kind.name(), l.version),
@@ -398,10 +398,10 @@ impl Launcher {
                                 .child(hero)
                                 .child(actions)
                                 // The preparation's steps right under Play, where the player looks
-                                // after pressing it, not below the fold (arismoko/horizon#666).
+                                // after pressing it, not below the fold (arismoko/majestic#666).
                                 .children(steps),
                         )
-                        // Notes and friends are Horizon's.
+                        // Notes and friends are Majestic's.
                         .children(java.is_none().then(|| self.home_card(&tag, cx))),
                 )
         };
@@ -420,7 +420,7 @@ impl Launcher {
         });
         if let Some((_, e)) = stable_failed {
             page = page.child(notice(
-                format!("{} {e}", tr("Couldn't download Horizon.")),
+                format!("{} {e}", tr("Couldn't download Majestic.")),
                 &t,
             ));
         }
@@ -486,7 +486,7 @@ impl Launcher {
         Some(notice(error, &t).children(action.map(|a| a.bg(t.plate))))
     }
 
-    /// "Horizon crashed": the report and the logs, and where to report it.
+    /// "Majestic crashed": the report and the logs, and where to report it.
     pub(crate) fn crash_notice(&self, crash: Crash, cx: &mut Context<Self>) -> Div {
         let t = self.theme;
         let mut actions = div().flex().flex_wrap().gap(px(8.)).mt(px(8.));
@@ -548,7 +548,7 @@ impl Launcher {
                 },
             )),
         );
-        let help = horizon_launcher::refusals::crash_help(
+        let help = majestic_launcher::refusals::crash_help(
             crash.report.is_some(),
             crash.leases_refused,
             t.glass,
@@ -562,7 +562,7 @@ impl Launcher {
             .child(
                 text(theme::HEADING)
                     .text_color(t.ink)
-                    .child(tr("Horizon crashed")),
+                    .child(tr("Majestic crashed")),
             );
         if !crash.summary.is_empty() {
             body = body.child(div().text_color(t.ink_soft).child(crash.summary));

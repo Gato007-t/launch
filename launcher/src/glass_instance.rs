@@ -1,14 +1,14 @@
-//! The instance dialog in the glass look (the mockup's `InstanceModal`, horizon-site
+//! The instance dialog in the glass look (the mockup's `InstanceModal`, majestic-site
 //! `components/launcher/instance-modal.tsx`): one plate round at 28 over the dimmed page. On the
 //! left, what the instance will be (its icon, name and what it plays) and its kind; on the right,
 //! what it plays, its name and group, and its icon; Cancel and Create at the foot. Dark
 //! appearance only: the light look keeps `instance_dialog`.
 use super::*;
 use crate::glass_ui::{self as ui, white};
-use horizon_launcher::instances::{self, Channel, Icon, Instance};
-use horizon_launcher::loaders::Kind as Loader;
-use horizon_launcher::nightly::{stable_builds, StableBuild};
-use horizon_theme::glass::{fill, ink, radius};
+use majestic_launcher::instances::{self, Channel, Icon, Instance};
+use majestic_launcher::loaders::Kind as Loader;
+use majestic_launcher::nightly::{stable_builds, StableBuild};
+use majestic_theme::glass::{fill, ink, radius};
 use new_instance::{NewKind, VersionList};
 use servers_page::Field;
 use std::sync::Arc;
@@ -143,9 +143,9 @@ pub(super) fn letter_tile(colour: Hsla, name: &str, size: f32) -> Div {
         .rounded(px((size * 0.26).round()))
         .bg(colour)
         .font_family(if letter >= 40. {
-            horizon_theme::glass::DISPLAY_FONT
+            majestic_theme::glass::DISPLAY_FONT
         } else {
-            horizon_theme::glass::HEADING_FONT
+            majestic_theme::glass::HEADING_FONT
         })
         .font_weight(FontWeight::SEMIBOLD)
         .text_size(px(letter))
@@ -266,8 +266,8 @@ impl Launcher {
         self.instances.dialog.as_ref()?.java.minecraft(versions)
     }
 
-    /// The Horizon version an instance plays: the one it keeps, else the one it follows.
-    pub(super) fn draft_horizon(&self) -> Option<String> {
+    /// The Majestic version an instance plays: the one it keeps, else the one it follows.
+    pub(super) fn draft_majestic(&self) -> Option<String> {
         let d = self.instances.dialog.as_ref()?;
         d.pin.clone().or_else(|| self.followed_version(d.channel))
     }
@@ -278,7 +278,7 @@ impl Launcher {
         let nightly = || {
             self.launcher_version()
                 .cloned()
-                .or_else(|| self.horizon_choices().into_iter().next())
+                .or_else(|| self.majestic_choices().into_iter().next())
         };
         match channel {
             Channel::Stable => self
@@ -319,9 +319,9 @@ impl Launcher {
     /// and it didn't fail since the list was last read from the network.
     pub(super) fn stable_update(&self, tag: &str) -> Option<Release> {
         self.selected_instance()
-            .filter(|i| i.channel == Channel::Stable && i.follows_horizon() && !tag.is_empty())?;
+            .filter(|i| i.channel == Channel::Stable && i.follows_majestic() && !tag.is_empty())?;
         match &self.releases {
-            Load::Ready(list) => horizon_launcher::nightly::stable_offer(
+            Load::Ready(list) => majestic_launcher::nightly::stable_offer(
                 list,
                 &self.installed,
                 self.stable_failed.as_ref(),
@@ -330,17 +330,17 @@ impl Launcher {
         }
     }
 
-    /// The Horizon versions the dialog offers (the mockup's `data.nightlies`): see
-    /// [`horizon_choices`].
-    pub(super) fn horizon_choices(&self) -> Vec<String> {
+    /// The Majestic versions the dialog offers (the mockup's `data.nightlies`): see
+    /// [`majestic_choices`].
+    pub(super) fn majestic_choices(&self) -> Vec<String> {
         let releases = match &self.releases {
             Load::Ready(r) => r.as_slice(),
             _ => &[],
         };
-        horizon_choices(releases, &self.installed)
+        majestic_choices(releases, &self.installed)
     }
 
-    /// The release to download for the Horizon version `tag`, when it isn't installed.
+    /// The release to download for the Majestic version `tag`, when it isn't installed.
     pub(super) fn release_to_install(&self, tag: &str) -> Option<Release> {
         let Load::Ready(releases) = &self.releases else {
             return None;
@@ -351,11 +351,11 @@ impl Launcher {
             .cloned()
     }
 
-    /// The mark an instance shows when nothing is chosen: Horizon's, the grass block, its
+    /// The mark an instance shows when nothing is chosen: Majestic's, the grass block, its
     /// loader's logo.
     fn auto_mark(&mut self, kind: NewKind, loader: Loader, size: f32) -> AnyElement {
         let mark = match kind {
-            NewKind::Horizon => return self.horizon_mark(size),
+            NewKind::Majestic => return self.majestic_mark(size),
             NewKind::Vanilla => self.grass_mark(size),
             NewKind::Modded => self.loader_logo(loader.id(), size),
         };
@@ -450,9 +450,9 @@ impl Launcher {
             )],
         );
         let mut summary = match kind {
-            NewKind::Horizon => match self.draft_horizon() {
-                Some(tag) => format!("Horizon · {}", self.version_label(&tag)),
-                None => "Horizon".into(),
+            NewKind::Majestic => match self.draft_majestic() {
+                Some(tag) => format!("Majestic · {}", self.version_label(&tag)),
+                None => "Majestic".into(),
             },
             NewKind::Vanilla => format!("{} · {minecraft}", tr("Vanilla")),
             NewKind::Modded => format!("{} · {minecraft}", loader.name()),
@@ -463,7 +463,7 @@ impl Launcher {
         }
         let icon = self.draft_icon(editing, kind, &name, 88.);
         let note = match kind {
-            NewKind::Horizon => {
+            NewKind::Majestic => {
                 tr("Its own worlds and packs. Your options and player name come along.")
             }
             _ => tr("Play downloads the game from Mojang the first time, with the Java it needs."),
@@ -471,7 +471,7 @@ impl Launcher {
         // One made in the launcher can switch what it plays; the game's home and modpacks
         // play what they were made with.
         let switches = editing.is_none_or(|i| i.kind == instances::Kind::Own);
-        let kinds = [NewKind::Horizon, NewKind::Vanilla, NewKind::Modded];
+        let kinds = [NewKind::Majestic, NewKind::Vanilla, NewKind::Modded];
         let names: Vec<&str> = loaders().iter().map(|l| l.name()).collect();
         let modded = match names.split_last() {
             Some((last, [])) => last.to_string(),
@@ -484,10 +484,10 @@ impl Launcher {
         let mut cards = Vec::new();
         for k in kinds {
             let (id, title, note) = match k {
-                NewKind::Horizon => (
-                    "horizon",
-                    tr("Horizon"),
-                    tr("Minecraft rebuilt in Rust, with Horizon mods").to_string(),
+                NewKind::Majestic => (
+                    "majestic",
+                    tr("Majestic"),
+                    tr("Minecraft rebuilt in Rust, with Majestic mods").to_string(),
                 ),
                 NewKind::Vanilla => (
                     "vanilla",
@@ -538,7 +538,7 @@ impl Launcher {
                     .px(px(8.))
                     .rounded(px(radius::CONTROL))
                     .cursor_pointer()
-                    .font_family(horizon_theme::glass::FONT)
+                    .font_family(majestic_theme::glass::FONT)
                     .text_size(px(14.))
                     .text_color(white(ink::BODY))
                     .hover(|s| s.text_color(white(ink::FULL)))
@@ -586,7 +586,7 @@ impl Launcher {
                 div()
                     .mt(px(20.))
                     .truncate()
-                    .font_family(horizon_theme::glass::DISPLAY_FONT)
+                    .font_family(majestic_theme::glass::DISPLAY_FONT)
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_size(px(30.))
                     .line_height(px(32.))
@@ -620,7 +620,7 @@ impl Launcher {
 /// Every Nightly published with a build for this platform, newest first, then the installed
 /// versions that list lacks (older Nightlies, imported builds). Picking one not installed installs
 /// it on Create.
-pub(super) fn horizon_choices(releases: &[Release], installed: &[String]) -> Vec<String> {
+pub(super) fn majestic_choices(releases: &[Release], installed: &[String]) -> Vec<String> {
     let published = releases
         .iter()
         .filter(|r| r.nightly.is_some() && r.asset.is_some())
@@ -722,7 +722,7 @@ impl Launcher {
                     "entry-pack",
                     "package-01",
                     "Install a modpack",
-                    "Browse Modrinth and Horizon packs",
+                    "Browse Modrinth and Majestic packs",
                     false,
                 )
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
@@ -755,7 +755,7 @@ impl Launcher {
     /// "Imported · 2026-10-30", a developer build's name, or the tag. Players who don't know what
     /// a nightly is see the day it came out, not the channel's jargon.
     pub(super) fn version_label(&self, tag: &str) -> String {
-        if let Some(developer) = horizon_launcher::developer_install::label(tag) {
+        if let Some(developer) = majestic_launcher::developer_install::label(tag) {
             return developer;
         }
         // A game built with mods reads as what it was built on: "Nov 13 update, with your mods".
@@ -768,7 +768,7 @@ impl Launcher {
                 None => tr("A build with your mods").to_string(),
             };
         }
-        match horizon_launcher::nightly::date_of(tag) {
+        match majestic_launcher::nightly::date_of(tag) {
             Some(_) => self.version_name(tag),
             None => build_import::label(tag).unwrap_or_else(|| tag.to_string()),
         }
@@ -806,7 +806,7 @@ impl Launcher {
         let (busy, copy, error) = (d.busy, d.copy, d.error.clone());
         let title = match (editing, kind) {
             (Some(i), _) => trf("Edit {name}", &[("name", &i.name)]),
-            (None, NewKind::Horizon) => tr("A new Horizon instance").into(),
+            (None, NewKind::Majestic) => tr("A new Majestic instance").into(),
             (None, NewKind::Vanilla) => tr("A new vanilla instance").into(),
             (None, NewKind::Modded) => tr("A new modded instance").into(),
         };
@@ -833,7 +833,7 @@ impl Launcher {
                     .child(
                         div()
                             .truncate()
-                            .font_family(horizon_theme::glass::DISPLAY_FONT)
+                            .font_family(majestic_theme::glass::DISPLAY_FONT)
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_size(px(size))
                             .line_height(px(size * 1.25))
@@ -893,8 +893,8 @@ impl Launcher {
             None,
             div().flex().gap(px(10.)).child(name).child(group),
         ));
-        if kind == NewKind::Horizon {
-            body = body.child(self.horizon_versions(cx));
+        if kind == NewKind::Majestic {
+            body = body.child(self.majestic_versions(cx));
             if editing.is_none() {
                 body = body.child(self.start_from(copy, cx));
             }
@@ -947,7 +947,7 @@ impl Launcher {
                 .px(px(20.))
                 .rounded(px(radius::ROW))
                 .cursor_pointer()
-                .font_family(horizon_theme::glass::FONT)
+                .font_family(majestic_theme::glass::FONT)
                 .text_size(px(15.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(white(ink::BODY))
@@ -976,7 +976,7 @@ impl Launcher {
                 .bg(accent)
                 .cursor_pointer()
                 .child(ui::back_tint(radius::LARGE, lit))
-                .font_family(horizon_theme::glass::FONT)
+                .font_family(majestic_theme::glass::FONT)
                 .text_size(px(15.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(ui::color(self.look.on_accent))
@@ -1027,10 +1027,10 @@ impl Launcher {
             .child(buttons.flex_none())
     }
 
-    /// Horizon's version: the channel (Stable or Nightly), then a dropdown of its builds, newest
+    /// Majestic's version: the channel (Stable or Nightly), then a dropdown of its builds, newest
     /// first, under "Latest" (which follows each new one). Any other pick is kept, and installed
     /// on Create when it isn't yet.
-    pub(super) fn horizon_versions(&mut self, cx: &mut Context<Self>) -> Div {
+    pub(super) fn majestic_versions(&mut self, cx: &mut Context<Self>) -> Div {
         let t = self.theme;
         let soft = self.look.accent_soft;
         let Some(d) = self.instances.dialog.as_ref() else {
@@ -1039,8 +1039,8 @@ impl Launcher {
         let (channel, pin) = (d.channel, d.pin.clone());
         let open = self.version_menu;
         let stable = self.stable_builds();
-        let all = self.horizon_choices();
-        let nightly = |tag: &String| horizon_launcher::nightly::date_of(tag).is_some();
+        let all = self.majestic_choices();
+        let nightly = |tag: &String| majestic_launcher::nightly::date_of(tag).is_some();
         let builds: Vec<String> = match channel {
             Channel::Stable => stable.iter().map(|b| b.tag.clone()).collect(),
             Channel::Nightly => all.iter().filter(|t| nightly(t)).cloned().collect(),
@@ -1115,7 +1115,7 @@ impl Launcher {
         };
         let button = keyboard(
             div()
-                .id("horizon-version-menu")
+                .id("majestic-version-menu")
                 .flex()
                 .items_center()
                 .justify_between()
@@ -1170,7 +1170,7 @@ impl Launcher {
             ),
         };
         let mut rows = vec![row(
-            "horizon-version-latest".into(),
+            "majestic-version-latest".into(),
             pin.is_none(),
             title,
             details,
@@ -1178,16 +1178,16 @@ impl Launcher {
         )];
         for tag in &builds {
             rows.push(row(
-                format!("horizon-version-{tag}"),
+                format!("majestic-version-{tag}"),
                 pin.as_ref() == Some(tag),
                 name(tag),
-                horizon_launcher::nightly::commit_of(tag)
+                majestic_launcher::nightly::commit_of(tag)
                     .unwrap_or_default()
                     .to_string(),
                 Some(tag.clone()),
             ));
         }
-        let mut list = list_box("horizon-versions", 260.).children(rows);
+        let mut list = list_box("majestic-versions", 260.).children(rows);
         if !others.is_empty() {
             list = list.child(
                 ui::text(12., FontWeight::MEDIUM, ink::QUIET)
@@ -1198,7 +1198,7 @@ impl Launcher {
             );
             for tag in &others {
                 list = list.child(row(
-                    format!("horizon-version-{tag}"),
+                    format!("majestic-version-{tag}"),
                     pin.as_ref() == Some(tag),
                     self.version_label(tag),
                     String::new(),
@@ -1235,10 +1235,10 @@ impl Launcher {
         let selected = self.selected_instance().cloned();
         let from = selected
             .as_ref()
-            .map_or_else(|| "Horizon".into(), |i| i.name.clone());
+            .map_or_else(|| "Majestic".into(), |i| i.name.clone());
         let icon = match &selected {
             Some(i) => self.glass_instance_icon(i, 36.),
-            None => self.horizon_mark(36.),
+            None => self.majestic_mark(36.),
         };
         let card = |on: bool, id: &'static str| {
             choice(id, on, &t)
@@ -1458,7 +1458,7 @@ mod tests {
             body: String::new(),
             date: String::new(),
             time: String::new(),
-            asset: asset.then(|| ("horizon.tar.gz".into(), 1)),
+            asset: asset.then(|| ("majestic.tar.gz".into(), 1)),
             prerelease: false,
             nightly: nightly.then(|| "nightly".into()),
         }
@@ -1480,7 +1480,7 @@ mod tests {
             "imported-2026-10-30".to_string(),
         ];
         assert_eq!(
-            horizon_choices(&releases, &installed),
+            majestic_choices(&releases, &installed),
             [
                 "nightly-2026-11-03-aaaaaaa",
                 "nightly-2026-11-01-ccccccc",
@@ -1489,6 +1489,6 @@ mod tests {
             ]
         );
         // Offline, or before the list arrives: what is installed.
-        assert_eq!(horizon_choices(&[], &installed), installed);
+        assert_eq!(majestic_choices(&[], &installed), installed);
     }
 }

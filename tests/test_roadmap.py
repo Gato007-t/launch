@@ -71,7 +71,7 @@ links = ["#1"]
 '''
 
 
-def pull(state, merged_at=None, paths=("crates/horizon-client/src/game.rs",)):
+def pull(state, merged_at=None, paths=("crates/majestic-client/src/game.rs",)):
     return {"kind": "PullRequest", "state": state, "merged_at": merged_at, "merge_commit": "abc" if merged_at else None,
             "paths": list(paths)}
 
@@ -123,7 +123,7 @@ class Rules(unittest.TestCase):
                                                                            shipped_in="soon")))
 
     def test_links_are_issues_urls_or_repository_paths(self):
-        self.assertEqual(self.problems(links=["#4", "https://playhorizon.dev", "docs/benchmark.md"]), [])
+        self.assertEqual(self.problems(links=["#4", "https://playmajestic.dev", "docs/benchmark.md"]), [])
         self.assertTrue(any("link" in p for p in self.problems(links=["docs/nothing-here.md"])))
         self.assertTrue(any("link" in p for p in self.problems(links=["http://example.com"])))
 
@@ -160,7 +160,7 @@ class Rules(unittest.TestCase):
     def test_owner_and_tracking_issue_are_shown(self):
         data = tomllib.loads(SAMPLE)
         self.assertIn("Owner: [some-dev](https://github.com/some-dev) · Tracking: "
-                      "[#20](https://github.com/horizon-rust/horizon/issues/20)", roadmap.render(data))
+                      "[#20](https://github.com/Gato007-t/launch/issues/20)", roadmap.render(data))
         site = json.loads(roadmap.site_data(data))
         self.assertEqual((site["items"][0]["owner"], site["items"][0]["issue"]), ("some-dev", "#20"))
 
@@ -193,9 +193,9 @@ class Render(unittest.TestCase):
         self.assertIn("## Recently shipped", text)
         self.assertNotIn("## Later", text)
         self.assertIn("- **Fast**: Faster.", text)
-        self.assertIn("Multiply, not divide ([#10](https://github.com/horizon-rust/horizon/issues/10)).", text)
+        self.assertIn("Multiply, not divide ([#10](https://github.com/Gato007-t/launch/issues/10)).", text)
         # A link the technical text already gives isn't repeated; the others are listed after it.
-        self.assertIn("More: [#12](https://github.com/horizon-rust/horizon/issues/12)", text)
+        self.assertIn("More: [#12](https://github.com/Gato007-t/launch/issues/12)", text)
         self.assertIn("- **Old** (v0.2.1): Done.", text)
 
 

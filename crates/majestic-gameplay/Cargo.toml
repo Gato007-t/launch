@@ -1,0 +1,33 @@
+[package]
+name = "majestic-gameplay"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Vanilla's logical side: the gameplay the server jar holds, common code included"
+
+[dependencies]
+majestic-assets = { path = "../majestic-assets" }
+majestic-client-core = { path = "../majestic-client-core" }
+majestic-client-lib = { path = "../majestic-client-lib", default-features = false }
+majestic-command = { path = "../majestic-command" }
+majestic-core = { path = "../majestic-core" }
+majestic-engine-slots = { path = "../majestic-engine-slots" }
+majestic-items = { path = "../majestic-items" }
+majestic-mod-package = { path = "../majestic-mod-package", default-features = false }
+majestic-mod-runtime = { path = "../majestic-mod-runtime" }
+majestic-protocol = { path = "../majestic-protocol" }
+majestic-threads = { path = "../majestic-threads" }
+majestic-world = { path = "../majestic-world" }
+log = "0.4"
+mod_api = { package = "majestic-mod-vocab", path = "../majestic-mod-vocab" }
+serde_json = { version = "1.0.151", features = ["raw_value"] }
+
+[features]
+# Source retention only, as in majestic-client: the helper-thread profiling hooks.
+upstream-parallel-mobs = []
+# Counters majestic-client's tests read (`api_values::damage`, `api_values::loot_values`, `boats::TYPE_BUILDS`); never in a game build.
+test-support = []
+
+[lints]
+workspace = true

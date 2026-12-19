@@ -1,6 +1,6 @@
 # Native mods
 
-Native mod docs live in the modding book: [native mods](modding/src/how-to/native-mods.md), [trait mods, Parts and attachments](modding/src/concepts/parts.md) and the [hook notes](https://github.com/horizon-rust/horizon/tree/main/crates/horizon-mod-vocab/src/hooks).
+Native mod docs live in the modding book: [native mods](modding/src/how-to/native-mods.md), [trait mods, Parts and attachments](modding/src/concepts/parts.md) and the [hook notes](https://github.com/Gato007-t/launch/tree/main/crates/majestic-mod-vocab/src/hooks).
 
 ## Living death version 2
 
@@ -28,13 +28,13 @@ The cancelled continuation belongs to the living body: full-body teleports prese
 its original removal deadline, rather than restarting it or retrying death.
 A later positive `set_health` revives a cancelled dying body, clears that deadline
 and permits a subsequent genuine death; transaction abort restores the prior
-health and continuation together. Saved mobs retain the optional Horizon-owned
-`horizon:death_canceled` bit alongside their real `DeathTime`; ordinary loading
+health and continuation together. Saved mobs retain the optional Majestic-owned
+`majestic:death_canceled` bit alongside their real `DeathTime`; ordinary loading
 resumes a saved dying body without running its death callback or loot again.
 
 ### Portable contract regression
 
-`crates/horizon-mod-wasm/tests/fixture/src/lending.rs` supplies the same
+`crates/majestic-mod-wasm/tests/fixture/src/lending.rs` supplies the same
 `Lender::living_death` listener and `check_death` assertions to the native
 `collect_positions_copy_in_and_out_natively_as_in_the_real_guest` test and
 the compiled-guest `real_member` test. They dispatch a player/arrow source
@@ -46,13 +46,13 @@ the portable record boundary, not Game death timing or loot behavior.
 Build the matching real guest and standard module, then run both selectors:
 
 ```sh
-cargo build -p cargo-horizon-mod
-# From crates/horizon-mod-wasm/tests/fixture, with ROOT set to the repository:
-"$ROOT/target/debug/cargo-horizon-mod" horizon-mod build --wasm
-"$ROOT/target/debug/cargo-horizon-mod" horizon-mod wasm-std "$ROOT/target/horizon-wasm-std.wasm"
+cargo build -p cargo-majestic-mod
+# From crates/majestic-mod-wasm/tests/fixture, with ROOT set to the repository:
+"$ROOT/target/debug/cargo-majestic-mod" majestic-mod build --wasm
+"$ROOT/target/debug/cargo-majestic-mod" majestic-mod wasm-std "$ROOT/target/majestic-wasm-std.wasm"
 # From the repository root:
-cargo test -p horizon-mod-wasm --features listener-fixture --test native_listener collect_positions_copy_in_and_out_natively_as_in_the_real_guest -- --exact
-HORIZON_WASM_FIXTURE="$PWD/crates/horizon-mod-wasm/tests/fixture/target/horizon-mod/wasm_fixture.hmod" HORIZON_WASM_STD="$PWD/target/horizon-wasm-std.wasm" cargo test -p horizon-mod-wasm --features listener-fixture --test real_member real_member -- --ignored --exact
+cargo test -p majestic-mod-wasm --features listener-fixture --test native_listener collect_positions_copy_in_and_out_natively_as_in_the_real_guest -- --exact
+MAJESTIC_WASM_FIXTURE="$PWD/crates/majestic-mod-wasm/tests/fixture/target/majestic-mod/wasm_fixture.hmod" MAJESTIC_WASM_STD="$PWD/target/majestic-wasm-std.wasm" cargo test -p majestic-mod-wasm --features listener-fixture --test real_member real_member -- --ignored --exact
 ```
 
 ### Victim ownership and hot path

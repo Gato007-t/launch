@@ -1,11 +1,11 @@
 //! Signed downloads (docs/security.md): a game or launcher archive is installed only when its
 //! SHA-256 matches the release's SHA256SUMS and that list is signed by one of the keys built in
-//! from crates/horizon-release-sign/release-keys.txt. A release from before signing installs only
+//! from crates/majestic-release-sign/release-keys.txt. A release from before signing installs only
 //! with the SHA-256 pinned for it in legacy-releases.txt (a rollback). Anything else is refused
 //! with a message saying why.
 
 use crate::backend::REPO;
-use horizon_release_sign::{Channel, PublicKey, SIGNATURE, SIGNATURE_V2, SUMS};
+use majestic_release_sign::{Channel, PublicKey, SIGNATURE, SIGNATURE_V2, SUMS};
 
 /// Where a release's attached file downloads from (GitHub's fixed address for it).
 pub fn asset_url(tag: &str, name: &str) -> String {
@@ -52,32 +52,32 @@ fn digest_in(
     keys: &[PublicKey],
     fetch: impl Fn(&str) -> Result<Option<Vec<u8>>, String>,
 ) -> Result<String, String> {
-    if let Some(hex) = horizon_release_sign::legacy_digest_for(repo, tag, asset) {
+    if let Some(hex) = majestic_release_sign::legacy_digest_for(repo, tag, asset) {
         return Ok(hex.to_owned());
     }
     let sums = fetch(&asset_url_in(repo, tag, SUMS))?;
-    // Fantastic Edition's own releases, until its repository has a signing key.
-    if horizon_release_sign::unsigned_sums_for(repo) {
-        if Channel::of(tag).is_some() || horizon_release_sign::is_sdk(tag) {
+    // Majestic Edition's own releases, until its repository has a signing key.
+    if majestic_release_sign::unsigned_sums_for(repo) {
+        if Channel::of(tag).is_some() || majestic_release_sign::is_sdk(tag) {
             return Err(format!("{tag} is not a game release."));
         }
-        return horizon_release_sign::sums_digest(tag, asset, sums.as_deref());
+        return majestic_release_sign::sums_digest(tag, asset, sums.as_deref());
     }
     let signature = fetch(&asset_url_in(repo, tag, SIGNATURE))?
         .map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
-    horizon_release_sign::signed_digest(tag, asset, sums.as_deref(), signature.as_deref(), keys)
+    majestic_release_sign::signed_digest(tag, asset, sums.as_deref(), signature.as_deref(), keys)
 }
 
 /// The version the title of the build published under `tag` names, on `tag`'s channel only
 /// ([`build_digest`]): a snapshot's title under a Nightly's tag is None, and the reverse.
 pub fn title_version(tag: &str, title: &str) -> Option<String> {
-    horizon_release_sign::build_title_version(Channel::of(tag)?, title)
+    majestic_release_sign::build_title_version(Channel::of(tag)?, title)
 }
 
 /// The signed SHA-256 of `asset` in the Nightly or snapshot published under `tag` (`nightly`, a
 /// dated `nightly-<date>`, or `snapshot-<date>-<commit>`) that installs as `version`
 /// (`<channel>-<date>-<commit>`, parsed strictly from its title by
-/// `horizon_release_sign::build_title_version`): its SHA256SUMS.v2.sig must sign the checksums for
+/// `majestic_release_sign::build_title_version`): its SHA256SUMS.v2.sig must sign the checksums for
 /// exactly that version, so an older Nightly can't be served as a newer one, nor a snapshot as a
 /// Nightly. The channel's SHA256SUMS.sig is for launchers from before and is not read.
 ///
@@ -103,23 +103,23 @@ fn build_digest_in(
     keys: &[PublicKey],
     fetch: impl Fn(&str) -> Result<Option<Vec<u8>>, String>,
 ) -> Result<String, String> {
-    let channel = Channel::of(tag).ok_or_else(|| format!("{tag} is not a Horizon release."))?;
+    let channel = Channel::of(tag).ok_or_else(|| format!("{tag} is not a Majestic release."))?;
     let sums = fetch(&asset_url_in(repo, tag, SUMS))?;
-    // Fantastic Edition's own Nightly, until its repository has a signing key: its version must
+    // Majestic Edition's own Nightly, until its repository has a signing key: its version must
     // still name its date and commit on the channel asked for, as a signed one's must.
-    if horizon_release_sign::unsigned_sums_for(repo) {
+    if majestic_release_sign::unsigned_sums_for(repo) {
         if Channel::of(version) != Some(channel)
-            || !horizon_release_sign::is_build(channel, version)
+            || !majestic_release_sign::is_build(channel, version)
         {
             return Err(format!(
                 "{version:?} doesn't name a build's date and commit, so it can't be checked: not installed."
             ));
         }
-        return horizon_release_sign::sums_digest(version, asset, sums.as_deref());
+        return majestic_release_sign::sums_digest(version, asset, sums.as_deref());
     }
     let signature = fetch(&asset_url_in(repo, tag, SIGNATURE_V2))?
         .map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
-    horizon_release_sign::build_digest(
+    majestic_release_sign::build_digest(
         channel,
         version,
         asset,
@@ -132,14 +132,14 @@ fn build_digest_in(
 #[cfg(test)]
 mod tests {
     use super::*;
-    /// The signature checks are Horizon's, tested against its repository.
-    const UPSTREAM: &str = "horizon-rust/horizon";
-    use horizon_release_sign::{sha256_hex, sums_file, SigningKey};
+    /// The signature checks are Majestic's, tested against its repository.
+    const UPSTREAM: &str = "Gato007-t/launch";
+    use majestic_release_sign::{sha256_hex, sums_file, SigningKey};
 
     #[test]
     fn metadata_cannot_escape_the_fork_download_path() {
         assert_eq!(asset_url_in(UPSTREAM, "v1/../../other?x#y", "a%b.zip"),
-            "https://github.com/horizon-rust/horizon/releases/download/v1%2F..%2F..%2Fother%3Fx%23y/a%25b.zip");
+            "https://github.com/Gato007-t/launch/releases/download/v1%2F..%2F..%2Fother%3Fx%23y/a%25b.zip");
     }
 
     #[test]
@@ -147,8 +147,8 @@ mod tests {
         // With no key in release-keys.txt every release after the pinned ones would be refused:
         // this fails until the release environment's public key is listed (docs/security.md).
         assert!(
-            !horizon_release_sign::trusted_keys().is_empty(),
-            "crates/horizon-release-sign/release-keys.txt lists no key"
+            !majestic_release_sign::trusted_keys().is_empty(),
+            "crates/majestic-release-sign/release-keys.txt lists no key"
         );
     }
 
@@ -156,22 +156,22 @@ mod tests {
     fn an_upstream_legacy_archive_offered_under_a_fork_tag_is_refused() {
         let tampered =
             |_: &str| -> Result<Option<Vec<u8>>, String> { Ok(Some(b"anything".to_vec())) };
-        assert!(horizon_release_sign::legacy_digest_for(
-            "horizon-rust/horizon",
+        assert!(majestic_release_sign::legacy_digest_for(
+            "Gato007-t/launch",
             "v2026.10.12",
-            "horizon-linux-x86_64.tar.gz"
+            "majestic-linux-x86_64.tar.gz"
         )
         .is_some());
-        assert!(horizon_release_sign::legacy_digest_for(
-            "someone/horizon-fork",
+        assert!(majestic_release_sign::legacy_digest_for(
+            "someone/majestic-fork",
             "v2026.10.12",
-            "horizon-linux-x86_64.tar.gz"
+            "majestic-linux-x86_64.tar.gz"
         )
         .is_none());
-        assert!(horizon_release_sign::legacy_digest_for(
-            "unknown/horizon",
+        assert!(majestic_release_sign::legacy_digest_for(
+            "unknown/majestic",
             "v2026.10.12",
-            "horizon-linux-x86_64.tar.gz"
+            "majestic-linux-x86_64.tar.gz"
         )
         .is_none());
         // Upstream's pinned digest wins over anything fetched.
@@ -179,7 +179,7 @@ mod tests {
             digest_in(
                 UPSTREAM,
                 "v2026.10.12",
-                "horizon-linux-x86_64.tar.gz",
+                "majestic-linux-x86_64.tar.gz",
                 &[],
                 tampered
             ),
@@ -190,11 +190,11 @@ mod tests {
     #[test]
     fn only_archives_signed_by_a_built_in_key_install() {
         let (key, _) = SigningKey::generate().unwrap();
-        let sums = sums_file(&[("horizon.zip".into(), sha256_hex(b"game"))]);
+        let sums = sums_file(&[("majestic.zip".into(), sha256_hex(b"game"))]);
         let signature = key.sign("v2099.01.01", sums.as_bytes());
         // GitHub as it answers for a signed release (any tag: the files are what a replay would serve).
         let signed = |url: &str| -> Result<Option<Vec<u8>>, String> {
-            assert!(url.starts_with("https://github.com/horizon-rust/horizon/releases/download/"));
+            assert!(url.starts_with("https://github.com/Gato007-t/launch/releases/download/"));
             Ok(Some(
                 if url.ends_with(".sig") {
                     signature.clone()
@@ -206,16 +206,16 @@ mod tests {
         };
         let keys = [key.public()];
         assert_eq!(
-            digest_in(UPSTREAM, "v2099.01.01", "horizon.zip", &keys, signed),
+            digest_in(UPSTREAM, "v2099.01.01", "majestic.zip", &keys, signed),
             Ok(sha256_hex(b"game"))
         );
         // Signed for another tag, by another key, or not listing the archive: refused.
-        assert!(digest_in(UPSTREAM, "v2099.01.02", "horizon.zip", &keys, signed).is_err());
+        assert!(digest_in(UPSTREAM, "v2099.01.02", "majestic.zip", &keys, signed).is_err());
         let (other, _) = SigningKey::generate().unwrap();
         assert!(digest_in(
             UPSTREAM,
             "v2099.01.01",
-            "horizon.zip",
+            "majestic.zip",
             &[other.public()],
             signed
         )
@@ -224,11 +224,11 @@ mod tests {
         // No checksums (a release from before signing): refused, saying so.
         let unsigned = |_: &str| -> Result<Option<Vec<u8>>, String> { Ok(None) };
         let refused =
-            digest_in(UPSTREAM, "v2099.01.01", "horizon.zip", &keys, unsigned).unwrap_err();
+            digest_in(UPSTREAM, "v2099.01.01", "majestic.zip", &keys, unsigned).unwrap_err();
         assert!(refused.contains("not signed"), "{refused}");
         // Checksums that can't be fetched are an error too, never a pass.
         let offline = |_: &str| -> Result<Option<Vec<u8>>, String> { Err("No connection".into()) };
-        assert!(digest_in(UPSTREAM, "v2099.01.01", "horizon.zip", &keys, offline).is_err());
+        assert!(digest_in(UPSTREAM, "v2099.01.01", "majestic.zip", &keys, offline).is_err());
     }
 
     /// The release channel never installs what was signed for a Nightly, whatever tag it is served
@@ -239,7 +239,7 @@ mod tests {
         const VERSION: &str = "nightly-2026-10-28-0c02067";
         let (key, _) = SigningKey::generate().unwrap();
         let keys = [key.public()];
-        let sums = sums_file(&[("horizon.zip".into(), sha256_hex(b"game"))]);
+        let sums = sums_file(&[("majestic.zip".into(), sha256_hex(b"game"))]);
         // Serves SHA256SUMS, SHA256SUMS.sig signed for `channel` and SHA256SUMS.v2.sig for `v2`.
         let serving = |channel: &'static str, v2: &'static str| {
             let (one, two) = (
@@ -260,9 +260,9 @@ mod tests {
                 ))
             }
         };
-        let nightly = serving(horizon_release_sign::NIGHTLY, VERSION);
+        let nightly = serving(majestic_release_sign::NIGHTLY, VERSION);
         assert_eq!(
-            build_digest_in(UPSTREAM, "nightly", VERSION, "horizon.zip", &keys, &nightly),
+            build_digest_in(UPSTREAM, "nightly", VERSION, "majestic.zip", &keys, &nightly),
             Ok(sha256_hex(b"game"))
         );
         // Another version than the one signed (an older Nightly served as tonight's, or the reverse).
@@ -270,14 +270,14 @@ mod tests {
             UPSTREAM,
             "nightly",
             "nightly-2026-10-29-1111111",
-            "horizon.zip",
+            "majestic.zip",
             &keys,
             &nightly
         )
         .is_err());
         for tag in ["v0.2.81", "nightly", "nightly-2026-10-27"] {
             assert!(
-                digest_in(UPSTREAM, tag, "horizon.zip", &keys, &nightly).is_err(),
+                digest_in(UPSTREAM, tag, "majestic.zip", &keys, &nightly).is_err(),
                 "{tag}"
             );
         }
@@ -290,23 +290,23 @@ mod tests {
             }
         };
         let refused =
-            build_digest_in(UPSTREAM, "nightly", VERSION, "horizon.zip", &keys, old).unwrap_err();
+            build_digest_in(UPSTREAM, "nightly", VERSION, "majestic.zip", &keys, old).unwrap_err();
         assert!(refused.contains("SHA256SUMS.v2.sig"), "{refused}");
         let release = serving("v0.2.81", "v0.2.81");
-        assert!(digest_in(UPSTREAM, "v0.2.81", "horizon.zip", &keys, &release).is_ok());
+        assert!(digest_in(UPSTREAM, "v0.2.81", "majestic.zip", &keys, &release).is_ok());
         assert!(
-            build_digest_in(UPSTREAM, "nightly", VERSION, "horizon.zip", &keys, &release).is_err()
+            build_digest_in(UPSTREAM, "nightly", VERSION, "majestic.zip", &keys, &release).is_err()
         );
         // A snapshot installs with its own version's signature; it never passes for a Nightly, nor a
         // Nightly for it, nor a snapshot for a release.
         const SNAPSHOT: &str = "snapshot-2026-10-28-0c02067";
-        let snapshot = serving(horizon_release_sign::SNAPSHOT, SNAPSHOT);
+        let snapshot = serving(majestic_release_sign::SNAPSHOT, SNAPSHOT);
         assert_eq!(
             build_digest_in(
                 UPSTREAM,
                 SNAPSHOT,
                 SNAPSHOT,
-                "horizon.zip",
+                "majestic.zip",
                 &keys,
                 &snapshot
             ),
@@ -316,13 +316,13 @@ mod tests {
             UPSTREAM,
             "nightly",
             VERSION,
-            "horizon.zip",
+            "majestic.zip",
             &keys,
             &snapshot
         )
         .is_err());
         assert!(
-            build_digest_in(UPSTREAM, SNAPSHOT, SNAPSHOT, "horizon.zip", &keys, &nightly).is_err()
+            build_digest_in(UPSTREAM, SNAPSHOT, SNAPSHOT, "majestic.zip", &keys, &nightly).is_err()
         );
         // A genuine snapshot served under the Nightly's tag: its title is no Nightly's, and its
         // version is refused on the Nightly channel before its (valid) signature is read.
@@ -342,32 +342,32 @@ mod tests {
             UPSTREAM,
             "nightly",
             SNAPSHOT,
-            "horizon.zip",
+            "majestic.zip",
             &keys,
             &snapshot
         )
         .is_err());
         assert!(
-            build_digest_in(UPSTREAM, SNAPSHOT, VERSION, "horizon.zip", &keys, &nightly).is_err()
+            build_digest_in(UPSTREAM, SNAPSHOT, VERSION, "majestic.zip", &keys, &nightly).is_err()
         );
         for tag in [SNAPSHOT, "snapshot"] {
             assert!(
-                digest_in(UPSTREAM, tag, "horizon.zip", &keys, &snapshot).is_err(),
+                digest_in(UPSTREAM, tag, "majestic.zip", &keys, &snapshot).is_err(),
                 "{tag}"
             );
         }
     }
 
-    /// Fantastic Edition's Nightly, while its repository has no key: its SHA256SUMS alone, from its
+    /// Majestic Edition's Nightly, while its repository has no key: its SHA256SUMS alone, from its
     /// own repository, for a version that names its date and commit on the Nightly channel.
     #[test]
-    fn fantastic_nightlies_install_by_their_sums_until_it_has_a_key() {
-        assert_eq!(REPO, horizon_release_sign::FANTASTIC);
-        if !horizon_release_sign::unsigned_sums_for(REPO) {
+    fn majestic_nightlies_install_by_their_sums_until_it_has_a_key() {
+        assert_eq!(REPO, majestic_release_sign::MAJESTIC);
+        if !majestic_release_sign::unsigned_sums_for(REPO) {
             return;
         }
         const VERSION: &str = "nightly-2026-12-01-739e522";
-        const ZIP: &str = "horizon-windows-x64.zip";
+        const ZIP: &str = "majestic-windows-x64.zip";
         let sums = sums_file(&[(ZIP.into(), sha256_hex(b"game"))]);
         let served = |url: &str| -> Result<Option<Vec<u8>>, String> {
             assert!(
@@ -388,7 +388,7 @@ mod tests {
         assert!(build_digest(
             "nightly",
             VERSION,
-            "horizon-linux-x86_64.tar.gz",
+            "majestic-linux-x86_64.tar.gz",
             &[],
             served
         )

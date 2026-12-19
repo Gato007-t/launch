@@ -1,0 +1,17 @@
+[package]
+name = "majestic-command"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Commands (Brigadier): the vanilla command tree, argument types, selectors, parsing, suggestions and the network form of the tree"
+
+[dependencies]
+majestic-client-core = { path = "../majestic-client-core" }
+majestic-core = { path = "../majestic-core" }
+majestic-items = { path = "../majestic-items" }
+majestic-protocol = { path = "../majestic-protocol" }
+majestic-world = { path = "../majestic-world" }
+
+[lints]
+workspace = true

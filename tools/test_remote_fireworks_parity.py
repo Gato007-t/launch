@@ -12,13 +12,13 @@ import lan_e2e as lan
 
 
 def main():
-    subprocess.run(fast_bins.command('horizon-client', 'horizon-ctl'), cwd=lab.ROOT, check=True)
+    subprocess.run(fast_bins.command('majestic-client', 'majestic-ctl'), cwd=lab.ROOT, check=True)
     metadata = json.loads(subprocess.check_output(
         ['cargo', 'metadata', '--format-version', '1', '--no-deps'], cwd=lab.ROOT, text=True))
-    ctl = lab.binary(lab.ROOT / metadata['target_directory'] / 'fast', 'horizon-ctl')
+    ctl = lab.binary(lab.ROOT / metadata['target_directory'] / 'fast', 'majestic-ctl')
     # CI supplies the display; each game still gets fresh scratch homes.
     lan.game_env = lambda _screen, home: lab.game_env(
-        HORIZON_HOME=home)
+        MAJESTIC_HOME=home)
     out = lab.LOCAL / 'remote-fireworks-parity'
     out.mkdir(parents=True, exist_ok=True)
     report = lan.run(ctl, out, lab.RESOURCES.resolve(), ['fireworks'])

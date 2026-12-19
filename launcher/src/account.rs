@@ -10,8 +10,8 @@
 //! Minecraft: Java Edition, as other launchers do, and the game plays as the selected account.
 //! The game binary itself, its harnesses and the servers don't go through the launcher's gate.
 //!
-//! The Azure app (client ID) is configuration: Fantastic Launcher's own (never Horizon's), from
-//! `HORIZON_MSA_CLIENT_ID` at build time or `launcher/fantastic-msa-client-id.txt`, or at run time
+//! The Azure app (client ID) is configuration: Majestic Launcher's own (never Majestic's), from
+//! `MAJESTIC_MSA_CLIENT_ID` at build time or `launcher/majestic-msa-client-id.txt`, or at run time
 //! to override it. Without one, sign-in says it is not configured.
 pub mod session;
 
@@ -23,9 +23,9 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// The keychain service name every secret is stored under.
-pub const SERVICE: &str = "dev.playhorizon.launcher";
+pub const SERVICE: &str = "dev.playmajestic.launcher";
 const SCOPE: &str = "XboxLive.signin offline_access";
-pub const NOT_CONFIGURED: &str = "This build of the launcher has no Microsoft sign-in (HORIZON_MSA_CLIENT_ID), so it can't start the game.";
+pub const NOT_CONFIGURED: &str = "This build of the launcher has no Microsoft sign-in (MAJESTIC_MSA_CLIENT_ID), so it can't start the game.";
 /// What every Play says while no account in the launcher owns the game.
 pub const NEEDS_OWNER: &str =
     "Sign in with a Microsoft account that owns Minecraft: Java Edition to play";
@@ -38,21 +38,21 @@ const SIGN_IN_AGAIN: &str = "Your Microsoft sign-in expired. Sign in again.";
 /// The Minecraft token is renewed when it has less than this left.
 const RENEW_BEFORE: u64 = 3600;
 
-/// Fantastic Launcher's own Azure app (Tierras Fantásticas'), as committed in
-/// `launcher/fantastic-msa-client-id.txt`: a client ID is public, so anyone with push access sets
+/// Majestic Launcher's own Azure app (Tierras Fantásticas'), as committed in
+/// `launcher/majestic-msa-client-id.txt`: a client ID is public, so anyone with push access sets
 /// it there, without the repository's Actions variables (which only its owner can set).
-const FANTASTIC_CLIENT_ID: &str = include_str!("../fantastic-msa-client-id.txt");
+const MAJESTIC_CLIENT_ID: &str = include_str!("../majestic-msa-client-id.txt");
 
 /// The configured Azure app, if any: the run-time variable wins (an empty one means none), then
-/// the build-time one, then the one committed beside the launcher ([`FANTASTIC_CLIENT_ID`]).
+/// the build-time one, then the one committed beside the launcher ([`MAJESTIC_CLIENT_ID`]).
 pub fn client_id() -> Option<String> {
-    if let Ok(id) = std::env::var("HORIZON_MSA_CLIENT_ID") {
+    if let Ok(id) = std::env::var("MAJESTIC_MSA_CLIENT_ID") {
         return Some(id.trim().to_owned()).filter(|id| !id.is_empty());
     }
-    option_env!("HORIZON_MSA_CLIENT_ID")
+    option_env!("MAJESTIC_MSA_CLIENT_ID")
         .map(|id| id.trim().to_owned())
         .filter(|id| !id.is_empty())
-        .or_else(|| committed_client_id(FANTASTIC_CLIENT_ID))
+        .or_else(|| committed_client_id(MAJESTIC_CLIENT_ID))
 }
 
 /// The client ID in a committed file: its first line that isn't empty or a `#` comment, when it
@@ -83,9 +83,9 @@ pub struct Endpoints {
 
 impl Endpoints {
     pub fn live() -> Self {
-        // Development builds only: `HORIZON_MSA_MICROSOFT_ENDPOINT` points the device-code and
+        // Development builds only: `MAJESTIC_MSA_MICROSOFT_ENDPOINT` points the device-code and
         // token requests at a local mock, to see and screenshot the sign-in panel.
-        let microsoft = std::env::var("HORIZON_MSA_MICROSOFT_ENDPOINT")
+        let microsoft = std::env::var("MAJESTIC_MSA_MICROSOFT_ENDPOINT")
             .ok()
             .filter(|_| cfg!(debug_assertions))
             .unwrap_or_else(|| "https://login.microsoftonline.com/consumers/oauth2/v2.0".into());
@@ -142,7 +142,7 @@ fn builder() -> ureq::AgentBuilder {
         .timeout(Duration::from_secs(20))
         .timeout_connect(Duration::from_secs(10))
         .resolver(Interleaved(System))
-        .user_agent(&format!("horizon-launcher/{}", crate::backend::VERSION))
+        .user_agent(&format!("majestic-launcher/{}", crate::backend::VERSION))
 }
 
 /// A request to `url`: the launcher's user agent, a 20 s timeout, and the player's proxy when one
@@ -773,7 +773,7 @@ impl Bounded {
         use std::sync::atomic::Ordering::SeqCst;
         let no_answer = || {
             let said = keyring_no_answer(self.wait);
-            eprintln!("Horizon: {said}");
+            eprintln!("Majestic: {said}");
             Err(said)
         };
         if self.stuck.load(SeqCst) > 0 {
@@ -1100,7 +1100,7 @@ fn machine_id() -> Option<Vec<u8>> {
 fn file_key(install_secret: &[u8; 32]) -> chacha20poly1305::Key {
     use sha2::Digest;
     let mut hash = sha2::Sha256::new();
-    hash.update(b"horizon-launcher account-secrets v2");
+    hash.update(b"majestic-launcher account-secrets v2");
     let id = machine_id().unwrap_or_default();
     hash.update((id.len() as u64).to_le_bytes());
     hash.update(&id);
@@ -1113,7 +1113,7 @@ fn file_key(install_secret: &[u8; 32]) -> chacha20poly1305::Key {
 fn file_key_v1() -> chacha20poly1305::Key {
     use sha2::Digest;
     let mut hash = sha2::Sha256::new();
-    hash.update(b"horizon-launcher account-secrets v1");
+    hash.update(b"majestic-launcher account-secrets v1");
     if let Some(id) = machine_id() {
         hash.update(id);
     }
@@ -1203,7 +1203,7 @@ impl SecretStore for SystemStore {
             let attributes = vec![("service", SERVICE), ("account", key)];
             keyring
                 .create_item(
-                    "Horizon launcher: Minecraft account",
+                    "Majestic launcher: Minecraft account",
                     &attributes,
                     secret.as_bytes(),
                     true,
@@ -1403,7 +1403,7 @@ fn set_item(items: &dyn Items, key: &str, secret: &str) -> Result<(), String> {
 /// the player's credential store is full (an undocumented limit of its total size). The Xbox app
 /// and the Minecraft Launcher are known to leave hundreds of items there (#4313, #4366).
 #[cfg(any(target_os = "windows", test))]
-pub const CREDENTIAL_MANAGER_FULL: &str = "Windows Credential Manager is full, so Horizon can't \
+pub const CREDENTIAL_MANAGER_FULL: &str = "Windows Credential Manager is full, so Majestic can't \
      keep your sign-in (Windows error 8; it isn't your computer's memory). Open Credential Manager \
      from the Start menu, go to Windows Credentials and remove entries you no longer use, then sign \
      in again. The Xbox app and the Minecraft Launcher often leave many XblGrts and Xbl| entries \
@@ -1695,8 +1695,8 @@ fn keychain_or_why() -> Result<Box<dyn SecretStore>, String> {
         )
     ))]
     {
-        if std::env::var_os("HORIZON_NO_KEYCHAIN").is_some() {
-            return Err("HORIZON_NO_KEYCHAIN is set.".into());
+        if std::env::var_os("MAJESTIC_NO_KEYCHAIN").is_some() {
+            return Err("MAJESTIC_NO_KEYCHAIN is set.".into());
         }
         let keychain = Bounded::new(SystemStore, KEYCHAIN_WAIT);
         keychain.get("probe").map(|_| Box::new(keychain) as _)
@@ -1715,14 +1715,14 @@ fn keychain_or_why() -> Result<Box<dyn SecretStore>, String> {
 
 /// Microsoft sign-ins. Linux and FreeBSD: the Secret Service with the secrets file beside it
 /// ([`Layered`], #5095). macOS and Windows: the keychain if it answers. Memory with
-/// `HORIZON_NO_KEYCHAIN` (the launcher's own tests) or no keychain on macOS and Windows (said in the
+/// `MAJESTIC_NO_KEYCHAIN` (the launcher's own tests) or no keychain on macOS and Windows (said in the
 /// UI with [`no_keychain`]).
 pub fn store() -> &'static dyn SecretStore {
     static STORE: OnceLock<Box<dyn SecretStore>> = OnceLock::new();
     STORE
         .get_or_init(|| {
             #[cfg(all(not(test), any(target_os = "linux", target_os = "freebsd")))]
-            if std::env::var_os("HORIZON_NO_KEYCHAIN").is_none() {
+            if std::env::var_os("MAJESTIC_NO_KEYCHAIN").is_none() {
                 return Box::new(Layered::new(
                     Box::new(Bounded::new(SystemStore, KEYCHAIN_WAIT)),
                     FileStore::launcher(),
@@ -2014,7 +2014,7 @@ pub fn launch(
                     "Can't read {name}'s sign-in: {why}",
                     &[("name", &account.name), ("why", &why)],
                 );
-                eprintln!("Horizon: {said}");
+                eprintln!("Majestic: {said}");
                 if plays {
                     pass.offline = Some(said.clone());
                 }
@@ -2354,7 +2354,7 @@ pub fn session_for_game(game_home: &Path) -> Result<GameSession, NoOwner> {
         pass.session.as_ref().map(|(a, _)| a.uuid.as_str()),
     );
     if let Err(e) = accounts.save_renewed() {
-        eprintln!("Horizon: the accounts are not saved: {e}");
+        eprintln!("Majestic: the accounts are not saved: {e}");
     }
     Ok(session_file(game_home, pass, env))
 }
@@ -2373,7 +2373,7 @@ pub fn session_for_game_as(game_home: &Path, who: &str) -> Result<GameSession, S
         who,
     );
     if let Err(e) = accounts.save_renewed() {
-        eprintln!("Horizon: the accounts are not saved: {e}");
+        eprintln!("Majestic: the accounts are not saved: {e}");
     }
     let pass = pass?;
     let env = split_sessions(
@@ -2382,7 +2382,7 @@ pub fn session_for_game_as(game_home: &Path, who: &str) -> Result<GameSession, S
         pass.session.as_ref().map(|(a, _)| a.uuid.as_str()),
     );
     if let Err(e) = accounts.save_renewed() {
-        eprintln!("Horizon: the accounts are not saved: {e}");
+        eprintln!("Majestic: the accounts are not saved: {e}");
     }
     Ok(session_file(game_home, pass, env))
 }
@@ -2441,15 +2441,15 @@ fn split_sessions(
     }
 }
 
-/// Whether the game's Splitscreen setting is on (`horizon-extras.txt`, `splitscreen:true`): only
+/// Whether the game's Splitscreen setting is on (`majestic-extras.txt`, `splitscreen:true`): only
 /// then do the other accounts' sessions go to it.
 fn splitscreen_on(game_home: &Path) -> bool {
-    std::fs::read_to_string(game_home.join("horizon-extras.txt"))
+    std::fs::read_to_string(game_home.join("majestic-extras.txt"))
         .is_ok_and(|text| text.lines().any(|l| l.trim() == "splitscreen:true"))
 }
 
 /// The signed-in accounts but the one that plays, each its session in a file of its own, for
-/// the game's splitscreen players to sign in with (`HORIZON_ACCOUNT_SESSIONS`: name, uuid and
+/// the game's splitscreen players to sign in with (`MAJESTIC_ACCOUNT_SESSIONS`: name, uuid and
 /// file each). A token known to own the game and not due goes as it is; otherwise it is renewed
 /// and asked about (`check`), and an account that can't be renewed, doesn't own the game or
 /// whose token names another profile is left out: the game starts all the same. Nothing with one
@@ -2555,7 +2555,7 @@ fn account_sessions_until(
         return Vec::new();
     }
     vec![(
-        "HORIZON_ACCOUNT_SESSIONS",
+        "MAJESTIC_ACCOUNT_SESSIONS",
         serde_json::Value::from(list).to_string(),
     )]
 }
@@ -2573,7 +2573,7 @@ pub fn java_player() -> Result<crate::java_launch::Player, String> {
         &mut accounts,
     );
     if let Err(e) = accounts.save_renewed() {
-        eprintln!("Horizon: the accounts are not saved: {e}");
+        eprintln!("Majestic: the accounts are not saved: {e}");
     }
     player
 }
@@ -2607,7 +2607,7 @@ fn java_player_with(
 #[cfg(test)]
 mod tests;
 
-/// Fantastic Launcher: changes the playing account's skin. `png` goes to the Minecraft services
+/// Majestic Launcher: changes the playing account's skin. `png` goes to the Minecraft services
 /// as its new skin, with slim arms if `slim`. Renews the sign-in first, as a game start does.
 pub fn upload_skin(png: &[u8], slim: bool) -> Result<(), String> {
     let mut accounts = Accounts::load();
@@ -2619,7 +2619,7 @@ pub fn upload_skin(png: &[u8], slim: bool) -> Result<(), String> {
             .offline
             .unwrap_or_else(|| "Inicia sesión otra vez para cambiar la skin.".into()));
     };
-    let boundary = "----FantasticLauncherSkin7d1f";
+    let boundary = "----MajesticLauncherSkin7d1f";
     let variant = if slim { "slim" } else { "classic" };
     let mut body = Vec::with_capacity(png.len() + 512);
     body.extend_from_slice(

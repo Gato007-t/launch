@@ -1,0 +1,67 @@
+{
+  "routes": {
+    "package": {
+      "program": [
+        "majestic-ctl",
+        "majestic-prepare",
+        "majestic-server",
+        "majestic-wasm-std.wasm"
+      ],
+      "checkout": [
+        "exporters/manifest.json"
+      ]
+    },
+    "package-server": {
+      "program": [
+        "majestic-prepare",
+        "majestic-server",
+        "majestic-wasm-std.wasm"
+      ],
+      "checkout": [
+        "exporters/manifest.json"
+      ]
+    },
+    "api": {
+      "sdk": [
+        "runtime",
+        "api"
+      ]
+    },
+    "engine": {
+      "sdk": [
+        "runtime",
+        "api",
+        "engine"
+      ]
+    }
+  },
+  "how": {
+    "majestic-ctl": "cargo build PROFILE -p majestic-client-lib --bin majestic-ctl",
+    "majestic-prepare": "cargo build PROFILE -p majestic-prepare",
+    "majestic-server": "cargo build PROFILE -p majestic-server",
+    "majestic-wasm-std.wasm": "cargo run --locked -p cargo-majestic-mod -- wasm-std PROGRAM_FOLDER/majestic-wasm-std.wasm",
+    "exporters/manifest.json": "majestic-prepare compile-exporters --root CHECKOUT, then copy its server, client and manifest.json into CHECKOUT/exporters/",
+    "runtime": "the SDK release of the game's exact commit",
+    "api": "the SDK release of the game's exact commit",
+    "engine": "the SDK release of the game's exact commit"
+  },
+  "members": {
+    "runtime": [
+      "majestic-prebuilt.json",
+      "bin/@program:majestic-client",
+      "deps/@dylib:majestic_mod_host",
+      "deps/@dylib:majestic_mod_wasm",
+      "deps/@dylib:mod_api",
+      "deps/@dylib:mod_vocab",
+      "deps/@dylib:mod_points"
+    ],
+    "api": [
+      "native_mod_entry.rs.template",
+      "points.json",
+      "internals.json",
+      "loops.json",
+      "deps/@rmeta:mod_api",
+      "deps/@rmeta:mod_points"
+    ]
+  }
+}

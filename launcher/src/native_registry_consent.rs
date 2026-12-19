@@ -1,6 +1,6 @@
 //! The worker pauses before Cargo can execute dependency build code.
 use gpui::{AnyWindowHandle, AppContext, Context, PromptLevel};
-use horizon_launcher::{i18n::tr, native_mods::RegistryInventory};
+use majestic_launcher::{i18n::tr, native_mods::RegistryInventory};
 use std::sync::mpsc::Sender;
 
 pub fn show(

@@ -96,7 +96,7 @@ fn digest_tree(root: &Path, hash: &mut Sha256) -> Result<(), String> {
 
 /// The wasm standard library the packager copies from beside the game program, on every platform
 /// (it is not an executable, so it has no `EXE_SUFFIX`).
-const WASM_STD: &str = "horizon-wasm-std.wasm";
+const WASM_STD: &str = "majestic-wasm-std.wasm";
 
 pub fn install(checkout: &Path, program: &Path, trusted: bool) -> Result<String, String> {
     if !trusted {
@@ -107,10 +107,10 @@ pub fn install(checkout: &Path, program: &Path, trusted: bool) -> Result<String,
     if program.file_name().and_then(|n| n.to_str()) != Some(backend::CLIENT)
         || !crate::build_import::holds_game(&program)
     {
-        return Err(tr("Choose a real horizon-client executable built for this computer.").into());
+        return Err(tr("Choose a real majestic-client executable built for this computer.").into());
     }
     let mut missing = Vec::new();
-    for name in ["horizon-ctl", "horizon-prepare", "horizon-server"] {
+    for name in ["majestic-ctl", "majestic-prepare", "majestic-server"] {
         let name = format!("{name}{}", std::env::consts::EXE_SUFFIX);
         if !program.with_file_name(&name).is_file() {
             missing.push(name);
@@ -127,12 +127,12 @@ pub fn install(checkout: &Path, program: &Path, trusted: bool) -> Result<String,
     }
     if !missing.is_empty() {
         let mut message = trf(
-            "Missing developer packaging inputs: {files}. Build companions with cargo build -p horizon-client-lib --bin horizon-ctl -p horizon-prepare -p horizon-server. Run horizon-prepare compile-exporters --root CHECKOUT, then copy its server, client and manifest.json into CHECKOUT/exporters/.",
+            "Missing developer packaging inputs: {files}. Build companions with cargo build -p majestic-client-lib --bin majestic-ctl -p majestic-prepare -p majestic-server. Run majestic-prepare compile-exporters --root CHECKOUT, then copy its server, client and manifest.json into CHECKOUT/exporters/.",
             &[("files", &missing.join(", "))],
         );
         if wasm_std_missing {
             message.push(' ');
-            message.push_str(&trf("Generate the wasm standard library from the same checkout with cargo run --locked -p cargo-horizon-mod -- wasm-std {path}", &[("path", &wasm_std.display().to_string())]));
+            message.push_str(&trf("Generate the wasm standard library from the same checkout with cargo run --locked -p cargo-majestic-mod -- wasm-std {path}", &[("path", &wasm_std.display().to_string())]));
         }
         return Err(message);
     }
@@ -159,7 +159,7 @@ pub fn install(checkout: &Path, program: &Path, trusted: bool) -> Result<String,
         )
         .into());
     }
-    if !horizon_platform::prepare::exporters::available(&package) {
+    if !majestic_platform::prepare::exporters::available(&package) {
         return Err(tr("The packaged exporters are missing, changed or do not match the checkout sources. Recompile the exporters before installing.").into());
     }
     fs::write(
@@ -288,7 +288,7 @@ mod tests {
             &program,
             [
                 magic,
-                &horizon_platform::mod_package::game_identity::MARK[..],
+                &majestic_platform::mod_package::game_identity::MARK[..],
             ]
             .concat(),
         )
@@ -302,8 +302,8 @@ mod tests {
         }
         (folder, checkout, program)
     }
-    const COMPANIONS: [&str; 3] = ["horizon-ctl", "horizon-prepare", "horizon-server"];
-    const REMEDY: &str = "Build companions with cargo build -p horizon-client-lib --bin horizon-ctl -p horizon-prepare -p horizon-server. Run horizon-prepare compile-exporters --root CHECKOUT, then copy its server, client and manifest.json into CHECKOUT/exporters/.";
+    const COMPANIONS: [&str; 3] = ["majestic-ctl", "majestic-prepare", "majestic-server"];
+    const REMEDY: &str = "Build companions with cargo build -p majestic-client-lib --bin majestic-ctl -p majestic-prepare -p majestic-server. Run majestic-prepare compile-exporters --root CHECKOUT, then copy its server, client and manifest.json into CHECKOUT/exporters/.";
     #[test]
     fn a_missing_wasm_standard_library_is_named_with_its_generation_command_before_packaging() {
         let (_folder, checkout, program) = packaging_inputs(&COMPANIONS);
@@ -311,23 +311,23 @@ mod tests {
         let expected_path = program
             .canonicalize()
             .unwrap()
-            .with_file_name("horizon-wasm-std.wasm");
+            .with_file_name("majestic-wasm-std.wasm");
         assert_eq!(
             error,
             format!(
-                "Missing developer packaging inputs: horizon-wasm-std.wasm. {REMEDY} Generate the wasm standard library from the same checkout with cargo run --locked -p cargo-horizon-mod -- wasm-std {}",
+                "Missing developer packaging inputs: majestic-wasm-std.wasm. {REMEDY} Generate the wasm standard library from the same checkout with cargo run --locked -p cargo-majestic-mod -- wasm-std {}",
                 expected_path.display()
             )
         );
     }
     #[test]
     fn the_wasm_standard_library_is_reported_beside_the_other_missing_inputs() {
-        let (_folder, checkout, program) = packaging_inputs(&["horizon-ctl"]);
+        let (_folder, checkout, program) = packaging_inputs(&["majestic-ctl"]);
         let error = install(&checkout, &program, true).unwrap_err();
         let missing = [
-            format!("horizon-prepare{}", std::env::consts::EXE_SUFFIX),
-            format!("horizon-server{}", std::env::consts::EXE_SUFFIX),
-            "horizon-wasm-std.wasm".to_owned(),
+            format!("majestic-prepare{}", std::env::consts::EXE_SUFFIX),
+            format!("majestic-server{}", std::env::consts::EXE_SUFFIX),
+            "majestic-wasm-std.wasm".to_owned(),
         ]
         .join(", ");
         assert!(
@@ -338,17 +338,17 @@ mod tests {
     #[test]
     fn a_present_wasm_standard_library_passes_the_preflight_without_a_hint() {
         let (_folder, checkout, program) = packaging_inputs(&COMPANIONS);
-        fs::write(program.with_file_name("horizon-wasm-std.wasm"), "").unwrap();
+        fs::write(program.with_file_name("majestic-wasm-std.wasm"), "").unwrap();
         // The checkout is no git repository, so the install stops at its snapshot, before the packager.
         assert_eq!(
             install(&checkout, &program, true).unwrap_err(),
             "The developer checkout has no HEAD commit."
         );
-        let (_other, checkout, program) = packaging_inputs(&["horizon-ctl", "horizon-prepare"]);
-        fs::write(program.with_file_name("horizon-wasm-std.wasm"), "").unwrap();
+        let (_other, checkout, program) = packaging_inputs(&["majestic-ctl", "majestic-prepare"]);
+        fs::write(program.with_file_name("majestic-wasm-std.wasm"), "").unwrap();
         let error = install(&checkout, &program, true).unwrap_err();
         assert!(
-            error.starts_with("Missing developer packaging inputs: horizon-server"),
+            error.starts_with("Missing developer packaging inputs: majestic-server"),
             "{error}"
         );
         assert!(
@@ -366,13 +366,13 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let root = folder.path();
         fs::create_dir(root.join("exporters")).unwrap();
-        fs::write(root.join("horizon-client"), b"game A").unwrap();
+        fs::write(root.join("majestic-client"), b"game A").unwrap();
         fs::write(root.join("exporters/manifest.json"), b"manifest A").unwrap();
         let original = digest(root);
         assert_eq!(original, digest(root));
-        fs::write(root.join("horizon-client"), b"game B").unwrap();
+        fs::write(root.join("majestic-client"), b"game B").unwrap();
         assert_ne!(original, digest(root));
-        fs::write(root.join("horizon-client"), b"game A").unwrap();
+        fs::write(root.join("majestic-client"), b"game A").unwrap();
         fs::write(root.join("exporters/manifest.json"), b"manifest B").unwrap();
         assert_ne!(original, digest(root));
         fs::write(root.join("exporters/manifest.json"), b"manifest A").unwrap();

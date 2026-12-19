@@ -2991,498 +2991,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "horizon-addresses"
-version = "0.1.0"
-
-[[package]]
-name = "horizon-anticheat"
-version = "0.1.0"
-dependencies = [
- "serde",
- "toml 1.1.8+spec-1.1.0",
-]
-
-[[package]]
-name = "horizon-assets"
-version = "0.1.0"
-dependencies = [
- "flate2",
- "horizon-core",
- "log",
- "serde",
- "serde_json",
- "zip",
-]
-
-[[package]]
-name = "horizon-bench"
-version = "0.1.0"
-dependencies = [
- "horizon-system",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "horizon-chat-filter"
-version = "0.1.0"
-dependencies = [
- "horizon-server-files",
- "serde",
- "serde_json",
- "toml 1.1.8+spec-1.1.0",
-]
-
-[[package]]
-name = "horizon-core"
-version = "0.1.0"
-dependencies = [
- "libm",
- "serde",
- "serde_json",
- "unicode_names2",
-]
-
-[[package]]
-name = "horizon-cosmetics"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "glam",
- "horizon-addresses",
- "png 0.18.1",
- "serde",
- "serde_json",
- "ureq",
-]
-
-[[package]]
-name = "horizon-friends"
-version = "0.1.0"
-dependencies = [
- "chacha20poly1305",
- "getrandom 0.3.4",
- "hkdf",
- "horizon-addresses",
- "if-addrs",
- "serde",
- "serde_json",
- "sha2",
- "socket2 0.6.5",
- "spake2",
-]
-
-[[package]]
-name = "horizon-game-discovery"
-version = "0.1.0"
-dependencies = [
- "horizon-mod-source",
- "proc-macro2",
- "quote",
- "serde_json",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "horizon-guest-stack"
-version = "0.1.0"
-dependencies = [
- "libc",
-]
-
-[[package]]
-name = "horizon-hooks"
-version = "0.1.0"
-
-[[package]]
-name = "horizon-java-properties"
-version = "0.1.0"
-
-[[package]]
-name = "horizon-launcher"
-version = "0.2.0"
-dependencies = [
- "base64 0.22.1",
- "cap-fs-ext",
- "cap-std",
- "chacha20poly1305",
- "chrono",
- "clap",
- "clap_complete",
- "dirs",
- "flate2",
- "futures-lite",
- "futures-util",
- "getrandom 0.3.4",
- "glam",
- "gpui-fast",
- "gpui-fast-platform",
- "horizon-addresses",
- "horizon-cosmetics",
- "horizon-friends",
- "horizon-launcher-scenery",
- "horizon-mcp",
- "horizon-mod-api-gen",
- "horizon-mod-vocab",
- "horizon-platform",
- "horizon-port-pack",
- "horizon-release-sign",
- "horizon-server-launch",
- "horizon-shader-api",
- "horizon-telemetry",
- "horizon-theme",
- "httpdate",
- "image",
- "keyring",
- "libc",
- "objc2-app-kit 0.3.2",
- "object 0.39.1",
- "oo7",
- "png 0.18.1",
- "proc-macro2",
- "pulldown-cmark",
- "quote",
- "raw-window-handle",
- "reqwest",
- "rustls",
- "rustls-pki-types",
- "security-framework 3.7.0",
- "semver",
- "serde",
- "serde_json",
- "sha1",
- "sha2",
- "syn 2.0.119",
- "sys-locale",
- "tar",
- "tempfile",
- "tokio",
- "toml 1.1.8+spec-1.1.0",
- "trash",
- "ureq",
- "webpki-roots 0.26.11",
- "wgpu",
- "windows 0.62.2",
- "windows-sys 0.61.2",
- "winreg",
- "winresource",
- "zip",
-]
-
-[[package]]
-name = "horizon-launcher-scenery"
-version = "0.1.0"
-dependencies = [
- "gpui-fast",
- "horizon-theme",
- "image",
- "objc2-app-kit 0.3.2",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "horizon-mcp"
-version = "0.1.0"
-dependencies = [
- "serde_json",
-]
-
-[[package]]
-name = "horizon-mod-api-gen"
-version = "0.1.0"
-dependencies = [
- "heck 0.5.0",
- "horizon-game-discovery",
- "horizon-mod-source",
- "horizon-mod-surface",
- "prettyplease",
- "proc-macro2",
- "quote",
- "serde",
- "serde_json",
- "sha2",
- "syn 2.0.119",
- "toml 1.1.8+spec-1.1.0",
- "wit-parser",
-]
-
-[[package]]
-name = "horizon-mod-api-macros"
-version = "0.1.0"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "horizon-mod-package"
-version = "0.1.0"
-dependencies = [
- "cap-fs-ext",
- "cap-std",
- "getrandom 0.4.3",
- "horizon-core",
- "horizon-mod-api-macros",
- "horizon-mod-surface",
- "horizon-mod-vocab",
- "horizon-shader-api",
- "libc",
- "log",
- "minisign-verify",
- "os_pipe",
- "png 0.18.1",
- "rustix",
- "semver",
- "serde",
- "serde_json",
- "sha2",
- "socket2 0.6.5",
- "subtle",
- "tar",
- "toml 1.1.8+spec-1.1.0",
- "wasmparser",
- "windows-sys 0.61.2",
- "xz4rust",
- "zip",
-]
-
-[[package]]
-name = "horizon-mod-runtime"
-version = "0.1.0"
-dependencies = [
- "horizon-core",
-]
-
-[[package]]
-name = "horizon-mod-source"
-version = "0.1.0"
-dependencies = [
- "horizon-mod-surface",
- "proc-macro2",
- "quote",
- "syn 2.0.119",
- "toml 1.1.8+spec-1.1.0",
-]
-
-[[package]]
-name = "horizon-mod-surface"
-version = "0.1.0"
-dependencies = [
- "libc",
- "proc-macro2",
- "serde",
- "serde_json",
- "sha2",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "horizon-mod-vocab"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "glam",
- "horizon-core",
- "horizon-mod-api-gen",
- "horizon-mod-api-macros",
- "horizon-mod-runtime",
- "log",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "horizon-perf-format"
-version = "0.1.0"
-dependencies = [
- "flate2",
- "prost",
- "prost-build",
- "protox",
-]
-
-[[package]]
-name = "horizon-platform"
-version = "0.1.0"
-dependencies = [
- "horizon-bench",
- "horizon-core",
- "horizon-guest-stack",
- "horizon-hooks",
- "horizon-java-properties",
- "horizon-mod-api-gen",
- "horizon-mod-package",
- "horizon-perf-format",
- "horizon-prepare",
- "horizon-protocol",
- "horizon-server-files",
- "horizon-system",
- "horizon-world",
-]
-
-[[package]]
-name = "horizon-port-pack"
-version = "0.1.0"
-dependencies = [
- "horizon-mod-api-gen",
- "horizon-mod-package",
- "serde",
- "serde_json",
- "sha1",
- "sha2",
- "toml 1.1.8+spec-1.1.0",
- "ureq",
- "url",
- "zip",
-]
-
-[[package]]
-name = "horizon-prepare"
-version = "0.1.0"
-dependencies = [
- "crc32fast",
- "libc",
- "regex",
- "sha1",
- "sha2",
- "zip",
-]
-
-[[package]]
-name = "horizon-protocol"
-version = "0.1.0"
-dependencies = [
- "aes",
- "flate2",
- "getrandom 0.3.4",
- "horizon-core",
- "horizon-mod-runtime",
- "horizon-world",
- "idna",
- "idna_adapter",
- "ipconfig",
- "log",
- "serde_json",
- "sha1",
- "sha2",
- "socket2 0.5.10",
-]
-
-[[package]]
-name = "horizon-release-sign"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "ring",
-]
-
-[[package]]
-name = "horizon-server-files"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "getrandom 0.3.4",
- "horizon-core",
- "horizon-java-properties",
- "horizon-protocol",
- "horizon-world",
- "log",
- "serde",
- "ureq",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "horizon-server-launch"
-version = "0.1.0"
-dependencies = [
- "dunce",
- "horizon-anticheat",
- "horizon-chat-filter",
- "horizon-core",
- "horizon-platform",
- "horizon-server-files",
- "serde",
- "toml 1.1.8+spec-1.1.0",
- "toml_edit 0.25.17+spec-1.1.0",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "horizon-shader-api"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "naga",
- "png 0.18.1",
- "serde",
- "serde_json",
- "sha2",
- "toml 1.1.8+spec-1.1.0",
- "zip",
-]
-
-[[package]]
-name = "horizon-system"
-version = "0.1.0"
-
-[[package]]
-name = "horizon-telemetry"
-version = "0.1.0"
-dependencies = [
- "getrandom 0.3.4",
- "horizon-addresses",
- "horizon-platform",
- "ruzstd",
- "serde",
- "serde_json",
- "ureq",
-]
-
-[[package]]
-name = "horizon-theme"
-version = "0.1.0"
-
-[[package]]
-name = "horizon-threads"
-version = "0.1.0"
-dependencies = [
- "addr2line 0.26.1",
- "framehop",
- "horizon-guest-stack",
- "libc",
- "libmimalloc-sys",
- "memmap2",
- "mimalloc",
- "object 0.39.1",
- "rustc-demangle",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "horizon-world"
-version = "0.1.0"
-dependencies = [
- "cap-fs-ext",
- "cap-std",
- "flate2",
- "horizon-assets",
- "horizon-core",
- "horizon-threads",
- "indexmap",
- "libm",
- "log",
- "lz4_flex",
- "postcard",
- "rustix",
- "serde",
- "serde_json",
- "sha2",
- "xxhash-rust",
-]
-
-[[package]]
 name = "http"
 version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4314,6 +3822,498 @@ name = "mach2"
 version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dae608c151f68243f2b000364e1f7b186d9c29845f7d2d85bd31b9ad77ad552b"
+
+[[package]]
+name = "majestic-addresses"
+version = "0.1.0"
+
+[[package]]
+name = "majestic-anticheat"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "toml 1.1.8+spec-1.1.0",
+]
+
+[[package]]
+name = "majestic-assets"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "log",
+ "majestic-core",
+ "serde",
+ "serde_json",
+ "zip",
+]
+
+[[package]]
+name = "majestic-bench"
+version = "0.1.0"
+dependencies = [
+ "majestic-system",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "majestic-chat-filter"
+version = "0.1.0"
+dependencies = [
+ "majestic-server-files",
+ "serde",
+ "serde_json",
+ "toml 1.1.8+spec-1.1.0",
+]
+
+[[package]]
+name = "majestic-core"
+version = "0.1.0"
+dependencies = [
+ "libm",
+ "serde",
+ "serde_json",
+ "unicode_names2",
+]
+
+[[package]]
+name = "majestic-cosmetics"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "glam",
+ "majestic-addresses",
+ "png 0.18.1",
+ "serde",
+ "serde_json",
+ "ureq",
+]
+
+[[package]]
+name = "majestic-friends"
+version = "0.1.0"
+dependencies = [
+ "chacha20poly1305",
+ "getrandom 0.3.4",
+ "hkdf",
+ "if-addrs",
+ "majestic-addresses",
+ "serde",
+ "serde_json",
+ "sha2",
+ "socket2 0.6.5",
+ "spake2",
+]
+
+[[package]]
+name = "majestic-game-discovery"
+version = "0.1.0"
+dependencies = [
+ "majestic-mod-source",
+ "proc-macro2",
+ "quote",
+ "serde_json",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "majestic-guest-stack"
+version = "0.1.0"
+dependencies = [
+ "libc",
+]
+
+[[package]]
+name = "majestic-hooks"
+version = "0.1.0"
+
+[[package]]
+name = "majestic-java-properties"
+version = "0.1.0"
+
+[[package]]
+name = "majestic-launcher"
+version = "0.2.0"
+dependencies = [
+ "base64 0.22.1",
+ "cap-fs-ext",
+ "cap-std",
+ "chacha20poly1305",
+ "chrono",
+ "clap",
+ "clap_complete",
+ "dirs",
+ "flate2",
+ "futures-lite",
+ "futures-util",
+ "getrandom 0.3.4",
+ "glam",
+ "gpui-fast",
+ "gpui-fast-platform",
+ "httpdate",
+ "image",
+ "keyring",
+ "libc",
+ "majestic-addresses",
+ "majestic-cosmetics",
+ "majestic-friends",
+ "majestic-launcher-scenery",
+ "majestic-mcp",
+ "majestic-mod-api-gen",
+ "majestic-mod-vocab",
+ "majestic-platform",
+ "majestic-port-pack",
+ "majestic-release-sign",
+ "majestic-server-launch",
+ "majestic-shader-api",
+ "majestic-telemetry",
+ "majestic-theme",
+ "objc2-app-kit 0.3.2",
+ "object 0.39.1",
+ "oo7",
+ "png 0.18.1",
+ "proc-macro2",
+ "pulldown-cmark",
+ "quote",
+ "raw-window-handle",
+ "reqwest",
+ "rustls",
+ "rustls-pki-types",
+ "security-framework 3.7.0",
+ "semver",
+ "serde",
+ "serde_json",
+ "sha1",
+ "sha2",
+ "syn 2.0.119",
+ "sys-locale",
+ "tar",
+ "tempfile",
+ "tokio",
+ "toml 1.1.8+spec-1.1.0",
+ "trash",
+ "ureq",
+ "webpki-roots 0.26.11",
+ "wgpu",
+ "windows 0.62.2",
+ "windows-sys 0.61.2",
+ "winreg",
+ "winresource",
+ "zip",
+]
+
+[[package]]
+name = "majestic-launcher-scenery"
+version = "0.1.0"
+dependencies = [
+ "gpui-fast",
+ "image",
+ "majestic-theme",
+ "objc2-app-kit 0.3.2",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "majestic-mcp"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "majestic-mod-api-gen"
+version = "0.1.0"
+dependencies = [
+ "heck 0.5.0",
+ "majestic-game-discovery",
+ "majestic-mod-source",
+ "majestic-mod-surface",
+ "prettyplease",
+ "proc-macro2",
+ "quote",
+ "serde",
+ "serde_json",
+ "sha2",
+ "syn 2.0.119",
+ "toml 1.1.8+spec-1.1.0",
+ "wit-parser",
+]
+
+[[package]]
+name = "majestic-mod-api-macros"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "majestic-mod-package"
+version = "0.1.0"
+dependencies = [
+ "cap-fs-ext",
+ "cap-std",
+ "getrandom 0.4.3",
+ "libc",
+ "log",
+ "majestic-core",
+ "majestic-mod-api-macros",
+ "majestic-mod-surface",
+ "majestic-mod-vocab",
+ "majestic-shader-api",
+ "minisign-verify",
+ "os_pipe",
+ "png 0.18.1",
+ "rustix",
+ "semver",
+ "serde",
+ "serde_json",
+ "sha2",
+ "socket2 0.6.5",
+ "subtle",
+ "tar",
+ "toml 1.1.8+spec-1.1.0",
+ "wasmparser",
+ "windows-sys 0.61.2",
+ "xz4rust",
+ "zip",
+]
+
+[[package]]
+name = "majestic-mod-runtime"
+version = "0.1.0"
+dependencies = [
+ "majestic-core",
+]
+
+[[package]]
+name = "majestic-mod-source"
+version = "0.1.0"
+dependencies = [
+ "majestic-mod-surface",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+ "toml 1.1.8+spec-1.1.0",
+]
+
+[[package]]
+name = "majestic-mod-surface"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "proc-macro2",
+ "serde",
+ "serde_json",
+ "sha2",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "majestic-mod-vocab"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "glam",
+ "log",
+ "majestic-core",
+ "majestic-mod-api-gen",
+ "majestic-mod-api-macros",
+ "majestic-mod-runtime",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "majestic-perf-format"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "prost",
+ "prost-build",
+ "protox",
+]
+
+[[package]]
+name = "majestic-platform"
+version = "0.1.0"
+dependencies = [
+ "majestic-bench",
+ "majestic-core",
+ "majestic-guest-stack",
+ "majestic-hooks",
+ "majestic-java-properties",
+ "majestic-mod-api-gen",
+ "majestic-mod-package",
+ "majestic-perf-format",
+ "majestic-prepare",
+ "majestic-protocol",
+ "majestic-server-files",
+ "majestic-system",
+ "majestic-world",
+]
+
+[[package]]
+name = "majestic-port-pack"
+version = "0.1.0"
+dependencies = [
+ "majestic-mod-api-gen",
+ "majestic-mod-package",
+ "serde",
+ "serde_json",
+ "sha1",
+ "sha2",
+ "toml 1.1.8+spec-1.1.0",
+ "ureq",
+ "url",
+ "zip",
+]
+
+[[package]]
+name = "majestic-prepare"
+version = "0.1.0"
+dependencies = [
+ "crc32fast",
+ "libc",
+ "regex",
+ "sha1",
+ "sha2",
+ "zip",
+]
+
+[[package]]
+name = "majestic-protocol"
+version = "0.1.0"
+dependencies = [
+ "aes",
+ "flate2",
+ "getrandom 0.3.4",
+ "idna",
+ "idna_adapter",
+ "ipconfig",
+ "log",
+ "majestic-core",
+ "majestic-mod-runtime",
+ "majestic-world",
+ "serde_json",
+ "sha1",
+ "sha2",
+ "socket2 0.5.10",
+]
+
+[[package]]
+name = "majestic-release-sign"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "ring",
+]
+
+[[package]]
+name = "majestic-server-files"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "getrandom 0.3.4",
+ "log",
+ "majestic-core",
+ "majestic-java-properties",
+ "majestic-protocol",
+ "majestic-world",
+ "serde",
+ "ureq",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "majestic-server-launch"
+version = "0.1.0"
+dependencies = [
+ "dunce",
+ "majestic-anticheat",
+ "majestic-chat-filter",
+ "majestic-core",
+ "majestic-platform",
+ "majestic-server-files",
+ "serde",
+ "toml 1.1.8+spec-1.1.0",
+ "toml_edit 0.25.17+spec-1.1.0",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "majestic-shader-api"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "naga",
+ "png 0.18.1",
+ "serde",
+ "serde_json",
+ "sha2",
+ "toml 1.1.8+spec-1.1.0",
+ "zip",
+]
+
+[[package]]
+name = "majestic-system"
+version = "0.1.0"
+
+[[package]]
+name = "majestic-telemetry"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.3.4",
+ "majestic-addresses",
+ "majestic-platform",
+ "ruzstd",
+ "serde",
+ "serde_json",
+ "ureq",
+]
+
+[[package]]
+name = "majestic-theme"
+version = "0.1.0"
+
+[[package]]
+name = "majestic-threads"
+version = "0.1.0"
+dependencies = [
+ "addr2line 0.26.1",
+ "framehop",
+ "libc",
+ "libmimalloc-sys",
+ "majestic-guest-stack",
+ "memmap2",
+ "mimalloc",
+ "object 0.39.1",
+ "rustc-demangle",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "majestic-world"
+version = "0.1.0"
+dependencies = [
+ "cap-fs-ext",
+ "cap-std",
+ "flate2",
+ "indexmap",
+ "libm",
+ "log",
+ "lz4_flex",
+ "majestic-assets",
+ "majestic-core",
+ "majestic-threads",
+ "postcard",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "xxhash-rust",
+]
 
 [[package]]
 name = "malloc_buf"

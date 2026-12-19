@@ -1,81 +1,81 @@
 [workspace]
-exclude = ["crates/horizon-telemetry-server", "launcher", "crates/horizon-mod-registry", "third_party/wgpu-hal", "third_party/naga", "third_party/libmimalloc-sys", "tools/fixtures/paper-trace-mod"]
+exclude = ["crates/majestic-telemetry-server", "launcher", "crates/majestic-mod-registry", "third_party/wgpu-hal", "third_party/naga", "third_party/libmimalloc-sys", "tools/fixtures/paper-trace-mod"]
 members = [
-    "crates/horizon-guest-stack",
-    "crates/horizon-mod-vocab",
-    "crates/horizon-game-discovery",
-    "crates/horizon-cosmetics",
-    "crates/horizon-telemetry",
-    "crates/horizon-hooks",
-    "crates/horizon-mod-host",
-    "crates/horizon-game",
-    "crates/horizon-official",
-    "crates/horizon-heartbeat",
+    "crates/majestic-guest-stack",
+    "crates/majestic-mod-vocab",
+    "crates/majestic-game-discovery",
+    "crates/majestic-cosmetics",
+    "crates/majestic-telemetry",
+    "crates/majestic-hooks",
+    "crates/majestic-mod-host",
+    "crates/majestic-game",
+    "crates/majestic-official",
+    "crates/majestic-heartbeat",
 
-    "crates/horizon-core",
-    "crates/horizon-platform",
-    "crates/horizon-addresses",
-    "crates/horizon-mod-runtime",
-    "crates/horizon-mod-render",
+    "crates/majestic-core",
+    "crates/majestic-platform",
+    "crates/majestic-addresses",
+    "crates/majestic-mod-runtime",
+    "crates/majestic-mod-render",
     "docs/modding/examples",
-    "crates/horizon-dualsense",
-    "crates/horizon-narrator",
-    "crates/horizon-threads",
-    "crates/horizon-hdr",
-    "crates/horizon-streamline",
-    "crates/horizon-world",
-    "crates/horizon-client",
-    "crates/horizon-engine-slots",
-    "crates/horizon-mod-points",
-    "crates/horizon-internals",
-    "crates/horizon-client-lib",
-    "crates/horizon-gameplay",
-    "crates/horizon-client-gameplay",
-    "crates/horizon-client-core",
-    "crates/horizon-client-input",
-    "crates/horizon-client-render",
-    "crates/horizon-command",
-    "crates/horizon-items",
-    "crates/horizon-server-files",
-    "crates/horizon-java-properties",
-    "crates/horizon-anticheat",
-    "crates/horizon-chat-filter",
-    # The Model Context Protocol, shared by horizon-ctl, horizon-server and the launcher.
-    "crates/horizon-mcp",
-    "crates/horizon-server",
-    "crates/horizon-server-launch",
-    "crates/horizon-bots",
-    "crates/horizon-assets",
-    "crates/horizon-protocol",
-    "crates/horizon-theme",
-    "crates/horizon-prepare",
-    "crates/horizon-system",
-    "crates/horizon-bench",
-    "crates/horizon-perf-format",
-    "crates/horizon-perf",
-    "crates/horizon-perf-share",
-    "crates/horizon-friends",
-    "crates/horizon-relay",
-    "crates/horizon-mod-package",
-    "crates/horizon-mod-wasm",
-    "crates/horizon-mod-api-gen",
-    "crates/horizon-mod-api",
-    "crates/horizon-mod-dimension-game",
-    "crates/horizon-hot-paths-game",
-    "crates/horizon-mod-api-macros",
-    "crates/horizon-mod-source",
-    "crates/horizon-mod-surface",
-    "crates/horizon-mod-api-gen/dispatch-tests",
-    "crates/horizon-mod-wasm/wire-loopback",
-    "crates/cargo-horizon-mod",
-    "crates/horizon-port-pack",
-    "crates/horizon-port-pack-cli",
-    "crates/horizon-shaders",
-    "crates/horizon-optifine",
-    "crates/horizon-polytone",
-    "crates/horizon-shader-api",
-    "crates/horizon-release-sign",
-    "crates/horizon-mod-deps",
+    "crates/majestic-dualsense",
+    "crates/majestic-narrator",
+    "crates/majestic-threads",
+    "crates/majestic-hdr",
+    "crates/majestic-streamline",
+    "crates/majestic-world",
+    "crates/majestic-client",
+    "crates/majestic-engine-slots",
+    "crates/majestic-mod-points",
+    "crates/majestic-internals",
+    "crates/majestic-client-lib",
+    "crates/majestic-gameplay",
+    "crates/majestic-client-gameplay",
+    "crates/majestic-client-core",
+    "crates/majestic-client-input",
+    "crates/majestic-client-render",
+    "crates/majestic-command",
+    "crates/majestic-items",
+    "crates/majestic-server-files",
+    "crates/majestic-java-properties",
+    "crates/majestic-anticheat",
+    "crates/majestic-chat-filter",
+    # The Model Context Protocol, shared by majestic-ctl, majestic-server and the launcher.
+    "crates/majestic-mcp",
+    "crates/majestic-server",
+    "crates/majestic-server-launch",
+    "crates/majestic-bots",
+    "crates/majestic-assets",
+    "crates/majestic-protocol",
+    "crates/majestic-theme",
+    "crates/majestic-prepare",
+    "crates/majestic-system",
+    "crates/majestic-bench",
+    "crates/majestic-perf-format",
+    "crates/majestic-perf",
+    "crates/majestic-perf-share",
+    "crates/majestic-friends",
+    "crates/majestic-relay",
+    "crates/majestic-mod-package",
+    "crates/majestic-mod-wasm",
+    "crates/majestic-mod-api-gen",
+    "crates/majestic-mod-api",
+    "crates/majestic-mod-dimension-game",
+    "crates/majestic-hot-paths-game",
+    "crates/majestic-mod-api-macros",
+    "crates/majestic-mod-source",
+    "crates/majestic-mod-surface",
+    "crates/majestic-mod-api-gen/dispatch-tests",
+    "crates/majestic-mod-wasm/wire-loopback",
+    "crates/cargo-majestic-mod",
+    "crates/majestic-port-pack",
+    "crates/majestic-port-pack-cli",
+    "crates/majestic-shaders",
+    "crates/majestic-optifine",
+    "crates/majestic-polytone",
+    "crates/majestic-shader-api",
+    "crates/majestic-release-sign",
+    "crates/majestic-mod-deps",
     "xtask",
 ]
 resolver = "2"
@@ -102,11 +102,11 @@ large_enum_variant = "allow"
 # And gfx-rs/wgpu#10714: on Windows, Vulkan waits for the acquire fence only in
 # FIFO (VSync), where it was meant to pace frames; with VSync off it made every
 # frame wait for the GPU to finish the one before (#4604).
-# Horizon's own change: on NVIDIA with a Wayland surface it waits for swapchain
+# Majestic's own change: on NVIDIA with a Wayland surface it waits for swapchain
 # images on the CPU (swapchain/native.rs, `acquire_on_cpu`): a frame that waited for
 # one on the GPU while the compositor held it (screen capture running, KDE Wayland)
 # hung the GPU until the kernel's Xid 109 timeout lost the device.
-# Fantastic Edition: samplers labelled `... [material]` take a mip LOD bias the renderer sets
+# Majestic Edition: samplers labelled `... [material]` take a mip LOD bias the renderer sets
 # (vulkan/mod.rs `set_material_mip_bias`), the one NVIDIA DLSS asks for (`gfx/dlss.rs`).
 # And a trusted module (`create_shader_module_trusted`) drops the loop bound and the integer
 # division checks on Vulkan's direct path too, not only the bounds checks (vulkan/device.rs):
@@ -115,7 +115,7 @@ large_enum_variant = "allow"
 [patch.crates-io]
 wgpu-hal = { path = "third_party/wgpu-hal" }
 # naga 30.0.1, with the fixes to its GLSL frontend that shader packs need (THIRD_PARTY_NOTICES.md),
-# and Fantastic Edition's: a `void` call inside the comma operator (front/glsl/context.rs).
+# and Majestic Edition's: a `void` call inside the comma operator (front/glsl/context.rs).
 naga = { path = "third_party/naga" }
 # libmimalloc-sys 0.1.49 whose mimalloc v3 counts bits without POPCNT when MSVC builds it: the
 # game died before main on CPUs without it (Core 2, #7264; THIRD_PARTY_NOTICES.md). Drop this and
@@ -141,13 +141,13 @@ opt-level = 3
 opt-level = 3
 
 # Packaging validates each real module repeatedly. Optimize the validator, not
-# the fixture or guest code (which use their separate horizon-wasm profile).
-[profile.dev.package.horizon-mod-package]
+# the fixture or guest code (which use their separate majestic-wasm profile).
+[profile.dev.package.majestic-mod-package]
 opt-level = 3
 [profile.dev.package.wasmparser]
 opt-level = 3
 
-[profile.dev.package.horizon-mod-api-gen]
+[profile.dev.package.majestic-mod-api-gen]
 opt-level = 3
 [profile.dev.package.syn]
 opt-level = 3
@@ -156,7 +156,7 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.proc-macro2]
 opt-level = 3
-[profile.release.package.horizon-mod-api-gen]
+[profile.release.package.majestic-mod-api-gen]
 opt-level = 3
 [profile.release.package.syn]
 opt-level = 3

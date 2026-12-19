@@ -5,7 +5,7 @@ This is a conservative token-based source audit, not a Rust type checker. It sca
 all source files (including generator export fragments and cfg-gated code), follows
 use aliases, and checks public declarations and catalog signatures. Cargo then
 proves type correctness. Private implementation bodies are not public signatures.
-The only engine-owned vocabulary permitted is the explicit horizon-core leaf list
+The only engine-owned vocabulary permitted is the explicit majestic-core leaf list
 below. Additions require a reason, not a wildcard or a whole-file exemption.
 """
 from __future__ import annotations
@@ -20,12 +20,12 @@ import tomllib
 
 ROOT = Path(__file__).resolve().parents[2]
 ENGINE = {
-    "horizon_world", "horizon_client", "horizon_client_lib",
-    "horizon_client_core", "horizon_client_render", "horizon_items",
-    "horizon_assets", "horizon_mod_package", "horizon_mods", "horizon_core",
+    "majestic_world", "majestic_client", "majestic_client_lib",
+    "majestic_client_core", "majestic_client_render", "majestic_items",
+    "majestic_assets", "majestic_mod_package", "majestic_mods", "majestic_core",
 }
 # Shared Minecraft vocabulary: plain, engine-independent values, parity RNG,
-# and the JSON/NBT format converter. Never allow all of horizon-core.
+# and the JSON/NBT format converter. Never allow all of majestic-core.
 LEAVES = {
     "arm_pose::ArmPose", "game_mode::GameMode", "geometry::Direction",
     "position::BlockPos", "position::ChunkPos", "random::LegacyRandom",
@@ -182,7 +182,7 @@ def source_findings(path: Path, source: str):
                 continue
             if parts[0] in ENGINE:
                 leaf = "::".join(parts[1:])
-                if parts[0] != "horizon_core" or leaf not in LEAVES:
+                if parts[0] != "majestic_core" or leaf not in LEAVES:
                     findings.append(Finding(str(path), token.line, "engine-type", "::".join(parts)))
             if parts[0] == "serde_json":
                 allowed = path.name == "serde_json.rs" and path.parent.name == "exports"
@@ -272,7 +272,7 @@ def check(crate: Path):
                 for alias, spec in value.items():
                     package = spec.get("package", alias) if isinstance(spec, dict) else alias
                     normalized = package.replace("-", "_")
-                    if normalized in ENGINE and normalized != "horizon_core":
+                    if normalized in ENGINE and normalized != "majestic_core":
                         findings.append(Finding(str(manifest_path), 1, "engine-dependency", package))
             elif isinstance(value, dict):
                 dependencies(value)
@@ -292,9 +292,9 @@ def generated_findings(target: Path):
     Cargo must run first; callers may not silently skip missing build output.
     """
     candidates = [p for p in target.rglob("mod_api_generated.rs")
-                  if re.fullmatch(r"horizon-mod-vocab-[0-9a-f]+", p.parent.parent.name)]
+                  if re.fullmatch(r"majestic-mod-vocab-[0-9a-f]+", p.parent.parent.name)]
     if not candidates:
-        return [Finding(str(target), 1, "missing-generated", "build horizon-mod-vocab before the full boundary audit")]
+        return [Finding(str(target), 1, "missing-generated", "build majestic-mod-vocab before the full boundary audit")]
     newest = max(candidates, key=lambda p: p.stat().st_mtime_ns)
     findings = []
     for name in ("mod_api_generated.rs", "mod_api_generated_host.rs"):
@@ -307,12 +307,12 @@ def generated_findings(target: Path):
 
 
 NEGATIVE = '''
-use horizon_items::items::ItemStack as Borrowed;
-pub use horizon_world::fluid::FluidState as Innocent;
-pub use horizon_client_core::text::*;
+use majestic_items::items::ItemStack as Borrowed;
+pub use majestic_world::fluid::FluidState as Innocent;
+pub use majestic_client_core::text::*;
 pub fn stack() -> Borrowed { todo!() }
 pub fn json() -> serde_json::Value { todo!() }
-pub mod __private { pub use horizon_world::fluid::FluidState; }
+pub mod __private { pub use majestic_world::fluid::FluidState; }
 pub use crate::__private::FluidState as Public;
 '''
 
@@ -322,7 +322,7 @@ def negative_control():
     with tempfile.TemporaryDirectory() as directory:
         crate = Path(directory)
         (crate / "src/exports").mkdir(parents=True)
-        (crate / "Cargo.toml").write_text('[dependencies]\nrenamed = { package = "horizon-world", version = "1" }\n')
+        (crate / "Cargo.toml").write_text('[dependencies]\nrenamed = { package = "majestic-world", version = "1" }\n')
         (crate / "src/exports/probe.rs").write_text(NEGATIVE)
         found = check(crate)
         required = {"engine-dependency", "engine-type", "json-signature", "private-export"}
@@ -331,7 +331,7 @@ def negative_control():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--crate", type=Path, default=ROOT / "crates/horizon-mod-api")
+    parser.add_argument("--crate", type=Path, default=ROOT / "crates/majestic-mod-api")
     parser.add_argument("--source-only", action="store_true", help="early pre-build dependency/source gate only")
     parser.add_argument("--generated-root", type=Path, default=Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target")))
     args = parser.parse_args()

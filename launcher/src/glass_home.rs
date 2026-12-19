@@ -4,7 +4,7 @@
 use super::*;
 use crate::glass_ui::{self as ui, white};
 use gpui::deferred;
-use horizon_theme::glass::{fill, ink, radius};
+use majestic_theme::glass::{fill, ink, radius};
 use std::time::Instant;
 
 /// Play, the version and the big icons are this tall (`h-14`).
@@ -36,7 +36,7 @@ pub(super) enum HomeMenu {
 }
 
 impl Launcher {
-    /// The head: what Home shows above its tabs. `tag`: the Horizon version it plays (empty for a
+    /// The head: what Home shows above its tabs. `tag`: the Majestic version it plays (empty for a
     /// Java instance); `prepared`: whether that version's files are ready.
     pub(super) fn glass_home_head(
         &mut self,
@@ -132,14 +132,14 @@ impl Launcher {
             ))
     }
 
-    /// The edition switch over the rail, in the top bar where Horizon's mark was: Horizon's mark
+    /// The edition switch over the rail, in the top bar where Majestic's mark was: Majestic's mark
     /// and the grass block on a segmented control whose lit pill slides to the selected
     /// instance's edition. An instance's edition is chosen when it is made, so the other side
     /// goes to an instance of that edition ([`Self::switch_edition`]).
     pub(super) fn edition_switch(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
         const ID: &str = "edition-switch";
         let java = self.selected_instance().is_some_and(|i| i.java.is_some());
-        let horizon = self.horizon_mark(20.);
+        let majestic = self.majestic_mark(20.);
         let grass = match self.grass_mark(20.) {
             Some(image) => gpui::img(image)
                 .flex_none()
@@ -162,7 +162,7 @@ impl Launcher {
             .border_color(white(ui::edge::REST))
             .child(ui::pill_origin(&origin));
         for (i, (label, mark)) in [
-            ("Horizon: your Horizon instances", horizon),
+            ("Majestic: your Majestic instances", majestic),
             ("Java Edition: your Java instances", grass),
         ]
         .into_iter()
@@ -214,7 +214,7 @@ impl Launcher {
     }
 
     /// An edition tab's click: the instance of that edition (`java`) played last, or, with none,
-    /// the New instance dialog on Vanilla or Horizon.
+    /// the New instance dialog on Vanilla or Majestic.
     pub(super) fn switch_edition(&mut self, java: bool, cx: &mut Context<Self>) {
         let pick = edition_pick(&self.instances.list, java).cloned();
         match pick {
@@ -224,7 +224,7 @@ impl Launcher {
                 let kind = if java {
                     new_instance::NewKind::Vanilla
                 } else {
-                    new_instance::NewKind::Horizon
+                    new_instance::NewKind::Majestic
                 };
                 self.pick_kind(kind, cx);
             }
@@ -243,7 +243,7 @@ impl Launcher {
             &self.rooms,
             "home-title",
             &instance.name,
-            horizon_theme::glass::DISPLAY_FONT,
+            majestic_theme::glass::DISPLAY_FONT,
             44.,
             FontWeight::SEMIBOLD,
         );
@@ -272,7 +272,7 @@ impl Launcher {
                     .relative()
                     .min_w_0()
                     .truncate()
-                    .font_family(horizon_theme::glass::DISPLAY_FONT)
+                    .font_family(majestic_theme::glass::DISPLAY_FONT)
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_size(px(44.))
                     .line_height(px(48.))
@@ -312,7 +312,7 @@ impl Launcher {
                 ),
                 // Signed out, the button says "Sign in to play": the line says the same.
                 None if self.owner == Some(false)
-                    && !horizon_launcher::developer_offline::selected() =>
+                    && !majestic_launcher::developer_offline::selected() =>
                 {
                     tr("You haven't played this one yet. Sign in to start.").into()
                 }
@@ -360,7 +360,7 @@ impl Launcher {
             .selected_instance()
             .and_then(|i| self.version_of(i))
             .and_then(|tag| {
-                horizon_launcher::developer_install::instance_status(tag, backend::is_prepared(tag))
+                majestic_launcher::developer_install::instance_status(tag, backend::is_prepared(tag))
             });
         // A soft dark scrim keeps the line readable over the brightest sky (a low sun, snow).
         ui::text(15., FontWeight::NORMAL, ink::STRONG)
@@ -388,17 +388,17 @@ impl Launcher {
         let running = self.client.is_some();
         let follows = self
             .selected_instance()
-            .is_some_and(|i| i.follows_horizon());
+            .is_some_and(|i| i.follows_majestic());
         let stable = self
             .selected_instance()
-            .is_some_and(|i| i.channel == horizon_launcher::instances::Channel::Stable);
+            .is_some_and(|i| i.channel == majestic_launcher::instances::Channel::Stable);
         // A Stable instance follows the newest stable build, not each Nightly.
         let stable_update = self.stable_update(tag);
         let update = if stable {
             stable_update.as_ref().map(|r| r.tag.clone())
         } else {
             self.updates
-                .horizon
+                .majestic
                 .as_ref()
                 .filter(|_| follows && !tag.is_empty())
                 .map(|r| r.tag.clone())
@@ -441,7 +441,7 @@ impl Launcher {
                 }
                 (_, true, _) => Some((
                     tr("Preparing").into(),
-                    horizon_launcher::mojang::progress().map(|(d, n)| d as f32 / n.max(1) as f32),
+                    majestic_launcher::mojang::progress().map(|(d, n)| d as f32 / n.max(1) as f32),
                 )),
                 (_, _, Some(_)) => Some((
                     self.play_step
@@ -576,7 +576,7 @@ impl Launcher {
                 .pl(px(20.))
                 .pr(px(52.))
                 .whitespace_nowrap()
-                .font_family(horizon_theme::glass::FONT)
+                .font_family(majestic_theme::glass::FONT)
                 .text_size(px(18.))
                 .font_weight(FontWeight::SEMIBOLD)
                 // The glyph leans into the press while the pointer is on Play.
@@ -610,7 +610,7 @@ impl Launcher {
                         .pr(px(48.))
                         .whitespace_nowrap()
                         .text_color(on_accent)
-                        .font_family(horizon_theme::glass::FONT)
+                        .font_family(majestic_theme::glass::FONT)
                         .text_size(px(16.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(match progress {
@@ -633,15 +633,15 @@ impl Launcher {
                         })),
                 ),
             None => {
-                let owner = if horizon_launcher::developer_offline::selected() {
+                let owner = if majestic_launcher::developer_offline::selected() {
                     Some(true)
                 } else {
                     self.owner
                 };
-                // `HORIZON_LAUNCHER_PREVIEW_OWNER=1`: Play as for an owner with the game's files
+                // `MAJESTIC_LAUNCHER_PREVIEW_OWNER=1`: Play as for an owner with the game's files
                 // ready, to drive Build and play in debug builds without a sign-in.
                 let preview = cfg!(debug_assertions)
-                    && std::env::var_os("HORIZON_LAUNCHER_PREVIEW_OWNER").is_some_and(|v| v == "1");
+                    && std::env::var_os("MAJESTIC_LAUNCHER_PREVIEW_OWNER").is_some_and(|v| v == "1");
                 let (ready, owner) = if preview {
                     (true, Some(true))
                 } else {
@@ -717,10 +717,10 @@ impl Launcher {
                 // ink, lighter under dark ink), so the label and the menu dots on that end
                 // keep their contrast across the whole button.
                 let (accent_hex, ink) = (self.look.accent, self.look.on_accent);
-                let far = if horizon_theme::contrast(ink, 0x000000)
-                    > horizon_theme::contrast(ink, 0xffffff)
+                let far = if majestic_theme::contrast(ink, 0x000000)
+                    > majestic_theme::contrast(ink, 0xffffff)
                 {
-                    horizon_theme::glass::mix_oklab(accent_hex, 0x000000, 0.75)
+                    majestic_theme::glass::mix_oklab(accent_hex, 0x000000, 0.75)
                 } else {
                     ui::accent2()
                 };
@@ -917,8 +917,8 @@ impl Launcher {
     }
 
     /// The folder button and its ⋯ (`FolderGroup`), which shows under the pointer or while its
-    /// menu is open: the instance's folder, its screenshots, and (Horizon) the Minecraft folder.
-    fn folder_group(&self, horizon: bool, cx: &mut Context<Self>) -> Option<Div> {
+    /// menu is open: the instance's folder, its screenshots, and (Majestic) the Minecraft folder.
+    fn folder_group(&self, majestic: bool, cx: &mut Context<Self>) -> Option<Div> {
         let t = self.theme;
         let instance = self.selected_instance()?;
         let home = instance.home.clone();
@@ -1015,7 +1015,7 @@ impl Launcher {
                     Some(shots),
                 ),
             ];
-            if horizon {
+            if majestic {
                 items.push((
                     "folder-minecraft",
                     tr("Choose the Minecraft folder"),
@@ -1097,7 +1097,7 @@ impl Launcher {
             })
             .relative()
             .child(ui::back_edge(radius::LARGE, 0., true))
-            .font_family(horizon_theme::glass::FONT)
+            .font_family(majestic_theme::glass::FONT)
             .text_size(px(14.))
             .text_color(white(ink::FULL))
             .cursor_text()
@@ -1137,7 +1137,7 @@ impl Launcher {
                 cx.notify();
             }));
         let field = line_edit::mouse(field, cx, |this| &mut this.friend_code);
-        let valid = horizon_friends::invite::parse(self.friend_code.text()).is_some();
+        let valid = majestic_friends::invite::parse(self.friend_code.text()).is_some();
         let can = valid && (tag.is_empty() || self.can_start(tag));
         let join = ui::quiet("join-friend", join_label, 40., &t);
         let join = if can {
@@ -1199,7 +1199,7 @@ fn hero_button(id: &'static str, icon: &'static str, label: SharedString) -> Sta
             .border_1()
             .border_color(white(ui::edge::REST))
             .cursor_pointer()
-            .font_family(horizon_theme::glass::FONT)
+            .font_family(majestic_theme::glass::FONT)
             .text_size(px(14.))
             .line_height(px(20.))
             .font_weight(FontWeight::MEDIUM)
@@ -1218,10 +1218,10 @@ fn hero_button(id: &'static str, icon: &'static str, label: SharedString) -> Sta
 }
 
 fn edition_pick(
-    list: &[horizon_launcher::instances::Instance],
+    list: &[majestic_launcher::instances::Instance],
     java: bool,
-) -> Option<&horizon_launcher::instances::Instance> {
-    use horizon_launcher::instances::Kind;
+) -> Option<&majestic_launcher::instances::Instance> {
+    use majestic_launcher::instances::Kind;
     list.iter()
         .filter(|i| matches!(i.kind, Kind::Default | Kind::Own) && i.java.is_some() == java)
         .rev()
@@ -1274,7 +1274,7 @@ enum PlayItem {
 
 /// The command that plays instance `id` without the window, as its desktop shortcut runs it.
 fn launch_command(id: &str) -> String {
-    format!("horizon-launcher play --instance {id}")
+    format!("majestic-launcher play --instance {id}")
 }
 
 #[cfg(test)]
@@ -1283,7 +1283,7 @@ mod tests {
 
     #[test]
     fn an_edition_tab_goes_to_that_editions_instance_played_last() {
-        use horizon_launcher::instances::{Instance, JavaGame, Kind};
+        use majestic_launcher::instances::{Instance, JavaGame, Kind};
         use std::time::{SystemTime, UNIX_EPOCH};
         let at = |secs: u64| Some(UNIX_EPOCH + Duration::from_secs(secs));
         let one = |id: &str, kind: Kind, java: bool, last: Option<SystemTime>| Instance {
@@ -1303,7 +1303,7 @@ mod tests {
             native_profile: Default::default(),
         };
         let list = [
-            one("horizon", Kind::Default, false, at(50)),
+            one("majestic", Kind::Default, false, at(50)),
             one("vanilla-old", Kind::Own, true, at(10)),
             one("vanilla-new", Kind::Own, true, at(20)),
             one("port:pack", Kind::Port, true, at(99)),
@@ -1312,7 +1312,7 @@ mod tests {
         let id = |java| edition_pick(&list, java).map(|i| i.id.as_str());
         // A modpack isn't selected from Home, however recent.
         assert_eq!(id(true), Some("vanilla-new"));
-        assert_eq!(id(false), Some("horizon"));
+        assert_eq!(id(false), Some("majestic"));
         // Never played: the first listed; none of an edition: none (New instance opens).
         let fresh = [
             one("a", Kind::Own, true, None),

@@ -13,13 +13,13 @@ impl Render for Launcher {
                 .children(titlebar::render(&t, window))
                 .child(specimen::render(&t));
         }
-        if fantastic::activo() {
+        if majestic::activo() {
             self.scale = window.scale_factor();
             let size = window.viewport_size();
             self.window_width = f32::from(size.width);
             self.window_long_side = f32::from(size.width).max(f32::from(size.height));
             self.scale_factor = window.scale_factor();
-            return div().size_full().child(self.fantastic(window, cx));
+            return div().size_full().child(self.majestic(window, cx));
         }
         if std::mem::take(&mut self.restyle) {
             self.theme = self.settings_theme(window);
@@ -32,8 +32,8 @@ impl Render for Launcher {
         glass_ui::set_effects(self.settings.effects);
         glass::set_look(self.look);
         // The mockup tints the scene with any accent but its violet.
-        let tint = (self.theme.dark && self.look.accent != horizon_theme::glass::ACCENT)
-            .then(|| horizon_theme::glass::mix_oklab(self.look.accent, 0x767676, 0.58));
+        let tint = (self.theme.dark && self.look.accent != majestic_theme::glass::ACCENT)
+            .then(|| majestic_theme::glass::mix_oklab(self.look.accent, 0x767676, 0.58));
         let blur = self.look.blur;
         let performance = self.settings.performance();
         // Performance mode's plates are solid: no glass, no blur, nothing sampled from the scene.
@@ -141,7 +141,7 @@ impl Render for Launcher {
                 rains,
                 // The sunset is Home's scenery; elsewhere it is dimmed behind the work.
                 dim: sunset && self.page != Page::Play,
-                fantastic: None,
+                majestic: None,
             },
         };
         if self.pushed != Some(pushed) {
@@ -380,7 +380,7 @@ impl Render for Launcher {
                 .line_height(px(theme::WORDMARK.px * 0.5))
                 .font_weight(FontWeight::BOLD)
                 .text_color(t.ink)
-                .children("HORIZON".chars().enumerate().map(|(i, c)| {
+                .children("MAJESTIC".chars().enumerate().map(|(i, c)| {
                     let at = held - i as f32 * theme::STAGGER.as_secs_f32() * 1.5;
                     let p = ease_out_cubic(at / theme::ENTER.as_secs_f32());
                     div()
@@ -444,7 +444,7 @@ pub(crate) struct Pushed {
     blur: f32,
     rains: bool,
     accent: u32,
-    painted: Option<(horizon_theme::night::Night, (f32, f32), f32)>,
+    painted: Option<(majestic_theme::night::Night, (f32, f32), f32)>,
     back: window_root::Back,
 }
 
@@ -475,7 +475,7 @@ impl Launcher {
         (reveal, held.as_secs_f32())
     }
 
-    /// `horizon-launcher benchmark`: scroll the page a little on every frame, back to the top at
+    /// `majestic-launcher benchmark`: scroll the page a little on every frame, back to the top at
     /// the bottom, so the frame times measure scrolling.
     pub(crate) fn bench_scroll(&mut self, window: &mut Window) {
         let handle = &self.content_scroll.handle;

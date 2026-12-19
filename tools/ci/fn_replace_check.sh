@@ -4,10 +4,10 @@
 # dedicated server.
 #   [FNR_MODS="alpha beta"] [FNR_MOD_ROOT=DIR] [FNR_ROUTE=prebuilt|prebuilt-api] [FNR_TARGET=HOST] tools/ci/fn_replace_check.sh LAUNCHER SDK_BASE SCRATCH [RESOURCES]
 # SDK_BASE is a folder holding one `sdk-<commit>/` release folder (the SDK's archives, `sdk.json`, `SHA256SUMS` and its
-# signature) of this checkout's HEAD: the launcher reads its SDK from there (HORIZON_SDK_BASE), checking the signature
+# signature) of this checkout's HEAD: the launcher reads its SDK from there (MAJESTIC_SDK_BASE), checking the signature
 # as it does a release's. A CI dry run signs its candidate SDK with a throwaway key and passes the public key in
-# HORIZON_SDK_TRUSTED_KEY, which only a launcher built with debug_assertions trusts (horizon_release_sign::sdk_keys_for);
-# a published release needs no key. With RESOURCES (a prepared `horizon-client/26.3` folder), the server starts, takes `/tick` commands
+# MAJESTIC_SDK_TRUSTED_KEY, which only a launcher built with debug_assertions trusts (majestic_release_sign::sdk_keys_for);
+# a published release needs no key. With RESOURCES (a prepared `majestic-client/26.3` folder), the server starts, takes `/tick` commands
 # and stops; every mixin helper prints a line starting `fnr:`.
 set -euo pipefail
 launcher=$(realpath "$1")
@@ -22,10 +22,10 @@ root=$(git rev-parse --show-toplevel)
 release=$(find "$sdk_base" -mindepth 1 -maxdepth 1 -type d -name 'sdk-*')
 test "$(echo "$release" | wc -l)" = 1 && test -n "$release" || { echo "$sdk_base must hold exactly one sdk-<commit> folder" >&2; exit 2; }
 revision=${release##*/sdk-}
-mixins=$(sed -n 's/^pub const REV: &str = "\(.*\)";$/\1/p' "$root/crates/horizon-mod-package/src/mixins_tool.rs")
+mixins=$(sed -n 's/^pub const REV: &str = "\(.*\)";$/\1/p' "$root/crates/majestic-mod-package/src/mixins_tool.rs")
 
-# FNR_KEEP=1 keeps the launcher's folder (toolchain, horizon-mixins, source): a warm build.
-# FNR_MIXINS_FROM_SOURCE=1 builds horizon-mixins from its pinned source, dropping a kept tool: the
+# FNR_KEEP=1 keeps the launcher's folder (toolchain, majestic-mixins, source): a warm build.
+# FNR_MIXINS_FROM_SOURCE=1 builds majestic-mixins from its pinned source, dropping a kept tool: the
 # launcher otherwise downloads the prebuilt one, and its source build has to stay proven.
 if [ -n "${FNR_KEEP:-}" ]; then rm -rf "$scratch/mods" "$scratch/engine" "$scratch/run" "$scratch/swap-mods" "$scratch/swap-engine" "$scratch/launcher/native/server-builds" "$scratch/launcher/versions"/native-*; else rm -rf "$scratch"; fi
 mkdir -p "$scratch"/{home,launcher,data,config,trash,clipboard,desktop,mods}
@@ -38,27 +38,27 @@ rm -rf "$source"
 mkdir -p "$source"
 git -C "$root" archive "$revision" | tar -x -C "$source"
 find "$source" -type l -delete
-printf '%s' "$revision" > "$source/.horizon-revision"
+printf '%s' "$revision" > "$source/.majestic-revision"
 
 base=$data/versions/ci
-mkdir -p "$base/.local/horizon-client/26.3"
+mkdir -p "$base/.local/majestic-client/26.3"
 touch "$base/.installed"
-echo '{}' > "$base/.local/horizon-client/26.3/horizon-resources.json"
+echo '{}' > "$base/.local/majestic-client/26.3/majestic-resources.json"
 version=$data/versions/native-ci
 mkdir -p "$version"
 touch "$version/.installed"
 # On Windows the launcher picks the build target from the installed game's PE machine; any x64
 # executable stands in for it, and the launcher itself is one.
-case $launcher in *.exe) cp "$launcher" "$version/horizon-client.exe" ;; esac
-printf '{"base": "ci", "horizon": "%s", "target": "%s"}\n' "$revision" "$side" > "$version/native-mods.json"
+case $launcher in *.exe) cp "$launcher" "$version/majestic-client.exe" ;; esac
+printf '{"base": "ci", "majestic": "%s", "target": "%s"}\n' "$revision" "$side" > "$version/native-mods.json"
 
 mods=$scratch/mods/fnr
 mkdir -p "$mods"
 for mod in ${FNR_MODS:-alpha beta}; do
   cp -r "${FNR_MOD_ROOT:-$root/tools/ci/fn-replace-check}/$mod" "$mods/fnr_$mod"
-  sed -i "s/^horizon = \"HEAD\"$/horizon = \"$revision\"/; s/^mixins = \"MIXINS\"$/mixins = \"$mixins\"/" "$mods/fnr_$mod/horizon-mod.toml"
+  sed -i "s/^majestic = \"HEAD\"$/majestic = \"$revision\"/; s/^mixins = \"MIXINS\"$/mixins = \"$mixins\"/" "$mods/fnr_$mod/majestic-mod.toml"
 done
-# The game library (libhorizon_mod_host.so / .dylib, or horizon_mod_host.dll on Windows): its SHA-256 in the SDK's
+# The game library (libmajestic_mod_host.so / .dylib, or majestic_mod_host.dll on Windows): its SHA-256 in the SDK's
 # runtime archive for this side, which the unpacked copy must still match once the mods are built.
 game_hash=$(python3 - "$release" "$side" <<'PYGAME'
 import hashlib, os, sys, tarfile
@@ -71,17 +71,17 @@ if target:
     archives = [a for a in archives if a.name == f"runtime-{target}{suffix}.tar.xz"]
 assert len(archives) == 1, f"one runtime archive for {target or 'the host'}/{side}, found {[a.name for a in archives]}; set FNR_TARGET when using a complete SDK"
 with tarfile.open(archives[0], "r:xz") as tar:
-    names = [m for m in tar.getmembers() if m.isfile() and Path(m.name).name.endswith(("horizon_mod_host.so", "horizon_mod_host.dylib", "horizon_mod_host.dll"))]
+    names = [m for m in tar.getmembers() if m.isfile() and Path(m.name).name.endswith(("majestic_mod_host.so", "majestic_mod_host.dylib", "majestic_mod_host.dll"))]
     assert len(names) == 1, f"one game library, found {[m.name for m in names]}"
     print(hashlib.sha256(tar.extractfile(names[0]).read()).hexdigest())
 PYGAME
 )
-game_library() { find "$data/native/prebuilt/$revision"-* -type f \( -name '*horizon_mod_host.so' -o -name '*horizon_mod_host.dylib' -o -name '*horizon_mod_host.dll' \) | head -1; }
+game_library() { find "$data/native/prebuilt/$revision"-* -type f \( -name '*majestic_mod_host.so' -o -name '*majestic_mod_host.dylib' -o -name '*majestic_mod_host.dll' \) | head -1; }
 
-env_vars=(HORIZON_HOME="$scratch/home" HORIZON_LAUNCHER_HOME="$data" XDG_DATA_HOME="$scratch/data"
-  XDG_CONFIG_HOME="$scratch/config" HORIZON_LAUNCHER_NO_SELF_UPDATE=1 HORIZON_NO_AUDIO=1
-  HORIZON_LAUNCHER_TRASH="$scratch/trash" HORIZON_LAUNCHER_CLIPBOARD="$scratch/clipboard"
-  HORIZON_LAUNCHER_DESKTOP="$scratch/desktop" HORIZON_NATIVE_CARGO_TIMINGS=1 HORIZON_SDK_BASE="$sdk_base")
+env_vars=(MAJESTIC_HOME="$scratch/home" MAJESTIC_LAUNCHER_HOME="$data" XDG_DATA_HOME="$scratch/data"
+  XDG_CONFIG_HOME="$scratch/config" MAJESTIC_LAUNCHER_NO_SELF_UPDATE=1 MAJESTIC_NO_AUDIO=1
+  MAJESTIC_LAUNCHER_TRASH="$scratch/trash" MAJESTIC_LAUNCHER_CLIPBOARD="$scratch/clipboard"
+  MAJESTIC_LAUNCHER_DESKTOP="$scratch/desktop" MAJESTIC_NATIVE_CARGO_TIMINGS=1 MAJESTIC_SDK_BASE="$sdk_base")
 started=$(date +%s.%N)
 output_args=()
 if [ -n "${FNR_MIXINS_FROM_SOURCE:-}" ]; then
@@ -97,26 +97,26 @@ test -z "${built:-}" || exit "$built"
 # The launcher's plan for this build, an instance's or a server folder's export alike: the prebuilt game.
 grep -F 'Prebuilt game: only the mods compile' "$scratch/native-build.err"
 if [ "$side" = client ]; then
-  binary=$(find "$data/versions" -type f \( -name horizon-client -o -name horizon-client.exe \) ! -path "$version/*" | head -1)
+  binary=$(find "$data/versions" -type f \( -name majestic-client -o -name majestic-client.exe \) ! -path "$version/*" | head -1)
   test -n "$binary"
   cp -a "$(dirname "$binary")" "$scratch/engine"
   case "$binary" in
-    *.exe) cp "$scratch/engine/horizon-client.exe" "$scratch/engine/horizon-engine.exe" ;;
-    *) cp "$scratch/engine/horizon-client" "$scratch/engine/horizon-engine" ;;
+    *.exe) cp "$scratch/engine/majestic-client.exe" "$scratch/engine/majestic-engine.exe" ;;
+    *) cp "$scratch/engine/majestic-client" "$scratch/engine/majestic-engine" ;;
   esac
 fi
 echo "native build: $(python3 -c "print(round($(date +%s.%N) - $started, 1))") s"
-test -x "$scratch/engine/horizon-engine" || test -x "$scratch/engine/horizon-engine.exe"
+test -x "$scratch/engine/majestic-engine" || test -x "$scratch/engine/majestic-engine.exe"
 python3 - "$scratch/engine" <<'PYMARK'
 import pathlib, sys
 engine = pathlib.Path(sys.argv[1])
-binary = next(p for p in (engine / "horizon-engine", engine / "horizon-engine.exe") if p.is_file())
-assert b"horizon-private-holder-v2;" in binary.read_bytes(), f"holder capability missing from {binary}"
+binary = next(p for p in (engine / "majestic-engine", engine / "majestic-engine.exe") if p.is_file())
+assert b"majestic-private-holder-v2;" in binary.read_bytes(), f"holder capability missing from {binary}"
 PYMARK
 if [ "$side" = server ]; then
   # The server folder's export: the launcher says where the engine is, and installs no instance build.
-  grep -F "Built the server engine: $scratch/engine/horizon-engine" "$scratch/native-build.out"
-  test -z "$(find "$data/versions" -type f -name 'horizon-client*' ! -path "$version/*")"
+  grep -F "Built the server engine: $scratch/engine/majestic-engine" "$scratch/native-build.out"
+  test -z "$(find "$data/versions" -type f -name 'majestic-client*' ! -path "$version/*")"
 fi
 log=$data/native/build.log
 # Where the build's time went: each command's time and the whole prebuilt compile.
@@ -140,7 +140,7 @@ for unit in sorted(units, key=lambda u: -u.get("duration", 0)):
 PY
 fi
 # Only a `[[native.*]]` row patches a function; a mod of hooks alone must not say it did.
-if grep -qs '^\[\[native\.' "$mods"/*/horizon-mod.toml; then
+if grep -qs '^\[\[native\.' "$mods"/*/majestic-mod.toml; then
   grep -F 'Function replacement:' "$log"
 elif grep -sF 'Function replacement:' "$log"; then
   echo "a set with no [[native.*]] row logged a function replacement"; exit 1
@@ -151,16 +151,16 @@ grep -F '"route": "prebuilt' "$data"/versions/*/native-mods.json > /dev/null || 
 if [ -n "${FNR_ROUTE:-}" ]; then grep -F "Native mods route: $FNR_ROUTE." "$log"; fi
 # The API route plays the package's own executable: it carries the holder marker in its own bytes.
 if [ "${FNR_ROUTE:-}" = prebuilt-api ]; then
-  marker=$(sed -n 's/^pub static CAPABILITY: \[u8; [0-9]*\] = \*b"\([^"]*\)";$/\1/p' "$root/crates/horizon-mod-package/src/holder.rs")
+  marker=$(sed -n 's/^pub static CAPABILITY: \[u8; [0-9]*\] = \*b"\([^"]*\)";$/\1/p' "$root/crates/majestic-mod-package/src/holder.rs")
   test -n "$marker"
   # Whichever of the two exists: `ls` of the missing one exits 2, which pipefail would make the step's exit.
-  for played in "$scratch/engine/horizon-engine" "$scratch/engine/horizon-engine.exe"; do
+  for played in "$scratch/engine/majestic-engine" "$scratch/engine/majestic-engine.exe"; do
     [ -f "$played" ] && break
   done
   grep -qaF "$marker" "$played" || { echo "$played does not carry the holder marker $marker"; exit 1; }
   echo "holder marker $marker found in $played"
 fi
-test ! -d "$data/native/stage/crates/horizon-client" || { echo "the game was staged for a source build"; exit 1; }
+test ! -d "$data/native/stage/crates/majestic-client" || { echo "the game was staged for a source build"; exit 1; }
 test "$(sha256sum "$(game_library)" | cut -d' ' -f1)" = "$game_hash"
 
 if [ -n "$resources" ]; then
@@ -169,7 +169,7 @@ if [ -n "$resources" ]; then
   echo eula=true > "$run/eula.txt"
   # Compile a changed copy of one mod, then swap only its library into the first build.
   # Its public probe adds compiled code without changing the hooks the check asserts below.
-  executable_hash=$(sha256sum "$scratch/engine/horizon-engine" | cut -d' ' -f1)
+  executable_hash=$(sha256sum "$scratch/engine/majestic-engine" | cut -d' ' -f1)
   swap_mods=$scratch/swap-mods
   cp -a "$mods" "$swap_mods"
   python3 - "$scratch/engine/native-mods.json" "$swap_mods" <<'PYCHANGE'
@@ -177,12 +177,12 @@ import json, pathlib, sys, tomllib
 record = json.loads(pathlib.Path(sys.argv[1]).read_text())
 mod_id = next(r["mod"] for r in record["libraries"] if r["kind"] == "mod")
 for folder in pathlib.Path(sys.argv[2]).iterdir():
-    manifest = folder / "horizon-mod.toml"
+    manifest = folder / "majestic-mod.toml"
     if manifest.is_file() and tomllib.loads(manifest.read_text())["id"] == mod_id:
         cargo = tomllib.loads((folder / "Cargo.toml").read_text())
         source = folder / cargo.get("lib", {}).get("path", "src/lib.rs")
         with source.open("a") as stream:
-            stream.write("\n#[inline(never)] pub fn __horizon_library_swap_probe() -> u64 { 0x4041 }\n")
+            stream.write("\n#[inline(never)] pub fn __majestic_library_swap_probe() -> u64 { 0x4041 }\n")
         break
 else:
     raise SystemExit(f"no source for swap mod {mod_id}")
@@ -217,7 +217,7 @@ for root in map(pathlib.Path, sys.argv[2:]):
             raise SystemExit(0)
 raise SystemExit("no changed library with the expected identity was built")
 PYLIB
-  test "$(sha256sum "$scratch/engine/horizon-engine" | cut -d' ' -f1)" = "$executable_hash"
+  test "$(sha256sum "$scratch/engine/majestic-engine" | cut -d' ' -f1)" = "$executable_hash"
   # The start below loads the swapped library: the loader hashes every library against the record
   # before loading any, and the record now holds only the new bytes, so a start that passes the
   # checks ran the rebuilt library, with the executable unchanged.
@@ -235,7 +235,7 @@ fill 0 100 0 9 100 9 minecraft:hopper[facing=east]{Items:[{Slot:0b,id:"minecraft
     hoppers+=$'\nfill 0 100 12 9 100 12 fnr_loop_second:counter'
   fi
   (sleep 30; echo "$hoppers"; sleep 5; echo "tick rate 40"; sleep 3; echo "tick rate 13"; sleep 3; echo "tick query"; sleep 3; echo "stop"; sleep 20) |
-    (cd "$run" && env "${env_vars[@]}" timeout 180 "$scratch/engine/horizon-engine" --resources "$(realpath "$resources")" \
+    (cd "$run" && env "${env_vars[@]}" timeout 180 "$scratch/engine/majestic-engine" --resources "$(realpath "$resources")" \
       --dedicated --nogui) > "$scratch/server.log" 2>&1 || true
   grep -F 'fnr:' "$scratch/server.log"
   if [[ " ${FNR_MODS:-alpha beta} " == *" alpha "* ]]; then
@@ -277,7 +277,7 @@ fill 0 100 0 9 100 9 minecraft:hopper[facing=east]{Items:[{Slot:0b,id:"minecraft
   if [[ " ${FNR_MODS:-alpha beta} " == *" fdshape "* ]]; then
     grep -F 'fnr: native_server_started dedicated=true' "$scratch/server.log"
   fi
-  test "$(sha256sum "$scratch/engine/horizon-engine" | cut -d' ' -f1)" = "$executable_hash"
+  test "$(sha256sum "$scratch/engine/majestic-engine" | cut -d' ' -f1)" = "$executable_hash"
   corrupt_mod=$(python3 - "$scratch/engine" <<'PYLIB'
 import json, pathlib, sys
 folder = pathlib.Path(sys.argv[1])
@@ -288,11 +288,11 @@ print(row["mod"])
 PYLIB
 )
   corrupt_status=0
-  (cd "$run" && env "${env_vars[@]}" timeout 30 "$scratch/engine/horizon-engine" --resources "$(realpath "$resources")" --dedicated --nogui) > "$scratch/corrupt.log" 2>&1 || corrupt_status=$?
+  (cd "$run" && env "${env_vars[@]}" timeout 30 "$scratch/engine/majestic-engine" --resources "$(realpath "$resources")" --dedicated --nogui) > "$scratch/corrupt.log" 2>&1 || corrupt_status=$?
   if (( corrupt_status == 0 || corrupt_status >= 124 )); then
     echo "corrupted native library was accepted"; exit 1
   fi
-  grep -E "^Horizon: refusing native startup: mod ${corrupt_mod}: library [^/]+ hash mismatch " "$scratch/corrupt.log"
+  grep -E "^Majestic: refusing native startup: mod ${corrupt_mod}: library [^/]+ hash mismatch " "$scratch/corrupt.log"
   if grep -F 'fnr:' "$scratch/corrupt.log"; then
     echo "mod code ran before library hashes passed"; exit 1
   fi

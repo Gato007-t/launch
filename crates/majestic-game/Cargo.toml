@@ -1,0 +1,48 @@
+[package]
+name = "majestic-game"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "The game as the platform runs it: the engine's entry with the platform's parts registered, for an executable to start (docs/layers.md)"
+
+[dependencies]
+majestic-guest-stack = { path = "../majestic-guest-stack" }
+majestic-client = { path = "../majestic-client", default-features = false }
+majestic-mod-package = { path = "../majestic-mod-package", default-features = false, features = ["index"] }
+
+majestic-mod-host = { path = "../majestic-mod-host", default-features = false }
+
+[lints]
+workspace = true
+
+# The binary holds no tests (the library does): `cargo test` builds no empty test harness for it, which linked the
+# whole crate again. It still builds for integration tests (CARGO_BIN_EXE_*) and clippy --all-targets.
+[[bin]]
+name = "majestic-client"
+path = "src/main.rs"
+test = false
+
+[features]
+# majestic-client/client-lib-default: one build of the game whether or not majestic-client-lib is also named.
+default = ["audio", "controllers", "majestic-extras", "majestic-client/client-lib-default"]
+audio = ["majestic-client/audio"]
+controllers = ["majestic-client/controllers"]
+majestic-extras = ["majestic-client/majestic-extras"]
+testing = ["majestic-client/testing"]
+friends = ["majestic-client/friends"]
+rng-trace = ["majestic-client/rng-trace"]
+system-allocator = ["majestic-client/system-allocator"]
+alloc-census = ["majestic-client/alloc-census"]
+alloc-count = ["majestic-client/alloc-count"]
+windows-mimalloc = ["majestic-client/windows-mimalloc"]
+windows-segment-heap = ["majestic-client/windows-segment-heap"]
+
+[build-dependencies]
+winresource = "0.1"
+
+[dev-dependencies]
+majestic-protocol = { path = "../majestic-protocol" }
+tempfile = "3"
+majestic-core = { path = "../majestic-core" }
+serde_json = "1"

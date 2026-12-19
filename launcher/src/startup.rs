@@ -37,34 +37,34 @@ pub(super) fn run() {
 pub(super) fn add_fonts(cx: &mut App) {
     cx.text_system()
         .add_fonts(vec![
-            Cow::Borrowed(horizon_theme::fonts::GEIST_MONO),
-            Cow::Borrowed(horizon_theme::fonts::BRICOLAGE_REGULAR),
-            Cow::Borrowed(horizon_theme::fonts::BRICOLAGE_MEDIUM),
-            Cow::Borrowed(horizon_theme::fonts::BRICOLAGE_SEMIBOLD),
-            Cow::Borrowed(horizon_theme::fonts::BRICOLAGE_BOLD),
-            Cow::Borrowed(horizon_theme::fonts::BRICOLAGE_DISPLAY_BOLD),
-            Cow::Borrowed(horizon_theme::fonts::BRICOLAGE_DISPLAY_SEMIBOLD),
-            Cow::Borrowed(horizon_theme::fonts::BRICOLAGE_HEADING_SEMIBOLD),
-            Cow::Borrowed(horizon_theme::fonts::GEIST_REGULAR),
-            Cow::Borrowed(horizon_theme::fonts::GEIST_MEDIUM),
-            Cow::Borrowed(horizon_theme::fonts::GEIST_SEMIBOLD),
+            Cow::Borrowed(majestic_theme::fonts::GEIST_MONO),
+            Cow::Borrowed(majestic_theme::fonts::BRICOLAGE_REGULAR),
+            Cow::Borrowed(majestic_theme::fonts::BRICOLAGE_MEDIUM),
+            Cow::Borrowed(majestic_theme::fonts::BRICOLAGE_SEMIBOLD),
+            Cow::Borrowed(majestic_theme::fonts::BRICOLAGE_BOLD),
+            Cow::Borrowed(majestic_theme::fonts::BRICOLAGE_DISPLAY_BOLD),
+            Cow::Borrowed(majestic_theme::fonts::BRICOLAGE_DISPLAY_SEMIBOLD),
+            Cow::Borrowed(majestic_theme::fonts::BRICOLAGE_HEADING_SEMIBOLD),
+            Cow::Borrowed(majestic_theme::fonts::GEIST_REGULAR),
+            Cow::Borrowed(majestic_theme::fonts::GEIST_MEDIUM),
+            Cow::Borrowed(majestic_theme::fonts::GEIST_SEMIBOLD),
         ])
         .expect("bundled fonts");
-    // Fantastic Launcher's faces: Figtree and Unbounded (SIL OFL 1.1).
+    // Majestic Launcher's faces: Figtree and Unbounded (SIL OFL 1.1).
     cx.text_system()
         .add_fonts(
-            fantastic::recursos::FUENTES
+            majestic::recursos::FUENTES
                 .iter()
                 .map(|f| Cow::Borrowed(*f))
                 .collect(),
         )
-        .expect("Fantastic Launcher's fonts");
+        .expect("Majestic Launcher's fonts");
 }
 
 fn run_launcher() {
     // First, before any other thread reads the environment.
-    horizon_launcher::update_handoff::take_min_restarted_env();
-    horizon_platform::mod_package::holder::retain_capability();
+    majestic_launcher::update_handoff::take_min_restarted_env();
+    majestic_platform::mod_package::holder::retain_capability();
     if let Some(code) = native_mods::internals_rustc_wrapper() {
         std::process::exit(code);
     }
@@ -81,10 +81,10 @@ fn run_launcher() {
     // Windows setup: `setup --quiet` / `uninstall --quiet` run here without a window, and never
     // reach the CLI parser below (so neither the MCP tools nor the completions list them).
     #[cfg(windows)]
-    if let Some(code) = horizon_launcher::installer::run_quiet() {
+    if let Some(code) = majestic_launcher::installer::run_quiet() {
         std::process::exit(code);
     }
-    if let Some(worker) = horizon_launcher::relocation::Worker::from_args() {
+    if let Some(worker) = majestic_launcher::relocation::Worker::from_args() {
         let code = if worker.restarts() {
             move_window::run(worker)
         } else {
@@ -95,32 +95,32 @@ fn run_launcher() {
     // A broken location must still open a window: startup() falls back to the default
     // folders and records the error, which Settings shows with Retry and Use the default folder.
     // It keeps the migration lease for the life of the process.
-    let _location_error = horizon_launcher::data_location::startup();
+    let _location_error = majestic_launcher::data_location::startup();
     perf::process_started();
     backend::exe_path();
-    if let Some(code) = horizon_launcher::update_handoff::run() {
+    if let Some(code) = majestic_launcher::update_handoff::run() {
         std::process::exit(code);
     }
     #[cfg(windows)]
     backend::remove_replaced_binaries();
     backend::cleanup_launcher_updates();
     // What the launcher downloads goes through the player's proxy, if they set one: the parts
-    // that build their own agents (`horizon-port-pack`) are told before anything starts.
-    horizon_launcher::proxy::announce(horizon_launcher::backend::Settings::load().proxy);
-    // The setup wizard and `horizon-launcher.exe uninstall` (what Control Panel runs) are windows,
+    // that build their own agents (`majestic-port-pack`) are told before anything starts.
+    majestic_launcher::proxy::announce(majestic_launcher::backend::Settings::load().proxy);
+    // The setup wizard and `majestic-launcher.exe uninstall` (what Control Panel runs) are windows,
     // not CLI commands: asked of the CLI parser first, `uninstall` was refused as an unknown
     // subcommand, with the error going to the console that Control Panel's start doesn't have.
     #[cfg(windows)]
-    let setup_window = horizon_launcher::installer::window_mode();
+    let setup_window = majestic_launcher::installer::window_mode();
     #[cfg(not(windows))]
-    let setup_window: Option<horizon_launcher::setup_args::Mode> = None;
+    let setup_window: Option<majestic_launcher::setup_args::Mode> = None;
     if setup_window.is_none() {
         if let Some(code) = cli::run() {
             std::process::exit(code);
         }
     }
     // The GPU's texture limit, which caps the pictures made from disk (`picture_cache`).
-    horizon_launcher::pictures::probe_gpu_limit();
+    majestic_launcher::pictures::probe_gpu_limit();
     gpui_platform::application()
         .with_assets(blocks::Assets)
         // `move`: the closure owns `setup_window`; `run` wants it to outlive this frame.
@@ -138,7 +138,7 @@ fn run_launcher() {
                 })
             });
             cx.set_menus(menus());
-            // The setup exe (and `horizon-launcher.exe uninstall`) opens its own window instead.
+            // The setup exe (and `majestic-launcher.exe uninstall`) opens its own window instead.
             #[cfg(windows)]
             if let Some(mode) = setup_window {
                 setup_page::open(mode, cx);
@@ -146,11 +146,11 @@ fn run_launcher() {
             }
             #[cfg(not(windows))]
             let _ = setup_window;
-            // Fantastic Launcher's design is drawn for 1280×800, but a laptop's 1080p screen at
+            // Majestic Launcher's design is drawn for 1280×800, but a laptop's 1080p screen at
             // 150 % (the usual Windows scale) leaves about 1280×680 above the taskbar: the window
             // takes at most 94 % of the screen's usable area, centred in it, so JUGAR's bar is
             // never under the taskbar.
-            let (ancho, alto) = if fantastic::activo() {
+            let (ancho, alto) = if majestic::activo() {
                 (1280., 800.)
             } else {
                 (1180., 760.)
@@ -175,7 +175,7 @@ fn run_launcher() {
             cx.open_window(
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
-                    window_min_size: Some(if fantastic::activo() {
+                    window_min_size: Some(if majestic::activo() {
                         size(px(960.), px(600.))
                     } else {
                         size(px(960.), px(600.))
@@ -183,7 +183,7 @@ fn run_launcher() {
                     titlebar: Some(titlebar::options()),
                     #[cfg(target_os = "linux")]
                     window_decorations: Some(gpui::WindowDecorations::Client),
-                    app_id: Some("horizon-launcher".into()),
+                    app_id: Some("majestic-launcher".into()),
                     // GPUI draws a window without focus at most every 33 ms to save energy. A
                     // benchmark's window often starts without it (KDE keeps focus from windows
                     // a background process opens), and it measures drawing, not that limit.

@@ -34,11 +34,11 @@ def main():
     run(argparse.Namespace(work_dir=base/'java',reference_only=True,reference_dir=None,binary=None))
     binary=args.binary
     if not binary:
-        subprocess.run(fast_bins.command('horizon-client'),
+        subprocess.run(fast_bins.command('majestic-client'),
                        cwd=runner.lab.ROOT,check=True)
         metadata=json.loads(subprocess.check_output(['cargo','metadata','--no-deps','--format-version','1'],
                                                     cwd=runner.lab.ROOT,text=True))
-        binary=Path(metadata['target_directory'])/'fast'/('horizon-client.exe' if os.name=='nt' else 'horizon-client')
+        binary=Path(metadata['target_directory'])/'fast'/('majestic-client.exe' if os.name=='nt' else 'majestic-client')
     return run(argparse.Namespace(work_dir=base/'native',reference_only=False,reference_dir=base/'java',binary=binary))
 
 
@@ -78,12 +78,12 @@ def run(args):
         lock,jars,libraries=runner.base.verify_artifacts()
         classes=out/'classes';classes.mkdir()
         dependency=os.pathsep.join(map(str,libraries))
-        oracle=runner.lab.ROOT/'mods/horizon/src/test/java/dev/horizonlab/parity/VanillaCommandExecOracle.java'
+        oracle=runner.lab.ROOT/'mods/majestic/src/test/java/dev/majesticlab/parity/VanillaCommandExecOracle.java'
         with (out/'compile-java.log').open('w') as log:
             subprocess.run(['javac','--release',str(lock['minecraft']['java_major']),'-proc:none','-cp',str(jars['server'])+os.pathsep+dependency,'-d',str(classes),str(oracle)],stdout=log,stderr=subprocess.STDOUT,check=True)
         cwd=out/'java';cwd.mkdir()
         with (out/'java.log').open('w') as log:
-            subprocess.run(['java','-Xmx3G','-Duser.timezone=UTC','-cp',os.pathsep.join([str(classes),str(jars['server']),dependency]),'dev.horizonlab.parity.VanillaCommandExecOracle',str(cwd/'universe'),str(source),str(out/'java.jsonl'),str(runner.SEED)],cwd=cwd,stdout=log,stderr=subprocess.STDOUT,check=True)
+            subprocess.run(['java','-Xmx3G','-Duser.timezone=UTC','-cp',os.pathsep.join([str(classes),str(jars['server']),dependency]),'dev.majesticlab.parity.VanillaCommandExecOracle',str(cwd/'universe'),str(source),str(out/'java.jsonl'),str(runner.SEED)],cwd=cwd,stdout=log,stderr=subprocess.STDOUT,check=True)
         rows=read(out/'java.jsonl');admit(rows)
         print('Fresh Java admitted',len(rows),'complete records',flush=True)
         return 0
@@ -94,7 +94,7 @@ def run(args):
     java=read(ref/'java.jsonl');admit(java)
     (out/'java.jsonl').write_bytes(reference_bytes)
     binary_sha=sha(binary);cwd=out/'native';cwd.mkdir()
-    env=runner.lab.game_env(HORIZON_PLAYER_NAME='Player',HORIZON_COMMAND_SCRIPT=source,HORIZON_COMMAND_OUTPUT=out/'native.jsonl',HORIZON_API_DISCOVERY='http://127.0.0.1:9/')
+    env=runner.lab.game_env(MAJESTIC_PLAYER_NAME='Player',MAJESTIC_COMMAND_SCRIPT=source,MAJESTIC_COMMAND_OUTPUT=out/'native.jsonl',MAJESTIC_API_DISCOVERY='http://127.0.0.1:9/')
     with (out/'native.log').open('w') as log:
         result=runner.run_game([str(binary),'--resources',str(runner.lab.RESOURCES),'--world','harness','--seed',str(runner.SEED),'--radius','4'],cwd=cwd,env=env,stdout=log,stderr=subprocess.STDOUT)
     assert result.returncode==0,result.returncode

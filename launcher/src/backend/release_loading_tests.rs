@@ -33,7 +33,7 @@ fn baseline(load: impl Fn() -> Result<serde_json::Value, String>) -> (Vec<Releas
     let releases = parse_releases(&load().unwrap(), ASSET, is_game_tag);
     let list = load().unwrap();
     let updates = Updates {
-        horizon: horizon_update(
+        majestic: majestic_update(
             &parse_releases(&list, ASSET, is_game_tag),
             &installed_fixture(),
         ),
@@ -153,7 +153,7 @@ fn empty_or_prebuilt_only_fork_has_no_game_or_launcher_update() {
         serde_json::json!([{
             "tag_name": "prebuilt-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             "prerelease": true,
-            "assets": [{"name": "horizon-prebuilt-v3-x86_64-unknown-linux-gnu.tar.gz",
+            "assets": [{"name": "majestic-prebuilt-v3-x86_64-unknown-linux-gnu.tar.gz",
                         "browser_download_url": "https://example.test/sdk", "size": 9}]
         }]),
     ] {
@@ -174,7 +174,7 @@ fn empty_or_prebuilt_only_fork_has_no_game_or_launcher_update() {
             )
             .unwrap();
             assert!(games.unwrap().is_empty());
-            assert!(updates.horizon.is_none());
+            assert!(updates.majestic.is_none());
             assert!(updates.launcher.is_none());
         }
     }
@@ -186,20 +186,20 @@ fn each_platform_download_is_bound_to_the_fork_not_the_provider_url() {
         (
             "linux",
             "x86_64",
-            "horizon-linux-x86_64.tar.gz",
-            "horizon-launcher-linux-x86_64.tar.gz",
+            "majestic-linux-x86_64.tar.gz",
+            "majestic-launcher-linux-x86_64.tar.gz",
         ),
         (
             "windows",
             "x86_64",
-            "horizon-windows-x64.zip",
-            "horizon-launcher-windows-x64.zip",
+            "majestic-windows-x64.zip",
+            "majestic-launcher-windows-x64.zip",
         ),
         (
             "macos",
             "aarch64",
-            "horizon-macos-arm64.zip",
-            "horizon-launcher-macos-arm64.zip",
+            "majestic-macos-arm64.zip",
+            "majestic-launcher-macos-arm64.zip",
         ),
     ];
     let assets: Vec<_> = platforms.iter().flat_map(|(_, _, game, launcher)| [game, launcher])
@@ -238,7 +238,7 @@ fn each_platform_download_is_bound_to_the_fork_not_the_provider_url() {
 
 #[test]
 fn decoy_asset_names_never_replace_the_exact_platform_asset() {
-    let asset = "horizon-linux-x86_64.tar.gz";
+    let asset = "majestic-linux-x86_64.tar.gz";
     for decoy in [
         format!("../{asset}"),
         format!("prefix-{asset}"),
@@ -310,7 +310,7 @@ fn benchmark_shared_startup_response() {
             let updates = scope.spawn(|| {
                 let list = load(Duration::from_millis(5)).unwrap();
                 Updates {
-                    horizon: horizon_update(
+                    majestic: majestic_update(
                         &parse_releases(&list, ASSET, is_game_tag),
                         &installed_fixture(),
                     ),

@@ -1,4 +1,4 @@
-//! Sharing an instance (or a port): its settings, packs and Horizon mods, and the worlds the
+//! Sharing an instance (or a port): its settings, packs and Majestic mods, and the worlds the
 //! player picks, as a `.mrpack` (Modrinth's modpack format, from its published spec) or a plain
 //! `.zip` of the game folder's layout.
 //!
@@ -13,7 +13,7 @@
 //! rest goes under `overrides/`, which a launcher copies into the game folder.
 use crate::browser::installed::{Entry, Installed};
 use crate::browser::{FileRef, Kind, SourceId, GAME};
-use horizon_platform::world::nbt::{self, Limits, Tag};
+use majestic_platform::world::nbt::{self, Limits, Tag};
 use sha2::Digest;
 use std::fs;
 use std::io::{Read, Write};
@@ -22,14 +22,14 @@ use std::path::{Path, PathBuf};
 /// The game folder's own files that are the instance's settings.
 pub const FILES: [&str; 6] = [
     "options.txt",
-    "horizon-graphics.txt",
-    "horizon-extras.txt",
-    "horizon-controller.txt",
-    "horizon-mods.txt",
+    "majestic-graphics.txt",
+    "majestic-extras.txt",
+    "majestic-controller.txt",
+    "majestic-mods.txt",
     "servers.dat",
 ];
 /// Its folders of packs, mods and their settings.
-pub const FOLDERS: [&str; 4] = ["resourcepacks", "shaderpacks", "horizon-mods", "config"];
+pub const FOLDERS: [&str; 4] = ["resourcepacks", "shaderpacks", "majestic-mods", "config"];
 /// What a world keeps per player: left out. 26.3 keeps the per-player files under `players/`
 /// (`data/<uuid>.dat`, `stats/`, `advancements/`); older worlds keep them at the top.
 const PER_PLAYER: [&str; 5] = [
@@ -184,7 +184,7 @@ fn index(name: &str, linked: &[&Linked]) -> serde_json::Value {
         "game": "minecraft",
         "versionId": "1",
         "name": name,
-        "summary": format!("{name}, exported from Horizon."),
+        "summary": format!("{name}, exported from Majestic."),
         "files": files,
         "dependencies": { "minecraft": GAME },
     })

@@ -2,7 +2,7 @@ use super::*;
 use std::cell::RefCell;
 
 fn scratch(name: &str) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("horizon-github-{name}-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("majestic-github-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     fs::create_dir_all(&root).unwrap();
     root
@@ -12,7 +12,7 @@ const T0: u64 = 1_800_000_000;
 const LATER: u64 = T0 + FRESH_SECS;
 
 const RELEASES: &str = "https://api.github.com/repos/Gato007-t/launch/releases?per_page=100";
-const FORK_RELEASES: &str = "https://api.github.com/repos/arismoko/horizon/releases?per_page=100";
+const FORK_RELEASES: &str = "https://api.github.com/repos/arismoko/majestic/releases?per_page=100";
 
 fn list(tag: &str) -> serde_json::Value {
     serde_json::json!([{ "tag_name": tag }])
@@ -23,7 +23,7 @@ fn no_mirror(_: &str) -> Answer {
 }
 
 #[test]
-fn mirror_serves_only_horizons_repository() {
+fn mirror_serves_only_majestics_repository() {
     let base = "https://mcp.example/github/public";
     assert_eq!(
         mirror_url_with(RELEASES, base).as_deref(),
@@ -42,12 +42,12 @@ fn mirror_serves_only_horizons_repository() {
         None
     );
     assert_eq!(
-        mirror_url_with("https://github.com/horizon-rust/horizon/releases", base),
+        mirror_url_with("https://github.com/Gato007-t/launch/releases", base),
         None
     );
     for url in [
-        "https://api.github.com/repos/arismoko/horizon/releases",
-        "https://api.github.com/repos/horizon-rust/horizon-extra/releases",
+        "https://api.github.com/repos/arismoko/majestic/releases",
+        "https://api.github.com/repos/Gato007-t/majestic-extra/releases",
     ] {
         assert_eq!(mirror_url_with(url, base), None);
     }
