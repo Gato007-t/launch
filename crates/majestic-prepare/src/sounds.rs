@@ -762,7 +762,9 @@ mod tests {
             let lines = lines.into_inner();
             assert_eq!(
                 lines[0],
-                format!("Title panorama not imported: {error}; run majestic-prepare panorama later")
+                format!(
+                    "Title panorama not imported: {error}; run majestic-prepare panorama later"
+                )
             );
             // The fonts and packs come on their own when only a panorama face is missing.
             match missing {

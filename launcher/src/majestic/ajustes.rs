@@ -46,17 +46,7 @@ fn explica(icono_nombre: &str, color: u32, titulo_texto: &str, cuerpo_texto: &st
         .gap(px(16.))
         .px(px(20.))
         .py(px(18.))
-        .child(
-            div()
-                .flex()
-                .flex_none()
-                .items_center()
-                .justify_center()
-                .size(px(44.))
-                .border_1()
-                .border_color(ca(color, 0.4))
-                .child(icono(icono_nombre, 20., c(color))),
-        )
+        .child(hueco_icono(icono_nombre, 44., color))
         .child(
             div()
                 .flex_1()
@@ -89,29 +79,29 @@ impl Launcher {
                     .gap(px(12.))
                     .h(px(48.))
                     .px(px(18.))
-                    .rounded_full()
+                    .rounded(px(12.))
                     .cursor_pointer()
                     .when(on, |d| {
-                        d.bg(vertical(ca(ORO_CLARO, 0.16), ca(ORO_CLARO, 0.07)))
+                        d.bg(degradado_suave(0.22))
                             .border_1()
-                            .border_color(ca(ORO_CLARO, 0.38))
+                            .border_color(ca(VIOLETA, 0.5))
                     })
                     .when(!on, |d| d.hover(|s| s.bg(ca(0xffffff, 0.03))))
                     .child(icono(
                         icono_nombre,
                         18.,
-                        if on { c(ORO) } else { c(0x7f8899) },
+                        if on { c(LILA) } else { c(TENUE) },
                     ))
                     .child(
                         texto(
                             14.5,
                             FontWeight::BOLD,
-                            if on { c(0xffffff) } else { c(0xa3adbd) },
+                            if on { c(0xffffff) } else { c(SUAVE) },
                         )
                         .flex_1()
                         .child(*nombre),
                     )
-                    .when(on, |d| d.child(rombo(7., c(ORO))))
+                    .when(on, |d| d.child(punto(VIOLETA)))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         this.majestic.ajustes = i as u8;
                         cx.notify();
@@ -133,7 +123,7 @@ impl Launcher {
         );
 
         let (_, nombre, sub) = SECCIONES[seccion];
-        let mut panel = marco()
+        let mut panel = tarjeta()
             .flex_1()
             .min_w_0()
             .px(px(30.))
@@ -153,13 +143,13 @@ impl Launcher {
         panel = match seccion {
             0 => {
                 let minimiza = self.settings.while_playing != WhilePlaying::Stay;
-                let nieve = !self.settings.reduce_motion.unwrap_or(false);
+                let animaciones = !self.settings.reduce_motion.unwrap_or(false);
                 let rendimiento = self.settings.performance.unwrap_or(false);
                 panel
                     .child(fila(
                         "Idioma",
                         "El del launcher.",
-                        sello("Español", ORO),
+                        sello("Español", LILA),
                     ))
                     .child(fila(
                         "Minimizar el launcher al jugar",
@@ -177,11 +167,11 @@ impl Launcher {
                         )),
                     ))
                     .child(fila(
-                        "Nieve y animaciones",
-                        "La nieve del fondo y los movimientos de la interfaz.",
-                        interruptor("ajuste-nieve", nieve).on_click(cx.listener(
+                        "Animaciones",
+                        "Los movimientos de la interfaz.",
+                        interruptor("ajuste-animaciones", animaciones).on_click(cx.listener(
                             move |this, _: &ClickEvent, _, cx| {
-                                this.settings.reduce_motion = Some(nieve);
+                                this.settings.reduce_motion = Some(animaciones);
                                 this.save_settings();
                                 cx.notify();
                             },
@@ -234,7 +224,7 @@ impl Launcher {
                             )),
                     )
                     .child(
-                        boton("ajuste-cambiar", NOCHE, Tam::Chico)
+                        boton("ajuste-cambiar", Tono::Secundario, Tam::Chico)
                             .child(if cuenta.is_some() { "Cambiar de cuenta" } else { "Iniciar sesión" })
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                 this.start_sign_in();
@@ -242,7 +232,7 @@ impl Launcher {
                             })),
                     )
                     .children(cuenta.map(|(_, uuid)| {
-                        boton("ajuste-salir", PELIGRO, Tam::Chico)
+                        boton("ajuste-salir", Tono::Peligro, Tam::Chico)
                             .child("Cerrar sesión")
                             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                 this.majestic_cerrar_sesion(uuid.clone());
@@ -253,7 +243,7 @@ impl Launcher {
                 let sin_app = majestic_launcher::account::client_id().is_none();
                 let aviso = sin_app.then(|| {
                     plano().px(px(20.)).py(px(16.)).child(
-                        texto(13.5, FontWeight::BOLD, c(ORO_CLARO))
+                        texto(13.5, FontWeight::BOLD, c(LILA))
                             .line_height(px(20.))
                             .child(
                                 "Esta versión aún no tiene la app de Microsoft de Majestic Launcher, así \
@@ -267,7 +257,7 @@ impl Launcher {
                 panel.child(tarjeta).children(aviso).child(fila(
                     "Jugar sin conexión",
                     "Sin internet, el launcher abre el juego con tu sesión guardada para tus mundos de un jugador.",
-                    sello("Disponible", VERDE_AGUA_TEXTO),
+                    sello("Disponible", VERDE_TEXTO),
                 ))
             }
             2 => {
@@ -281,17 +271,7 @@ impl Launcher {
                             .gap(px(18.))
                             .px(px(20.))
                             .py(px(18.))
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_none()
-                                    .items_center()
-                                    .justify_center()
-                                    .size(px(44.))
-                                    .border_1()
-                                    .border_color(ca(ORO, 0.4))
-                                    .child(icono("recargar", 20., c(ORO))),
-                            )
+                            .child(hueco_icono("actualizar", 44., VIOLETA))
                             .child(
                                 div()
                                     .flex_1()
@@ -309,7 +289,7 @@ impl Launcher {
                                     ),
                             )
                             .child(
-                                boton("ajuste-buscar", NOCHE, Tam::Chico)
+                                boton("ajuste-buscar", Tono::Secundario, Tam::Chico)
                                     .child("Buscar ahora")
                                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                         this.check_updates();
@@ -331,22 +311,22 @@ impl Launcher {
                     .child(fila(
                         "Carpeta del juego",
                         &carpeta.display().to_string(),
-                        boton("ajuste-carpeta", NOCHE, Tam::Chico)
-                            .child(icono("carpeta", 15., c(NOCHE.letra)))
+                        boton("ajuste-carpeta", Tono::Secundario, Tam::Chico)
+                            .child(icono("carpeta", 15., c(Tono::Secundario.letra())))
                             .child("Abrir")
                             .on_click(move |_, _, cx| cx.open_with_system(&carpeta)),
                     ))
             }
             _ => panel
                 .child(explica(
-                    "engrane-rust",
-                    0xffb066,
-                    "¿Qué es Minecraft Rust?",
+                    "rayo",
+                    VIOLETA,
+                    "¿Qué es Majestic Edition?",
                     "Es Minecraft: Java Edition reescrito entero en el lenguaje Rust, sin Java. Mismas reglas y mismos mundos; cambia el motor que lo mueve. Hace falta tu cuenta de Minecraft: la primera vez, el launcher prepara el juego con tus archivos de Minecraft.",
                 ))
                 .child(explica(
                     "calendario",
-                    0x8fc3ff,
+                    LILA,
                     "¿Por qué 26.3 y no 1.21?",
                     "Desde 2026, Mojang numera las versiones por año: 26 es 2026 y el 3 es la tercera gran actualización del año. 26.3 viene después de la 1.21: es la más nueva.",
                 ))
@@ -357,14 +337,14 @@ impl Launcher {
                         .gap(px(14.))
                         .pt(px(6.))
                         .child(
-                            texto(12.5, FontWeight::NORMAL, c(0x7d8798))
+                            texto(12.5, FontWeight::NORMAL, c(TENUE))
                                 .flex_1()
                                 .min_w_0()
                                 .line_height(px(19.))
-                                .child("Motor de código abierto con licencia LGPL-3.0. Minecraft es una marca de Mojang y Microsoft; este launcher no es oficial."),
+                                .child("Majestic está basado en Horizon y es de código abierto, con licencia LGPL-3.0. Minecraft es una marca de Mojang y Microsoft; este launcher no es oficial."),
                         )
                         .child(
-                            boton("ajuste-licencias", NOCHE, Tam::Chico)
+                            boton("ajuste-licencias", Tono::Secundario, Tam::Chico)
                                 .child("Licencias y código fuente")
                                 .on_click(abrir("https://github.com/Gato007-t/launch".into())),
                         ),

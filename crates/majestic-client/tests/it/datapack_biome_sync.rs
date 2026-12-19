@@ -157,7 +157,8 @@ fn a_server_replacement_of_a_known_biome_keeps_its_id_and_changes_its_data() {
 
 #[test]
 fn a_biome_the_mods_modifiers_changed_is_sent_to_a_client_that_knows_the_vanilla_pack() {
-    let root = std::env::temp_dir().join(format!("majestic-modified-biomes-{}", std::process::id()));
+    let root =
+        std::env::temp_dir().join(format!("majestic-modified-biomes-{}", std::process::id()));
     let _scratch = Scratch(root.clone());
     let base = write_base(&root);
     // What `write_state` saves: the modifiers changed plains, and the root holds the result.

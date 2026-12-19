@@ -38,7 +38,7 @@ const SIGN_IN_AGAIN: &str = "Your Microsoft sign-in expired. Sign in again.";
 /// The Minecraft token is renewed when it has less than this left.
 const RENEW_BEFORE: u64 = 3600;
 
-/// Majestic Launcher's own Azure app (Tierras Fantásticas'), as committed in
+/// Majestic Launcher's own Azure app, as committed in
 /// `launcher/majestic-msa-client-id.txt`: a client ID is public, so anyone with push access sets
 /// it there, without the repository's Actions variables (which only its owner can set).
 const MAJESTIC_CLIENT_ID: &str = include_str!("../majestic-msa-client-id.txt");
@@ -2611,8 +2611,13 @@ mod tests;
 /// as its new skin, with slim arms if `slim`. Renews the sign-in first, as a game start does.
 pub fn upload_skin(png: &[u8], slim: bool) -> Result<(), String> {
     let mut accounts = Accounts::load();
-    let pass = launch(&Endpoints::live(), client_id().as_deref(), store(), &mut accounts)
-        .map_err(|e| e.to_string())?;
+    let pass = launch(
+        &Endpoints::live(),
+        client_id().as_deref(),
+        store(),
+        &mut accounts,
+    )
+    .map_err(|e| e.to_string())?;
     let _ = accounts.save_renewed();
     let Some((_, secrets)) = pass.session else {
         return Err(pass
@@ -2636,19 +2641,28 @@ pub fn upload_skin(png: &[u8], slim: bool) -> Result<(), String> {
     );
     body.extend_from_slice(png);
     body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
-    request_to("POST", "https://api.minecraftservices.com/minecraft/profile/skins")
-        .set("Authorization", &format!("Bearer {}", secrets.minecraft_token))
-        .set(
-            "Content-Type",
-            &format!("multipart/form-data; boundary={boundary}"),
-        )
-        .send_bytes(&body)
-        .map_err(|e| match e {
-            ureq::Error::Status(401, _) => "Inicia sesión otra vez para cambiar la skin.".to_string(),
-            ureq::Error::Status(code, r) => {
-                format!("Minecraft no aceptó la skin ({code}): {}", r.into_string().unwrap_or_default())
-            }
-            other => other.to_string(),
-        })?;
+    request_to(
+        "POST",
+        "https://api.minecraftservices.com/minecraft/profile/skins",
+    )
+    .set(
+        "Authorization",
+        &format!("Bearer {}", secrets.minecraft_token),
+    )
+    .set(
+        "Content-Type",
+        &format!("multipart/form-data; boundary={boundary}"),
+    )
+    .send_bytes(&body)
+    .map_err(|e| match e {
+        ureq::Error::Status(401, _) => "Inicia sesión otra vez para cambiar la skin.".to_string(),
+        ureq::Error::Status(code, r) => {
+            format!(
+                "Minecraft no aceptó la skin ({code}): {}",
+                r.into_string().unwrap_or_default()
+            )
+        }
+        other => other.to_string(),
+    })?;
     Ok(())
 }

@@ -1800,7 +1800,8 @@ mod tests {
     }
     #[test]
     fn files_outside_textures_load_by_path() {
-        let root = std::env::temp_dir().join(format!("majestic-sprite-file-{}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("majestic-sprite-file-{}", std::process::id()));
         let tile = "assets/minecraft/optifine/ctm/glass/0.png";
         fs::create_dir_all(root.join(tile).parent().unwrap()).unwrap();
         let mut encoder = png::Encoder::new(File::create(root.join(tile)).unwrap(), 16, 16);

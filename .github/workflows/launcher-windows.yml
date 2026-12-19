@@ -1,10 +1,10 @@
 name: launcher-windows
 # Compila el launcher (launcher/) para Windows x64 y deja el .exe para descargar en la página de la ejecución
-# (Actions → la ejecución → Artifacts → tf-launcher-windows-x64). Desde main, además lo publica con un enlace fijo,
+# (Actions → la ejecución → Artifacts → majestic-launcher-windows-x64). Desde main, además lo publica con un enlace fijo,
 # después de pasar sus pruebas: la Release `majestic-launcher`, con MajesticLauncher.exe:
 #   https://github.com/Gato007-t/launch/releases/download/majestic-launcher/MajesticLauncher.exe
-# Sale de los pasos de Windows de .github-majestic/workflows/launcher.yml, sin firmar ni publicar versiones, y sin su
-# prueba de humo, que descarga juegos de las Releases de Gato007-t (ese GitHub ya no existe).
+# Sale de los pasos de Windows del launcher.yml de Horizon (el proyecto original), sin firmar ni publicar versiones, y sin su
+# prueba de humo, que descarga juegos de las Releases de horizon-rust (ese GitHub ya no existe).
 # En un repo público, las máquinas normales de GitHub (windows-latest) no gastan minutos.
 
 on:
@@ -27,10 +27,10 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Las pruebas nunca hablan con el servidor de telemetría de Majestic.
+  # Las pruebas nunca hablan con el servidor de telemetría de Horizon.
   MAJESTIC_TELEMETRY_URL: "off"
   # El runtime de C dentro del .exe: sin esto pide VCRUNTIME140.dll (el redistribuible de Visual C++).
-  # (También sustituye las banderas de .cargo/config.toml, como en las compilaciones de Majestic.)
+  # (También sustituye las banderas de .cargo/config.toml, como en las compilaciones de Horizon.)
   RUSTFLAGS: -C target-feature=+crt-static
   CARGO_TERM_COLOR: always
 
@@ -61,7 +61,7 @@ jobs:
         env:
           # La app de Microsoft de Majestic Launcher (la registra el dueño en Azure y la aprueba Mojang):
           # Settings → Secrets and variables → Actions → Variables → MAJESTIC_MSA_CLIENT_ID. Vacía: el
-          # launcher dice que el inicio de sesión aún no está activado. Nunca el de Majestic ni el oficial.
+          # launcher dice que el inicio de sesión aún no está activado. Nunca el de Horizon ni el oficial.
           MAJESTIC_MSA_CLIENT_ID: ${{ vars.MAJESTIC_MSA_CLIENT_ID }}
       - name: El .exe es de Windows x64
         run: python ../tools/check_pe_arch.py x64 target/release/majestic-launcher.exe
@@ -75,7 +75,7 @@ jobs:
           [[ "$out" == "$expected" ]] || { echo "::error::esperaba $expected"; exit 1; }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: tf-launcher-windows-x64
+          name: majestic-launcher-windows-x64
           path: launcher/target/release/majestic-launcher.exe
           if-no-files-found: error
 
@@ -108,7 +108,7 @@ jobs:
           if os.name == "nt" and (not base.isascii() or " " in base):
               public = os.environ.get("ProgramData", "")
               base = public if os.path.isabs(public) and public.isascii() and " " not in public else r"C:\ProgramData"
-          print(tempfile.mkdtemp(prefix="tf-launcher-tests-", dir=base).replace("\\", "/"))
+          print(tempfile.mkdtemp(prefix="majestic-launcher-tests-", dir=base).replace("\\", "/"))
           PY
           )
           trap 'rm -rf "$scratch"' EXIT
@@ -136,7 +136,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: tf-launcher-windows-x64
+          name: majestic-launcher-windows-x64
           path: dist
       - name: La Release `majestic-launcher` con el .exe de este commit
         env:
@@ -146,12 +146,12 @@ jobs:
           mv dist/majestic-launcher.exe dist/MajesticLauncher.exe
           sha256sum dist/MajesticLauncher.exe | tee dist/MajesticLauncher.exe.sha256
           cat > notas.md <<EOF
-          El launcher de Tierras Fantásticas para Windows, compilado de \`${GITHUB_SHA}\`.
+          Majestic Launcher para Windows, compilado de \`${GITHUB_SHA}\`.
 
           Descarga **MajesticLauncher.exe** y ábrelo: al pulsar **JUGAR** baja y prepara el juego solo.
           Enlace fijo (siempre la última): https://github.com/${GITHUB_REPOSITORY}/releases/download/majestic-launcher/MajesticLauncher.exe
 
-          Basado en [Majestic](https://github.com/Fnux8890/majestic) (LGPL-3.0); el código de esta versión está en este repositorio, en ese commit.
+          Basado en [Horizon](https://github.com/horizon-rust/horizon) (LGPL-3.0); el código de esta versión está en este repositorio, en ese commit.
           EOF
           # Una sola: la de antes se borra (con su etiqueta) y se publica la nueva.
           gh release delete majestic-launcher --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes 2>/dev/null || true

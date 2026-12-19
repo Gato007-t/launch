@@ -789,7 +789,10 @@ impl PlayerMotion {
     /// `AttributeMap.apply` of a saved `attributes` list
     /// (LivingEntity.readAdditionalSaveData): each known attribute takes its
     /// saved base and permanent modifiers; unknown ones are skipped.
-    pub fn apply_saved_attributes(&mut self, saved: Option<&majestic_core::nbt::Tag>) -> Result<()> {
+    pub fn apply_saved_attributes(
+        &mut self,
+        saved: Option<&majestic_core::nbt::Tag>,
+    ) -> Result<()> {
         crate::living_attributes::apply_saved(&mut self.attributes, saved)
     }
     /// `Player.readAdditionalSaveData`: the movement speed's base is the abilities' walking speed.
@@ -2772,7 +2775,9 @@ impl EntityMoveWorld for MotionWorld<'_, '_, '_> {
             state,
             position,
         });
-        majestic_world::living_landing::check_living_fall_damage(self, dy, grounded, state, position)
+        majestic_world::living_landing::check_living_fall_damage(
+            self, dy, grounded, state, position,
+        )
     }
     fn removed(&mut self) -> Result<bool> {
         Ok(false)

@@ -1,82 +1,56 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/media/readme/title-dark.png">
-    <img src="docs/media/readme/title-light.png" alt="Majestic" width="320">
-  </picture>
+  <img src="docs/media/readme/majestic-logo.png" alt="Majestic" width="360">
 </p>
 
 <p align="center">
-  <b>Minecraft 26.3, rewritten from scratch in Rust.</b><br>
-  Play on existing worlds and servers.
+  <b>Majestic Launcher y Majestic Edition: Minecraft 26.3 reescrito en Rust.</b><br>
+  Tus mundos y los servidores de siempre, con un launcher propio.
 </p>
 
 <p align="center">
-  <a href="https://github.com/Gato007-t/launch"><img src="docs/media/readme/download-button.png" alt="Download the Majestic launcher for Windows, macOS and Linux" width="400"></a><br>
-  <sub>You need your own copy of Minecraft: Java Edition.</sub>
+  <a href="https://github.com/Gato007-t/launch/releases/download/majestic-launcher/MajesticLauncher.exe"><b>Descargar Majestic Launcher para Windows</b></a><br>
+  <sub>Necesitas tu propia copia de Minecraft: Java Edition.</sub>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Gato007-t/launch"><b>Install guide</b></a> ·
-  <a href="https://github.com/Gato007-t/launch"><b>Docs</b></a> ·
-  <a href="https://github.com/Gato007-t/launch"><b>Mods</b></a> ·
-  <a href="https://github.com/Gato007-t/launch"><b>Discord</b></a>
+  <img src="launcher/docs/inicio.webp" alt="Majestic Launcher: la pantalla de inicio, con el logo violeta y el botón JUGAR" width="100%">
 </p>
 
-<p align="center">
-  <img src="docs/media/readme/hero-lookout.webp" alt="A player's view from a wooden lookout over a village: a friend in diamond armour sneaks at the edge while a creeper flashes white behind her, another friend rides a horse between the houses below, and forest, snowy peaks and the sea run to the horizon" width="100%">
-</p>
+## Qué es
 
-<p align="center">
-  <img src="docs/media/readme/signs.webp" alt="Three wooden signs: 3.5x faster start than modded Java, 38 percent more FPS than Java with Sodium, and a mod API to port your mods to Rust" width="100%">
-</p>
+- **Majestic Launcher** (`launcher/`): inicia sesión con Microsoft, instala y actualiza el juego, instalaciones con
+  sus propios mundos, shaders y paquetes de recursos de Modrinth, mods de Majestic, skins y la consola del juego.
+- **Majestic Edition** (`crates/`): el juego. Minecraft: Java Edition 26.3 en Rust: supervivencia, creativo y
+  extremo en todas las dimensiones, multijugador con servidores vanilla y LAN, shaders, mods y servidor dedicado.
 
-<p align="center">
-  <sub>*Against Java Edition with Sodium, Lithium, FerriteCore and ImmediatelyFast on a Ryzen 7 9800X3D with an RTX 5080. More computers on the <a href="https://github.com/Gato007-t/launch">benchmarks page</a>.</sub>
-</p>
+Majestic no trae archivos de Minecraft: los prepara desde el juego que compraste.
 
-<h2 align="center">What you get</h2>
+## Descargas
 
-- **Vanilla Minecraft:** survival, creative and hardcore in every dimension, with the same terrain, mobs, villagers and redstone. Your saves open as they are.
-- **Multiplayer:** vanilla and Majestic servers, LAN, and invite codes for playing your world with friends. You can [host a server](https://github.com/Gato007-t/launch) too.
-- **Mods:** Majestic's own mod system, with mods like zoom and a minimap, and shader packs. Browse the [catalogue](https://github.com/Gato007-t/launch) or [make a mod](https://github.com/Gato007-t/launch).
-- **Beyond vanilla:** terrain up to 1,024 chunks away, HDR, controller support, graphics presets and dynamic lights.
-- **Dedicated server:** Server software for high performance, low memory usage, and near instant startup. See [the server benchmark](docs/performance/server-vs-vanilla.md).
+| Qué | Enlace fijo (siempre la última) |
+|---|---|
+| El launcher (Windows x64) | `https://github.com/Gato007-t/launch/releases/download/majestic-launcher/MajesticLauncher.exe` |
+| El juego (Windows x64) | `https://github.com/Gato007-t/launch/releases/download/nightly/majestic-windows-x64.zip` |
 
-<h2 align="center">What you need</h2>
+El launcher descarga el juego solo; el zip es para instalarlo a mano.
 
-- **Your own copy of Minecraft: Java Edition.** Majestic ships no Minecraft files. It builds them from the game you bought, so install version 26.3 and start it once.
-- **Windows, macOS or Linux:** Windows on x64 or ARM64, macOS 12 or later, Linux on x86-64.
+## Cómo se compila y se publica
 
-<h2 align="center">Made by the Majestic Team</h2>
+Siempre con GitHub Actions, nunca a mano:
 
-<table align="center">
-  <tr>
-    <td align="center" width="140"><a href="https://github.com/kacpherek"><img src="https://github.com/kacpherek.png?size=160" width="80" alt="Kacper"><br><b>Kacper</b></a></td>
-    <td align="center" width="140"><a href="https://github.com/Online5277"><img src="https://github.com/Online5277.png?size=160" width="80" alt="Cosmic"><br><b>Cosmic</b></a></td>
-    <td align="center" width="140"><a href="https://github.com/levzzz5154"><img src="https://github.com/levzzz5154.png?size=160" width="80" alt="levzzz"><br><b>levzzz</b></a></td>
-    <td align="center" width="140"><a href="https://github.com/rdbtCVS"><img src="https://github.com/rdbtCVS.png?size=160" width="80" alt="rdbt"><br><b>rdbt</b></a></td>
-    <td align="center" width="140"><a href="https://github.com/dezer-x"><img src="https://github.com/dezer-x.png?size=160" width="80" alt="Anthony S"><br><b>Anthony S</b></a></td>
-    <td align="center" width="140"><a href="https://github.com/NikitaMGrimm"><img src="https://github.com/NikitaMGrimm.png?size=160" width="80" alt="Nikita"><br><b>Nikita</b></a></td>
-    <td align="center" width="140"><a href="https://github.com/ludovic111"><img src="https://github.com/ludovic111.png?size=160" width="80" alt="Ludovic Marie"><br><b>Ludovic Marie</b></a><br><sub>Founder</sub></td>
-  </tr>
-</table>
+- `.github/workflows/launcher-windows.yml` compila el launcher; desde `main` publica la Release `majestic-launcher`.
+- `.github/workflows/juego-windows.yml` compila el juego; desde `main` publica la Release `nightly`.
 
-<p align="center">
-  <sub>and everyone who has contributed</sub><br><br>
-  <a href="https://github.com/Gato007-t/launch/graphs/contributors"><img src="https://contrib.rocks/image?repo=Gato007-t/launch&max=72&columns=12" alt="Everyone who has contributed to Majestic"></a>
-</p>
+Lo que falta para la sesión de Microsoft (la app de Azure de Majestic) y lo demás pendiente está en
+[`LEEME.md`](LEEME.md).
 
-<p align="center">
-  <a href="https://blacksmith.sh"><img src="docs/media/readme/blacksmith.png" alt="CI powered by Blacksmith" width="280"></a>
-</p>
+## Licencia
 
-<p align="center">
-  <a href="docs/native-client.md#run-from-a-checkout"><b>Build guide</b></a> ·
-  <a href="CONTRIBUTING.md"><b>Contributing</b></a> ·
-  <a href="GOVERNANCE.md"><b>Governance</b></a> ·
-  <a href="https://github.com/sponsors/ludovic111"><b>Sponsor</b></a>
-</p>
+Majestic está basado en **[Horizon](https://github.com/horizon-rust/horizon)**, de Ludovic Marie y los colaboradores
+de Horizon. Se publica bajo la [GNU LGPL, versión 3 o posterior](LICENSE); el código que Horizon fusionó antes de
+pasar de MIT sigue disponible también bajo la [licencia MIT](LICENSES/MIT.txt). Las dependencias conservan sus
+licencias: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
-<sub>Majestic is released under the [GNU LGPL, version 3 or later](LICENSE), for the project's original work. Code merged before the move from MIT stays available under the [MIT licence](LICENSES/MIT.txt). Dependencies keep their own licences, see the [notices](THIRD_PARTY_NOTICES.md). Founded by [Ludovic Marie](https://lu4ovic.com) and built by the Majestic Team and [its contributors](https://github.com/Gato007-t/launch/graphs/contributors). You can support it on [GitHub Sponsors](https://github.com/sponsors/ludovic111).</sub>
-
-<sub>NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT. Minecraft is a trademark of Mojang Synergies AB; its code and assets belong to Mojang and Microsoft under the [Minecraft EULA](https://www.minecraft.net/en-us/eula).</sub>
+Majestic no es un producto oficial de Minecraft ni está aprobado por Mojang ni Microsoft ni asociado con ellos.
+Minecraft es una marca de Mojang Synergies AB; su código y sus recursos son de Mojang y Microsoft según el
+[EULA de Minecraft](https://www.minecraft.net/es-es/eula).

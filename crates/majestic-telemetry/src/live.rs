@@ -8,7 +8,7 @@
 //! version, the platform and whether a LAN or play-with-friends world is open. The game sends
 //! one every [`INTERVAL`]; the server counts a session while its last ping is under
 //! [`WINDOW`] old and serves the counts exactly. It writes down only the totals, once a minute,
-//! for the history on playmajestic.dev/stats: never a session.
+//! for the history on majestic.invalid/stats: never a session.
 use std::collections::BTreeMap;
 use std::time::Duration;
 

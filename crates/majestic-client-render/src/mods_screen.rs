@@ -100,7 +100,7 @@ impl Entry {
             id: "majestic".into(),
             name: "Majestic".into(),
             version: majestic_core::release::VERSION.into(),
-            authors: "Ludovic Marie and the Majestic contributors".into(),
+            authors: "Ludovic Marie and the Horizon contributors".into(),
             license: "MIT".into(),
             description: crate::lang::get("majestic.mods.screen.majestic.description"),
             ..Self::default()
@@ -1234,9 +1234,11 @@ mod tests {
     }
 
     fn atlas() -> HudAtlas {
-        HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-            std::path::PathBuf::from("/nonexistent/majestic-test-assets"),
-        ))
+        HudAtlas::build(
+            &majestic_assets::resource_source::ResourceSource::directory(std::path::PathBuf::from(
+                "/nonexistent/majestic-test-assets",
+            )),
+        )
         .unwrap()
     }
     fn installed(id: &str, name: &str, native: Option<NativePage>) -> (Installed, ModInfo) {

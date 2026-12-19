@@ -68,10 +68,10 @@ mod native_hooks;
 use event_loop::EventLoopCtl;
 use hand::interact_location;
 pub(crate) use hit::Hit;
-use majestic_client::random_source;
 use loading_window::{
     build_renderer, loading_frame, loading_renderer, prepare_renderer_textures, start_game,
 };
+use majestic_client::random_source;
 use resource_loader::{
     EntityModels, GameCpuResources, Loaded, LoaderMsg, PendingWorldEntry, WorldRestLoader,
     run_loading, write_report,
@@ -80,6 +80,7 @@ use window_handler::ClientQuit;
 // `Action` here is the title screen's buttons (`title::Action`).
 use self::api_values::TryIntoApi;
 pub(crate) use api_values::{block_jump_factor, block_speed_factor, is_ladder};
+pub(crate) use launch_options::Options;
 use majestic_client::actions::Action as Mapping;
 use majestic_client::spans::{startup, time as span};
 use majestic_client::{
@@ -132,7 +133,6 @@ use majestic_core::{
 };
 use majestic_core::{geometry::Vec3, random::RandomSource};
 use majestic_mod_package::selection::{Argument, LaunchArguments};
-pub(crate) use launch_options::Options;
 pub use native_block_entity_draw::BlockEntityDraw;
 pub use native_claimed_items::{HeldItemSlot, ModEvent};
 pub use native_components::NativeComponentError;
@@ -5248,7 +5248,8 @@ impl Game<'_> {
         // One scan for both passes that draw them (block entities below and the
         // overlay near the end of this function).
         let cracks = self.cracks(camera);
-        let fire_yaw = if self.camera_type == majestic_client::camera::CameraType::ThirdPersonFront {
+        let fire_yaw = if self.camera_type == majestic_client::camera::CameraType::ThirdPersonFront
+        {
             self.yaw + 180.0
         } else {
             self.yaw
@@ -5824,7 +5825,13 @@ impl Game<'_> {
                     .iter()
                     .any(|(_, model)| model.faces.iter().any(|f| f.translucent));
                 for (_, model) in models {
-                    majestic_client::breaking::geometry(model, origin, translucent, stage, &mut out);
+                    majestic_client::breaking::geometry(
+                        model,
+                        origin,
+                        translucent,
+                        stage,
+                        &mut out,
+                    );
                 }
             }
         }
@@ -6210,7 +6217,8 @@ impl Game<'_> {
         self.damage_tag_generation = self.damage_tag_generation.wrapping_add(1);
         self.resolve_parts()?;
         // A code-mod switch can have rebuilt the root since `Game::new`.
-        self.structure_spawns = majestic_client::mobs::spawn_selection::StructureSpawns::load(&root);
+        self.structure_spawns =
+            majestic_client::mobs::spawn_selection::StructureSpawns::load(&root);
         // Native tag reads use the lock to tell that the tag tables are ready.
         self.session_lock = Some(session_lock);
         // Keep the no-pack preload; a world's packs replace it atomically.
@@ -7176,8 +7184,8 @@ impl Game<'_> {
         }
         while self.experience.progress >= 1.0 {
             let xp = &mut self.experience;
-            xp.progress =
-                (xp.progress - 1.0) * majestic_client::entities::Experience::needed(xp.level) as f32;
+            xp.progress = (xp.progress - 1.0)
+                * majestic_client::entities::Experience::needed(xp.level) as f32;
             self.add_experience_levels(1);
             let xp = &mut self.experience;
             xp.progress /= majestic_client::entities::Experience::needed(xp.level) as f32;

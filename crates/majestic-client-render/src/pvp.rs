@@ -216,7 +216,10 @@ impl ViewTime {
         }
     }
     pub fn label(self) -> String {
-        crate::lang::get_or(&format!("majestic.pvp.time.{}", self.name()), self.english())
+        crate::lang::get_or(
+            &format!("majestic.pvp.time.{}", self.name()),
+            self.english(),
+        )
     }
     fn parse(s: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|c| c.name() == s)

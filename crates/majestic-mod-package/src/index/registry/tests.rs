@@ -2,9 +2,9 @@
 //! builds the sample index (`tests/index/index-v1.json`) exactly.
 use super::*;
 
-const HMOD: &str = "f891bde88f4b841fd35c4f3305bc8904b671ebe9d5ad28d5aecc57e8b23fc3ce";
-const HPACK: &str = "4ad64fdf094fe3d4a52d7b0d22ee8ea5889d0b76cc3f12c588db501a0ad0c4bd";
-const HSHADER: &str = "9e7e2f54db26151ff30d4f39a0192b6f82144afa6507d4fffb3157977e15d178";
+const HMOD: &str = "e0783ca8d254394629a0f77b61ae44cbfe092a184826f5fbb6683d4e9e38f17b";
+const HPACK: &str = "77b68ea58e79c367dcca567fc9a9f030485295021692d65b228266608ab6d9f4";
+const HSHADER: &str = "437036c39a73676730d172c9fea70f494904d6bbbad5e8a12ad90c0ce037eb9b";
 
 fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/index")
@@ -33,7 +33,7 @@ license = "MIT"
 source = "https://github.com/Gato007-t/launch"
 icon = "icons/coords_hud.png"
 categories = ["utility"]
-key = "RWS/AoT50ekAULLFG7HiTPTE4eTQEONCCMbKsPE7JBxt3XJ37BY4w7bp"
+key = "RWQc60qAQz5vxWxwX7l+ttIOVMFliYS45t7w0lQeTNri3SYTrF1cNvKL"
 
 [[versions]]
 version = "0.1.0"
@@ -63,7 +63,7 @@ version = "1.0.0"
 published = "2026-10-24"
 game = "26.3"
 file = "cozy-1.0.0.hpack"
-sha256 = "4ad64fdf094fe3d4a52d7b0d22ee8ea5889d0b76cc3f12c588db501a0ad0c4bd"
+sha256 = "77b68ea58e79c367dcca567fc9a9f030485295021692d65b228266608ab6d9f4"
 "#;
 
 const GLOW: &str = r#"id = "glow"
@@ -83,7 +83,7 @@ version = "1.0.0"
 published = "2026-10-26"
 game = "26.3"
 file = "glow-1.0.0.hshader"
-sha256 = "9e7e2f54db26151ff30d4f39a0192b6f82144afa6507d4fffb3157977e15d178"
+sha256 = "437036c39a73676730d172c9fea70f494904d6bbbad5e8a12ad90c0ce037eb9b"
 "#;
 
 const REVOKED_TOML: &str = r#"[[revoked]]

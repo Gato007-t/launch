@@ -89,7 +89,7 @@ and **Data packs**, each with a search field (Enter searches). Mods, Modpacks, R
 source: Majestic's registry or Modrinth, with **CurseForge (coming soon)** beside them, disabled. Mods start on
 Majestic's registry; **Shader packs** search it only (Majestic's own packs); data packs install into the world picked
 under the search. On Majestic's registry, **Filters** lists the kind's categories (`majestic_mod_package::index::page::categories`,
-named and ordered as on playmajestic.dev) and the tags its projects carry (the 30 most used, `#tag`): a result has
+named and ordered as on github.com/Gato007-t/launch) and the tags its projects carry (the 30 most used, `#tag`): a result has
 every category and tag picked, and the search words, which also match a project's tags, narrow them further. While
 the panel is closed, what is picked stays in view as chips under **Filters**, each with a cross that removes it, and
 **Clear filters**. A project's page shows its categories. A Java instance's tabs always search Modrinth for its version and

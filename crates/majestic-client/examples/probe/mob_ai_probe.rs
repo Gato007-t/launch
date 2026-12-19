@@ -435,7 +435,12 @@ fn villager_events(
                 child.extra.bed = Some(bed);
                 let seed = spawn_seed(index);
                 child.random.set_seed(seed);
-                majestic_client::mobs::villager_brain::init(&mut child, w.game_time, day_time, seed);
+                majestic_client::mobs::villager_brain::init(
+                    &mut child,
+                    w.game_time,
+                    day_time,
+                    seed,
+                );
                 born.push(child);
             }
             _ => i += 1,
@@ -1091,7 +1096,8 @@ pub fn main() -> majestic_client::Result<()> {
                     "leashed" => m.extra.leash = Some(majestic_client::mobs::leash::Holder::Player),
                     x if x.starts_with("leashto=") => {
                         let n: u32 = x[8..].parse().unwrap();
-                        m.extra.leash = Some(majestic_client::mobs::leash::Holder::Mob(100_000 + n));
+                        m.extra.leash =
+                            Some(majestic_client::mobs::leash::Holder::Mob(100_000 + n));
                     }
                     other => villager_flag(&mut m, other),
                 }

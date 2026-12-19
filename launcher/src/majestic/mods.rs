@@ -1,4 +1,4 @@
-//! Mods y paquetes: los mods de Majestic de la instalación (`mods_majestic`) y lo más descargado de
+//! Mods y shaders: los mods de Majestic de la instalación (`mods_majestic`) y lo más descargado de
 //! Modrinth con sus imágenes de verdad. «Instalar» usa el instalador del launcher
 //! (`browser::installed::install`): la versión que el juego lee (para los shaders, una de Iris u
 //! OptiFine), su suma comprobada y apuntada en `mod-browser.json`, en la carpeta de la instalación
@@ -114,22 +114,22 @@ impl Launcher {
         let tipo = self.majestic.mods_tipo.saturating_sub(1);
         if TIPOS[tipo].2.is_none() {
             let url = format!("https://modrinth.com/datapack/{slug}");
-            return boton(SharedString::from(id), NOCHE, Tam::Chico)
+            return boton(SharedString::from(id), Tono::Secundario, Tam::Chico)
                 .child("Ver en Modrinth")
                 .on_click(abrir(url));
         }
         if self.majestic.instalados.contains(slug) || ya.contains(slug) {
-            return boton(SharedString::from(id), ESTADO, Tam::Chico)
-                .child(icono("check", 15., c(ESTADO.letra)))
+            return boton(SharedString::from(id), Tono::Estado, Tam::Chico)
+                .child(icono("check", 15., c(Tono::Estado.letra())))
                 .child("Instalado");
         }
         if self.majestic.instalando.as_deref() == Some(slug) {
             return apagado(
-                boton(SharedString::from(id), PRINCIPAL, Tam::Chico).child("Instalando…"),
+                boton(SharedString::from(id), Tono::Principal, Tam::Chico).child("Instalando…"),
             );
         }
         let slug = slug.to_string();
-        let b = boton(SharedString::from(id), PRINCIPAL, Tam::Chico).child("Instalar");
+        let b = boton(SharedString::from(id), Tono::Principal, Tam::Chico).child("Instalar");
         if self.majestic.instalando.is_some() {
             return apagado(b);
         }
@@ -145,16 +145,17 @@ impl Launcher {
         let (clase, _, _, todos) = TIPOS[tipo];
         let derecha = (pestana_elegida > 0).then(|| {
             div().child(
-                boton("mods-explorar", NOCHE, Tam::Chico)
-                    .child(icono("buscar", 15., c(NOCHE.letra)))
+                boton("mods-explorar", Tono::Secundario, Tam::Chico)
+                    .child(icono("buscar", 15., c(Tono::Secundario.letra())))
                     .child("Explorar en Modrinth")
                     .on_click(abrir(todos.to_string())),
             )
         });
         let cabecera = Self::majestic_cabecera(
-            "Mods y paquetes",
+            "Mods y shaders",
             if pestana_elegida == 0 {
-                "Los mods de Majestic (.hmod) de esta instalación.".into()
+                "Los mods de Majestic de esta instalación: actívalos, quítalos o añade otros."
+                    .into()
             } else if clase == "shader" {
                 "Primero los probados en Majestic Edition; después, lo más descargado de Modrinth."
                     .into()
@@ -163,14 +164,9 @@ impl Launcher {
             },
             derecha,
         );
-        let mut pestanas = div()
-            .flex_shrink_0()
-            .flex()
-            .items_center()
-            .border_b_1()
-            .border_color(ca(0xffffff, 0.07));
+        let mut carril = pestanas();
         for (i, nombre) in PESTANAS.iter().enumerate() {
-            pestanas = pestanas.child(
+            carril = carril.child(
                 pestana(
                     ElementId::named_usize("mods-tipo", i),
                     nombre,
@@ -183,7 +179,9 @@ impl Launcher {
                 })),
             );
         }
-        let mut pagina = cuerpo("pantalla-mods").child(cabecera).child(pestanas);
+        let mut pagina = cuerpo("pantalla-mods")
+            .child(cabecera)
+            .child(div().flex_shrink_0().flex().child(carril));
         if pestana_elegida == 0 {
             return pagina.child(self.majestic_mods_majestic(cx));
         }
@@ -200,13 +198,13 @@ impl Launcher {
                 .collect();
         if let Some(aviso) = self.majestic.aviso_mods.clone() {
             let (color, texto_aviso) = match aviso {
-                Ok(t) => (VERDE_AGUA_TEXTO, t),
-                Err(t) => (0xff9f9a, t),
+                Ok(t) => (VERDE_TEXTO, t),
+                Err(t) => (ROJO, t),
             };
             pagina = pagina.child(texto(13.5, FontWeight::BOLD, c(color)).child(texto_aviso));
         }
         let Some(lista) = lista.filter(|l| !l.is_empty()) else {
-            return pagina.child(marco().p(px(28.)).child(
+            return pagina.child(tarjeta().p(px(28.)).child(
                 texto(14.5, FontWeight::NORMAL, c(SUAVE)).child(match error {
                     Some(e) => format!("No se pudo hablar con Modrinth: {e}"),
                     None => "Cargando lo más descargado de Modrinth…".into(),
@@ -216,7 +214,11 @@ impl Launcher {
 
         // El destacado: el más descargado.
         let primero = lista[0].clone();
-        let mut destacado = marco().flex_shrink_0().flex().h(px(220.)).overflow_hidden();
+        let mut destacado = tarjeta()
+            .flex_shrink_0()
+            .flex()
+            .h(px(220.))
+            .overflow_hidden();
         destacado = destacado.child(
             div()
                 .relative()
@@ -224,7 +226,7 @@ impl Launcher {
                 .h_full()
                 .flex_none()
                 .overflow_hidden()
-                .bg(c(0x0d121d))
+                .bg(c(PANEL))
                 .children(primero.captura.clone().map(|i| {
                     gpui::img(i)
                         .object_fit(gpui::ObjectFit::Cover)
@@ -240,15 +242,21 @@ impl Launcher {
                         .left(px(12.))
                         .flex()
                         .gap(px(8.))
-                        .child(sello("Destacado", ORO))
-                        .children(primero.probado.then(|| sello("Probado", VERDE_AGUA_TEXTO))),
+                        .child(sello_encima("Destacado", LILA))
+                        .children(
+                            primero
+                                .probado
+                                .then(|| sello_encima("Probado", VERDE_TEXTO)),
+                        ),
                 ),
         );
         let icono_destacado = |i: &web::Paquete, size: f32| {
             div()
                 .flex_none()
                 .size(px(size))
-                .bg(c(0x0d121d))
+                .rounded(px(size * 0.26))
+                .overflow_hidden()
+                .bg(degradado_suave(0.3))
                 .border_1()
                 .border_color(ca(0xffffff, 0.14))
                 .children(i.icono.clone().map(|im| gpui::img(im).size_full()))
@@ -286,7 +294,7 @@ impl Launcher {
                         ),
                 )
                 .child(
-                    texto(14., FontWeight::NORMAL, c(0xc3cad6))
+                    texto(14., FontWeight::NORMAL, c(SUAVE))
                         .line_height(px(21.))
                         .line_clamp(3)
                         .child(primero.descripcion.clone()),
@@ -304,13 +312,12 @@ impl Launcher {
                             cx,
                         ))
                         .child(
-                            boton("mods-destacado-ver", NOCHE, Tam::Chico)
+                            boton("mods-destacado-ver", Tono::Secundario, Tam::Chico)
                                 .child("Ver en Modrinth")
                                 .on_click(abrir(primero.enlace(clase))),
                         ),
                 ),
         );
-        destacado = destacado.child(esquinas_encima());
 
         // Los siguientes, en tarjetas de tres en tres.
         let mut filas = div().flex_shrink_0().flex().flex_col().gap(px(16.));
@@ -319,7 +326,7 @@ impl Launcher {
             for (j, p) in fila.iter().enumerate() {
                 let i = 1 + n * 3 + j;
                 f = f.child(
-                    marco()
+                    tarjeta()
                         .flex_1()
                         .min_w_0()
                         .flex()
@@ -330,7 +337,7 @@ impl Launcher {
                                 .relative()
                                 .h(px(112.))
                                 .overflow_hidden()
-                                .bg(c(0x0d121d))
+                                .bg(c(PANEL))
                                 .children(p.captura.clone().map(|im| {
                                     gpui::img(im)
                                         .object_fit(gpui::ObjectFit::Cover)
@@ -344,7 +351,7 @@ impl Launcher {
                                         .absolute()
                                         .top(px(10.))
                                         .left(px(10.))
-                                        .child(sello("Probado", VERDE_AGUA_TEXTO))
+                                        .child(sello_encima("Probado", VERDE_TEXTO))
                                 })),
                         )
                         .child(
@@ -389,8 +396,7 @@ impl Launcher {
                                     &ya,
                                     cx,
                                 ))),
-                        )
-                        .child(esquinas_encima()),
+                        ),
                 );
             }
             filas = filas.child(f);
@@ -403,7 +409,7 @@ impl Launcher {
         // la web de Sonic Ether y se deja en la carpeta de shaders, donde el juego lo encuentra.
         let carpeta = self.majestic_carpeta_juego().join("shaderpacks");
         pagina.child(
-            marco()
+            tarjeta()
                 .flex_shrink_0()
                 .p(px(22.))
                 .flex()
@@ -425,10 +431,10 @@ impl Launcher {
                                     texto(16., FontWeight::EXTRA_BOLD, c(TINTA))
                                         .child("SEUS Renewed y SEUS PTGI"),
                                 )
-                                .child(sello("Probado", VERDE_AGUA_TEXTO)),
+                                .child(sello("Probado", VERDE_TEXTO)),
                         )
                         .child(
-                            texto(13., FontWeight::NORMAL, c(0xc3cad6))
+                            texto(13., FontWeight::NORMAL, c(SUAVE))
                                 .line_height(px(19.))
                                 .child(
                                     "De Sonic Ether, fuera de Modrinth: su licencia no deja que el \
@@ -442,20 +448,19 @@ impl Launcher {
                         .flex()
                         .gap(px(10.))
                         .child(
-                            boton("mods-seus", NOCHE, Tam::Chico)
+                            boton("mods-seus", Tono::Secundario, Tam::Chico)
                                 .child("Web de SEUS")
                                 .on_click(abrir("https://www.sonicether.com/seus/".to_string())),
                         )
                         .child(
-                            boton("mods-seus-carpeta", NOCHE, Tam::Chico)
+                            boton("mods-seus-carpeta", Tono::Secundario, Tam::Chico)
                                 .child("Carpeta de shaders")
                                 .on_click(move |_, _, cx| {
                                     let _ = std::fs::create_dir_all(&carpeta);
                                     cx.open_with_system(&carpeta);
                                 }),
                         ),
-                )
-                .child(esquinas_encima()),
+                ),
         )
     }
 }

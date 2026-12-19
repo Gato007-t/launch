@@ -3211,7 +3211,8 @@ mod tests {
 
     #[test]
     fn server_json_conditions_filter_selected_songs_instruments_and_enchantments() {
-        let root = std::env::temp_dir().join(format!("majestic-server-json-{}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("majestic-server-json-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         let mut files = Vec::new();
         for kind in ["jukebox_song", "instrument", "enchantment"] {

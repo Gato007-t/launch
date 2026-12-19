@@ -1077,9 +1077,9 @@ mod tests {
         .collect();
         let (models, _) = CemModels::from_files(
             &ResourceSource::directory(root.clone()),
-            &jem_files(&majestic_assets::resource_source::ResourceSource::directory(
-                root.to_owned(),
-            )),
+            &jem_files(
+                &majestic_assets::resource_source::ResourceSource::directory(root.to_owned()),
+            ),
             &vanilla,
         );
         fs::remove_dir_all(&root).unwrap();
@@ -1200,9 +1200,9 @@ mod tests {
             .collect();
         let (models, _) = CemModels::from_files(
             &ResourceSource::directory(root.clone()),
-            &jem_files(&majestic_assets::resource_source::ResourceSource::directory(
-                root.to_owned(),
-            )),
+            &jem_files(
+                &majestic_assets::resource_source::ResourceSource::directory(root.to_owned()),
+            ),
             &vanilla,
         );
         fs::remove_dir_all(&root).unwrap();

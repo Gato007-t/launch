@@ -655,7 +655,7 @@
   "majestic.pages.split_setup.tooltip": "창과 모니터, 그리고 플레이어가 플레이할 위치입니다.",
   "majestic.pages.studio": "리플레이 스튜디오",
   "majestic.pages.studio.tooltip": "저장된 녹화와 해당 메타데이터를 찾아봅니다.",
-  "majestic.plain.official": "런처, 모드, 업데이트가 포함된 공식 Majestic: playmajestic.dev",
+  "majestic.plain.official": "런처, 모드, 업데이트가 포함된 공식 Majestic: majestic.invalid",
   "majestic.pvp.chat_compact": "간단한 채팅",
   "majestic.pvp.chat_compact.tooltip": "연속으로 반복된 메시지는 한 번만 표시하며 몇 번 왔는지 (x3)처럼 보여줍니다.",
   "majestic.pvp.chat_copy": "클릭하여 복사",

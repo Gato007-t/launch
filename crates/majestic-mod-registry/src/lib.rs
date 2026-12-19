@@ -1,5 +1,5 @@
 //! `majestic-mod-registry`: the submission form's service at
-//! `playmajestic.dev/api/mods/*` (docs/modding/src/reference/registry-index.md). A creator signs in
+//! `majestic.invalid/api/mods/*` (docs/modding/src/reference/registry-index.md). A creator signs in
 //! with GitHub, sends a file and its page; the service runs the file's own
 //! checks, uploads it to the registry's `staging` release and opens a pull
 //! request with the entry. Reviewers decide; merging publishes. Signed-in
@@ -67,7 +67,7 @@ const DISPATCH_DEDUP_WINDOW: Duration = Duration::from_secs(15 * 60);
 const TOTALS_FOR: Duration = Duration::from_secs(60);
 
 pub struct Config {
-    /// `https://playmajestic.dev`: where the form is, and the only origin it
+    /// `https://majestic.invalid`: where the form is, and the only origin it
     /// takes submissions from.
     pub public_url: String,
     /// At least 32 bytes: signs sessions.
@@ -1547,16 +1547,16 @@ mod tests {
         // An `Origin` has no path, though REGISTRY_PUBLIC_URL may: the site's
         // pages are below its root (#6159).
         assert_eq!(
-            url_origin("https://playmajestic.dev/mods"),
-            "https://playmajestic.dev"
+            url_origin("https://majestic.invalid/mods"),
+            "https://majestic.invalid"
         );
         assert_eq!(
-            url_origin("https://playmajestic.dev/mods/submit/"),
-            "https://playmajestic.dev"
+            url_origin("https://majestic.invalid/mods/submit/"),
+            "https://majestic.invalid"
         );
         assert_eq!(
-            url_origin("https://playmajestic.dev"),
-            "https://playmajestic.dev"
+            url_origin("https://majestic.invalid"),
+            "https://majestic.invalid"
         );
         assert_eq!(
             url_origin("http://localhost:8080/mods"),
@@ -1565,32 +1565,32 @@ mod tests {
         // The configured site's origin, path or no path, and a host name's
         // case folded as a browser folds it.
         assert!(from_the_site(
-            "https://playmajestic.dev/mods",
-            Some("https://playmajestic.dev")
+            "https://majestic.invalid/mods",
+            Some("https://majestic.invalid")
         ));
         assert!(from_the_site(
-            "https://playmajestic.dev/hub/",
-            Some("https://PlayMajestic.dev")
+            "https://majestic.invalid/hub/",
+            Some("https://Majestic.invalid")
         ));
         // The scheme, the host and the port are all the origin's.
         assert!(!from_the_site(
-            "https://playmajestic.dev",
-            Some("http://playmajestic.dev")
+            "https://majestic.invalid",
+            Some("http://majestic.invalid")
         ));
         assert!(!from_the_site(
-            "https://playmajestic.dev",
-            Some("https://playmajestic.dev:8443")
+            "https://majestic.invalid",
+            Some("https://majestic.invalid:8443")
         ));
         // Another site's page, a page with no origin to give, and a name
         // that only starts like the host.
         assert!(!from_the_site(
-            "https://playmajestic.dev",
+            "https://majestic.invalid",
             Some("https://evil.test")
         ));
-        assert!(!from_the_site("https://playmajestic.dev", None));
+        assert!(!from_the_site("https://majestic.invalid", None));
         assert!(!from_the_site(
-            "https://playmajestic.dev",
-            Some("https://playmajestic.dev.evil.test")
+            "https://majestic.invalid",
+            Some("https://majestic.invalid.evil.test")
         ));
         assert!(!from_the_site("::", Some("null")));
     }

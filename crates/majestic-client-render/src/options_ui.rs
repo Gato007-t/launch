@@ -43,7 +43,8 @@ fn tr(key: &str) -> Text {
 /// False only in a game built without the `majestic-extras` feature (docs/forking.md), which says
 /// so once at startup: the Options screen then has vanilla's Telemetry Data slot instead of
 /// Majestic Settings and Mods, and Credits & Attribution names the official build.
-pub static MAJESTIC_EXTRAS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+pub static MAJESTIC_EXTRAS: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(true);
 fn majestic_extras() -> bool {
     MAJESTIC_EXTRAS.load(std::sync::atomic::Ordering::Relaxed)
 }
@@ -5157,9 +5158,11 @@ mod tests {
         assert_eq!(file.int("renderDistance"), 128);
     }
     pub(super) fn atlas() -> HudAtlas {
-        HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-            (std::path::Path::new("/nonexistent/majestic-test-assets")).to_owned(),
-        ))
+        HudAtlas::build(
+            &majestic_assets::resource_source::ResourceSource::directory(
+                (std::path::Path::new("/nonexistent/majestic-test-assets")).to_owned(),
+            ),
+        )
         .unwrap()
     }
 

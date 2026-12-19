@@ -1,15 +1,15 @@
 name: juego-windows
-# Compila el juego (Majestic Edition: Majestic con lo de Tierras Fantásticas) para Windows x64 y, desde main, lo
+# Compila el juego (Majestic Edition) para Windows x64 y, desde main, lo
 # publica como la Nightly de este repo: la Release `nightly`, titulada «Nightly <fecha> · <commit>», con
 # majestic-windows-x64.zip y su SHA256SUMS. Es lo que busca el launcher (backend::REPO) al pulsar JUGAR.
 #
-# Sale de .github-majestic/workflows/game-build.yml y nightly-build.yml, con tres diferencias:
+# Sale de game-build.yml y nightly-build.yml de Horizon (el proyecto original), con tres diferencias:
 # - Los exportadores (las clases Java que preparan el juego en el PC del jugador) se compilan en una máquina de
 #   GitHub con el Minecraft 26.3 fijado en research-lock.json, bajado de Mojang y comprobado por su sha1
-#   (tools/ci/descargar_minecraft.py). Solo nuestras clases salen de esa máquina, como en Majestic.
-# - Solo Windows x64 (lo que usan los jugadores de Tierras Fantásticas).
+#   (tools/ci/descargar_minecraft.py). Solo nuestras clases salen de esa máquina, como en Horizon.
+# - Solo Windows x64 (lo que usan nuestros jugadores).
 # - La firma de SHA256SUMS es opcional: con el secreto MAJESTIC_RELEASE_KEY (que solo puede añadir el dueño del
-#   repo) se firma como en Majestic; sin él, el launcher comprueba el SHA-256 contra el SHA256SUMS de la Release,
+#   repo) se firma como en Horizon; sin él, el launcher comprueba el SHA-256 contra el SHA256SUMS de la Release,
 #   bajado por HTTPS de GitHub (majestic_release_sign::unsigned_sums_for).
 # En otras ramas compila y deja el zip en la ejecución (Artifacts), sin publicar nada.
 
@@ -130,13 +130,15 @@ jobs:
     name: Juego para Windows x64
     needs: [version, exportadores, wasm-std]
     runs-on: windows-latest
-    # Majestic medía 35-77 min por compilación de Windows en las máquinas de GitHub.
+    # Horizon medía 35-77 min por compilación de Windows en las máquinas de GitHub.
     timeout-minutes: 180
     env:
       # El runtime de C dentro de los .exe: el juego arranca sin el redistribuible de Visual C++.
       RUSTFLAGS: -C target-feature=+crt-static
       MAJESTIC_VERSION: ${{ needs.version.outputs.version }}
       MAJESTIC_NIGHTLY: ${{ needs.version.outputs.nightly }}
+      # La aplicación «Majestic» de Discord (la presencia «Jugando Majestic»). Vacía: la presencia queda apagada.
+      MAJESTIC_DISCORD_APP_ID: ${{ vars.MAJESTIC_DISCORD_APP_ID }}
       BIN: target/release
     defaults:
       run:
@@ -229,7 +231,7 @@ jobs:
             echo "$out"
             [[ "$out" == "$binary $MAJESTIC_VERSION" ]] || { echo "::error::esperaba $binary $MAJESTIC_VERSION"; exit 1; }
           done
-      # Antes de publicarse, el juego tiene que abrir y dibujar un mundo en Windows (Majestic lo probaba solo en su
+      # Antes de publicarse, el juego tiene que abrir y dibujar un mundo en Windows (Horizon lo probaba solo en su
       # Mac). Estas máquinas no tienen gráfica: el juego usa DirectX 12 con WARP, el que trae Windows, como en un
       # PC sin controlador. Un juego que se cae al arrancar ya no llega a los jugadores. Lo de Mojang se baja y se
       # prepara aquí, comprobado por su sha1, y no sale de esta máquina.
@@ -338,7 +340,7 @@ jobs:
           set -euo pipefail
           firma=(); [[ -f dist/SHA256SUMS.v2.sig ]] && firma=(dist/SHA256SUMS.v2.sig)
           cat > notas.md <<EOF
-          Majestic Edition (el juego de Tierras Fantásticas, basado en [Majestic](https://github.com/Fnux8890/majestic), LGPL-3.0), compilado de \`${GITHUB_SHA}\`.
+          Majestic Edition, el juego de Majestic Launcher (basado en [Horizon](https://github.com/horizon-rust/horizon), LGPL-3.0), compilado de \`${GITHUB_SHA}\`.
 
           No hace falta bajar nada a mano: el launcher la instala sola al pulsar **JUGAR**. El código de esta versión está en este repositorio, en ese commit.
           EOF

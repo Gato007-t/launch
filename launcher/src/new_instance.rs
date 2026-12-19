@@ -577,7 +577,10 @@ mod tests {
 
     #[test]
     fn a_default_name_skips_the_ones_taken() {
-        assert_eq!(free_name("My Majestic".into(), &["Majestic"]), "My Majestic");
+        assert_eq!(
+            free_name("My Majestic".into(), &["Majestic"]),
+            "My Majestic"
+        );
         assert_eq!(
             free_name("My Majestic".into(), &["my majestic", "My Majestic 2"]),
             "My Majestic 3"

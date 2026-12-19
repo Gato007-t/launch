@@ -1,6 +1,8 @@
 //! Environment attribute entries for tools/test_environment_attribute_modifier_parity.py: each
 //! case parses an entry for an attribute and applies it to a subject value.
-use majestic_world::environment_attributes::{ATTRIBUTES, Attribute, Entry, Kind, Value, attribute};
+use majestic_world::environment_attributes::{
+    ATTRIBUTES, Attribute, Entry, Kind, Value, attribute,
+};
 use std::{error::Error, fmt::Write};
 
 fn bits(f: f32) -> String {

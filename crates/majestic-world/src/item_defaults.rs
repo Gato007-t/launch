@@ -308,7 +308,8 @@ mod tests {
     /// count the wire and the save carry).
     #[test]
     fn data_pack_sizes_stay_in_vanilla_range() {
-        let root = std::env::temp_dir().join(format!("majestic-stack-sizes-{}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("majestic-stack-sizes-{}", std::process::id()));
         fs::create_dir_all(&root).unwrap();
         let items = r#"{"a:none": {"minecraft:max_stack_size": 0},
             "a:less": {"minecraft:max_stack_size": -5},

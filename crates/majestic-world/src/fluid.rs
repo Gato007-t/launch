@@ -661,7 +661,10 @@ mod mod_fluid_tests {
                     .shape(&mut Above(above), state, BlockPos::new(0, 0, 0))
                     .unwrap();
                 assert_eq!(
-                    shape.bounds().unwrap().max(majestic_core::geometry::Axis::Y),
+                    shape
+                        .bounds()
+                        .unwrap()
+                        .max(majestic_core::geometry::Axis::Y),
                     expected
                 );
             }

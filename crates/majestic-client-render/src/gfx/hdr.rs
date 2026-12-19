@@ -207,8 +207,8 @@ pub fn offscreen_output() -> Option<Output> {
 /// HDR display, the system's HDR as the file `MAJESTIC_HDR_DISPLAY` names says it now (`on` or
 /// `off`), read at each poll as the system is.
 pub(super) fn offscreen_display() -> super::DisplayReading {
-    let said =
-        std::env::var_os("MAJESTIC_HDR_DISPLAY").and_then(|file| std::fs::read_to_string(file).ok());
+    let said = std::env::var_os("MAJESTIC_HDR_DISPLAY")
+        .and_then(|file| std::fs::read_to_string(file).ok());
     super::DisplayReading {
         luminance: None,
         primaries: None,

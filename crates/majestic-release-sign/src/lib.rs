@@ -30,10 +30,10 @@ pub const SIGNATURE_V2: &str = "SHA256SUMS.v2.sig";
 
 const KEYS: &str = include_str!("../release-keys.txt");
 const LEGACY: &str = include_str!("../legacy-releases.txt");
-/// The public keys of Majestic Edition's releases (Tierras Fantásticas' fork, [`MAJESTIC`]).
+/// The public keys of Majestic Edition's releases (Majestic's repository, [`MAJESTIC`]).
 const MAJESTIC_KEYS: &str = include_str!("../majestic-release-keys.txt");
 
-/// Tierras Fantásticas' fork: the repository Majestic Launcher installs the game (and itself) from.
+/// Majestic's repository: where Majestic Launcher installs the game (and itself) from.
 pub const MAJESTIC: &str = "Gato007-t/launch";
 
 /// An Ed25519 public key.
@@ -653,7 +653,12 @@ mod tests {
             Ok("ab".repeat(32))
         );
         assert!(
-            sums_digest("nightly", "majestic-linux-x86_64.tar.gz", Some(sums.as_bytes())).is_err()
+            sums_digest(
+                "nightly",
+                "majestic-linux-x86_64.tar.gz",
+                Some(sums.as_bytes())
+            )
+            .is_err()
         );
         assert!(sums_digest("nightly", "majestic-windows-x64.zip", None).is_err());
     }

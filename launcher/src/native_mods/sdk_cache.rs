@@ -984,7 +984,13 @@ fn signed_game_index(
         )
     } else {
         let signature = read(SIGNATURE)?.map(|b| String::from_utf8_lossy(&b).into_owned());
-        majestic_release_sign::signed_digest(tag, INDEX, sums.as_deref(), signature.as_deref(), keys)
+        majestic_release_sign::signed_digest(
+            tag,
+            INDEX,
+            sums.as_deref(),
+            signature.as_deref(),
+            keys,
+        )
     }
     .map_err(unsigned)?;
     majestic_release_sign::check(INDEX, &signed, &sha256(&bytes)).map_err(unsigned)?;

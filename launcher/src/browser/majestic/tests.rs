@@ -148,7 +148,7 @@ fn searches_by_kind_and_words() {
     );
     let p = hud(&index);
     assert_eq!(p.support(), super::super::Support::Works);
-    assert_eq!(p.page, "https://playmajestic.dev/mods/coords_hud");
+    assert_eq!(p.page, "https://majestic.invalid/mods/coords_hud");
 }
 
 #[test]
@@ -474,7 +474,7 @@ fn installs_checked_turns_on_and_removes() {
     assert_eq!(done[0].verdict.as_deref(), Some("Verified"));
     assert_eq!(
         done[0].checksum,
-        "SHA-256:f891bde88f4b841fd35c4f3305bc8904b671ebe9d5ad28d5aecc57e8b23fc3ce"
+        "SHA-256:e0783ca8d254394629a0f77b61ae44cbfe092a184826f5fbb6683d4e9e38f17b"
     );
     assert!(home.join("majestic-mods/coords_hud.hmod").is_file());
     let list = fs::read_to_string(home.join("majestic-mods.txt")).unwrap();
@@ -1071,7 +1071,7 @@ fn ratings_keep_only_what_is_well_formed() {
     assert!(parse_ratings(r#"{"projects": []}"#).is_empty());
     assert_eq!(
         rate_url("zoom"),
-        "https://playmajestic.dev/api/mods/auth/login?back=/mods/zoom"
+        "https://majestic.invalid/api/mods/auth/login?back=/mods/zoom"
     );
 }
 

@@ -12,7 +12,7 @@ use crate::plate::alpha;
 use crate::shell::{c, Action};
 use build_mode::ModKind;
 use majestic_launcher::browser::{
-    majestic, images, installed, java, modrinth, Kind as PackKind, SourceId,
+    images, installed, java, majestic, modrinth, Kind as PackKind, SourceId,
 };
 use servers_page::Field;
 use std::collections::{HashMap, HashSet};
@@ -1133,8 +1133,11 @@ mod tests {
             let mut zip = zip::ZipWriter::new(
                 std::fs::File::create(folder.join(format!("{file}.hmod"))).unwrap(),
             );
-            zip.start_file("majestic-mod.toml", zip::write::SimpleFileOptions::default())
-                .unwrap();
+            zip.start_file(
+                "majestic-mod.toml",
+                zip::write::SimpleFileOptions::default(),
+            )
+            .unwrap();
             let manifest = format!(
                 "id = '{id}'\nname = '{id}'\nversion = '1.4'\napi = '0.2'\ncapabilities = ['registries']\n"
             );

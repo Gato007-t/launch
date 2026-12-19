@@ -1,4 +1,4 @@
-//! Majestic's mark (`docs/media/brand/mark-dark.svg`) on the text grid, for an inline text sprite.
+//! Majestic's mark (the M of `docs/media/brand/majestic-m.png`, 8×8) on the text grid, for an inline text sprite.
 
 /// The mark's name in the HUD atlas.
 pub const SPRITE: &str = "majestic:gui/mark";

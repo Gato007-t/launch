@@ -819,7 +819,8 @@ mod tests {
 
     #[test]
     fn players_and_metrics_without_a_game() {
-        let dir = std::env::temp_dir().join(format!("majestic-server-admin-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("majestic-server-admin-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(
             dir.join("banned-players.json"),

@@ -3400,7 +3400,8 @@ mod tests {
     /// and a pack mod's namespace stay outside.
     #[test]
     fn claims_the_namespaces_its_files_name() {
-        let dir = std::env::temp_dir().join(format!("majestic-port-pack-ns-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("majestic-port-pack-ns-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         let jar = dir.join("towers-1.0.jar");

@@ -846,9 +846,9 @@ impl Processor {
             "majestic:pillar" => Self::Pillar(Box::new(pillars::Pillar::decode(
                 value, resources, bindings, state,
             )?)),
-            "majestic:bottom_pillar" => Self::BottomPillar(Box::new(pillars::BottomPillar::decode(
-                value, resources, bindings,
-            )?)),
+            "majestic:bottom_pillar" => Self::BottomPillar(Box::new(
+                pillars::BottomPillar::decode(value, resources, bindings)?,
+            )),
             "majestic:close_off_fluid_sources" => Self::CloseOffFluidSources(Box::new(
                 pillars::CloseOffFluidSources::decode(value, resources, bindings)?,
             )),

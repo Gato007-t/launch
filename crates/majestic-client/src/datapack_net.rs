@@ -331,7 +331,8 @@ mod tests {
         let declarations = std::slice::from_ref(&declaration);
         let server = set(&declaration);
         for (majestic, offer) in [(false, None), (true, None)] {
-            let Step::Refuse(reason) = step_for(declarations, Some(&server), majestic, offer) else {
+            let Step::Refuse(reason) = step_for(declarations, Some(&server), majestic, offer)
+            else {
                 panic!("the join is refused");
             };
             assert!(reason.contains("example") && reason.contains("example:spell"));

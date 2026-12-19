@@ -353,8 +353,14 @@ pub(super) fn compile(
         .as_ref()
         .map(|patch| patch.installs.as_slice())
         .unwrap_or(&[]);
-    let mut entry =
-        prebuilt::library_entry(&template, &[], sdk.commit(), "majestic_patch", "0", installs);
+    let mut entry = prebuilt::library_entry(
+        &template,
+        &[],
+        sdk.commit(),
+        "majestic_patch",
+        "0",
+        installs,
+    );
     entry.push_str(prebuilt::PATCH_HOST_LINK);
     fs::write(out.join("src/lib.rs"), entry).map_err(|e| e.to_string())?;
     let mut manifest = toml::toml! { [package] name = "majestic_patch" version = "0.0.0" edition = "2024" [lib] crate-type = ["dylib"] [workspace] resolver = "2" };

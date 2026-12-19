@@ -856,9 +856,11 @@ mod tests {
 
     #[test]
     fn atlas_reload_regenerates_text_and_corners_at_the_same_address() {
-        let atlas = HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-            (Path::new("/nonexistent/majestic-test-assets")).to_owned(),
-        ))
+        let atlas = HudAtlas::build(
+            &majestic_assets::resource_source::ResourceSource::directory(
+                (Path::new("/nonexistent/majestic-test-assets")).to_owned(),
+            ),
+        )
         .unwrap();
         reset_atlas();
         let draw = |cache: &mut Cache| {
@@ -1031,9 +1033,9 @@ mod tests {
             .unwrap();
         std::fs::write(tex.join("a.png"), png).unwrap();
         reset_atlas();
-        let atlas = HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-            root.clone(),
-        ))
+        let atlas = HudAtlas::build(
+            &majestic_assets::resource_source::ResourceSource::directory(root.clone()),
+        )
         .unwrap();
         let _ = std::fs::remove_dir_all(&root);
         let a = atlas.font.glyph('a');
@@ -1091,9 +1093,9 @@ mod tests {
             .unwrap();
         std::fs::write(tex.join("a.png"), png).unwrap();
         reset_atlas();
-        let atlas = HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-            root.clone(),
-        ))
+        let atlas = HudAtlas::build(
+            &majestic_assets::resource_source::ResourceSource::directory(root.clone()),
+        )
         .unwrap();
         let _ = std::fs::remove_dir_all(&root);
         atlas
@@ -1197,9 +1199,9 @@ mod tests {
             .unwrap();
         std::fs::write(tex.join("icon.png"), png).unwrap();
         reset_atlas();
-        let atlas = HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-            root.clone(),
-        ))
+        let atlas = HudAtlas::build(
+            &majestic_assets::resource_source::ResourceSource::directory(root.clone()),
+        )
         .unwrap();
         let _ = std::fs::remove_dir_all(&root);
         let icon = atlas.font.glyph('\u{e238}');

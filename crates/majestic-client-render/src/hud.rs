@@ -1853,7 +1853,9 @@ impl HudBatch {
     }
     /// An offscreen or test batch, independent of the active view's settings.
     pub fn scratch(window: [u32; 2]) -> Self {
-        Self::with_gui_size(majestic_client_input::window::GuiSize::new(window, 0, false))
+        Self::with_gui_size(majestic_client_input::window::GuiSize::new(
+            window, 0, false,
+        ))
     }
     fn with_gui_size(gui: majestic_client_input::window::GuiSize) -> Self {
         Self {
@@ -3278,9 +3280,9 @@ mod tests {
     #[test]
     fn the_mod_image_slot_exists_only_when_a_mod_is_loaded() {
         let root = Path::new("/nonexistent/majestic-test-assets");
-        let plain = HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-            root.to_path_buf(),
-        ))
+        let plain = HudAtlas::build(
+            &majestic_assets::resource_source::ResourceSource::directory(root.to_path_buf()),
+        )
         .unwrap();
         assert!(!plain.sprites.contains_key(MOD_IMAGE_SPRITE));
         let with_mod = HudAtlas::build_over_with_image(
@@ -3659,7 +3661,8 @@ mod tests {
     #[test]
     fn a_jar_builds_the_gui_atlas_fonts_cit_trims_and_shaders_without_unpacking() {
         use std::io::Write;
-        let root = std::env::temp_dir().join(format!("majestic-gui-archive-{}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("majestic-gui-archive-{}", std::process::id()));
         fs::create_dir_all(&root).unwrap();
         let jar = root.join("gui.jar");
         let mut writer = zip::ZipWriter::new(fs::File::create(&jar).unwrap());
@@ -3796,7 +3799,8 @@ mod tests {
     }
     #[test]
     fn content_mod_entity_textures_pack_under_their_namespace() {
-        let root = std::env::temp_dir().join(format!("majestic-atlas-equip-{}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("majestic-atlas-equip-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         let equipment = root.join("assets/gems/textures/entity/equipment/humanoid");
         fs::create_dir_all(&equipment).unwrap();
@@ -3819,9 +3823,9 @@ mod tests {
         let machine = root.join("assets/gems/textures/entity/machine");
         fs::create_dir_all(&machine).unwrap();
         write_strip(&machine.join("cog.png"), 32, 32, &[[0, 0, 200, 255]], None);
-        let atlas = HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-            root.to_path_buf(),
-        ))
+        let atlas = HudAtlas::build(
+            &majestic_assets::resource_source::ResourceSource::directory(root.to_path_buf()),
+        )
         .unwrap();
         let rect = atlas.sprites["gems:entity/equipment/humanoid/ruby"];
         assert_eq!(texel_at(&atlas, rect, 0, 0), [200, 0, 0, 255]);
@@ -3836,8 +3840,10 @@ mod tests {
     /// it (a light shaft drawn from a 1024-wide texture); the cap on GUI textures stays.
     #[test]
     fn large_particle_sprites_pack_and_large_gui_textures_dont() {
-        let root =
-            std::env::temp_dir().join(format!("majestic-atlas-big-particle-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!(
+            "majestic-atlas-big-particle-{}",
+            std::process::id()
+        ));
         let _ = fs::remove_dir_all(&root);
         let rays = root.join("assets/mypack/textures/particle/light_rays");
         fs::create_dir_all(&rays).unwrap();
@@ -3873,9 +3879,9 @@ mod tests {
         fs::write(beside.join("cat.properties"), "textures.1=2").unwrap();
         write_strip(&beside.join("cat.png"), 64, 32, &[[1, 1, 1, 255]], None);
         write_strip(&beside.join("cat2.png"), 64, 32, &[[0, 0, 200, 255]], None);
-        let atlas = HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-            root.to_path_buf(),
-        ))
+        let atlas = HudAtlas::build(
+            &majestic_assets::resource_source::ResourceSource::directory(root.to_path_buf()),
+        )
         .unwrap();
         let rect = atlas.sprites["minecraft:optifine/random/entity/pig/pig2"];
         assert_eq!(texel_at(&atlas, rect, 0, 0), [0, 200, 0, 255]);
@@ -3935,9 +3941,9 @@ mod tests {
             &[[9, 9, 9, 255]],
             None,
         );
-        let atlas = HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-            root.to_path_buf(),
-        ))
+        let atlas = HudAtlas::build(
+            &majestic_assets::resource_source::ResourceSource::directory(root.to_path_buf()),
+        )
         .unwrap();
         let rect = atlas.sprites["minecraft:optifine/random/entity/zombie/zombie3_blink_e"];
         assert_eq!(texel_at(&atlas, rect, 0, 0), [9, 9, 9, 255]);
@@ -3954,7 +3960,8 @@ mod tests {
     /// Variants past the budget, in name order, stay out of the atlas.
     #[test]
     fn random_variants_stop_at_their_budget() {
-        let dir = std::env::temp_dir().join(format!("majestic-atlas-budget-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("majestic-atlas-budget-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         let source = ResourceSource::directory(dir.clone());
@@ -4020,9 +4027,9 @@ mod tests {
             br#"["gems"]"#,
         )
         .unwrap();
-        let atlas = HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-            root.to_path_buf(),
-        ))
+        let atlas = HudAtlas::build(
+            &majestic_assets::resource_source::ResourceSource::directory(root.to_path_buf()),
+        )
         .unwrap();
         let rect = atlas.sprites[majestic_client_core::potions::sprite("gems:glow").as_str()];
         assert_eq!(texel_at(&atlas, rect, 0, 0), [0, 0, 200, 255]);
@@ -4071,9 +4078,9 @@ mod tests {
     #[test]
     fn animated_block_sprites_register_and_pack_their_first_mcmeta_frame() {
         let root = animated_root();
-        let atlas = HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-            root.to_path_buf(),
-        ))
+        let atlas = HudAtlas::build(
+            &majestic_assets::resource_source::ResourceSource::directory(root.to_path_buf()),
+        )
         .unwrap();
         let (rect, animation) = atlas
             .sprite_animations
@@ -4127,9 +4134,9 @@ mod tests {
             &[[0, 255, 0, 255], [255, 255, 0, 255]],
             Some(r#"{"animation": {"width": 16, "height": 16}}"#),
         );
-        let atlas = HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-            root.to_path_buf(),
-        ))
+        let atlas = HudAtlas::build(
+            &majestic_assets::resource_source::ResourceSource::directory(root.to_path_buf()),
+        )
         .unwrap();
         let rect = atlas.sprites["block/test_row"];
         // The first frame is the left 16x16, not the whole row.
@@ -4157,9 +4164,9 @@ mod tests {
             &[[40, 180, 80, 255]],
             None,
         );
-        let atlas = HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-            root.to_path_buf(),
-        ))
+        let atlas = HudAtlas::build(
+            &majestic_assets::resource_source::ResourceSource::directory(root.to_path_buf()),
+        )
         .unwrap();
         let rect = atlas.sprites["custom/test"];
         assert_eq!(rect.texels((atlas.width, atlas.height)), (16, 16));
@@ -4187,9 +4194,9 @@ mod tests {
             &[[0, 255, 0, 255], [255, 0, 0, 255]],
             Some(r#"{"animation": {"frametime": 3}}"#),
         );
-        let atlas = HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-            root.to_path_buf(),
-        ))
+        let atlas = HudAtlas::build(
+            &majestic_assets::resource_source::ResourceSource::directory(root.to_path_buf()),
+        )
         .unwrap();
         let rect = atlas.sprites["lobby:item/npc/skin"];
         // One frame, not the whole strip, which a model's UVs would span.
@@ -4225,9 +4232,9 @@ mod tests {
             Some(r#"{"animation": {"frametime": 20}}"#),
         );
         write_strip(&custom.join("banner.png"), 16, 32, &[[9, 9, 9, 255]], None);
-        let atlas = HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-            root.to_path_buf(),
-        ))
+        let atlas = HudAtlas::build(
+            &majestic_assets::resource_source::ResourceSource::directory(root.to_path_buf()),
+        )
         .unwrap();
         let _ = fs::remove_dir_all(&root);
         let rect = atlas.sprites["custom/gem"];
@@ -4293,9 +4300,9 @@ mod tests {
             Some(r#"{"animation":{"frames":[1024,0],"frametime":3}}"#),
         );
         write_strip(&textures.join("still.png"), 16, 32, &[[7, 8, 9, 255]], None);
-        let atlas = HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-            root.clone(),
-        ))
+        let atlas = HudAtlas::build(
+            &majestic_assets::resource_source::ResourceSource::directory(root.clone()),
+        )
         .unwrap();
         let _ = fs::remove_dir_all(&root);
         let rect = atlas.sprites["nexo:abc123"];
@@ -4396,9 +4403,9 @@ mod tests {
         let root = cit_root("plain", &[("a.properties", "items=stick\ntexture=a")]);
         let cit = root.join("assets/minecraft/optifine/cit");
         write_strip(&cit.join("a.png"), 2, 2, &[[10, 200, 30, 255]], None);
-        let atlas = HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-            root.to_path_buf(),
-        ))
+        let atlas = HudAtlas::build(
+            &majestic_assets::resource_source::ResourceSource::directory(root.to_path_buf()),
+        )
         .unwrap();
         let _ = fs::remove_dir_all(&root);
         let rect = atlas.sprites["majestic_cit:minecraft/optifine/cit/a"];
@@ -4419,9 +4426,9 @@ mod tests {
         );
         let cit = root.join("assets/minecraft/optifine/cit");
         write_strip(&cit.join("blade.png"), 2, 2, &[[40, 50, 60, 255]], None);
-        let atlas = HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-            root.to_path_buf(),
-        ))
+        let atlas = HudAtlas::build(
+            &majestic_assets::resource_source::ResourceSource::directory(root.to_path_buf()),
+        )
         .unwrap();
         let _ = fs::remove_dir_all(&root);
         let rect = atlas.sprites["majestic_cit:minecraft/optifine/cit/blade"];
@@ -4433,9 +4440,9 @@ mod tests {
         let root = cit_root("still", &[("a.properties", "items=stick\ntexture=a")]);
         let cit = root.join("assets/minecraft/optifine/cit");
         write_strip(&cit.join("a.png"), 4, 2, &[[7, 8, 9, 255]], None);
-        let atlas = HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-            root.to_path_buf(),
-        ))
+        let atlas = HudAtlas::build(
+            &majestic_assets::resource_source::ResourceSource::directory(root.to_path_buf()),
+        )
         .unwrap();
         let _ = fs::remove_dir_all(&root);
         let rect = atlas.sprites["majestic_cit:minecraft/optifine/cit/a"];
@@ -4452,9 +4459,9 @@ mod tests {
             &[[255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255]],
             Some(r#"{"animation": {"frametime": 2}}"#),
         );
-        let atlas = HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-            root.to_path_buf(),
-        ))
+        let atlas = HudAtlas::build(
+            &majestic_assets::resource_source::ResourceSource::directory(root.to_path_buf()),
+        )
         .unwrap();
         let _ = fs::remove_dir_all(&root);
         let rect = atlas.sprites["majestic_cit:minecraft/optifine/cit/a"];
@@ -4481,9 +4488,9 @@ mod tests {
         write_strip(&cit.join("a.png"), 64, 32, &[[1, 2, 3, 255]], None);
         let rules = crate::cit::load_rules(&ResourceSource::directory(root.clone()));
         assert_eq!(rules.len(), 1);
-        let atlas = HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-            root.to_path_buf(),
-        ))
+        let atlas = HudAtlas::build(
+            &majestic_assets::resource_source::ResourceSource::directory(root.to_path_buf()),
+        )
         .unwrap();
         let _ = fs::remove_dir_all(&root);
         // Worn armour draws from the same atlas, under the name the layer looks up.
@@ -4532,9 +4539,9 @@ texture=wide",
         let names: Vec<_> = added.iter().map(|(image, _, _)| image.0.as_str()).collect();
         assert_eq!(names, ["majestic_cit:minecraft/optifine/cit/b"]);
         // And the atlas still builds around the broken and the too-wide texture.
-        let atlas = HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-            root.to_path_buf(),
-        ))
+        let atlas = HudAtlas::build(
+            &majestic_assets::resource_source::ResourceSource::directory(root.to_path_buf()),
+        )
         .unwrap();
         let _ = fs::remove_dir_all(&root);
         assert!(
@@ -4694,7 +4701,8 @@ texture=wide",
     /// size: the default's own GUI size is kept, not the header's.
     #[test]
     fn an_undecodable_pack_texture_keeps_the_default_sprite() {
-        let temp = std::env::temp_dir().join(format!("majestic-broken-skin-{}", std::process::id()));
+        let temp =
+            std::env::temp_dir().join(format!("majestic-broken-skin-{}", std::process::id()));
         let (defaults, packs_dir) = (temp.join("defaults"), temp.join("packs"));
         let pack = packs_dir.join("broken-skin");
         write_png(&defaults, "entity/player/wide/steve", 64, 32);
@@ -4787,9 +4795,9 @@ texture=wide",
         };
         png("assets/mymod/textures/gui/container/machine.png", 176, 166);
         png("assets/mymod/textures/block/machine.png", 16, 16);
-        let atlas = HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-            root.to_path_buf(),
-        ))
+        let atlas = HudAtlas::build(
+            &majestic_assets::resource_source::ResourceSource::directory(root.to_path_buf()),
+        )
         .unwrap();
         let _ = fs::remove_dir_all(&root);
         assert_eq!(atlas.sprites["mymod:gui/container/machine"].w, 176);
@@ -5117,13 +5125,13 @@ texture=wide",
     #[test]
     fn the_fonts_only_atlas_measures_text_like_the_full_one() {
         let root = two_glyph_font("atlas");
-        let full = HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-            root.to_path_buf(),
-        ))
+        let full = HudAtlas::build(
+            &majestic_assets::resource_source::ResourceSource::directory(root.to_path_buf()),
+        )
         .unwrap();
-        let fonts = HudAtlas::fonts(&majestic_assets::resource_source::ResourceSource::directory(
-            root.to_path_buf(),
-        ))
+        let fonts = HudAtlas::fonts(
+            &majestic_assets::resource_source::ResourceSource::directory(root.to_path_buf()),
+        )
         .unwrap();
         let _ = fs::remove_dir_all(&root);
         assert!(fonts.pixels.is_empty());
@@ -5134,9 +5142,9 @@ texture=wide",
     #[test]
     fn outlined_world_text_keeps_font_metrics_and_overrides_outline_color() {
         let root = two_glyph_font("world-outline");
-        let atlas = HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-            root.to_path_buf(),
-        ))
+        let atlas = HudAtlas::build(
+            &majestic_assets::resource_source::ResourceSource::directory(root.to_path_buf()),
+        )
         .unwrap();
         let _ = fs::remove_dir_all(&root);
         let mut batch = HudBatch::scratch([1, 1]);
@@ -5175,9 +5183,9 @@ texture=wide",
     #[test]
     fn obfuscated_glyphs_keep_the_width() {
         let root = two_glyph_font("obfuscated");
-        let fonts = HudAtlas::fonts(&majestic_assets::resource_source::ResourceSource::directory(
-            root.to_path_buf(),
-        ))
+        let fonts = HudAtlas::fonts(
+            &majestic_assets::resource_source::ResourceSource::directory(root.to_path_buf()),
+        )
         .unwrap();
         let _ = fs::remove_dir_all(&root);
         let (a, b) = (fonts.font.glyph('a').advance, fonts.font.glyph('b').advance);
@@ -5194,9 +5202,9 @@ texture=wide",
     #[test]
     fn component_shadow_color_overrides_text_call_shadow() {
         let root = two_glyph_font("component-shadow");
-        let atlas = HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-            root.to_path_buf(),
-        ))
+        let atlas = HudAtlas::build(
+            &majestic_assets::resource_source::ResourceSource::directory(root.to_path_buf()),
+        )
         .unwrap();
         let mut batch = HudBatch::scratch([320, 240]);
         let text = crate::text::Text::styled(
@@ -5283,9 +5291,9 @@ texture=wide",
     fn atlas_object_draws_an_item_sprite_inline() {
         let root = two_glyph_font("inline-item");
         write_png(&root, "item/porkchop", 16, 16);
-        let atlas = HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-            root.to_path_buf(),
-        ))
+        let atlas = HudAtlas::build(
+            &majestic_assets::resource_source::ResourceSource::directory(root.to_path_buf()),
+        )
         .unwrap();
         let text = crate::component::to_text(
             &serde_json::json!({
@@ -5329,9 +5337,9 @@ texture=wide",
             let mut writer = encoder.write_header().unwrap();
             writer.write_image_data(&pixels).unwrap();
         }
-        let atlas = HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-            root.to_path_buf(),
-        ))
+        let atlas = HudAtlas::build(
+            &majestic_assets::resource_source::ResourceSource::directory(root.to_path_buf()),
+        )
         .unwrap();
         let _ = fs::remove_dir_all(&root);
         let text = crate::text::Text::literal("aй").bold();
@@ -5388,9 +5396,9 @@ texture=wide",
                 .write_image_data(&vec![255; (size * size * 4) as usize])
                 .unwrap();
         }
-        let atlas = HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-            root.to_path_buf(),
-        ))
+        let atlas = HudAtlas::build(
+            &majestic_assets::resource_source::ResourceSource::directory(root.to_path_buf()),
+        )
         .unwrap();
         let effect = EffectInstance::new("levitation", -1, 0);
         let icon = hud_overlays::EffectIcon::from(&effect);

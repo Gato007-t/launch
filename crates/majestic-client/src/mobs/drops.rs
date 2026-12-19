@@ -333,7 +333,8 @@ pub fn clear_slot(m: &mut Mob, slot: &str) {
             gear::OFF
         }
         "head" => {
-            m.extra.set_slot_stack(majestic_items::equipment::HEAD, None);
+            m.extra
+                .set_slot_stack(majestic_items::equipment::HEAD, None);
             gear::HEAD
         }
         "chest" => {
@@ -342,11 +343,13 @@ pub fn clear_slot(m: &mut Mob, slot: &str) {
             gear::CHEST
         }
         "legs" => {
-            m.extra.set_slot_stack(majestic_items::equipment::LEGS, None);
+            m.extra
+                .set_slot_stack(majestic_items::equipment::LEGS, None);
             gear::LEGS
         }
         "feet" => {
-            m.extra.set_slot_stack(majestic_items::equipment::FEET, None);
+            m.extra
+                .set_slot_stack(majestic_items::equipment::FEET, None);
             gear::FEET
         }
         "body" => {

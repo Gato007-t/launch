@@ -115,7 +115,8 @@ pub struct DamageLevel<'a> {
     block_registries: Option<&'a crate::command::args::Registries>,
     random: &'a mut majestic_core::random::LevelRandom,
     attachments: &'a mut majestic_mod_runtime::attachments::Attachments,
-    attachment_syncs: &'a mut crate::fast_hash::FxHashSet<majestic_mod_runtime::attachments::Holder>,
+    attachment_syncs:
+        &'a mut crate::fast_hash::FxHashSet<majestic_mod_runtime::attachments::Holder>,
     /// The game's hooks; on a client predicting its own mount, only the both-side ones
     /// ([`DamageHooks::client_side`]).
     hooks: &'a DamageHooks,

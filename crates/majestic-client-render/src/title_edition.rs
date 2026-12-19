@@ -1,11 +1,11 @@
-//! "MAJESTIC EDITION" under the classic title screen's logo (Majestic Edition, the Tierras
-//! Fantásticas build of Majestic), in place of vanilla's "JAVA EDITION" banner.
+//! "MAJESTIC EDITION" under the classic title screen's logo (Majestic Edition, the game of
+//! Majestic Launcher), in place of vanilla's "JAVA EDITION" banner.
 //!
 //! The banner is a sprite of its own ([`MAJESTIC`], 176×22 GUI pixels, vanilla's is 128×14),
 //! built at load time: our own letters on a pixel grid (one cell is one GUI pixel, four texels),
 //! drawn the way the logo's letters are built (a face lit from above with a light bottom lip and
 //! darker sides, an extrusion under it that leans toward the banner's middle, a dark outline and
-//! a soft rim), in gold. It is made only while the resource packs leave vanilla 26.3's
+//! a soft rim), in Majestic's colours: a white face that turns lilac, over a violet extrusion. It is made only while the resource packs leave vanilla 26.3's
 //! `edition.png` as it is: a pack's own banner stays as its author drew it, where vanilla draws it.
 
 use std::collections::VecDeque;
@@ -57,6 +57,41 @@ const F: [&str; ROWS] = [
     "###........",
     "###........",
     "###........",
+];
+/// The M's diagonals step one cell inward every three rows and meet in a V below the middle.
+const M: [&str; ROWS] = [
+    "####...####",
+    "####...####",
+    "####...####",
+    "#####.#####",
+    "#####.#####",
+    "#####.#####",
+    "###.###.###",
+    "###.###.###",
+    "###.###.###",
+    "###..#..###",
+    "###..#..###",
+    "###..#..###",
+    "###.....###",
+    "###.....###",
+    "###.....###",
+];
+const J: [&str; ROWS] = [
+    "...########",
+    "...########",
+    "...########",
+    "........###",
+    "........###",
+    "........###",
+    "........###",
+    "........###",
+    "........###",
+    "###.....###",
+    "###.....###",
+    "###.....###",
+    "###########",
+    "###########",
+    ".#########.",
 ];
 const A: [&str; ROWS] = [
     ".#########.",
@@ -202,6 +237,8 @@ type Glyph = &'static [&'static str; ROWS];
 
 fn glyph(letter: char) -> Option<Glyph> {
     Some(match letter {
+        'M' => &M,
+        'J' => &J,
         'F' => &F,
         'A' => &A,
         'N' => &N,
@@ -259,16 +296,16 @@ fn fingerprint(width: u32, height: u32, pixels: &[u8]) -> u64 {
 type Rgba = [u8; 4];
 
 /// Gold, from the face's top to the extrusion's dark edge.
-const FACE_TOP_COLOUR: Rgba = [0xff, 0xdf, 0x7a, 0xff];
-const FACE_BOTTOM_COLOUR: Rgba = [0xec, 0xa8, 0x32, 0xff];
-const SHINE: Rgba = [0xff, 0xf6, 0xd2, 0xff];
-const LIP: Rgba = [0xff, 0xec, 0xa8, 0xff];
-const SIDE: Rgba = [0xc8, 0x86, 0x22, 0xff];
-const EXTRUSION_TOP: Rgba = [0xa8, 0x6a, 0x14, 0xff];
-const EXTRUSION_BOTTOM: Rgba = [0x74, 0x45, 0x0b, 0xff];
-const EDGE: Rgba = [0x55, 0x31, 0x08, 0xff];
-const OUTLINE_COLOUR: Rgba = [0x22, 0x14, 0x04, 0xff];
-const SOFT: Rgba = [0x22, 0x14, 0x04, 0xe6];
+const FACE_TOP_COLOUR: Rgba = [0xfb, 0xf6, 0xff, 0xff];
+const FACE_BOTTOM_COLOUR: Rgba = [0xc8, 0x8a, 0xff, 0xff];
+const SHINE: Rgba = [0xff, 0xff, 0xff, 0xff];
+const LIP: Rgba = [0xf0, 0xdc, 0xff, 0xff];
+const SIDE: Rgba = [0x8e, 0x2c, 0xe0, 0xff];
+const EXTRUSION_TOP: Rgba = [0x74, 0x10, 0xd8, 0xff];
+const EXTRUSION_BOTTOM: Rgba = [0x4a, 0x04, 0x9c, 0xff];
+const EDGE: Rgba = [0x34, 0x02, 0x70, 0xff];
+const OUTLINE_COLOUR: Rgba = [0x12, 0x02, 0x24, 0xff];
+const SOFT: Rgba = [0x12, 0x02, 0x24, 0xe6];
 
 fn mix(a: Rgba, b: Rgba, t: f64) -> Rgba {
     let t = t.clamp(0.0, 1.0);
@@ -440,7 +477,7 @@ mod tests {
         lum(pixel(out, x, y)) >= 150
     }
 
-    /// Every `#` cell of every letter is lit gold, every `.` inside a letter is not.
+    /// Every `#` cell of every letter is lit, every `.` inside a letter is not.
     #[test]
     fn the_banner_reads_majestic_edition() {
         let out = compose();
@@ -456,9 +493,9 @@ mod tests {
                 }
             }
         }
-        // Gold: more red than green, more green than blue, on a face.
+        // Majestic's violet: more blue than red, more red than green, on a face.
         let p = pixel(&out, layout()[0].0 * CELL + 2, FACE_TOP + 6 * CELL + 2);
-        assert!(p[0] > p[1] && p[1] > p[2], "{p:?}");
+        assert!(p[2] >= p[0] && p[0] > p[1], "{p:?}");
     }
 
     /// The words sit in the middle of the sprite and inside it, the gap between them open.
@@ -472,8 +509,8 @@ mod tests {
         assert!(first.abs_diff(WIDTH - 1 - last) <= CELL, "{first} {last}");
         let row_used = |y: usize| (0..WIDTH).any(|x| pixel(&out, x, y)[3] > 0);
         assert!(!row_used(0) && !row_used(HEIGHT - 1));
-        let c = layout()[8].0;
-        let e = layout()[9].0;
+        let c = layout()[7].0;
+        let e = layout()[8].0;
         assert!(
             ((c + 11) * CELL..e * CELL).any(|x| !used(x)),
             "the word gap"

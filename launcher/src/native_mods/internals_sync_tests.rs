@@ -67,7 +67,8 @@ impl Fixture {
                 // This is the external tool seam only. Production code prepares the real tool
                 // input and pristine source, and runs the actual discovery staging afterwards.
                 assert_eq!(
-                    fs::read_to_string(prepared.join("crates/majestic-client/src/game.rs")).unwrap(),
+                    fs::read_to_string(prepared.join("crates/majestic-client/src/game.rs"))
+                        .unwrap(),
                     ""
                 );
                 let payload = fs::read_to_string(input.join("example/src/ported.rs")).unwrap();

@@ -305,7 +305,8 @@ mod tests {
     /// file outside the content root.
     #[test]
     fn root_assets_stay_inside_the_content_root() {
-        let root = std::env::temp_dir().join(format!("majestic-root-assets-{}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("majestic-root-assets-{}", std::process::id()));
         let inside = root.join("content");
         fs::create_dir_all(inside.join("assets/m/models")).unwrap();
         fs::write(inside.join("assets/m/models/a.mtl"), "newmtl a").unwrap();

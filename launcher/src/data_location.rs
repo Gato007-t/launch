@@ -31,7 +31,8 @@ struct Location {
 
 pub fn bootstrap_path() -> Result<PathBuf> {
     // Portable installs and tests can keep their location pointer separate from the user profile.
-    if let Some(path) = std::env::var_os("MAJESTIC_LAUNCHER_LOCATION_FILE").filter(|p| !p.is_empty())
+    if let Some(path) =
+        std::env::var_os("MAJESTIC_LAUNCHER_LOCATION_FILE").filter(|p| !p.is_empty())
     {
         return pointer_path(Path::new(&path));
     }

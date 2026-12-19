@@ -175,7 +175,10 @@ mod tests {
     fn a_still_clock_shows_every_motion_settled() {
         let t0 = Instant::now();
         let still = Clock::new(t0, true);
-        let tween = Tween::new(majestic_theme::QUICK.duration(), majestic_theme::QUICK.curve);
+        let tween = Tween::new(
+            majestic_theme::QUICK.duration(),
+            majestic_theme::QUICK.curve,
+        );
         assert_eq!(fade(tween, still, t0), 1.0);
         assert_eq!(fade_out(tween, still, t0), 0.0);
         assert_eq!(scale_in(tween, still, t0, 0.94), 1.0);

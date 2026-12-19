@@ -297,7 +297,10 @@ impl Launcher {
                 // A lost connection in plain words; anything else after what failed.
                 let said = match e.starts_with("No connection") {
                     true => download_error(e),
-                    false => trf("Couldn't load Majestic's versions. {error}", &[("error", e)]),
+                    false => trf(
+                        "Couldn't load Majestic's versions. {error}",
+                        &[("error", e)],
+                    ),
                 };
                 return page.child(state_card(said, true, cx));
             }

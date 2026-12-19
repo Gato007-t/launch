@@ -1,28 +1,27 @@
 //! Las versiones del juego en Majestic Launcher: qué versión juega la instalación elegida,
 //! actualizarla, usar otra y borrar las viejas.
 //!
-//! El launcher guarda la carpeta de datos del de Majestic, así que quien lo usó antes tiene ahí sus
-//! versiones (Nightly de Majestic, hasta el 22 de noviembre de 2026) y, a menudo, una elegida a
-//! mano: la regla de siempre deja una elección a mano donde está aunque llegue una versión nueva
-//! (`Settings::pick`, `following`), y la instalación se quedaba en la vieja. Aquí una versión de
-//! Majestic nunca se queda elegida mientras haya una de Majestic Edition instalada
-//! ([`Launcher::majestic_seguir_ultima`]); las de Majestic solo se pueden borrar.
+//! Las Nightly de antes del cambio a Majestic (19 de diciembre de 2026) son de la edición anterior:
+//! se ven como «Versión vieja» y solo se pueden borrar. Una vieja nunca se queda elegida mientras
+//! haya una de Majestic Edition instalada ([`Launcher::majestic_seguir_ultima`]): la regla de
+//! siempre deja una elección a mano donde está aunque llegue una versión nueva (`Settings::pick`,
+//! `following`), y la instalación se quedaría en la vieja.
 use super::*;
 use majestic_launcher::instances::Channel;
 
-/// La fecha de la primera Nightly de Majestic Edition (las de antes son de Majestic).
-const PRIMERA: &str = "2026-12-01";
+/// La fecha de la primera Nightly de Majestic Edition (las de antes son de la edición anterior).
+const PRIMERA: &str = "2026-12-19";
 
 /// Si `tag` es una versión de Majestic Edition: una Nightly de este repo, desde [`PRIMERA`].
 pub(crate) fn es_majestic(tag: &str) -> bool {
     majestic_launcher::nightly::date_of(tag).is_some_and(|fecha| fecha >= PRIMERA)
 }
 
-/// Cómo se nombra una versión en pantalla: «Majestic Edition · 1 dic · ec8942f», o «Majestic
-/// (vieja) · 22 nov» para las de antes.
+/// Cómo se nombra una versión en pantalla: «Majestic Edition · 19 dic · ec8942f», o «Versión
+/// vieja · 22 nov» para las de antes.
 pub(crate) fn nombre_version(tag: &str) -> String {
     let Some(fecha) = majestic_launcher::nightly::date_of(tag) else {
-        return format!("Majestic (vieja) · {tag}");
+        return format!("Versión vieja · {tag}");
     };
     let mes = match fecha.get(5..7) {
         Some("01") => "ene",
@@ -43,7 +42,7 @@ pub(crate) fn nombre_version(tag: &str) -> String {
     let quien = if es_majestic(tag) {
         "Majestic Edition"
     } else {
-        "Majestic (vieja)"
+        "Versión vieja"
     };
     if commit.is_empty() {
         format!("{quien} · {dia} {mes}")
@@ -59,8 +58,8 @@ impl Launcher {
         self.installed.iter().find(|t| es_majestic(t)).cloned()
     }
 
-    /// Si la instalación elegida (una de Majestic, no de Java) juega una versión de Majestic y hay
-    /// una de Majestic Edition instalada: deja de fijar la suya y juega la más nueva, siguiendo
+    /// Si la instalación elegida (una de Majestic, no de Java) juega una versión vieja y hay una de
+    /// Majestic Edition instalada: deja de fijar la suya y juega la más nueva, siguiendo
     /// las que vengan. Se llama en cada dibujo: no cambia nada si no hace falta.
     pub(super) fn majestic_seguir_ultima(&mut self) {
         if self.majestic.sin_seguir {
@@ -126,17 +125,17 @@ impl Launcher {
                     nombre_version(tag),
                     (p * 100.).min(100.)
                 ),
-                ORO_CLARO,
+                LILA,
             ),
             (Some(tag), None) if es_majestic(tag) => {
-                (format!("Juega {}", nombre_version(tag)), VERDE_AGUA_TEXTO)
+                (format!("Juega {}", nombre_version(tag)), VERDE_TEXTO)
             }
             (Some(tag), None) => (
                 format!(
-                    "Juega {}: la versión vieja. Descarga la de Majestic Edition.",
+                    "Juega {}. Descarga la de Majestic Edition.",
                     nombre_version(tag)
                 ),
-                0xff9f9a,
+                ROJO,
             ),
             (None, None) => ("Aún no hay una versión descargada.".to_string(), SUAVE),
         };
@@ -144,8 +143,8 @@ impl Launcher {
         if instalando.is_none() {
             if let Some(release) = nueva.clone() {
                 acciones = acciones.child(
-                    boton("version-actualizar", PRINCIPAL, Tam::Chico)
-                        .child(icono("descargar", 15., c(PRINCIPAL.letra)))
+                    boton("version-actualizar", Tono::Principal, Tam::Chico)
+                        .child(icono("descargar", 15., c(Tono::Principal.letra())))
                         .child(format!("Actualizar a {}", nombre_version(&release.tag)))
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                             this.install_update();
@@ -154,8 +153,8 @@ impl Launcher {
                 );
             }
             acciones = acciones.child(
-                boton("version-buscar", NOCHE, Tam::Chico)
-                    .child(icono("recargar", 15., c(NOCHE.letra)))
+                boton("version-buscar", Tono::Secundario, Tam::Chico)
+                    .child(icono("recargar", 15., c(Tono::Secundario.letra())))
                     .child("Buscar actualizaciones")
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.update_error = None;
@@ -189,7 +188,7 @@ impl Launcher {
             });
         if let Some(fallo) = fallo {
             panel = panel.child(
-                texto(13., FontWeight::BOLD, c(0xff9f9a))
+                texto(13., FontWeight::BOLD, c(ROJO))
                     .line_height(px(19.))
                     .child(fallo),
             );
@@ -224,28 +223,34 @@ impl Launcher {
                         .child(nombre_version(tag)),
                     );
                 if en_uso {
-                    fila = fila.child(sello("En uso", VERDE_AGUA_TEXTO));
+                    fila = fila.child(sello("En uso", VERDE_TEXTO));
                 } else if de_majestic {
                     let t = tag.clone();
                     fila = fila.child(
-                        boton(ElementId::named_usize("version-usar", i), NOCHE, Tam::Chico)
-                            .child("Usar")
-                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        boton(
+                            ElementId::named_usize("version-usar", i),
+                            Tono::Secundario,
+                            Tam::Chico,
+                        )
+                        .child("Usar")
+                        .on_click(cx.listener(
+                            move |this, _: &ClickEvent, _, cx| {
                                 this.majestic_usar_version(t.clone());
                                 cx.notify();
-                            })),
+                            },
+                        )),
                     );
                 }
                 if self.removing.contains(tag) {
-                    fila = fila.child(sello("Borrando…", ORO_CLARO));
+                    fila = fila.child(sello("Borrando…", AMBAR));
                 } else if !en_uso {
                     let t = tag.clone();
                     let b = boton(
                         ElementId::named_usize("version-borrar", i),
-                        PELIGRO,
+                        Tono::Peligro,
                         Tam::Chico,
                     )
-                    .child(icono("papelera", 14., c(PELIGRO.letra)))
+                    .child(icono("papelera", 14., c(Tono::Peligro.letra())))
                     .child("Borrar");
                     fila = fila.child(if borrable {
                         b.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
@@ -274,19 +279,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn las_versiones_de_majestic_son_las_nightly_desde_el_1_de_diciembre() {
-        assert!(es_majestic("nightly-2026-12-01-ec8942f"));
+    fn las_versiones_de_majestic_son_las_nightly_desde_el_19_de_diciembre() {
+        assert!(es_majestic("nightly-2026-12-19-ec8942f"));
         assert!(es_majestic("nightly-2027-01-15-0c02067"));
-        assert!(!es_majestic("nightly-2026-11-22-f1bb66f"));
+        assert!(!es_majestic("nightly-2026-12-03-f53b59b"));
         assert!(!es_majestic("v0.2.81"));
         assert_eq!(
-            nombre_version("nightly-2026-12-01-ec8942f"),
-            "Majestic Edition · 1 dic · ec8942f"
+            nombre_version("nightly-2026-12-19-ec8942f"),
+            "Majestic Edition · 19 dic · ec8942f"
         );
         assert_eq!(
             nombre_version("nightly-2026-11-22-f1bb66f"),
-            "Majestic (vieja) · 22 nov · f1bb66f"
+            "Versión vieja · 22 nov · f1bb66f"
         );
-        assert_eq!(nombre_version("v0.2.81"), "Majestic (vieja) · v0.2.81");
+        assert_eq!(nombre_version("v0.2.81"), "Versión vieja · v0.2.81");
     }
 }

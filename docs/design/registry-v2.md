@@ -71,7 +71,7 @@ and show the kind's list as filters.
 
 ## Submitting and editing
 
-- The form (playmajestic.dev/mods/submit) offers every kind, requires description, 1 to 3 categories and an icon (an
+- The form (github.com/Gato007-t/launch/mods/submit) offers every kind, requires description, 1 to 3 categories and an icon (an
   upload: the service writes `icons/<id>.png` on the submission branch), and takes up to 8 screenshot uploads
   (`screenshots/<id>/<n>.<ext>`). The service checks sizes, types and dimensions before anything reaches GitHub; the
   registry's CI checks them again.

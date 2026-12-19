@@ -25,8 +25,8 @@ impl Launcher {
             .items_center()
             .gap(px(12.))
             .child(
-                boton("hmod-anadir", PRINCIPAL, Tam::Chico)
-                    .child(icono("mas", 15., c(PRINCIPAL.letra)))
+                boton("hmod-anadir", Tono::Principal, Tam::Chico)
+                    .child(icono("mas", 15., c(Tono::Principal.letra())))
                     .child("Añadir mod (.hmod)")
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.majestic_anadir_mod(cx);
@@ -35,8 +35,8 @@ impl Launcher {
             )
             .child({
                 let abrir_carpeta = carpeta.clone();
-                boton("hmod-carpeta", NOCHE, Tam::Chico)
-                    .child(icono("carpeta", 15., c(NOCHE.letra)))
+                boton("hmod-carpeta", Tono::Secundario, Tam::Chico)
+                    .child(icono("carpeta", 15., c(Tono::Secundario.letra())))
                     .child("Abrir la carpeta")
                     .on_click(move |_, _, cx| {
                         let _ = std::fs::create_dir_all(&abrir_carpeta);
@@ -53,7 +53,7 @@ impl Launcher {
             );
 
         let mut pagina = div().flex().flex_col().gap(px(16.)).child(
-            marco()
+            tarjeta()
                 .p(px(22.))
                 .flex()
                 .flex_col()
@@ -63,8 +63,8 @@ impl Launcher {
         );
         if let Some(aviso) = self.majestic.aviso_hmod.clone() {
             let (color, t) = match aviso {
-                Ok(t) => (VERDE_AGUA_TEXTO, t),
-                Err(t) => (0xff9f9a, t),
+                Ok(t) => (VERDE_TEXTO, t),
+                Err(t) => (ROJO, t),
             };
             pagina = pagina.child(texto(13.5, FontWeight::BOLD, c(color)).child(t));
         }
@@ -83,7 +83,7 @@ impl Launcher {
             );
         }
 
-        let mut lista = marco().flex().flex_col();
+        let mut lista = tarjeta().flex().flex_col();
         for (i, fila) in filas.into_iter().enumerate() {
             lista = lista.child(self.majestic_fila_hmod(i, fila, cx));
         }
@@ -113,7 +113,7 @@ impl Launcher {
             .flex()
             .items_center()
             .justify_center()
-            .bg(c(0x0d121d))
+            .bg(c(PANEL))
             .border_1()
             .border_color(ca(0xffffff, 0.12))
             .child(match fila.icon.clone() {
@@ -131,13 +131,17 @@ impl Launcher {
         };
         let quitar = {
             let f = fila.clone();
-            boton(ElementId::named_usize("hmod-quitar", i), NOCHE, Tam::Chico)
-                .child(icono("papelera", 14., c(NOCHE.letra)))
-                .child("Quitar")
-                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    this.majestic_quitar_hmod(&f);
-                    cx.notify();
-                }))
+            boton(
+                ElementId::named_usize("hmod-quitar", i),
+                Tono::Secundario,
+                Tam::Chico,
+            )
+            .child(icono("papelera", 14., c(Tono::Secundario.letra())))
+            .child("Quitar")
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.majestic_quitar_hmod(&f);
+                cx.notify();
+            }))
         };
         div()
             .flex()
@@ -168,11 +172,9 @@ impl Launcher {
                                 format!("{} · {tipo}", fila.version)
                             }),
                     )
-                    .children(nota.map(|n| {
-                        texto(12.5, FontWeight::BOLD, c(0xff9f9a))
-                            .truncate()
-                            .child(n)
-                    })),
+                    .children(
+                        nota.map(|n| texto(12.5, FontWeight::BOLD, c(ROJO)).truncate().child(n)),
+                    ),
             )
             .child(interruptor_fila)
             .child(quitar)

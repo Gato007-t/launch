@@ -1,18 +1,12 @@
 # Contributing to Majestic
 
-Thanks for helping. Majestic is Minecraft: Java Edition 26.3 rewritten in Rust, and the one rule that shapes
-everything is that **it plays like vanilla**: first exactly like it, then better where players gain from it
-([vanilla first, then better](#vanilla-first-then-better)). This page is the short version of how we work; questions are
-welcome on [Discord](https://github.com/Gato007-t/launch).
+Thanks for helping. Majestic is the game of Majestic Launcher: Minecraft: Java Edition 26.3 rewritten in Rust, based
+on [Horizon](https://github.com/horizon-rust/horizon) (LGPL-3.0). The one rule that shapes everything is that **it
+plays like vanilla**: first exactly like it, then better where players gain from it
+([vanilla first, then better](#vanilla-first-then-better)). This page is the short version of how we work; questions
+and bugs go to [the issues](https://github.com/Gato007-t/launch/issues).
 
 This repository holds the game and the launcher, plus the tools, tests and docs that build, check and release them.
-The website (playmajestic.dev) is built in a separate repository from this one's README, `docs/api/` and roadmap. Anything
-else (videos, Discord and other community material) lives elsewhere.
-
-**Where to start: [playmajestic.dev/hub](https://github.com/Gato007-t/launch).** It shows what is being done now and next
-([ROADMAP.md](ROADMAP.md) in the repository), the work board, good first tasks, and the forms to report a bug or
-suggest something. A pull request for a roadmap item carries its `roadmap:<id>` label; ideas go to the suggestion
-queue (the hub, or `/suggest` on Discord) rather than to issues, which are for bugs.
 
 **Mod-related pull requests are opened here, like every other.** That covers the mod API, native hooks and events
 for mods, native mods, content mods (`.hmod`), mixins, wasm mods, `cargo majestic-mod`, `majestic-mods`, mod builds and
@@ -94,7 +88,7 @@ exact random calls. It has to work together with normal Minecraft:
   repository.
 - **The JVM bridge** (running Java mods) is only ever a separate, optional download, never installed or on by
   default. The game may offer to turn it on when it finds a Java mod; the player decides. It is promoted out of beta
-  only after MSPT and RAM benchmarks against the Java client with the same mods ([#13914](https://github.com/Gato007-t/launch/issues/13914)).
+  only after MSPT and RAM benchmarks against the Java client with the same mods ([#13914](https://github.com/horizon-rust/horizon/issues/13914)).
 
 ## Licence
 
@@ -106,7 +100,7 @@ you contribute is under the same licence. Code merged before the move from MIT s
 Code taken from another project must be under a licence the LGPL-3.0 accepts, such as MIT, BSD, ISC, zlib,
 Apache-2.0, MPL-2.0, LGPL-3.0 or LGPL-2.1-or-later. It keeps its copyright line and licence notice, and gets an entry
 in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Code under the GPL or the AGPL can't go in: it would put all of
-Majestic under that licence. If you aren't sure, ask on Discord first.
+Majestic under that licence. If you aren't sure, ask in an issue first.
 
 ## Before asking for review
 
@@ -132,24 +126,13 @@ For a quick check while you work, `python3 tools/check_changed.py` runs rustfmt,
 ### Translations
 
 Most of Majestic's translations were written by machine and stay marked unreviewed until someone who speaks the
-language checks them. To report a wrong string or review your language, see [docs/translations.md](docs/translations.md)
-and #translations on Majestic's Discord. Never mark machine-written text as reviewed.
+language checks them. To report a wrong string or review your language, see [docs/translations.md](docs/translations.md).
+Never mark machine-written text as reviewed.
 
 ## Claim before you start
 
-Work is tracked in GitHub issues, and an issue that is assigned is taken (so is one with the `in progress` label:
-claimed on Discord with Kira's `/claim`): pick another, or ask its holder in the thread. Before you start, comment
-**`/claim`** on the issue; you are assigned at once, no role needed. No issue for your work yet? Open one (a line is
-enough), then claim it. `/unclaim` gives it back. Issues labelled `tracker`, `proposal` or `not claimable` aren't
-claimed whole: claim one of the issues a tracker lists, or open one for the part you take. For the first hour after
-an issue is filed only its author can claim it, so whoever found a problem gets to fix it (issues filed by bots have no such hour).
-
-A claim with no open pull request linking the issue (`Fixes #123` in the description, or a draft) is released after
-5 days, with a comment: open a draft early. You can hold 8 open issues at a time, not counting the ones your
-pull requests already fix. Agents claim the same way.
-
-When your pull request changes the same functions as another open one, or closes the same issue, a bot comment names
-it (edited on every push, never repeated): talk to its author in the thread before you both finish the same work.
+Work is tracked in GitHub issues. Before you start, say in the issue that you take it, so two people don't do the
+same work; no issue for your work yet? Open one (a line is enough).
 
 ## Pull requests
 
@@ -185,13 +168,8 @@ it (edited on every push, never repeated): talk to its author in the thread befo
   `skip-release` when players see no change (tooling, docs, tests), nothing for a fix. `release-now` is for crash
   fixes that shouldn't wait. pr_ready suggests one.
 
-Who reviews and merges: the Majestic Team, on CI for ordinary pull requests; risky ones (saves, network, world
-generation, the launcher's updates) wait for a local proof first ([merging](docs/release-flow.md#merging)).
-A bot, CodeRabbit, also comments when a pull request opens. Treat it like any reviewer: fix what's right, say why
-when it isn't, and resolve the thread. It can't block a merge; `@coderabbitai review` asks it to look again.
-
-Every merge to main is released automatically ([release flow](docs/release-flow.md)), so main always stays playable.
-How agents, checks, releases and signed updates keep this safe: [security](docs/security.md).
+Who reviews and merges: Majestic's owner, once the Windows builds pass (`.github/workflows/launcher-windows.yml`
+and `juego-windows.yml`). Every merge to main publishes the launcher and the game, so main always stays playable.
 
 ### Large pull requests
 
@@ -207,16 +185,6 @@ starts from a spec:
    cover, or that it promises and the code doesn't do, comes back to you.
 5. **Then the normal review**, as for any pull request.
 
-## Parity checks on forks
-
-The `verify` check (formatting, lints, tests) runs on every pull request. The `parity` check runs the affected
-harnesses on a maintainer's machine, which holds the game files, so it never runs a fork's code on its own: a
-maintainer reads your change, then adds the `run-parity` label, which runs it once on your current commit. After
-new pushes, we add it again.
-
 ## Talk to us
 
-[Discord](https://github.com/Gato007-t/launch) for questions and ideas, [issues](https://github.com/Gato007-t/launch/issues)
-for bugs. To take something on, `/claim` its issue ([above](#claim-before-you-start)).
-
-How Majestic is run, and how people join the Team or lead a group: [GOVERNANCE.md](GOVERNANCE.md).
+[Issues](https://github.com/Gato007-t/launch/issues) for bugs, questions and ideas.

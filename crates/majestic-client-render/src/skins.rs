@@ -643,7 +643,8 @@ pub fn dynamic_nbt(profile: &majestic_core::nbt::Tag) -> Option<NameOrId> {
         let name = s.to_string_lossy();
         return valid_player_name(&name).then_some(NameOrId::Name(name));
     }
-    if matches!(profile.get("properties"), Some(majestic_core::nbt::Tag::List(l)) if !l.is_empty()) {
+    if matches!(profile.get("properties"), Some(majestic_core::nbt::Tag::List(l)) if !l.is_empty())
+    {
         return None;
     }
     match (nbt_text(profile.get("name")), profile_uuid_nbt(profile)) {
@@ -1747,7 +1748,8 @@ mod tests {
                 .unwrap();
             (out, rgba)
         };
-        let dir = std::env::temp_dir().join(format!("majestic-offline-skin-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("majestic-offline-skin-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("steve.png");
         for (h, model, slim) in [(64, "slim", true), (32, "classic", false), (64, "", false)] {

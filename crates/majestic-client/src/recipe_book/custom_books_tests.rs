@@ -243,7 +243,8 @@ fn a_book_id_is_a_namespaced_resource_id() {
 #[test]
 fn the_encoded_size_counts_as_nbt_writes_it() {
     let tag = Tag::compound([(POT, entry(Tag::Byte(1), Tag::Byte(0)))]);
-    let bytes = majestic_core::nbt::write_network(&tag, majestic_core::nbt::Limits::saved()).unwrap();
+    let bytes =
+        majestic_core::nbt::write_network(&tag, majestic_core::nbt::Limits::saved()).unwrap();
     // `write_network` adds the root's own type byte.
     let size = bytes.len() - 1;
     assert!(encoded_within(&tag, size));

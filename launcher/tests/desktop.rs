@@ -32,7 +32,8 @@ fn desktop_entry(home: &Path, wrapper: Option<&str>, args: &[&str]) {
 
 #[test]
 fn menu_registration_preserves_the_package_wrapper() {
-    let home = std::env::temp_dir().join(format!("majestic-desktop-wrapper-{}", std::process::id()));
+    let home =
+        std::env::temp_dir().join(format!("majestic-desktop-wrapper-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     let entry = home.join("data/applications/majestic-launcher.desktop");
 

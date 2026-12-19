@@ -216,7 +216,9 @@ fn pillar_type(kind: &str) -> Option<&'static str> {
         }
         "repurposed_structures:bottom_pillar_processor" => "majestic:bottom_pillar",
         "repurposed_structures:close_off_fluid_sources_processor"
-        | "moogs_structures:close_off_fluid_sources_processor" => "majestic:close_off_fluid_sources",
+        | "moogs_structures:close_off_fluid_sources_processor" => {
+            "majestic:close_off_fluid_sources"
+        }
         "repurposed_structures:close_off_air_sources_processor" => "majestic:close_off_air_sources",
         _ => return None,
     })

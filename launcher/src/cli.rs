@@ -1176,7 +1176,9 @@ pub fn run() -> Option<i32> {
     let cli = Cli::from_arg_matches(&definition.get_matches()).unwrap_or_else(|e| e.exit());
     let command = cli.command?;
     let result = match command {
-        Cmd::Mcp | Cmd::AgentConfig { .. } if no_ai => Err(majestic_platform::no_ai::REFUSAL.into()),
+        Cmd::Mcp | Cmd::AgentConfig { .. } if no_ai => {
+            Err(majestic_platform::no_ai::REFUSAL.into())
+        }
         Cmd::Mcp => crate::mcp::serve().map(|()| 0),
         command => {
             let result = execute(command, cli.json);
@@ -2120,28 +2122,30 @@ fn old_launcher_note() -> Option<String> {
 /// `data`: the same consent as Settings → Data collection.
 fn data(action: DataCmd, as_json: bool) -> Result<(), String> {
     use majestic_launcher::telemetry;
-    let review =
-        |item: &majestic_telemetry::Item, yes: bool, note: Option<String>| -> Result<bool, String> {
-            println!(
-                "{}",
-                serde_json::to_string_pretty(item).map_err(|e| e.to_string())?
-            );
-            if let Some(note) = note {
-                eprintln!("{note}");
-            }
-            if yes {
-                return Ok(true);
-            }
-            if !std::io::stdin().is_terminal() {
-                return Err("Add --yes to send it without asking.".into());
-            }
-            eprint!("Send this? [y/N] ");
-            let mut line = String::new();
-            std::io::stdin()
-                .read_line(&mut line)
-                .map_err(|e| e.to_string())?;
-            Ok(line.trim().eq_ignore_ascii_case("y"))
-        };
+    let review = |item: &majestic_telemetry::Item,
+                  yes: bool,
+                  note: Option<String>|
+     -> Result<bool, String> {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(item).map_err(|e| e.to_string())?
+        );
+        if let Some(note) = note {
+            eprintln!("{note}");
+        }
+        if yes {
+            return Ok(true);
+        }
+        if !std::io::stdin().is_terminal() {
+            return Err("Add --yes to send it without asking.".into());
+        }
+        eprint!("Send this? [y/N] ");
+        let mut line = String::new();
+        std::io::stdin()
+            .read_line(&mut line)
+            .map_err(|e| e.to_string())?;
+        Ok(line.trim().eq_ignore_ascii_case("y"))
+    };
     match action {
         DataCmd::Status => {
             let status = telemetry::status_json();
@@ -2160,7 +2164,9 @@ fn data(action: DataCmd, as_json: bool) -> Result<(), String> {
             println!("Waiting to be sent: {}", status["waiting"]);
             match majestic_telemetry::endpoint() {
                 Some(url) => println!("Server: {url}"),
-                None => println!("Server: turned off (MAJESTIC_TELEMETRY_URL=off), nothing is sent"),
+                None => {
+                    println!("Server: turned off (MAJESTIC_TELEMETRY_URL=off), nothing is sent")
+                }
             }
         }
         DataCmd::Allow { kinds } => {
@@ -2303,7 +2309,7 @@ fn servers(action: ServersCmd, as_json: bool) -> Result<(), String> {
 /// Installs the native mods of `found` (a GitHub link, resolved) into the game folder `home`: the
 /// warning and the exact source link first, and nothing downloaded without `trust`.
 fn mods(action: ModsCmd, as_json: bool) -> Result<(), String> {
-    use majestic_launcher::browser::{majestic, installed, java_instance, Kind, Query, SourceId};
+    use majestic_launcher::browser::{installed, java_instance, majestic, Kind, Query, SourceId};
     use majestic_launcher::modpacks;
     // What the browser installs goes into an instance's game folder; Java mods' checks are kept
     // in the default one, shared by all.
@@ -2464,7 +2470,10 @@ fn mods(action: ModsCmd, as_json: bool) -> Result<(), String> {
                     if unchecked {
                         println!("  majestic-launcher mods check {}", p.slug);
                     } else if datapack {
-                        println!("  majestic-launcher mods install {} --world <world>", p.slug);
+                        println!(
+                            "  majestic-launcher mods install {} --world <world>",
+                            p.slug
+                        );
                     } else if let Some(why) = support.reason() {
                         println!("  {why}");
                     }
@@ -3945,10 +3954,15 @@ mod tests {
             parse(&["search", "x", "--instance", "A"]),
             Some(ModsCmd::Search { instance: Some(i), .. }) if i == "A"
         ));
-        assert!(
-            Cli::try_parse_from(["majestic-launcher", "mods", "check", "x", "--instance", "A"])
-                .is_err()
-        );
+        assert!(Cli::try_parse_from([
+            "majestic-launcher",
+            "mods",
+            "check",
+            "x",
+            "--instance",
+            "A"
+        ])
+        .is_err());
     }
 
     #[test]

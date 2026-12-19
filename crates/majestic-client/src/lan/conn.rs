@@ -1769,8 +1769,9 @@ fn login_and_configure(
             }
         }
         crate::datapack_net::Step::Refuse(text) => {
-            let reason =
-                majestic_core::nbt::Tag::String(majestic_core::nbt::JavaString::from(text.as_str()));
+            let reason = majestic_core::nbt::Tag::String(majestic_core::nbt::JavaString::from(
+                text.as_str(),
+            ));
             let _ = send(c, cfg::Clientbound::Disconnect(cfg::Disconnect { reason }));
             lost(shared, &format!("{name} ({})", uuid_string(uuid)), &text);
             return Ok(None);

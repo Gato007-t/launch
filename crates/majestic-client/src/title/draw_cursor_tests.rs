@@ -4,11 +4,12 @@ use super::*;
 fn hovered_buttons_ask_for_the_hand_or_not_allowed() {
     use crate::widgets::Cursor;
     let mut f = Fixture::new();
-    let atlas =
-        crate::hud::HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
+    let atlas = crate::hud::HudAtlas::build(
+        &majestic_assets::resource_source::ResourceSource::directory(
             (Path::new("/nonexistent/majestic-test-assets")).to_owned(),
-        ))
-        .unwrap();
+        ),
+    )
+    .unwrap();
     let cursor_over = |title: &Title, label: Option<&str>| {
         let mouse = label.map_or((0.0, 0.0), |label| {
             let buttons = title.buttons(480.0, 262.0);

@@ -1,140 +1,44 @@
-//! Lo que Majestic Launcher trae dentro: imágenes del diseño, iconos de línea y sus letras
-//! (Figtree y Unbounded, con licencia SIL OFL 1.1: `assets/majestic/fuentes/OFL-*.txt`).
+//! Lo que Majestic Launcher trae dentro: el logo y el fondo, los iconos de línea y sus letras
+//! (Chakra Petch y Outfit, con licencia SIL OFL 1.1: `assets/majestic/fuentes/OFL-*.txt`).
 //! `blocks::Assets` sirve las rutas que empiezan por `majestic/`.
 
 /// Rutas y bytes de cada archivo.
 pub static ARCHIVOS: &[(&str, &[u8])] = &[
     (
-        "majestic/img/bloque-hierba.png",
-        include_bytes!("../../assets/majestic/img/bloque-hierba.png"),
+        "majestic/img/brillo.png",
+        include_bytes!("../../assets/majestic/img/brillo.png"),
     ),
     (
-        "majestic/img/cabeza-explorador.png",
-        include_bytes!("../../assets/majestic/img/cabeza-explorador.png"),
+        "majestic/img/fondo.webp",
+        include_bytes!("../../assets/majestic/img/fondo.webp"),
     ),
     (
-        "majestic/img/cabeza-guerrera.png",
-        include_bytes!("../../assets/majestic/img/cabeza-guerrera.png"),
+        "majestic/img/logo-completo.png",
+        include_bytes!("../../assets/majestic/img/logo-completo.png"),
     ),
     (
-        "majestic/img/cabeza-maga.png",
-        include_bytes!("../../assets/majestic/img/cabeza-maga.png"),
+        "majestic/img/logo-m.png",
+        include_bytes!("../../assets/majestic/img/logo-m.png"),
     ),
     (
-        "majestic/img/cabeza-nordico.png",
-        include_bytes!("../../assets/majestic/img/cabeza-nordico.png"),
-    ),
-    (
-        "majestic/img/cabeza-pirata.png",
-        include_bytes!("../../assets/majestic/img/cabeza-pirata.png"),
-    ),
-    (
-        "majestic/img/crate-deepsea.webp",
-        include_bytes!("../../assets/majestic/img/crate-deepsea.webp"),
-    ),
-    (
-        "majestic/img/crate-drakegoat.webp",
-        include_bytes!("../../assets/majestic/img/crate-drakegoat.webp"),
-    ),
-    (
-        "majestic/img/crate-driada.webp",
-        include_bytes!("../../assets/majestic/img/crate-driada.webp"),
-    ),
-    (
-        "majestic/img/crate-oni.webp",
-        include_bytes!("../../assets/majestic/img/crate-oni.webp"),
-    ),
-    (
-        "majestic/img/crate-spring.webp",
-        include_bytes!("../../assets/majestic/img/crate-spring.webp"),
-    ),
-    (
-        "majestic/img/fondo-borroso.webp",
-        include_bytes!("../../assets/majestic/img/fondo-borroso.webp"),
-    ),
-    (
-        "majestic/img/frente-explorador-grande.png",
-        include_bytes!("../../assets/majestic/img/frente-explorador-grande.png"),
-    ),
-    (
-        "majestic/img/frente-explorador.png",
-        include_bytes!("../../assets/majestic/img/frente-explorador.png"),
-    ),
-    (
-        "majestic/img/frente-guerrera-grande.png",
-        include_bytes!("../../assets/majestic/img/frente-guerrera-grande.png"),
-    ),
-    (
-        "majestic/img/frente-guerrera.png",
-        include_bytes!("../../assets/majestic/img/frente-guerrera.png"),
-    ),
-    (
-        "majestic/img/frente-maga-grande.png",
-        include_bytes!("../../assets/majestic/img/frente-maga-grande.png"),
-    ),
-    (
-        "majestic/img/frente-maga.png",
-        include_bytes!("../../assets/majestic/img/frente-maga.png"),
-    ),
-    (
-        "majestic/img/frente-nordico-grande.png",
-        include_bytes!("../../assets/majestic/img/frente-nordico-grande.png"),
-    ),
-    (
-        "majestic/img/frente-nordico.png",
-        include_bytes!("../../assets/majestic/img/frente-nordico.png"),
-    ),
-    (
-        "majestic/img/frente-pirata-grande.png",
-        include_bytes!("../../assets/majestic/img/frente-pirata-grande.png"),
-    ),
-    (
-        "majestic/img/frente-pirata.png",
-        include_bytes!("../../assets/majestic/img/frente-pirata.png"),
-    ),
-    (
-        "majestic/img/logo.webp",
-        include_bytes!("../../assets/majestic/img/logo.webp"),
+        "majestic/img/marca-texto.png",
+        include_bytes!("../../assets/majestic/img/marca-texto.png"),
     ),
     (
         "majestic/img/microsoft.png",
         include_bytes!("../../assets/majestic/img/microsoft.png"),
     ),
     (
-        "majestic/img/moneda.png",
-        include_bytes!("../../assets/majestic/img/moneda.png"),
-    ),
-    (
-        "majestic/img/navidad-recorte.webp",
-        include_bytes!("../../assets/majestic/img/navidad-recorte.webp"),
-    ),
-    (
-        "majestic/img/skin-explorador.png",
-        include_bytes!("../../assets/majestic/img/skin-explorador.png"),
-    ),
-    (
-        "majestic/img/skin-guerrera.png",
-        include_bytes!("../../assets/majestic/img/skin-guerrera.png"),
-    ),
-    (
-        "majestic/img/skin-maga.png",
-        include_bytes!("../../assets/majestic/img/skin-maga.png"),
-    ),
-    (
-        "majestic/img/skin-nordico.png",
-        include_bytes!("../../assets/majestic/img/skin-nordico.png"),
-    ),
-    (
-        "majestic/img/skin-pirata.png",
-        include_bytes!("../../assets/majestic/img/skin-pirata.png"),
-    ),
-    (
         "majestic/iconos/abajo.svg",
         include_bytes!("../../assets/majestic/iconos/abajo.svg"),
     ),
     (
-        "majestic/iconos/bolsa.svg",
-        include_bytes!("../../assets/majestic/iconos/bolsa.svg"),
+        "majestic/iconos/actualizar.svg",
+        include_bytes!("../../assets/majestic/iconos/actualizar.svg"),
+    ),
+    (
+        "majestic/iconos/barras.svg",
+        include_bytes!("../../assets/majestic/iconos/barras.svg"),
     ),
     (
         "majestic/iconos/buscar.svg",
@@ -145,12 +49,24 @@ pub static ARCHIVOS: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/majestic/iconos/calendario.svg"),
     ),
     (
+        "majestic/iconos/camiseta.svg",
+        include_bytes!("../../assets/majestic/iconos/camiseta.svg"),
+    ),
+    (
         "majestic/iconos/campana.svg",
         include_bytes!("../../assets/majestic/iconos/campana.svg"),
     ),
     (
+        "majestic/iconos/carpeta-abierta.svg",
+        include_bytes!("../../assets/majestic/iconos/carpeta-abierta.svg"),
+    ),
+    (
         "majestic/iconos/carpeta.svg",
         include_bytes!("../../assets/majestic/iconos/carpeta.svg"),
+    ),
+    (
+        "majestic/iconos/casa.svg",
+        include_bytes!("../../assets/majestic/iconos/casa.svg"),
     ),
     (
         "majestic/iconos/cerrar.svg",
@@ -165,6 +81,10 @@ pub static ARCHIVOS: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/majestic/iconos/check.svg"),
     ),
     (
+        "majestic/iconos/chevron.svg",
+        include_bytes!("../../assets/majestic/iconos/chevron.svg"),
+    ),
+    (
         "majestic/iconos/circulo.svg",
         include_bytes!("../../assets/majestic/iconos/circulo.svg"),
     ),
@@ -177,6 +97,10 @@ pub static ARCHIVOS: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/majestic/iconos/cuadrado.svg"),
     ),
     (
+        "majestic/iconos/cubo.svg",
+        include_bytes!("../../assets/majestic/iconos/cubo.svg"),
+    ),
+    (
         "majestic/iconos/descargar.svg",
         include_bytes!("../../assets/majestic/iconos/descargar.svg"),
     ),
@@ -185,16 +109,12 @@ pub static ARCHIVOS: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/majestic/iconos/engranaje.svg"),
     ),
     (
-        "majestic/iconos/engrane-rust.svg",
-        include_bytes!("../../assets/majestic/iconos/engrane-rust.svg"),
-    ),
-    (
         "majestic/iconos/enlace.svg",
         include_bytes!("../../assets/majestic/iconos/enlace.svg"),
     ),
     (
-        "majestic/iconos/escudo.svg",
-        include_bytes!("../../assets/majestic/iconos/escudo.svg"),
+        "majestic/iconos/estrella.svg",
+        include_bytes!("../../assets/majestic/iconos/estrella.svg"),
     ),
     (
         "majestic/iconos/externo.svg",
@@ -207,10 +127,6 @@ pub static ARCHIVOS: &[(&str, &[u8])] = &[
     (
         "majestic/iconos/flecha.svg",
         include_bytes!("../../assets/majestic/iconos/flecha.svg"),
-    ),
-    (
-        "majestic/iconos/fuego.svg",
-        include_bytes!("../../assets/majestic/iconos/fuego.svg"),
     ),
     (
         "majestic/iconos/girar.svg",
@@ -227,10 +143,6 @@ pub static ARCHIVOS: &[(&str, &[u8])] = &[
     (
         "majestic/iconos/jugar.svg",
         include_bytes!("../../assets/majestic/iconos/jugar.svg"),
-    ),
-    (
-        "majestic/iconos/luna.svg",
-        include_bytes!("../../assets/majestic/iconos/luna.svg"),
     ),
     (
         "majestic/iconos/mas.svg",
@@ -265,6 +177,10 @@ pub static ARCHIVOS: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/majestic/iconos/pausa.svg"),
     ),
     (
+        "majestic/iconos/pieza.svg",
+        include_bytes!("../../assets/majestic/iconos/pieza.svg"),
+    ),
+    (
         "majestic/iconos/rayo.svg",
         include_bytes!("../../assets/majestic/iconos/rayo.svg"),
     ),
@@ -273,16 +189,8 @@ pub static ARCHIVOS: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/majestic/iconos/recargar.svg"),
     ),
     (
-        "majestic/iconos/regalo.svg",
-        include_bytes!("../../assets/majestic/iconos/regalo.svg"),
-    ),
-    (
-        "majestic/iconos/rombo-hueco.svg",
-        include_bytes!("../../assets/majestic/iconos/rombo-hueco.svg"),
-    ),
-    (
-        "majestic/iconos/rombo.svg",
-        include_bytes!("../../assets/majestic/iconos/rombo.svg"),
+        "majestic/iconos/reloj.svg",
+        include_bytes!("../../assets/majestic/iconos/reloj.svg"),
     ),
     (
         "majestic/iconos/sin-red.svg",
@@ -293,6 +201,10 @@ pub static ARCHIVOS: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/majestic/iconos/subir.svg"),
     ),
     (
+        "majestic/iconos/terminal.svg",
+        include_bytes!("../../assets/majestic/iconos/terminal.svg"),
+    ),
+    (
         "majestic/iconos/usuario.svg",
         include_bytes!("../../assets/majestic/iconos/usuario.svg"),
     ),
@@ -300,15 +212,14 @@ pub static ARCHIVOS: &[(&str, &[u8])] = &[
 
 /// Las letras, para `cx.text_system().add_fonts`.
 pub static FUENTES: &[&[u8]] = &[
-    include_bytes!("../../assets/majestic/fuentes/figtree-400.ttf"),
-    include_bytes!("../../assets/majestic/fuentes/figtree-500.ttf"),
-    include_bytes!("../../assets/majestic/fuentes/figtree-600.ttf"),
-    include_bytes!("../../assets/majestic/fuentes/figtree-700.ttf"),
-    include_bytes!("../../assets/majestic/fuentes/figtree-800.ttf"),
-    include_bytes!("../../assets/majestic/fuentes/figtree-900.ttf"),
-    include_bytes!("../../assets/majestic/fuentes/unbounded-600.ttf"),
-    include_bytes!("../../assets/majestic/fuentes/unbounded-700.ttf"),
-    include_bytes!("../../assets/majestic/fuentes/unbounded-800.ttf"),
+    include_bytes!("../../assets/majestic/fuentes/chakra-500.ttf"),
+    include_bytes!("../../assets/majestic/fuentes/chakra-600.ttf"),
+    include_bytes!("../../assets/majestic/fuentes/chakra-700.ttf"),
+    include_bytes!("../../assets/majestic/fuentes/outfit-400.ttf"),
+    include_bytes!("../../assets/majestic/fuentes/outfit-500.ttf"),
+    include_bytes!("../../assets/majestic/fuentes/outfit-600.ttf"),
+    include_bytes!("../../assets/majestic/fuentes/outfit-700.ttf"),
+    include_bytes!("../../assets/majestic/fuentes/outfit-800.ttf"),
 ];
 
 pub fn cargar(ruta: &str) -> Option<&'static [u8]> {
@@ -316,4 +227,35 @@ pub fn cargar(ruta: &str) -> Option<&'static [u8]> {
         .iter()
         .find(|(r, _)| *r == ruta)
         .map(|(_, bytes)| *bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Cada icono y cada imagen que nombra una pantalla tiene que venir dentro del launcher: si no,
+    /// GPUI dibuja un hueco sin decir nada.
+    #[test]
+    fn cada_icono_que_se_usa_esta_dentro() {
+        let carpeta = concat!(env!("CARGO_MANIFEST_DIR"), "/src/majestic");
+        for entrada in std::fs::read_dir(carpeta).unwrap() {
+            let ruta = entrada.unwrap().path();
+            let codigo = std::fs::read_to_string(&ruta).unwrap();
+            for (llamada, carpeta, ext) in [
+                ("icono(\"", "iconos", ".svg"),
+                ("hueco_icono(\"", "iconos", ".svg"),
+                ("imagen(\"", "img", ""),
+            ] {
+                for trozo in codigo.split(llamada).skip(1) {
+                    let nombre = trozo.split('"').next().unwrap();
+                    let archivo = format!("majestic/{carpeta}/{nombre}{ext}");
+                    assert!(
+                        cargar(&archivo).is_some(),
+                        "{} pide {archivo}, que no está en ARCHIVOS",
+                        ruta.display()
+                    );
+                }
+            }
+        }
+    }
 }

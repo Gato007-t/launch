@@ -96,8 +96,8 @@ fn identifier(value: &Value) -> io::Result<String> {
     let name = value
         .as_str()
         .ok_or_else(|| invalid("expected particle identifier"))?;
-    let canonical =
-        majestic_core::identifier::Identifier::parse(name).map_err(|e| invalid(format!("{e:?}")))?;
+    let canonical = majestic_core::identifier::Identifier::parse(name)
+        .map_err(|e| invalid(format!("{e:?}")))?;
     if canonical.to_string() != name {
         return Err(invalid("noncanonical particle identifier"));
     }

@@ -1176,9 +1176,11 @@ mod button_label_tests {
     use super::*;
 
     fn atlas() -> HudAtlas {
-        HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-            (std::path::Path::new("/nonexistent/majestic-test-assets")).to_owned(),
-        ))
+        HudAtlas::build(
+            &majestic_assets::resource_source::ResourceSource::directory(
+                (std::path::Path::new("/nonexistent/majestic-test-assets")).to_owned(),
+            ),
+        )
         .unwrap()
     }
     /// A label made of `n` copies of one letter.
@@ -1406,9 +1408,11 @@ mod scissor_tests {
     use super::*;
 
     fn atlas() -> HudAtlas {
-        HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-            std::path::PathBuf::from("/nonexistent/majestic-test-assets"),
-        ))
+        HudAtlas::build(
+            &majestic_assets::resource_source::ResourceSource::directory(std::path::PathBuf::from(
+                "/nonexistent/majestic-test-assets",
+            )),
+        )
         .unwrap()
     }
 
@@ -1538,9 +1542,11 @@ mod max_length_tests {
     use super::*;
 
     fn atlas() -> HudAtlas {
-        HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-            "/nonexistent/majestic-test-assets".into(),
-        ))
+        HudAtlas::build(
+            &majestic_assets::resource_source::ResourceSource::directory(
+                "/nonexistent/majestic-test-assets".into(),
+            ),
+        )
         .unwrap()
     }
 

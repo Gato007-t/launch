@@ -332,5 +332,5 @@ ssh ludovic@playmajestic 'bash ~/majestic-install/checks-runners.sh status'
 `tools/ci/runner_watch.py`. When a job has waited over 2 hours for a self-hosted runner, in a pool where no job is
 running at all (offline, not just busy), it opens one issue, "CI: self-hosted runners are not taking jobs", listing
 each pool, what stops and what to do, and keeps its text current; it closes the issue once nothing waits. It needs
-only the workflow token (`actions: read`, `issues: write`). What the Team and the council do meanwhile:
-[operations.md](operations.md#self-hosted-runners-are-offline).
+only the workflow token (`actions: read`, `issues: write`). This is Horizon's setup: Majestic builds on GitHub's
+Windows runners only.

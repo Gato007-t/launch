@@ -1,206 +1,201 @@
-//! Inicio: el paisaje de Navidad entero (detrás, con su nieve), el nombre del servidor y sus
-//! datos de verdad, y las novedades. Sin cosas de la tienda.
+//! Inicio: el logo de Majestic en grande con su resplandor, JUGAR, lo que juegas ahora y los
+//! accesos a lo que más se usa (shaders, mods y skins).
 use super::*;
 
-const NOVEDADES: [(&str, u32, &str, &str); 3] = [
+/// Los accesos de abajo: icono, nombre, detalle, a qué pantalla llevan y qué pestaña de Mods.
+const ACCESOS: [(&str, &str, &str, Pagina, usize); 3] = [
     (
-        "luna",
-        0xff8f8a,
-        "Luna de Sangre",
-        "Cada 30 noches, si hay 4 jugadores conectados: élites y campeones.",
+        "rayo",
+        "Shaders",
+        "Photon, Complementary, BSL y más, probados en Majestic.",
+        Pagina::Mods,
+        1,
     ),
     (
-        "fuego",
-        0xffb066,
-        "El Eclipse de Ascuas",
-        "El Umbral se abre y con él, por fin, el Nether.",
+        "pieza",
+        "Mods de Majestic",
+        "Añade, enciende o quita los mods de tu instalación.",
+        Pagina::Mods,
+        0,
     ),
     (
-        "escudo",
-        0x8fc3ff,
-        "Clanes",
-        "Guerras, alianzas y el banco del clan.",
+        "camiseta",
+        "Skins",
+        "Sube tu skin y póntela en tu cuenta de Minecraft.",
+        Pagina::Skins,
+        0,
     ),
 ];
 
 impl Launcher {
-    pub(super) fn majestic_inicio(&mut self, cx: &mut Context<Self>) -> Div {
-        let servidor = self.majestic.servidor.dato.clone();
-        let sin_red = self.majestic.servidor.error.is_some() && servidor.is_none();
-        let (jugadores, maximo) = match &servidor {
-            Some(s) => (
-                s.en_linea.map_or("—".to_string(), |n| n.to_string()),
-                s.maximo.map_or("—".to_string(), |n| n.to_string()),
-            ),
-            None => ("—".to_string(), "—".to_string()),
-        };
-        let dato = |valor: String, nombre: &str, punto_verde: bool| {
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(6.))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(10.))
-                        .when(punto_verde, |d| d.child(punto(VERDE_AGUA)))
-                        .child(titular(22., c(0xffffff)).child(valor)),
-                )
-                .child(
-                    texto(11., FontWeight::EXTRA_BOLD, c(SUAVE))
-                        .child(espaciado(&nombre.to_uppercase())),
-                )
-        };
+    pub(super) fn majestic_inicio(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let (version, estado) = self.majestic_version_actual();
+        let jugar = self.majestic_boton_jugar("inicio-jugar", 60., cx);
+        let debajo = self.majestic_debajo_jugar(cx);
+        let cuenta = self.majestic_cuenta();
+        let instalacion = self
+            .selected_instance()
+            .map(|i| i.name.clone())
+            .unwrap_or_else(|| "Majestic".into());
+        let jugado = self.selected_instance().map(|i| i.played);
+
         let heroe = div()
+            .relative()
             .flex()
             .flex_col()
-            .gap(px(18.))
-            .max_w(px(600.))
+            .gap(px(22.))
+            .child(
+                div()
+                    .relative()
+                    .w(px(364.))
+                    .h(px(150.))
+                    .child(
+                        imagen("brillo.png")
+                            .absolute()
+                            .top(px(-100.))
+                            .left(px(-50.))
+                            .w(px(464.))
+                            .h(px(350.))
+                            .opacity(0.55),
+                    )
+                    .child(
+                        imagen("logo-completo.png")
+                            .absolute()
+                            .top_0()
+                            .left_0()
+                            .w(px(364.))
+                            .h(px(150.)),
+                    ),
+            )
+            .child(
+                texto(17., FontWeight::NORMAL, c(SUAVE))
+                    .max_w(px(500.))
+                    .line_height(px(26.))
+                    .child(
+                        "Minecraft: Java Edition 26.3 reescrito en Rust. Tus mundos, tus \
+                         shaders y tus mods, en un launcher a tu medida.",
+                    ),
+            )
             .child(
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(10.))
-                    .child(rombo(7., c(ORO)))
-                    .child(
-                        texto(11.5, FontWeight::EXTRA_BOLD, c(ORO))
-                            .child(espaciado("SERVIDOR OFICIAL · TEMPORADA DE NAVIDAD")),
-                    ),
-            )
-            .child(
-                div()
-                    .font_family(UNBOUNDED)
-                    .font_weight(FontWeight::EXTRA_BOLD)
-                    .text_size(px(68.))
-                    .line_height(px(66.))
-                    .text_color(c(0xffffff))
-                    .child(div().child("Tierras"))
-                    .child(div().child("Fantásticas")),
-            )
-            .child(
-                texto(17., FontWeight::NORMAL, c(0xd5dbe5))
-                    .max_w(px(470.))
-                    .line_height(px(26.))
-                    .child(if sin_red {
-                        "Estás sin conexión: puedes jugar en tus mundos de un jugador mientras vuelve internet."
-                    } else {
-                        "Jefes de incursión, clanes, eventos de temporada y el casino. Tu reino te espera."
-                    }),
-            )
-            .child(
-                div()
-                    .mt(px(14.))
-                    .flex()
-                    .items_stretch()
-                    .child(div().pr(px(28.)).child(dato(jugadores, "Jugadores en línea", true)))
-                    .child(
-                        div()
-                            .px(px(28.))
-                            .border_l_1()
-                            .border_color(ca(0xffffff, 0.16))
-                            .child(dato(maximo, "Plazas", false)),
-                    )
-                    .child(
-                        div()
-                            .pl(px(28.))
-                            .border_l_1()
-                            .border_color(ca(0xffffff, 0.16))
-                            .child(dato("26.3".into(), "Versión", false)),
-                    ),
-            );
-        let mut novedades = marco()
-            .w(px(372.))
-            .flex_none()
-            .px(px(22.))
-            .pt(px(22.))
-            .pb(px(12.))
-            .flex()
-            .flex_col()
-            .gap(px(6.))
-            .child(titulo("Novedades").mb(px(6.)));
-        for (i, (icono_nombre, color, nombre, detalle)) in NOVEDADES.into_iter().enumerate() {
-            if i > 0 {
-                novedades = novedades.child(div().h(px(1.)).bg(ca(0xffffff, 0.07)));
-            }
-            novedades = novedades.child(
-                div()
-                    .id(ElementId::named_usize("novedad", i))
-                    .flex()
                     .gap(px(14.))
-                    .mx(px(-10.))
-                    .px(px(10.))
-                    .py(px(12.))
+                    .child(div().w(px(300.)).child(jugar))
+                    .child(
+                        boton("inicio-instalaciones", Tono::Secundario, Tam::Grande)
+                            .h(px(60.))
+                            .rounded(px(14.))
+                            .child(icono("cubo", 18., c(TINTA)))
+                            .child("Instalaciones")
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.majestic_ir(Pagina::Instalaciones);
+                                cx.notify();
+                            })),
+                    ),
+            )
+            .children(debajo.map(|d| div().pl(px(4.)).child(d)));
+
+        // Lo que juegas: versión, instalación y cuenta.
+        let dato = |etiqueta_texto: &str, valor: String, detalle: String| {
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .gap(px(6.))
+                .child(etiqueta(etiqueta_texto))
+                .child(titular(18., c(TINTA)).truncate().child(valor))
+                .child(
+                    texto(13., FontWeight::NORMAL, c(TENUE))
+                        .truncate()
+                        .child(detalle),
+                )
+        };
+        let horas = jugado
+            .filter(|d| !d.is_zero())
+            .map(|d| {
+                let h = d.as_secs() / 3600;
+                if h == 0 {
+                    format!("{} min jugados", d.as_secs() / 60)
+                } else {
+                    format!("{h} h jugadas")
+                }
+            })
+            .unwrap_or_else(|| "aún sin jugar".into());
+        let datos = tarjeta()
+            .flex()
+            .items_center()
+            .gap(px(24.))
+            .px(px(24.))
+            .py(px(20.))
+            .child(dato("Versión", version, estado))
+            .child(separador(44.))
+            .child(dato("Instalación", instalacion, horas))
+            .child(separador(44.))
+            .child(dato(
+                "Cuenta",
+                cuenta
+                    .as_ref()
+                    .map(|(n, _)| n.clone())
+                    .unwrap_or_else(|| "Sin cuenta".into()),
+                if cuenta.is_some() {
+                    "Microsoft".into()
+                } else {
+                    "juegas sin conexión".into()
+                },
+            ));
+
+        let mut accesos = div().flex().gap(px(16.));
+        for (i, (icono_nombre, nombre, detalle, pagina, pestana)) in ACCESOS.into_iter().enumerate()
+        {
+            accesos = accesos.child(
+                tarjeta()
+                    .id(ElementId::named_usize("inicio-acceso", i))
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap(px(14.))
+                    .p(px(20.))
                     .cursor_pointer()
-                    .hover(|s| s.bg(ca(0xffffff, 0.04)))
+                    .hover(|s| s.border_color(ca(VIOLETA, 0.45)).bg(degradado_suave(0.12)))
                     .child(
                         div()
                             .flex()
-                            .flex_none()
                             .items_center()
-                            .justify_center()
-                            .size(px(40.))
-                            .bg(ca(color, 0.08))
-                            .border_1()
-                            .border_color(ca(color, 0.35))
-                            .child(icono(icono_nombre, 19., c(color))),
+                            .justify_between()
+                            .child(hueco_icono(icono_nombre, 42., VIOLETA))
+                            .child(icono("flecha", 16., c(TENUE))),
                     )
                     .child(
                         div()
-                            .flex_1()
-                            .min_w_0()
                             .flex()
                             .flex_col()
-                            .gap(px(4.))
-                            .child(texto(15., FontWeight::EXTRA_BOLD, c(TINTA)).child(nombre))
+                            .gap(px(5.))
+                            .child(titular(17., c(TINTA)).child(nombre))
                             .child(
                                 texto(13., FontWeight::NORMAL, c(SUAVE))
                                     .line_height(px(19.))
                                     .child(detalle),
                             ),
                     )
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.majestic_ir(Pagina::Servidor);
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        if pagina == Pagina::Mods {
+                            this.majestic.mods_tipo = pestana;
+                        }
+                        this.majestic_ir(pagina);
                         cx.notify();
                     })),
             );
         }
-        div()
-            .relative()
-            .size_full()
-            // El velo: oscuro a la izquierda (donde va el texto) y abajo (donde va la barra).
-            .child(
-                div()
-                    .absolute()
-                    .top(px(-ALTO_NAV))
-                    .bottom(px(-ALTO_DOCK))
-                    .left_0()
-                    .w(relative(0.72))
-                    .bg(horizontal(ca(0x04070e, 0.94), ca(0x04070e, 0.))),
-            )
-            .child(
-                div()
-                    .absolute()
-                    .left_0()
-                    .right_0()
-                    .bottom(px(-ALTO_DOCK))
-                    .h(relative(0.55))
-                    .bg(vertical(ca(0x04070e, 0.), ca(0x04070e, 0.92))),
-            )
-            .child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .bottom_0()
-                    .left(px(64.))
-                    .right(px(64.))
-                    .pb(px(46.))
-                    .flex()
-                    .items_end()
-                    .justify_between()
-                    .gap(px(48.))
-                    .child(heroe)
-                    .child(novedades),
-            )
+
+        cuerpo("pantalla-inicio")
+            .pt(px(16.))
+            .gap(px(22.))
+            .child(heroe)
+            .child(div().flex_1().min_h(px(8.)))
+            .child(datos)
+            .child(accesos)
     }
 }

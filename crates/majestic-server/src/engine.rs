@@ -333,7 +333,8 @@ mod tests {
     #[test]
     #[ignore = "daily"]
     fn a_request_with_a_line_break_is_refused_unsent() {
-        let dir = std::env::temp_dir().join(format!("majestic-control-line-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("majestic-control-line-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join(".majestic")).unwrap();
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -722,7 +723,8 @@ mod tests {
         let program = install.join("majestic-client.exe");
         std::fs::write(&program, "game").unwrap();
         let resources = root.join("data/server-runtime/game-files/majestic-client/26.3");
-        let command = majestic_server_launch::command(&program, &resources, &server, false).unwrap();
+        let command =
+            majestic_server_launch::command(&program, &resources, &server, false).unwrap();
         // An update switches `current` to a release nobody prepared: the start prepares it.
         let claims = lease(&program, &command, &server).unwrap();
         assert!(!claims.is_empty(), "the units the game leases are held");

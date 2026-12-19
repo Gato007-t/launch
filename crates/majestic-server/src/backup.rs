@@ -649,7 +649,8 @@ mod tests {
     }
     #[test]
     fn prune_keeps_backups_labelled_by_hand_whatever_their_label() {
-        let dir = std::env::temp_dir().join(format!("majestic-server-prune-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("majestic-server-prune-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join(DIR)).unwrap();
         let t = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);

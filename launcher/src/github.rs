@@ -20,9 +20,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 pub(crate) const API: &str = "https://api.github.com";
-/// Kira's read-only mirror of Majestic's release reads. `MAJESTIC_GITHUB_MIRROR` replaces it (an
-/// empty value turns it off).
-pub const MIRROR: &str = "https://mcp.playmajestic.dev/github/public";
+/// The read-only mirror of the release reads Horizon ran (Kira). Majestic has none, so it is off;
+/// `MAJESTIC_GITHUB_MIRROR` names one (an empty value keeps it off).
+pub const MIRROR: &str = "";
 
 /// How long a saved answer is used without asking again: the launcher looks for releases every
 /// [`backend::CHECK_EVERY`], so a few minutes late at worst.
@@ -162,8 +162,14 @@ fn mirror_url_with(url: &str, base: &str) -> Option<String> {
 }
 
 fn mirror_base() -> String {
-    std::env::var("MAJESTIC_GITHUB_MIRROR").unwrap_or_else(|_| MIRROR.to_owned())
+    std::env::var("MAJESTIC_GITHUB_MIRROR").unwrap_or_else(|_| {
+        // The tests check how a named mirror is used: a host that never resolves.
+        if cfg!(test) { TEST_MIRROR } else { MIRROR }.to_owned()
+    })
 }
+
+/// The mirror the tests name (`.invalid`: nothing ever answers there).
+const TEST_MIRROR: &str = "https://mirror.majestic.invalid/github/public";
 
 /// GitHub itself, with the saved ETag when there is one.
 fn github(url: &str, etag: Option<&str>) -> Answer {

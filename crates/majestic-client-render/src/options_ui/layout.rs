@@ -144,7 +144,10 @@ impl OptionsUi {
                     // Vanilla's Telemetry Data and Credits slots: Majestic's
                     // settings and its mods, as a mod adds its button here.
                     // Credits & Attribution (WinScreen's credits) follows them.
-                    ("majestic.pages.open.majestic_settings", Some(Page::Majestic)),
+                    (
+                        "majestic.pages.open.majestic_settings",
+                        Some(Page::Majestic),
+                    ),
                     ("majestic.pages.open.mods", Some(Page::Mods)),
                     ("options.credits_and_attribution", Some(Page::Credits)),
                 ];

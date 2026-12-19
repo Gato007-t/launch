@@ -396,7 +396,8 @@ mod tests {
     #[test]
     #[ignore = "daily"]
     fn sign_in_with_a_link() {
-        let dir = std::env::temp_dir().join(format!("majestic-server-panel-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("majestic-server-panel-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let shared = Shared::new(&dir);
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();

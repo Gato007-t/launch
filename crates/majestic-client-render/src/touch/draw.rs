@@ -1,7 +1,7 @@
 // Adapted from Starling (https://github.com/starling-client/starling, `android` branch at
 // 150a414b09a1, `crates/majestic-client-render/src/touch.rs`), written by Vasysik and the
-// Starling contributors. Copyright (c) 2026 Ludovic Marie and the Majestic contributors, under the
-// same MIT license as Majestic (LICENSE at the repository root).
+// Starling contributors. Copyright (c) 2026 Ludovic Marie and the Horizon contributors, under the
+// same MIT license as Horizon (LICENSE at the repository root).
 
 //! Drawing the touch controls on the HUD, in GUI pixels. Buttons use the
 //! resource pack's own button sprite (`widget/button`, highlighted while held)
@@ -279,9 +279,11 @@ mod tests {
     use super::*;
 
     fn atlas() -> HudAtlas {
-        HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-            std::path::PathBuf::from("/nonexistent/majestic-touch-draw"),
-        ))
+        HudAtlas::build(
+            &majestic_assets::resource_source::ResourceSource::directory(std::path::PathBuf::from(
+                "/nonexistent/majestic-touch-draw",
+            )),
+        )
         .unwrap()
     }
 

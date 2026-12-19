@@ -53,6 +53,4 @@ Every page has the same parts: **Overview** (what you can build), **Guide** (whe
 **Examples**, **Stability** (the level of each part, per [stability.md](stability.md)), **Changelog** and
 **Not there yet** (what is planned, so nobody builds on a guess).
 
-The website shows these pages at [playmajestic.dev/docs/api](https://github.com/Gato007-t/launch), built from this
-folder, and a summary for players and authors at [playmajestic.dev/docs/apis](https://github.com/Gato007-t/launch)
-(in the website's repository, Gato007-t/majestic-site).
+Majestic has no website yet: these pages are read here, in the repository.

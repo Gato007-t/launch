@@ -698,8 +698,10 @@ pub const PBR_NORMALS_BINDING: u32 = 12;
 pub const PBR_SPECULAR_BINDING: u32 = 13;
 
 /// The terrain's (`native_material.rs`), with its sprite sampler.
-pub const PBR_MAPS_TERRAIN: &str =
-    pbr_maps!("majestic_terrain_sprite_sampler", "majestic_terrain_sprites");
+pub const PBR_MAPS_TERRAIN: &str = pbr_maps!(
+    "majestic_terrain_sprite_sampler",
+    "majestic_terrain_sprites"
+);
 
 /// A traced post, compute or before-world pass's, against the scene: its `nearest_sampler` (at
 /// full size, the one mip level a hit reads, as the terrain's sampler there) and the scene's

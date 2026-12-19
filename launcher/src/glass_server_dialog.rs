@@ -1,4 +1,4 @@
-//! The Create a server dialog in the glass look (the mockup's `ServerModal`, majestic-site
+//! The Create a server dialog in the glass look (the mockup's `ServerModal`, horizon-site
 //! `components/launcher/server-modal.tsx`): one plate round at 28 over the dimmed page. On the
 //! left, what the server will be (a picture, its name and its rules); on the right, its name,
 //! world, game mode, difficulty, how many players, who may join and whether accounts are

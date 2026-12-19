@@ -32,7 +32,8 @@ pub fn main() -> majestic_client::Result<()> {
     let index = RecipeIndex::load(root, &PackOverlay::NONE);
     let mut book = Book::build(&recipes, &items);
     book.set_display_ids(&index);
-    let max = |s: &majestic_client::items::ItemStack| items.get(&s.item).map_or(64, |i| i.max_stack);
+    let max =
+        |s: &majestic_client::items::ItemStack| items.get(&s.item).map_or(64, |i| i.max_stack);
     let names = majestic_client::creative::Names::load(
         &majestic_assets::resource_source::ResourceSource::directory(root.to_path_buf()),
     );

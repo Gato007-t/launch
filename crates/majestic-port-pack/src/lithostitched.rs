@@ -456,7 +456,10 @@ mod tests {
         )
         .unwrap();
         assert_eq!(kind, "template_pool");
-        assert_eq!(file["majestic:add_to"], json!(["ctov:village/plains/house"]));
+        assert_eq!(
+            file["majestic:add_to"],
+            json!(["ctov:village/plains/house"])
+        );
         assert_eq!(file["elements"][0]["weight"], 2);
         assert_eq!(report.added_to["ctov:village/plains/house"], 1);
         assert!(modifier(&add("sawmill", json!("a:b")), &loaded, &mut report).is_none());

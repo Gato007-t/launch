@@ -71,13 +71,15 @@ pub fn main_with(
             let inputs: Vec<_> = code_manifests
                 .iter()
                 .zip(&declared)
-                .map(|(m, dependencies)| majestic_mod_package::dependencies::Mod {
-                    id: &m.id,
-                    version: &m.version,
-                    has_api: true,
-                    code: true,
-                    dependencies,
-                })
+                .map(
+                    |(m, dependencies)| majestic_mod_package::dependencies::Mod {
+                        id: &m.id,
+                        version: &m.version,
+                        has_api: true,
+                        code: true,
+                        dependencies,
+                    },
+                )
                 .collect();
             let code_ids: std::collections::HashSet<_> =
                 mods.iter().map(|entry| entry.fields().id).collect();

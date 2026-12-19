@@ -165,7 +165,8 @@ pub fn main() -> majestic_client::Result<()> {
                             Some(gear::MAIN)
                         }
                         "offhand" => {
-                            m.extra.set_slot_id(majestic_items::equipment::OFFHAND, item);
+                            m.extra
+                                .set_slot_id(majestic_items::equipment::OFFHAND, item);
                             Some(gear::OFF)
                         }
                         "head" => {

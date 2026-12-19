@@ -52,7 +52,11 @@ pub enum Message {
 /// each group is its own inner list.
 pub const FILTERS: [(&str, &str, &str); 6] = [
     ("majestic.pack.filter.realistic", "categories", "realistic"),
-    ("majestic.pack.filter.simplistic", "categories", "simplistic"),
+    (
+        "majestic.pack.filter.simplistic",
+        "categories",
+        "simplistic",
+    ),
     (
         "majestic.pack.filter.vanillaLike",
         "categories",

@@ -43,9 +43,11 @@ fn pack() -> Post {
              }\n    uint u = floatBitsToUint(c[p.x % 4]);\n\
              gl_FragColor = vec4(uvec4(u >> 24u, u >> 16u, u >> 8u, u) & 255u) / 255.0;\n}\n",
     );
-    let pack =
-        majestic_shaders::Pack::from_zip_bytes("original-snorm", zip.finish().unwrap().into_inner())
-            .unwrap();
+    let pack = majestic_shaders::Pack::from_zip_bytes(
+        "original-snorm",
+        zip.finish().unwrap().into_inner(),
+    )
+    .unwrap();
     let mut macros = majestic_shaders::Macros::standard();
     let (properties, _) = majestic_shaders::read_properties(&pack, &mut macros);
     let post = majestic_shaders::load_post(&pack, "", &properties, &macros, &Default::default());

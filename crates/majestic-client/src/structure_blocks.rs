@@ -9,7 +9,9 @@ use std::{
 };
 use {
     majestic_core::nbt::{Compound, JavaString, Tag},
-    majestic_world::{item_defaults::ItemDefaults, loot::LootData, worldgen::generator::ProtoChunk},
+    majestic_world::{
+        item_defaults::ItemDefaults, loot::LootData, worldgen::generator::ProtoChunk,
+    },
 };
 
 /// The `custom_data` key holding an exploration map's search until the game

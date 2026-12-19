@@ -1835,7 +1835,8 @@ fn shared_behaviour_document_matches_independent_loaders() {
 #[ignore = "daily"]
 fn independent_reloads_read_changed_behaviour_json_and_report_invalid_files() {
     let Some(base) = prepared() else { return };
-    let scratch = std::env::temp_dir().join(format!("majestic-json-reloads-{}", std::process::id()));
+    let scratch =
+        std::env::temp_dir().join(format!("majestic-json-reloads-{}", std::process::id()));
     let _ = fs::remove_dir_all(&scratch);
     fs::create_dir_all(&scratch).unwrap();
     // Keep the remaining resource tree intact without copying a huge prepared client.
@@ -2137,7 +2138,8 @@ fn content_root_carries_a_structure_mod() {
     let Some(base) = prepared() else {
         return;
     };
-    let scratch = std::env::temp_dir().join(format!("majestic-mod-worldgen-{}", std::process::id()));
+    let scratch =
+        std::env::temp_dir().join(format!("majestic-mod-worldgen-{}", std::process::id()));
     let _ = fs::remove_dir_all(&scratch);
     let dir = scratch.join("huts");
     let files = [
@@ -2965,9 +2967,7 @@ fn a_content_root_appends_a_mods_atlas_sources() {
             doc["sources"].as_array().unwrap().clone()
         };
     let (vanilla, built) = (
-        sources(&majestic_assets::resource_source::ResourceSource::directory(
-            base.clone(),
-        )),
+        sources(&majestic_assets::resource_source::ResourceSource::directory(base.clone())),
         sources(resources.source()),
     );
     assert_eq!(built.len(), vanilla.len() + 1);
@@ -3692,14 +3692,17 @@ fn connecting_blocks_and_vanilla_fences_use_content_tags() {
     assert_eq!(sides(level.block_state(at(0, 64, 0))), ["up"]);
     // Its shapes are 4 pixels across: the outline and the cached collision.
     let joined = level.block_state(at(0, 64, 0));
-    let thin = majestic_world::collision::pipe_shape(4.0, [false, true, false, false, false, false])
-        .unwrap();
+    let thin =
+        majestic_world::collision::pipe_shape(4.0, [false, true, false, false, false, false])
+            .unwrap();
     let facts = BlockFacts::load(&root, registry).unwrap();
     let outline = &facts.get(joined).outline;
     assert_eq!(outline.len(), thin.boxes().len());
-    let file =
-        majestic_world::registry::BlockTableFile::open(&root.join("cached-collision.nbt"), registry)
-            .unwrap();
+    let file = majestic_world::registry::BlockTableFile::open(
+        &root.join("cached-collision.nbt"),
+        registry,
+    )
+    .unwrap();
     let cached = majestic_world::collision::CachedCollisionRegistry::from_table(
         file.table("collision").unwrap(),
     )
@@ -6034,7 +6037,8 @@ fn blocks_and_items_declared_in_code_get_ids() {
     let Some(base) = prepared() else {
         return;
     };
-    let scratch = std::env::temp_dir().join(format!("majestic-mod-declared-{}", std::process::id()));
+    let scratch =
+        std::env::temp_dir().join(format!("majestic-mod-declared-{}", std::process::id()));
     let _ = fs::remove_dir_all(&scratch);
     let known = known_components(&base).unwrap();
     let block = |id: &str| Block {
@@ -6729,7 +6733,8 @@ fn writing_into_the_overlay_leaves_the_base_alone() {
 /// on Windows; where it can, the file is linked.
 #[test]
 fn a_file_is_linked_or_else_copied() {
-    let scratch = std::env::temp_dir().join(format!("majestic-mod-linkfile-{}", std::process::id()));
+    let scratch =
+        std::env::temp_dir().join(format!("majestic-mod-linkfile-{}", std::process::id()));
     let _ = fs::remove_dir_all(&scratch);
     fs::create_dir_all(&scratch).unwrap();
     let target = scratch.join("base.json");

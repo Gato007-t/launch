@@ -140,7 +140,10 @@ fn a_special_type_draws_by_its_renderer_or_fails_by_name() {
         (base.as_str(), *slot),
         ("foreigntest:item/pan", SpecialModelSlot(0))
     );
-    assert_eq!(config.get("handle"), Some(&majestic_core::nbt::Tag::Byte(2)));
+    assert_eq!(
+        config.get("handle"),
+        Some(&majestic_core::nbt::Tag::Byte(2))
+    );
     let n =
         node(r#"{"type":"minecraft:special","base":"a:b","model":{"type":"minecraft:shield"}}"#)
             .unwrap();

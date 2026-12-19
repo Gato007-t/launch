@@ -121,8 +121,8 @@ Game workspace (root `Cargo.toml`); `launcher/` and `crates/majestic-telemetry-s
 
 Other top-level folders: `tools/` (harnesses and dev scripts), `tests/` (Python unit tests: `python3 -m
 unittest discover -s tests`), `mods/majestic/src/test/java/dev/majesticlab/parity/` (Java oracles),
-`docs/`, `.github/workflows/`. The website (playmajestic.dev) is the private Gato007-t/majestic-site: its build
-reads `README.md`, `launcher/links.json`, `docs/api/`, `roadmap/roadmap.json` and `crates/majestic-theme/tokens.css` from main.
+`docs/`, `.github/workflows/`. Majestic has no website yet; the project's page is the repository
+(github.com/Gato007-t/launch).
 
 ## Write tests with signal
 

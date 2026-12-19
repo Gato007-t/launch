@@ -1,9 +1,9 @@
 use majestic_perf_format::v1::{
-    Capture, GameRules, MajesticOptions, Machine, Options, Overhead, Settings, Side, Start, Stop,
+    Capture, GameRules, Machine, MajesticOptions, Options, Overhead, Settings, Side, Start, Stop,
 };
 
 use super::rows::{
-    BuildInfo, GameRulesInfo, MajesticOptionsInfo, MachineInfo, MetaRow, ModInfo, OptionsInfo,
+    BuildInfo, GameRulesInfo, MachineInfo, MajesticOptionsInfo, MetaRow, ModInfo, OptionsInfo,
     OverheadInfo, Row, Sections, SettingsInfo, StartInfo, StopInfo, TimingRow,
 };
 use super::{Ctx, QueryError, Reply, fine, num, opt_num};

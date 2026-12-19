@@ -6,8 +6,9 @@ pub const SPRITE: &str = "majestic:gui/controller/crosshair_inv";
 /// The size it's drawn at in GUI pixels (an item's); its texture is twice that.
 pub const DRAWN: f32 = 16.0;
 
-pub(crate) const PNG: &[u8] =
-    include_bytes!("../../majestic-client/assets/majestic/textures/gui/controller/crosshair_inv.png");
+pub(crate) const PNG: &[u8] = include_bytes!(
+    "../../majestic-client/assets/majestic/textures/gui/controller/crosshair_inv.png"
+);
 
 /// Where to draw the cursor (top-left, GUI pixels) so its centre lands on
 /// the GUI point `at`.

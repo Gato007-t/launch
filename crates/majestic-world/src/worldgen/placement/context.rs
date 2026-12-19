@@ -330,7 +330,10 @@ pub trait PlacementContext {
     }
     /// Add an entity from its NBT (structure templates and pieces; `Pos` is
     /// absolute). Worlds without entity storage drop it.
-    fn add_entity(&mut self, _nbt: majestic_core::nbt::Compound) -> Result<(), PlacementQueryError> {
+    fn add_entity(
+        &mut self,
+        _nbt: majestic_core::nbt::Compound,
+    ) -> Result<(), PlacementQueryError> {
         Ok(())
     }
     /// Store block-entity data loaded at a just-placed block (structure

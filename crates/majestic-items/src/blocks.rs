@@ -166,7 +166,8 @@ impl StateFacts {
 /// The `OffsetType.XZ`/`XYZ` jitter of column (x, z) from `Mth.getSeed(x, 0, z)`,
 /// for a block with `max` = (max horizontal, max vertical) offset.
 pub fn column_offset((horizontal, vertical): (f32, f32), x: i32, z: i32) -> [f64; 3] {
-    let seed = majestic_core::random::position_seed(majestic_core::position::BlockPos::new(x, 0, z));
+    let seed =
+        majestic_core::random::position_seed(majestic_core::position::BlockPos::new(x, 0, z));
     let nibble = |shift: u32| ((seed >> shift) & 15) as f32 / 15.0;
     let h = f64::from(horizontal);
     [

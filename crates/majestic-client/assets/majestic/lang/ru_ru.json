@@ -577,7 +577,7 @@
   "Frame rate and frame times over the game, with a graph.": "Частота кадров и их время поверх игры, с графиком.",
   "majestic.multiplayer.finding_friend": "Ищем мир друга…",
   "majestic.multiplayer.not_signed_in": "Этот сервер работает в онлайн-режиме. Войдите с помощью аккаунта Microsoft в лаунчере Majestic, чтобы присоединиться.",
-  "majestic.plain.official": "Официальный Majestic с лаунчером, модами и обновлениями: playmajestic.dev",
+  "majestic.plain.official": "Официальный Majestic с лаунчером, модами и обновлениями: majestic.invalid",
   "majestic.realms.not_signed_in": "Войдите в лаунчере Majestic с учётной записью Microsoft, чтобы играть в Realms.",
   "majestic.multiplayer.invalid_address": "Недействительный адрес сервера: %s",
   "majestic.multiplayer.connected_friend_direct": "Установлено прямое соединение с другом…",

@@ -94,9 +94,9 @@ impl CompileBudget {
             let properties =
                 majestic_java_properties::Properties::load(&contents.chars().collect::<Vec<_>>())
                     .map_err(|error| SettingError::File {
-                        path,
-                        why: error.to_string(),
-                    })?;
+                    path,
+                    why: error.to_string(),
+                })?;
             return properties
                 .get(SETTING)
                 .map(Self::parse)

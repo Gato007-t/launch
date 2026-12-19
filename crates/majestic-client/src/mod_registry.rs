@@ -21,7 +21,7 @@ pub const INDEX_URL: &str = "https://gato007-t.github.io/majestic-mods/index.jso
 /// The Minecraft version this game is: the registry's `game`.
 pub const GAME: &str = majestic_core::version::VERSION_ID;
 /// The registry's pages on the website, `<SITE>/<id>`.
-pub const SITE: &str = "https://playmajestic.dev/mods";
+pub const SITE: &str = "https://majestic.invalid/mods";
 /// The last index fetched, beside `options.txt`: the launcher keeps its own copy there too.
 pub const CACHE: &str = "mod-browser/majestic-index.json";
 /// What the launcher's browser installed (`installed::MANIFEST`).

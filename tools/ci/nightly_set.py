@@ -41,7 +41,7 @@ OWNER = "ludovic111"  # for messages only: who is Ludovic is decided by OWNER_ID
 # tools/ci/resolve_reviewer_ids.py has filled it in.
 OWNER_ID: int | None = 136255825
 REVIEWERS = ".github/trusted-reviewers.txt"
-# The council (GOVERNANCE.md, section 11 step 2): every member has the owner's powers here (`/nightly clear` and
+# The council (Horizon's GOVERNANCE.md, section 11 step 2): every member has the owner's powers here (`/nightly clear` and
 # `remove` that stick, commands while the reviewers are paused, no triage limit). Same `<id> <login>` lines as the
 # reviewers' file, read from main's copy beside this script; a missing file or a line in another form grants nothing.
 COUNCIL = ".github/council.txt"

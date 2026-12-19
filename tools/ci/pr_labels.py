@@ -78,7 +78,7 @@ AREAS = [
     ("ui", "Area: screens, menus, HUD, chat",
      r"^crates/majestic-theme/|/title(?:\.rs$|/)|" + _GAME + r"(?:\w+_ui|\w+_screen|screens|screen_draw|ui|hud\w*"
      r"|chat|tab_list|startup_menu|options|sign_edit|books|containers)\.rs$"),
-    ("website", "Area: what playmajestic.dev reads from this repository",
+    ("website", "Area: what majestic.invalid reads from this repository",
      r"^docs/api/|^roadmap/|^README\.md$|^launcher/links\.json$"),
 ]
 AREA_RES = [(label, re.compile(paths)) for label, _, paths in AREAS]

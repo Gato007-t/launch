@@ -259,11 +259,12 @@ fn wasm_update_waits_for_the_player() {
         0, 15, 8, b'd', b'y', b'l', b'i', b'n', b'k', b'.', b'0', 1, 4, 0, 0, 0, 0, //
         1, 4, 1, 0x60, 0, 0, //
         3, 4, 3, 0, 0, 0, //
-        7, 46, 3, //
-        14, b'h', b'o', b'r', b'i', b'z', b'o', b'n', b'_', b'l', b'a', b'y', b'o', b'u', b't', 0,
-        0, //
-        10, b'h', b'o', b'r', b'i', b'z', b'o', b'n', b'_', b'i', b'n', 0, 1, //
-        12, b'h', b'o', b'r', b'i', b'z', b'o', b'n', b'_', b'h', b'o', b'o', b'k', 0, 2, //
+        7, 49, 3, //
+        15, b'm', b'a', b'j', b'e', b's', b't', b'i', b'c', b'_', b'l', b'a', b'y', b'o', b'u',
+        b't', 0, 0, //
+        11, b'm', b'a', b'j', b'e', b's', b't', b'i', b'c', b'_', b'i', b'n', 0, 1, //
+        13, b'm', b'a', b'j', b'e', b's', b't', b'i', b'c', b'_', b'h', b'o', b'o', b'k', 0,
+        2, //
         10, 10, 3, 2, 0, 0x0b, 2, 0, 0x0b, 2, 0, 0x0b,
     ];
     let manifest = format!(
@@ -434,8 +435,8 @@ fn the_report_says_what_changed_and_nothing_otherwise() {
 /// the file without undoing it (#10071). A new install and the player's own install turn it on.
 #[test]
 fn an_automatic_update_keeps_a_disabled_mod_off() {
-    use crate::browser::majestic::install_version;
     use crate::browser::java;
+    use crate::browser::majestic::install_version;
     let dir = scratch("auto-disabled");
     let home = dir.join("home");
     let v1 = ruby(&dir, "1.0.0", &["lamp"], &[]);

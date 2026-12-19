@@ -443,7 +443,9 @@ fn main() {
             || {},
             || {
                 if let Err(e) = HudAtlas::build_over(
-                    &majestic_assets::resource_source::ResourceSource::directory(root.to_path_buf()),
+                    &majestic_assets::resource_source::ResourceSource::directory(
+                        root.to_path_buf(),
+                    ),
                     &majestic_assets::resource_source::ResourceSource::directory(
                         vanilla_root.to_path_buf(),
                     ),
@@ -459,10 +461,11 @@ fn main() {
             runs,
             || {},
             || {
-                let _ =
-                    HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
+                let _ = HudAtlas::build(
+                    &majestic_assets::resource_source::ResourceSource::directory(
                         vanilla_root.to_path_buf(),
-                    ));
+                    ),
+                );
             },
         ),
     );

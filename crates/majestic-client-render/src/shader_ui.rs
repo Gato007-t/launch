@@ -762,9 +762,11 @@ mod tests {
     const CHANGED: Output = Output::Event(Event::Changed);
 
     fn atlas() -> HudAtlas {
-        HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-            "/nonexistent/majestic-test-assets".into(),
-        ))
+        HudAtlas::build(
+            &majestic_assets::resource_source::ResourceSource::directory(
+                "/nonexistent/majestic-test-assets".into(),
+            ),
+        )
         .unwrap()
     }
 

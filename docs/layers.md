@@ -108,7 +108,7 @@ public API that mods, desktop-class ports and the Majestic layer build on.
   `majestic-theme`. Still in engine crates today: `game/mod_api_host.rs`, `game/native_*.rs`, `shader_ui.rs`,
   `hdr_calibration.rs`.
 - **Never:** a built-in address (every address comes from the player, a file or a setting), anything that names
-  a Majestic crate, cosmetics, the shop, official or partner servers, uploads to playmajestic.dev.
+  a Majestic crate, cosmetics, the shop, official or partner servers, uploads to github.com/Gato007-t/launch.
 - **Network:** allowed, but never to a built-in address.
 
 ### Controllers, splitscreen, replays and UI pages
@@ -218,7 +218,7 @@ and Parts registration state; it is not yet a stateless or unsafe-free interface
 | A UI page others can add to, a HUD widget framework, replay recording and playback | platform | the page API, `hud_kit.rs` and `hud_kit/`, `studio/recorder.rs`, `mcpr.rs`, `replay.rs` |
 | A finished feature built on those (PvP presets, the replay editor) | Majestic, or a native mod | behind `majestic-extras` |
 | A Majestic extra (a setting, screen or HUD element vanilla doesn't have) | Majestic | its own module behind `majestic-extras`, built on platform API; or an optional native mod that players add themselves |
-| Anything that talks to playmajestic.dev, a partner or a third-party service by itself | Majestic | a Majestic crate, its address in `majestic-addresses` |
+| Anything that talks to github.com/Gato007-t/launch, a partner or a third-party service by itself | Majestic | a Majestic crate, its address in `majestic-addresses` |
 | Cosmetics, emotes, the shop, sponsors, Discord, telemetry, official servers | Majestic | `majestic-cosmetics`, `majestic-telemetry`..., behind `majestic-extras` |
 | A launcher page | Majestic | `launcher/src/` |
 | A harness, script or dev tool | tool | `tools/`, `xtask/` |
@@ -263,7 +263,7 @@ it. Mods loaded as WebAssembly run as separate modules, not linked into the exec
 |---|---|
 | The launcher's release builds, every platform and format: Linux `.tar.gz` and AppImage, macOS `.zip` and signed `.dmg`, Windows `.zip` and `majestic-launcher-setup*.exe` | `.github/workflows/launcher.yml` |
 | GitHub releases (`launcher@X.Y.Z`) | `launcher.yml`'s release job, `tools/release_train.py` |
-| playmajestic.dev's download page | Gato007-t/majestic-site, reading `launcher/links.json` and the releases |
+| github.com/Gato007-t/launch's download page | horizon-rust/horizon-site, reading `launcher/links.json` and the releases |
 | The launcher's self-update | `launcher/src/backend.rs` (`stage_update`), `launcher/src/update_handoff.rs`, `launcher/src/nightly.rs` |
 | The game builds the launcher installs, so the in-game part reaches every player | `.github/workflows/nightly-build.yml`, `release.yml`, `game-build.yml` |
 | The links the launcher and the site read (Discord, sponsors, website, official server) | `launcher/links.json` |
@@ -681,18 +681,18 @@ Majestic's own and third-party addresses (Majestic layer):
 
 | Address | For | Where today |
 |---|---|---|
-| `play.playmajestic.dev` (status `:24454`), previously `majestic.bunchy7s.dev` | the official server in the list, its status | `majestic-addresses` (#12993), `launcher/links.json` |
-| `cosmetics.playmajestic.dev` | cosmetics, emotes, presence | `majestic-addresses` (#12993) |
-| `playmajestic.dev/perf`, `playmajestic.dev/api/perf/captures` | the performance viewer Open shows a saved capture in, and the upload behind Share (`MAJESTIC_PERF_VIEWER`, `MAJESTIC_PERF_CAPTURES` override them) | `majestic-addresses`, used by `majestic-perf-share` |
-| `telemetry.playmajestic.dev` | opt-in telemetry, the "I'm playing" ping, benchmark uploads | `majestic-addresses` (#12993) |
+| `play.majestic.invalid` (status `:24454`), previously `majestic.bunchy7s.dev` | the official server in the list, its status | `majestic-addresses` (#12993), `launcher/links.json` |
+| `cosmetics.majestic.invalid` | cosmetics, emotes, presence | `majestic-addresses` (#12993) |
+| `perf.majestic.invalid/perf`, `perf.majestic.invalid/api/perf/captures` (none yet) | the performance viewer Open shows a saved capture in, and the upload behind Share (`MAJESTIC_PERF_VIEWER`, `MAJESTIC_PERF_CAPTURES` override them) | `majestic-addresses`, used by `majestic-perf-share` |
+| `telemetry.majestic.invalid` | opt-in telemetry, the "I'm playing" ping, benchmark uploads | `majestic-addresses` (#12993) |
 | `stun.cloudflare.com`, `stun.l.google.com` | Play with Friends NAT discovery | `majestic-addresses` (#12993) |
 | `afri-network.co.za` | the withdrawn partner server, so the game can remove the entry it added | `majestic-addresses` |
 | `gato007-t.github.io/majestic-mods`, `github.com/Gato007-t/majestic-mods` | the mod registry index and files: a build of this repository alone asks the player for a registry | `mod_registry.rs`, `majestic-mods/src/index*.rs`, `cargo-majestic-mod` |
 | `api.modrinth.com`, `cdn.modrinth.com` | the in-game resource pack browser, modpack porting | `pack_browser.rs`, `majestic-port-pack` |
 | `github.com`, `raw.githubusercontent.com`, `gitlab.com`, `maven.neoforged.net` | modpack porting's sources | `majestic-port-pack` |
-| `playmajestic.dev` | the download link shown with no resources | `no_resources.rs` |
+| `github.com/Gato007-t/launch` | the download link shown with no resources | `no_resources.rs` |
 | `api.github.com`, `discord.com` | hosting: updates, Discord webhooks | `majestic-server` |
-| `api.github.com`, `uploads.github.com`, `playmajestic.dev` | the registry's submission service | `majestic-mod-registry` |
+| `api.github.com`, `uploads.github.com`, `github.com/Gato007-t/launch` | the registry's submission service | `majestic-mod-registry` |
 | Modrinth, CurseForge, Fabric, Quilt, Forge, NeoForge, GitHub, Microsoft and Xbox sign-in, Tailscale, `discord.gg`, `mclo.gs`, Sculk Hosting, `static.rust-lang.org`, GitHub Sponsors | the launcher's browsers, loaders, sign-in, logs, hosting, partner and sponsor pages | `launcher/src/`, `launcher/links.json` |
 
 These are not addresses:

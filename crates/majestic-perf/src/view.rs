@@ -497,7 +497,11 @@ impl<'a> View<'a> {
         units
     }
 
-    fn tick_spans(&self, side: Side, costs: &[majestic_perf_format::v1::SpanCost]) -> Vec<TickSpan> {
+    fn tick_spans(
+        &self,
+        side: Side,
+        costs: &[majestic_perf_format::v1::SpanCost],
+    ) -> Vec<TickSpan> {
         costs
             .iter()
             .map(|c| TickSpan {

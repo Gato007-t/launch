@@ -752,8 +752,11 @@ mod tests {
         fs::write(folder.join("Gem.hmod"), b"corrupt").unwrap();
         // A valid copy whose id is the corrupt file's name keeps its switch.
         let mut zip = zip::ZipWriter::new(fs::File::create(folder.join("my-build.hmod")).unwrap());
-        zip.start_file("majestic-mod.toml", zip::write::SimpleFileOptions::default())
-            .unwrap();
+        zip.start_file(
+            "majestic-mod.toml",
+            zip::write::SimpleFileOptions::default(),
+        )
+        .unwrap();
         zip.write_all(
             b"id = 'ruby'
 name = 'Ruby'

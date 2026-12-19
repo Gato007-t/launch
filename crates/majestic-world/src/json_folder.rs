@@ -187,7 +187,10 @@ pub fn list(dir: &Path) -> io::Result<Vec<(String, PathBuf)>> {
             let entry = match entry {
                 Ok(entry) => entry,
                 Err(e) => {
-                    log::warn!("Majestic: failed to list an entry of {}: {e}", dir.display());
+                    log::warn!(
+                        "Majestic: failed to list an entry of {}: {e}",
+                        dir.display()
+                    );
                     continue;
                 }
             };

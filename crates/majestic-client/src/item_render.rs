@@ -1659,8 +1659,11 @@ mod tests {
             seed: 0,
         };
         let resolve = |stack: &crate::items::ItemStack| {
-            let resolved =
-                models.resolve(&stack_view(stack), &ctx, &majestic_assets::item_model::NoEnv);
+            let resolved = models.resolve(
+                &stack_view(stack),
+                &ctx,
+                &majestic_assets::item_model::NoEnv,
+            );
             let LayerContent::Model { model } = &resolved.layers[0].content else {
                 panic!("expected model");
             };
@@ -1888,7 +1891,8 @@ mod tests {
     /// none of the client item definitions.
     #[test]
     fn a_server_keeps_prototypes_without_definitions() -> crate::Result<()> {
-        let root = std::env::temp_dir().join(format!("majestic-item-server-{}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("majestic-item-server-{}", std::process::id()));
         let definitions = root.join("assets/majestic/items");
         fs::create_dir_all(&definitions)?;
         fs::write(

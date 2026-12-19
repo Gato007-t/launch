@@ -467,7 +467,7 @@
   "Mesh data sent to the GPU per frame. Lower is smoother while loading.": "Pro Bild an die GPU gesendete Mesh-Daten. Weniger ist flüssiger beim Laden.",
   "Frame rate and frame times over the game, with a graph.": "Bildrate und Bildzeiten über dem Spiel, mit Diagramm.",
   "majestic.multiplayer.finding_friend": "Die Welt deines Freundes wird gesucht …",
-  "majestic.plain.official": "Offizielles Majestic mit Launcher, Mods und Updates: playmajestic.dev",
+  "majestic.plain.official": "Offizielles Majestic mit Launcher, Mods und Updates: majestic.invalid",
   "majestic.title.not_affiliated": "Nicht mit Mojang oder Microsoft verbunden",
   "majestic.extras.header.lighting": "Beleuchtung",
   "majestic.extras.header.third_person": "Dritte Person",

@@ -21,7 +21,10 @@ impl ItemEnv for Pan<'_> {
         stack: &StackView,
     ) -> Option<PreparedParts> {
         assert_eq!((slot, base), (SpecialModelSlot(0), "spt:item/base"));
-        assert_eq!(config.get("handle"), Some(&majestic_core::nbt::Tag::Byte(2)));
+        assert_eq!(
+            config.get("handle"),
+            Some(&majestic_core::nbt::Tag::Byte(2))
+        );
         let part = |model: &str| SpecialPart {
             model: model.to_owned(),
             pose: majestic_assets::math::Mat4::translation([0.25, 0.0, 0.0]),
@@ -310,8 +313,10 @@ fn an_old_state_draws_across_a_reload_and_releases_its_models_once() {
 #[test]
 #[ignore = "daily"]
 fn a_parts_tint_reaches_the_vertices_as_a_vanilla_tint_does() {
-    let root =
-        std::env::temp_dir().join(format!("majestic-special-parts-tint-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!(
+        "majestic-special-parts-tint-{}",
+        std::process::id()
+    ));
     register_special_model_types(vec!["spt:pan".into()]);
     let renderer = renderer(&root, 2);
     let colours = |item: &str, count| {

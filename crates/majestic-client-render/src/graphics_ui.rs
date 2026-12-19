@@ -59,7 +59,9 @@ impl Page {
             Page::General => "How far you see, the window and the HUD.",
             Page::Quality => "The sky and weather, lighting, textures and the image.",
             Page::Performance => "Chunk loading, culling and power use.",
-            Page::Shaders => "Shader packs, Majestic's and shaders/ folder ones, and their options.",
+            Page::Shaders => {
+                "Shader packs, Majestic's and shaders/ folder ones, and their options."
+            }
             Page::Advanced => "How frames reach the screen, and the performance overlay.",
             Page::Hdr => "Brighter-than-white output on an HDR display.",
         }
@@ -837,9 +839,10 @@ fn description(
             "Puts Peak Brightness and Paper White back to your display's setup."
         }
         // A peak of unknown source isn't said to be set up; paper white is the player's own.
-        (Item::Majestic(h @ (H::HdrPeak | H::HdrPaperWhite)), Setup::Automatic | Setup::Changed)
-            if h == H::HdrPaperWhite || out.reported.is_some_and(|r| !r.peak_guessed) =>
-        {
+        (
+            Item::Majestic(h @ (H::HdrPeak | H::HdrPaperWhite)),
+            Setup::Automatic | Setup::Changed,
+        ) if h == H::HdrPaperWhite || out.reported.is_some_and(|r| !r.peak_guessed) => {
             "Set up for your display. Leave on Auto unless it looks wrong."
         }
         (Item::Majestic(H::GpuCulling), _) if s.majestic.gpu_culling == GpuCullingMode::Auto => {

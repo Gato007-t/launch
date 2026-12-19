@@ -261,7 +261,10 @@ mod tests {
     fn root() -> std::path::PathBuf {
         static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        std::env::temp_dir().join(format!("majestic-particle-model-{}-{n}", std::process::id()))
+        std::env::temp_dir().join(format!(
+            "majestic-particle-model-{}-{n}",
+            std::process::id()
+        ))
     }
 
     #[test]

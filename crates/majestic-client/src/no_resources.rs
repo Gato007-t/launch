@@ -371,9 +371,11 @@ mod tests {
     #[test]
     fn scaled_draw_and_click_agree() {
         let screen = screen(Some(GET));
-        let atlas = HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-            std::path::PathBuf::from("/nonexistent/majestic-test-assets"),
-        ))
+        let atlas = HudAtlas::build(
+            &majestic_assets::resource_source::ResourceSource::directory(std::path::PathBuf::from(
+                "/nonexistent/majestic-test-assets",
+            )),
+        )
         .unwrap();
         for unicode in [false, true] {
             let settings = crate::hud::GuiScale {

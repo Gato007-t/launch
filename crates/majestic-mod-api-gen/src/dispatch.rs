@@ -638,8 +638,9 @@ pub(super) fn emit<'a>(
                             fn visit_type_mut(&mut self, ty: &mut Type) {
                                 match ty.to_token_stream().to_string().as_str() {
                                     "BlockState" => {
-                                        *ty =
-                                            syn::parse_quote!(majestic_world::registry::BlockStateId)
+                                        *ty = syn::parse_quote!(
+                                            majestic_world::registry::BlockStateId
+                                        )
                                     }
                                     "LandingWrite" => {
                                         *ty = syn::parse_quote!(majestic_world::level::LandingWrite)

@@ -1,7 +1,9 @@
 //! Component patches are validated and decoded once, before publication.
 use super::*;
 use majestic_core::nbt::{Compound, Tag};
-use majestic_items::item_data::ingredient_components::{component_equal, removed, visit_components};
+use majestic_items::item_data::ingredient_components::{
+    component_equal, removed, visit_components,
+};
 use std::collections::HashMap;
 
 /// Decoded patch and item prototypes shared by concrete candidate checks.

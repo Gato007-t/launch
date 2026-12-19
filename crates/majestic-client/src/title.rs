@@ -125,7 +125,7 @@ fn draw_logo(atlas: &HudAtlas, batch: &mut HudBatch, w: f32) {
 /// (`title_edition::MAJESTIC`, a little wider and taller than vanilla's) when it was made,
 /// else the packs' `edition.png` where vanilla draws it (its top 14 of 16 rows, 7 over the logo).
 pub(crate) fn draw_edition(atlas: &HudAtlas, batch: &mut HudBatch, w: f32, logo_bottom: f32) {
-    use crate::title_edition::{MAJESTIC, GUI_HEIGHT, GUI_WIDTH, SPRITE};
+    use crate::title_edition::{GUI_HEIGHT, GUI_WIDTH, MAJESTIC, SPRITE};
     if atlas.sprites.contains_key(MAJESTIC) {
         batch.sprite_region(
             atlas,

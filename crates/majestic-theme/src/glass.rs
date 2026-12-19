@@ -1,5 +1,5 @@
 //! The launcher's glass look ("Glass" in `docs/design-system.md`), from Anthony S.'s mockup
-//! (majestic-site `app/launcher/launcher.css` and `components/launcher/launcher-ui.tsx`): frosted
+//! (horizon-site `app/launcher/launcher.css` and `components/launcher/launcher-ui.tsx`): frosted
 //! plates over the pixel sunset, white text at a few opacities, one accent. Geist sets the text,
 //! Bricolage Grotesque the headings (SemiBold, at the optical size a browser picks for each).
 //!

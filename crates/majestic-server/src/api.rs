@@ -1399,7 +1399,8 @@ mod tests {
     #[test]
     #[ignore = "daily"]
     fn a_backup_whose_flush_fails_turns_saving_back_on() {
-        let dir = std::env::temp_dir().join(format!("majestic-server-flush-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("majestic-server-flush-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join(".majestic")).unwrap();
         std::fs::write(dir.join(crate::config::FILE), crate::config::TEMPLATE).unwrap();
@@ -1841,8 +1842,10 @@ mod tests {
 
     #[test]
     fn stopped_supervisor_can_edit_lists_and_start_again() {
-        let dir =
-            std::env::temp_dir().join(format!("majestic-server-api-stopped-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!(
+            "majestic-server-api-stopped-{}",
+            std::process::id()
+        ));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join(config::FILE), config::TEMPLATE).unwrap();

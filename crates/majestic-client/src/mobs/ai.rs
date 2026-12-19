@@ -58,7 +58,10 @@ mod inside_walk_tests {
     }
 
     /// What the fire's callback does, as a part's would.
-    fn fire_like_a_part(at: majestic_core::position::BlockPos, staged: &mut mod_api::InsideEffects) {
+    fn fire_like_a_part(
+        at: majestic_core::position::BlockPos,
+        staged: &mut mod_api::InsideEffects,
+    ) {
         let mut contacts = CONTACTS.lock().unwrap();
         contacts.push([at.x, at.y, at.z]);
         let seen = contacts.len();
@@ -1634,7 +1637,10 @@ impl crate::block_contact::InsideWalk for MobInside<'_, '_, '_> {
     fn is_alive(&self) -> bool {
         self.m.alive()
     }
-    fn block(&self, at: majestic_core::position::BlockPos) -> majestic_world::registry::BlockStateId {
+    fn block(
+        &self,
+        at: majestic_core::position::BlockPos,
+    ) -> majestic_world::registry::BlockStateId {
         self.w.world.block(at.x, at.y, at.z)
     }
     fn is_air(&self, state: majestic_world::registry::BlockStateId) -> bool {

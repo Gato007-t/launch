@@ -68,12 +68,18 @@ fn effective(map: Option<&EntityAttributes>, name: &str, base: f64, bonus: f64) 
 pub fn values(mob: &Mob) -> (f32, f32) {
     if let Some(live) = mob.extra.live.built() {
         let toughness = live.key("minecraft:armor_toughness").and_then(|key| {
-            live.value(Some(key), majestic_world::attribute_map::ValueKind::Computed)
-                .ok()
+            live.value(
+                Some(key),
+                majestic_world::attribute_map::ValueKind::Computed,
+            )
+            .ok()
         });
         let armor = live.key("minecraft:armor").and_then(|key| {
-            live.value(Some(key), majestic_world::attribute_map::ValueKind::Computed)
-                .ok()
+            live.value(
+                Some(key),
+                majestic_world::attribute_map::ValueKind::Computed,
+            )
+            .ok()
         });
         // The computed values are already inside the catalog's bounds.
         if let (Some(armor), Some(toughness)) = (armor, toughness) {

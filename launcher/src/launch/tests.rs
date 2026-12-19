@@ -294,8 +294,8 @@ fn the_pre_launch_command_runs_first_and_the_game_gets_its_words_as_they_are() {
         .env("FROM_LAUNCHER", "yes")
         .env(crate::run_leases::GAME, "the sign-in");
     let launch = Launch {
-        pre_launch: "echo %FROM_LAUNCHER% %FROM_INSTANCE% %MAJESTIC_LAUNCHER_GAME_COMMAND%> pre.txt"
-            .into(),
+        pre_launch:
+            "echo %FROM_LAUNCHER% %FROM_INSTANCE% %MAJESTIC_LAUNCHER_GAME_COMMAND%> pre.txt".into(),
         env: parse_env("FROM_INSTANCE=works").unwrap(),
         ..Launch::default()
     };

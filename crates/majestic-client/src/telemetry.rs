@@ -402,7 +402,8 @@ mod tests {
     #[ignore = "daily"]
     fn benchmark_reports_need_their_own_consent_and_go_dated_to_the_day() {
         let home = home("benchmark");
-        let mut report = majestic_bench::Report::new(majestic_bench::Kind::Game, Default::default());
+        let mut report =
+            majestic_bench::Report::new(majestic_bench::Kind::Game, Default::default());
         report.created = "2026-10-15T14:03:27Z".into();
         report.label = Some("my machine".into());
         keep_benchmark(&home, &report);

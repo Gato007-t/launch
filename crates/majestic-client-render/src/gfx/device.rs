@@ -253,7 +253,11 @@ const DEVICE_OPEN_GRACE: Duration = Duration::from_secs(1);
 /// `MAJESTIC_DEVICE_OPEN_TIMEOUT` in seconds when it is a positive whole number, else
 /// `DEVICE_OPEN_TIMEOUT`.
 fn device_open_timeout() -> Duration {
-    parse_device_open_timeout(std::env::var("MAJESTIC_DEVICE_OPEN_TIMEOUT").ok().as_deref())
+    parse_device_open_timeout(
+        std::env::var("MAJESTIC_DEVICE_OPEN_TIMEOUT")
+            .ok()
+            .as_deref(),
+    )
 }
 pub(super) fn parse_device_open_timeout(seconds: Option<&str>) -> Duration {
     seconds

@@ -51,7 +51,10 @@ type Decoded<T> = std::result::Result<T, String>;
 
 /// The record's file in `world`.
 fn path(world: &Path) -> PathBuf {
-    world.join("data").join("majestic").join("biome_regions.dat")
+    world
+        .join("data")
+        .join("majestic")
+        .join("biome_regions.dat")
 }
 
 /// A world's saved region layouts by dimension id. A dimension it does not name keeps its

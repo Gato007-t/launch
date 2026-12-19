@@ -502,7 +502,8 @@ pub fn remove(home: &Path, name: &str) -> Result<Entry, String> {
             Err(e) => return Err(format!("{}: {e}", entry.file)),
         }
     }
-    if let Some(id) = super::majestic::mod_id(&entry).filter(|_| entry.source == SourceId::Majestic) {
+    if let Some(id) = super::majestic::mod_id(&entry).filter(|_| entry.source == SourceId::Majestic)
+    {
         super::java::set_enabled(home, id, false)?;
     }
     installed

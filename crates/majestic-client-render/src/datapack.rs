@@ -1958,8 +1958,10 @@ mod tests {
 
     #[test]
     fn server_json_resources_keep_ordered_stacks_for_conditional_readers() {
-        let root =
-            std::env::temp_dir().join(format!("majestic-server-json-stacks-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!(
+            "majestic-server-json-stacks-{}",
+            std::process::id()
+        ));
         let _ = std::fs::remove_dir_all(&root);
         let kinds = [
             "enchantment",
@@ -2008,8 +2010,10 @@ mod tests {
 
     #[test]
     fn command_json_selects_before_conditions_and_function_tags_gate_each_layer() {
-        let root =
-            std::env::temp_dir().join(format!("majestic-command-conditions-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!(
+            "majestic-command-conditions-{}",
+            std::process::id()
+        ));
         let _ = std::fs::remove_dir_all(&root);
         let mut packs = Vec::new();
         for name in ["low", "high"] {

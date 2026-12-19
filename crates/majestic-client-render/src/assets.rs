@@ -230,7 +230,8 @@ fn invalid(message: &str) -> io::Error {
 }
 impl Assets {
     pub fn load(root: &Path) -> Result<Self> {
-        let manifest: Value = majestic_world::json_file::read(&root.join("majestic-resources.json"))?;
+        let manifest: Value =
+            majestic_world::json_file::read(&root.join("majestic-resources.json"))?;
         if manifest["data_version"].as_i64() != Some(i64::from(DATA_VERSION)) {
             return Err(invalid("resources do not match Majestic's pinned data version").into());
         }
@@ -536,9 +537,10 @@ mod tests {
             std::env::var_os("MAJESTIC_TEST_RESOURCES")
                 .ok_or("MAJESTIC_TEST_RESOURCES is required")?,
         );
-        let scratch = Scratch(
-            std::env::temp_dir().join(format!("majestic-real-archive-world-{}", std::process::id())),
-        );
+        let scratch = Scratch(std::env::temp_dir().join(format!(
+            "majestic-real-archive-world-{}",
+            std::process::id()
+        )));
         fs::create_dir_all(&scratch.0)?;
         let model = "assets/minecraft/models/block/stone.json";
         let original_model = fs::read(prepared.join(model))?;

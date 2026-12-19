@@ -195,9 +195,12 @@ impl MobData {
             &majestic_world::loot::PackOverlay::NONE,
         )
         .unwrap_or_default();
-        data.entity_tags =
-            crate::items::load_tags(root, "entity_type", &majestic_world::loot::PackOverlay::NONE)
-                .unwrap_or_default();
+        data.entity_tags = crate::items::load_tags(
+            root,
+            "entity_type",
+            &majestic_world::loot::PackOverlay::NONE,
+        )
+        .unwrap_or_default();
         data.villager_hats =
             std::sync::RwLock::new(super::villager_hats::VillagerHats::load(source));
         let random = majestic_optifine::random_textures::RandomTextures::scan(source);

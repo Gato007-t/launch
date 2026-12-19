@@ -801,9 +801,11 @@ mod tests {
 
     #[test]
     fn every_string_has_a_majestic_key() {
-        let atlas = HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-            "/nonexistent/majestic-test-assets".into(),
-        ))
+        let atlas = HudAtlas::build(
+            &majestic_assets::resource_source::ResourceSource::directory(
+                "/nonexistent/majestic-test-assets".into(),
+            ),
+        )
         .unwrap();
         let english = lang::Language::load(&[], "en_us");
         let ((), missed) = lang::scoped(english, || {

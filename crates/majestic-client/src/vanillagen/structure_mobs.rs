@@ -346,7 +346,9 @@ impl StructureMobFinalizer {
         } else if let Some(r) = any.downcast_mut::<XoroshiroRandom>() {
             run(&mut level, r, difficulty, &mut m, reason, group)
         } else {
-            log::error!("Majestic: unknown region random, structure mobs are finalized when loaded");
+            log::error!(
+                "Majestic: unknown region random, structure mobs are finalized when loaded"
+            );
             return None;
         };
         let mut mobs = vec![(m, raw)];
@@ -484,7 +486,10 @@ mod tests {
         )
         .unwrap();
         let limits = majestic_core::nbt::Limits::templates();
-        let template = majestic_core::nbt::read_named(&bytes, limits).unwrap().0.tag;
+        let template = majestic_core::nbt::read_named(&bytes, limits)
+            .unwrap()
+            .0
+            .tag;
         let Some(Tag::List(entities)) = template.get("entities") else {
             panic!("no entities");
         };

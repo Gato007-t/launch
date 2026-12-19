@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 /// Where the registry publishes its index (GitHub Pages of Gato007-t/majestic-mods).
 pub const INDEX_URL: &str = "https://gato007-t.github.io/majestic-mods/index.json";
 /// The registry's pages on the website, `<SITE>/<id>`.
-const SITE: &str = "https://playmajestic.dev/mods";
+const SITE: &str = "https://majestic.invalid/mods";
 /// The report form of a project.
 const REPORT: &str = "https://github.com/Gato007-t/majestic-mods/issues/new?template=report.yml";
 /// The loader name the browser gives registry versions, so `support` and `pick` know them.
@@ -30,10 +30,10 @@ const MAX_INDEX: u64 = 16 << 20;
 /// The last index fetched, kept in the game folder for when the registry can't be reached.
 const CACHE: &str = "mod-browser/majestic-index.json";
 /// Players' ratings of every project (the registry service, crates/majestic-mod-registry).
-const RATINGS_URL: &str = "https://playmajestic.dev/api/mods/ratings";
+const RATINGS_URL: &str = "https://majestic.invalid/api/mods/ratings";
 /// Where a player rates a project: the site's GitHub sign-in, which comes back to its page.
 /// The launcher has no GitHub account of its own.
-const RATE: &str = "https://playmajestic.dev/api/mods/auth/login?back=/mods/";
+const RATE: &str = "https://majestic.invalid/api/mods/auth/login?back=/mods/";
 
 /// Where the index comes from: `MAJESTIC_MOD_INDEX` (a file or an `https://` address, for a
 /// test registry), else [`INDEX_URL`].
@@ -313,7 +313,7 @@ fn tags_of(index: &Index, kind: Kind) -> Vec<String> {
 }
 
 /// Where the registry's mod policy is: who owns and answers for a project, takedowns.
-pub const POLICY: &str = "https://playmajestic.dev/mods/policy";
+pub const POLICY: &str = "https://majestic.invalid/mods/policy";
 
 /// Whether the Majestic project made `p` (the mod policy's "Official": author Majestic, source in
 /// the Gato007-t organisation).
@@ -892,7 +892,12 @@ fn fetch_datapack_from(
     let p = index
         .project(&project.id)
         .filter(|p| p.kind == index::Kind::DataPack)
-        .ok_or_else(|| format!("{} isn't a data pack in Majestic's registry.", project.title))?;
+        .ok_or_else(|| {
+            format!(
+                "{} isn't a data pack in Majestic's registry.",
+                project.title
+            )
+        })?;
     let v = newest(index, p)?;
     let file = &version_of(index, p, v).files[0];
     let path = fetch(file, folder, local, progress)?;

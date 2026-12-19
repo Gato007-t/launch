@@ -9,11 +9,11 @@
 pub mod curseforge;
 pub mod details;
 pub mod download;
-pub mod majestic;
 pub mod images;
 pub mod installed;
 pub mod java;
 pub mod java_instance;
+pub mod majestic;
 pub mod modrinth;
 
 pub use majestic_platform::mod_package::install_lock::{lock_home, try_lock_home, HomeLockGuard};

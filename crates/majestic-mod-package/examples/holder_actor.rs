@@ -169,6 +169,7 @@ fn bootstrap() -> (
     holder::enter();
     let mut command = std::process::Command::new(std::env::current_exe().unwrap());
     command.args(std::env::args_os().skip(1));
-    let selection = majestic_mod_package::selection::LaunchArguments::for_command(&command).unwrap();
+    let selection =
+        majestic_mod_package::selection::LaunchArguments::for_command(&command).unwrap();
     (holder::acquire(&selection), selection)
 }

@@ -798,9 +798,13 @@ mod tests {
             subject: None,
         };
         let empty = Default::default();
-        let climbing =
-            majestic_world::climbing::ClimbingRegistry::new(assets.registry, &empty, &empty, &empty)
-                .unwrap();
+        let climbing = majestic_world::climbing::ClimbingRegistry::new(
+            assets.registry,
+            &empty,
+            &empty,
+            &empty,
+        )
+        .unwrap();
         still.tick(&mut scene, &facts, &climbing, in_water, None);
         assert_eq!(still.position.x, at.x);
         assert_eq!(still.velocity.x, 0.0);

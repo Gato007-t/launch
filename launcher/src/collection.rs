@@ -456,7 +456,7 @@ impl Launcher {
                     .max_w(px(600.))
                     .text_color(t.muted)
                     .child(trf(
-                        "{opening} What each one sends is below it; the privacy page on playmajestic.dev says how long it is kept.",
+                        "{opening} What each one sends is below it; the privacy page on majestic.invalid says how long it is kept.",
                         &[("opening", tr(telemetry::OPENING))],
                     )),
             )

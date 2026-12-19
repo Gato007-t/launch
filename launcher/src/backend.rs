@@ -11,8 +11,8 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 
 /// Authority for game, launcher and native SDK release reads on this fork.
-/// Where the game builds (the `nightly` Release) and this launcher come from: Tierras Fantásticas'
-/// fork, since Majestic's repository is gone (LEEME-TF.md).
+/// Where the game builds (the `nightly` Release) and this launcher come from: Majestic's own
+/// repository ([`majestic_release_sign::MAJESTIC`]).
 pub const REPO: &str = majestic_release_sign::MAJESTIC;
 
 /// Where a crash is reported.
@@ -21,7 +21,8 @@ pub fn issues_url() -> String {
 }
 pub const README_URL: &str = "https://github.com/Gato007-t/launch/blob/main/launcher/README.md";
 /// The players' page on connecting an AI agent (the website's docs/agents.md).
-pub const AGENT_DOCS_URL: &str = "https://playmajestic.dev/docs/agents";
+pub const AGENT_DOCS_URL: &str =
+    "https://github.com/Gato007-t/launch/blob/main/docs/agent-control.md";
 /// This launcher's version: the release workflow sets `MAJESTIC_LAUNCHER_VERSION` from the
 /// tag it builds (no version-bump commits); other builds say Cargo.toml's.
 pub const VERSION: &str = version_or(option_env!("MAJESTIC_LAUNCHER_VERSION"));
@@ -1427,7 +1428,8 @@ pub fn prepared_in(tag: &str) -> String {
 }
 
 fn resources_at(dir: &Path) -> PathBuf {
-    dir.join(".local/majestic-client").join(game_version_at(dir))
+    dir.join(".local/majestic-client")
+        .join(game_version_at(dir))
 }
 
 const RESOURCES_MANIFEST: &str = "majestic-resources.json";
@@ -1699,7 +1701,8 @@ fn same_preparer(from: &Path, to: &Path, manifest: &serde_json::Value) -> bool {
         return false;
     }
     let mut sources = vec![
-        "mods/majestic/src/test/java/dev/majesticlab/parity/VanillaHeightmapOracle.java".to_string(),
+        "mods/majestic/src/test/java/dev/majesticlab/parity/VanillaHeightmapOracle.java"
+            .to_string(),
     ];
     for (_, value) in fields
         .iter()
@@ -2745,7 +2748,8 @@ pub fn no_ai() -> bool {
 
 /// Turns No AI on or off for the launcher and the game.
 pub fn set_no_ai(on: bool) -> Result<(), String> {
-    majestic_platform::no_ai::set(&game_home(), on).map_err(|e| format!("Could not save No AI: {e}"))
+    majestic_platform::no_ai::set(&game_home(), on)
+        .map_err(|e| format!("Could not save No AI: {e}"))
 }
 
 // ----- Logs and crash reports ---------------------------------------------------------------------
@@ -2861,7 +2865,9 @@ pub fn renderer_start_crash<S: AsRef<str>>(
 /// `device ready; configuring the surface (1280x720 Bgra8Unorm, Fifo)`.
 fn adapter_backend(line: &str) -> Option<&str> {
     const DEVICE_TYPES: [&str; 5] = ["Other", "IntegratedGpu", "DiscreteGpu", "VirtualGpu", "Cpu"];
-    let (_, tail) = line.strip_prefix("Majestic renderer: ")?.rsplit_once(" (")?;
+    let (_, tail) = line
+        .strip_prefix("Majestic renderer: ")?
+        .rsplit_once(" (")?;
     let (backend, kind) = tail.strip_suffix(')')?.split_once(", ")?;
     DEVICE_TYPES.contains(&kind).then_some(backend)
 }
@@ -5031,7 +5037,7 @@ mod tests {
         assert!(!dir.exists());
     }
 
-    /// [#18393](https://github.com/Gato007-t/launch/issues/18393): a client from before the
+    /// [#18393](https://github.com/horizon-rust/horizon/issues/18393): a client from before the
     /// capability marker takes no runtime lease and never can, so nothing but the process check
     /// can prove its folder unused — and a shared cache, which any installed build reads without
     /// a lease, stays refused.
@@ -5081,7 +5087,7 @@ mod tests {
         assert!(installed_in(&versions).is_empty());
     }
 
-    /// [#18393](https://github.com/Gato007-t/launch/issues/18393): the proof is the check that
+    /// [#18393](https://github.com/horizon-rust/horizon/issues/18393): the proof is the check that
     /// nothing runs from the version, so a version somebody still runs is refused whole — the
     /// completion marker stays and the folder stays listed — and the same call removes it once
     /// that program is gone.
@@ -5136,7 +5142,7 @@ mod tests {
         assert!(installed_in(&versions).is_empty());
     }
 
-    /// [#18393](https://github.com/Gato007-t/launch/issues/18393): the dependency veto belongs
+    /// [#18393](https://github.com/horizon-rust/horizon/issues/18393): the dependency veto belongs
     /// to the one removal path, so an automatic cleanup stops at a base an installed native build
     /// takes its resources from as well — not only a removal a player asks for.
     #[test]
@@ -5212,7 +5218,7 @@ mod tests {
         );
     }
 
-    /// [#5189](https://github.com/Gato007-t/launch/issues/5189): MinGW-w64's tools can't
+    /// [#5189](https://github.com/horizon-rust/horizon/issues/5189): MinGW-w64's tools can't
     /// read a non-ASCII path, so the build root is the data folder's resolved ASCII spelling —
     /// which a link's target or a short (8.3) name already is.
     #[test]
@@ -5243,7 +5249,7 @@ mod tests {
         }
     }
 
-    /// [#6009](https://github.com/Gato007-t/launch/issues/6009): with a Cyrillic user name the
+    /// [#6009](https://github.com/horizon-rust/horizon/issues/6009): with a Cyrillic user name the
     /// build folder is a real ASCII folder of ProgramData's (not a short name of the data folder,
     /// which rustc resolves back to the Cyrillic one), its own for each data folder.
     #[test]
@@ -5256,7 +5262,7 @@ mod tests {
         assert_eq!(dir.parent(), Some(public.as_path()));
         let name = dir.file_name().unwrap().to_str().unwrap();
         assert!(
-            name.starts_with("majestic-launcher-") && name.len() == 25,
+            name.starts_with("majestic-launcher-") && name.len() == 26,
             "{name}"
         );
         assert_eq!(dir, ascii_build_dir(pavlo, Some(public.clone())), "stable");
@@ -5739,7 +5745,10 @@ pub fn {f}("
             } else {
                 assert_eq!(
                     (asset, fallback),
-                    ("majestic-windows-arm64.zip", Some("majestic-windows-x64.zip"))
+                    (
+                        "majestic-windows-arm64.zip",
+                        Some("majestic-windows-x64.zip")
+                    )
                 );
             }
         }
@@ -5906,29 +5915,26 @@ pub fn {f}("
         assert!(update.asset.unwrap().0.ends_with(arm));
     }
 
-    /// Every asset a launcher looks for is one the release workflows build, sign and publish.
+    /// The game asset a Windows x64 launcher looks for is the one `juego-windows.yml` builds and
+    /// publishes in the `nightly` Release (Majestic builds only Windows x64 for now).
     #[test]
-    fn game_platform_assets_are_published() {
+    fn the_windows_game_asset_is_published() {
         let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-        let read = |path: &str| fs::read_to_string(repo.join(path)).unwrap();
-        // TF Launcher: los workflows de Majestic están en .github-majestic/ (apagados, solo de referencia);
-        // cuando publiquemos nuestras propias versiones, esta prueba tendrá que mirar las nuestras.
-        let build = read(".github-majestic/workflows/game-build.yml");
-        let nightly = read(".github-majestic/workflows/nightly-build.yml");
-        for (os, arch, game, _launcher_asset) in PLATFORMS {
-            assert!(
-                build.contains(&format!("asset: {game}")),
-                "game-build.yml builds no {game}"
-            );
-            // Signed (SHA256SUMS), then published. Windows ARM64's and, for a snapshot, Intel
-            // macOS's build may fail without holding the release, so both steps name them again.
-            let named = nightly.matches(&format!("dist/{game}")).count();
-            let optional = matches!((os, arch), ("windows", "aarch64") | ("macos", "x86_64"));
-            assert!(
-                named == 2 || (optional && named > 2),
-                "nightly-build.yml must sign and publish {game} ({os} {arch})"
-            );
-        }
+        let workflow =
+            fs::read_to_string(repo.join(".github/workflows/juego-windows.yml")).unwrap();
+        let (_, _, game, _) = PLATFORMS
+            .iter()
+            .find(|(os, arch, _, _)| *os == "windows" && *arch == "x86_64")
+            .copied()
+            .unwrap();
+        assert!(
+            workflow.contains(&format!("dist/{game}#")),
+            "juego-windows.yml must publish {game}"
+        );
+        assert!(
+            workflow.contains("gh release create nightly"),
+            "juego-windows.yml must publish the nightly Release"
+        );
     }
 
     #[test]
@@ -6015,7 +6021,8 @@ pub fn {f}("
 
     #[test]
     fn a_renderer_start_crash_switches_auto_to_dx12_once() {
-        let home = std::env::temp_dir().join(format!("majestic-dx12-switch-{}", std::process::id()));
+        let home =
+            std::env::temp_dir().join(format!("majestic-dx12-switch-{}", std::process::id()));
         let _ = fs::remove_dir_all(&home);
         // No settings file yet: one with the API alone.
         assert_eq!(switch_from_auto(&home, "dx12"), Ok(true));
@@ -6072,7 +6079,8 @@ pub fn {f}("
     /// Video Settings' Graphics API (options.txt) is the player's own choice under `graphicsApi:auto`.
     #[test]
     fn an_api_chosen_in_options_txt_is_not_switched() {
-        let home = std::env::temp_dir().join(format!("majestic-options-api-{}", std::process::id()));
+        let home =
+            std::env::temp_dir().join(format!("majestic-options-api-{}", std::process::id()));
         let _ = fs::remove_dir_all(&home);
         fs::create_dir_all(&home).unwrap();
         fs::write(home.join(GRAPHICS_FILE), "graphicsApi:auto\n").unwrap();
@@ -7469,8 +7477,8 @@ pub fn {f}("
     fn links_fall_back_to_the_built_in_ones() {
         let defaults = Links::default();
         assert_eq!(defaults.discord, "https://github.com/Gato007-t/launch");
-        assert_eq!(defaults.sponsor, "https://github.com/sponsors/ludovic111");
-        assert_eq!(defaults.website, "https://playmajestic.dev");
+        assert_eq!(defaults.sponsor, "");
+        assert_eq!(defaults.website, "https://github.com/Gato007-t/launch");
         assert_eq!(
             Links::parse(r#"{"roadmap":"https://example.org/tasks","docs":" "}"#),
             Links {
@@ -7618,8 +7626,10 @@ pub fn {f}("
     #[test]
     fn a_prepared_version_gets_a_data_file_that_holds_its_files() {
         use majestic_platform::prepared_files::FILE_NAME;
-        let resources =
-            std::env::temp_dir().join(format!("majestic-launcher-data-file-{}", std::process::id()));
+        let resources = std::env::temp_dir().join(format!(
+            "majestic-launcher-data-file-{}",
+            std::process::id()
+        ));
         let _ = fs::remove_dir_all(&resources);
         let recipe = resources.join("data/minecraft/recipe/stick.json");
         fs::create_dir_all(recipe.parent().unwrap()).unwrap();
@@ -7647,7 +7657,8 @@ pub fn {f}("
         let versions =
             std::env::temp_dir().join(format!("majestic-launcher-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&versions);
-        let oracle = "mods/majestic/src/test/java/dev/majesticlab/parity/VanillaHeightmapOracle.java";
+        let oracle =
+            "mods/majestic/src/test/java/dev/majesticlab/parity/VanillaHeightmapOracle.java";
         let camera = "mods/majestic/src/test/java/dev/majesticlab/parity/VanillaCameraOracle.java";
         let collision =
             "mods/majestic/src/test/java/dev/majesticlab/parity/VanillaCollisionOracle.java";

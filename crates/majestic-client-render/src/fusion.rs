@@ -615,7 +615,8 @@ mod tests {
 
     #[test]
     fn faces_of_one_sprite_join_by_their_own_keys() {
-        let root = std::env::temp_dir().join(format!("majestic-fusion-keys-{}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("majestic-fusion-keys-{}", std::process::id()));
         let models = root.join("assets/demo/models/block");
         fs::create_dir_all(&models).unwrap();
         // The wiki's example: four keys on one texture, two of them joining by `blue`.

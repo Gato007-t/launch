@@ -55,7 +55,8 @@ pub fn update(game_dir: &Path) {
 }
 
 /// Majestic's official survival server: a name and an address like any entry.
-pub const OFFICIAL_SERVER: (&str, &str) = ("Majestic Official", majestic_addresses::OFFICIAL_SERVER);
+pub const OFFICIAL_SERVER: (&str, &str) =
+    ("Majestic Official", majestic_addresses::OFFICIAL_SERVER);
 /// Beside servers.dat once the official server was offered, so a player who
 /// deletes it never gets it back: the address offered, so a new one moves the
 /// list once. The launcher writes the same file.
@@ -194,11 +195,11 @@ mod tests {
         assert_eq!(ips(), [address, "127.0.0.1:2", "example.org"]);
         // Already there under the player's own name and spelling: not duplicated.
         fresh(&[
-            ServerEntry::new("SMP", "Play.PlayMajestic.dev:25565"),
+            ServerEntry::new("SMP", "Play.Majestic.invalid:25565"),
             mine[0].clone(),
         ]);
         add_official_server(&dir).unwrap();
-        assert_eq!(ips(), ["Play.PlayMajestic.dev:25565", "127.0.0.1:2"]);
+        assert_eq!(ips(), ["Play.Majestic.invalid:25565", "127.0.0.1:2"]);
         // Deleted by the player: never back.
         fresh(&mine);
         add_official_server(&dir).unwrap();

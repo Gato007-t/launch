@@ -5,9 +5,9 @@ mod facts;
 mod intern;
 mod json;
 pub(crate) mod snapshot;
-use majestic_core::fast_hash::FxHashMap;
 pub use json::BlockStateJsonCodec;
 pub(crate) use json::java_integer;
+use majestic_core::fast_hash::FxHashMap;
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     hash::{DefaultHasher, Hash, Hasher},

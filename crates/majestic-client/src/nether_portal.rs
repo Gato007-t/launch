@@ -152,8 +152,10 @@ mod tests {
     #[test]
     fn the_saved_portal_cooldown_is_the_live_one_not_the_loaded_one() {
         // An entity loaded with a cooldown of 17 ticks, its countdown now at 3.
-        let mut tag =
-            majestic_core::nbt::Tag::compound([("PortalCooldown", majestic_core::nbt::Tag::Int(17))]);
+        let mut tag = majestic_core::nbt::Tag::compound([(
+            "PortalCooldown",
+            majestic_core::nbt::Tag::Int(17),
+        )]);
         put_portal_cooldown(&mut tag, 3);
         assert_eq!(
             tag.get("PortalCooldown"),

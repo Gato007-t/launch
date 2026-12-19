@@ -113,7 +113,8 @@ impl Fake {
 }
 
 fn home(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("majestic-installed-{name}-{}", std::process::id()));
+    let dir =
+        std::env::temp_dir().join(format!("majestic-installed-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     dir
@@ -546,8 +547,11 @@ fn backup_archive(home: &Path) {
     let path = home.join("majestic-mods/.backup.hmod");
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     let mut zip = zip::ZipWriter::new(fs::File::create(&path).unwrap());
-    zip.start_file("majestic-mod.toml", zip::write::SimpleFileOptions::default())
-        .unwrap();
+    zip.start_file(
+        "majestic-mod.toml",
+        zip::write::SimpleFileOptions::default(),
+    )
+    .unwrap();
     zip.write_all(
         b"id = \"a_b\"
 name = \"Backup\"

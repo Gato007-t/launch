@@ -286,7 +286,9 @@ fn update(dir: &Path, majestic: Option<&str>) -> Result<(), String> {
         print!("{}", internals::refresh(&manifest, &mut doc, &old, &new)?);
     }
     internals::set_string(
-        doc["native"]["majestic"].as_value_mut().expect("native pin"),
+        doc["native"]["majestic"]
+            .as_value_mut()
+            .expect("native pin"),
         &majestic,
     );
     let candidate = doc.to_string();
@@ -692,7 +694,10 @@ mod tests {
         );
         // The SDK the editor reads is never part of the mod or its repository.
         let ignored = std::fs::read_to_string(path.join(".gitignore")).unwrap();
-        assert!(ignored.lines().any(|line| line == "/.majestic"), "{ignored}");
+        assert!(
+            ignored.lines().any(|line| line == "/.majestic"),
+            "{ignored}"
+        );
     }
 }
 

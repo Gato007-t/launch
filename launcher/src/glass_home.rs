@@ -360,7 +360,10 @@ impl Launcher {
             .selected_instance()
             .and_then(|i| self.version_of(i))
             .and_then(|tag| {
-                majestic_launcher::developer_install::instance_status(tag, backend::is_prepared(tag))
+                majestic_launcher::developer_install::instance_status(
+                    tag,
+                    backend::is_prepared(tag),
+                )
             });
         // A soft dark scrim keeps the line readable over the brightest sky (a low sun, snow).
         ui::text(15., FontWeight::NORMAL, ink::STRONG)
@@ -641,7 +644,8 @@ impl Launcher {
                 // `MAJESTIC_LAUNCHER_PREVIEW_OWNER=1`: Play as for an owner with the game's files
                 // ready, to drive Build and play in debug builds without a sign-in.
                 let preview = cfg!(debug_assertions)
-                    && std::env::var_os("MAJESTIC_LAUNCHER_PREVIEW_OWNER").is_some_and(|v| v == "1");
+                    && std::env::var_os("MAJESTIC_LAUNCHER_PREVIEW_OWNER")
+                        .is_some_and(|v| v == "1");
                 let (ready, owner) = if preview {
                     (true, Some(true))
                 } else {

@@ -19,7 +19,11 @@ const OVERRIDES: &str = "overrides/";
 const MAX_OVERRIDE: u64 = 64 << 20;
 const MAX_OVERRIDES: u64 = 256 << 20;
 /// The settings files an override may replace.
-const SETTINGS: [&str; 3] = ["options.txt", "majestic-graphics.txt", "majestic-extras.txt"];
+const SETTINGS: [&str; 3] = [
+    "options.txt",
+    "majestic-graphics.txt",
+    "majestic-extras.txt",
+];
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -271,7 +275,8 @@ sha256 = "0000000000000000000000000000000000000000000000000000000000000000"
     }
 
     fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("majestic-hpack-{name}-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("majestic-hpack-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir

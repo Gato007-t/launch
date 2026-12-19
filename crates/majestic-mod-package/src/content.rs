@@ -2779,7 +2779,8 @@ capabilities = ["registries"]
             let text = format!(
                 r#"{{"template": "minecraft:stone", "properties": {{"render_shape": {shape}}}}}"#
             );
-            let files: &[(&str, &[u8])] = &[("data/ruby/majestic/block/gear.json", text.as_bytes())];
+            let files: &[(&str, &[u8])] =
+                &[("data/ruby/majestic/block/gear.json", text.as_bytes())];
             hmod("render-shape", MANIFEST_TEXT, files)
         };
         let shape = |c: Result<Content, String>| c.unwrap().blocks[0].properties.render_shape;
@@ -2801,7 +2802,8 @@ capabilities = ["registries"]
             let text = format!(
                 r#"{{"template":"minecraft:stone","properties":{{"push_reaction":"{name}"}}}}"#
             );
-            let files: &[(&str, &[u8])] = &[("data/ruby/majestic/block/gear.json", text.as_bytes())];
+            let files: &[(&str, &[u8])] =
+                &[("data/ruby/majestic/block/gear.json", text.as_bytes())];
             let content = hmod("push-reaction", MANIFEST_TEXT, files).unwrap();
             assert_eq!(
                 content.blocks[0].properties.push_reaction.unwrap().name(),
@@ -2817,7 +2819,8 @@ capabilities = ["registries"]
             let text = format!(
                 r#"{{"template": "minecraft:dirt", {own}, "properties": {{"random_ticks": {ticks}}}}}"#
             );
-            let files: &[(&str, &[u8])] = &[("data/ruby/majestic/block/crop.json", text.as_bytes())];
+            let files: &[(&str, &[u8])] =
+                &[("data/ruby/majestic/block/crop.json", text.as_bytes())];
             hmod("random-ticks", MANIFEST_TEXT, files)
         };
         let ticks =

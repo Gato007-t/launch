@@ -128,7 +128,7 @@ mod tests {
         replay.note(
             Phase::Config,
             2,
-            &payload(BRAND, &[7, b'h', b'o', b'r', b'i', b'z', b'o', b'n']),
+            &payload(BRAND, &[8, b'm', b'a', b'j', b'e', b's', b't', b'i', b'c']),
         );
         replay.note(Phase::Config, 2, &payload(REGISTER, b"a:x\0b:y"));
         replay.note(Phase::Play, 22, &payload(REGISTER, b"c:z"));

@@ -386,8 +386,11 @@ impl MobTypes {
                 }
             })
             .transpose()?;
-        let entity_type_tags =
-            crate::items::load_tags(root, "entity_type", &majestic_world::loot::PackOverlay::NONE)?;
+        let entity_type_tags = crate::items::load_tags(
+            root,
+            "entity_type",
+            &majestic_world::loot::PackOverlay::NONE,
+        )?;
         let empty_model = Arc::new(Part::parse("root", &Value::Null));
         let item_tags =
             crate::items::load_tags(root, "item", &majestic_world::loot::PackOverlay::NONE)
@@ -615,7 +618,10 @@ impl NamedDamage {
     /// or None when the registry has no such type. The name is interned: the
     /// registries hold a handful of ids, so one copy of each is kept for the
     /// rest of the run.
-    pub fn registered(catalog: &majestic_world::damage_source::Catalog, name: &str) -> Option<Self> {
+    pub fn registered(
+        catalog: &majestic_world::damage_source::Catalog,
+        name: &str,
+    ) -> Option<Self> {
         use std::{collections::HashSet, sync::Mutex};
         static NAMES: Mutex<Option<HashSet<&'static str>>> = Mutex::new(None);
         let id = catalog.id(name)?;
@@ -1357,7 +1363,8 @@ impl Extra {
     /// Wears or takes off a plain saddle.
     pub fn set_saddled(&mut self, saddled: bool) {
         let saddle = saddled.then(|| crate::items::ItemStack::new("minecraft:saddle", 1));
-        self.equipment.set(majestic_items::equipment::SADDLE, saddle);
+        self.equipment
+            .set(majestic_items::equipment::SADDLE, saddle);
     }
 
     /// The id of the item in `slot` (`EquipmentSlot` ordinal).

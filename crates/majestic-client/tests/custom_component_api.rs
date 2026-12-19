@@ -45,8 +45,10 @@ fn registration_limits_and_defaults_are_bound_to_the_connection() {
         validate_component_value(&Tag::List(vec![Tag::Int(1), Tag::String("x".into())])).is_ok()
     );
 
-    let dir =
-        std::env::temp_dir().join(format!("majestic-component-identity-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "majestic-component-identity-{}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     for (name, value) in [("a", 1), ("b", 2), ("c", 1)] {
         let root = dir.join(name);

@@ -1,8 +1,7 @@
 # Agent control API
 
 How a program drives a running game: an AI agent through MCP, a script through `majestic-ctl`, a test through the
-control socket. Design and inventory: [agent-control.md](../agent-control.md); for players:
-[playmajestic.dev/docs/agents](https://github.com/Gato007-t/launch).
+control socket. Design and inventory: [agent-control.md](../agent-control.md); for players: this page.
 
 ## Overview
 

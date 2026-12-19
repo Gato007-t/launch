@@ -470,9 +470,11 @@ mod tests {
     #[test]
     fn the_screen_ends_once_everything_rolled_past() {
         let mut s = screen(false, "", CREDITS, "");
-        let atlas = HudAtlas::fonts(&majestic_assets::resource_source::ResourceSource::directory(
-            (Path::new("/nonexistent")).to_owned(),
-        ))
+        let atlas = HudAtlas::fonts(
+            &majestic_assets::resource_source::ResourceSource::directory(
+                (Path::new("/nonexistent")).to_owned(),
+            ),
+        )
         .unwrap();
         let mut batch = HudBatch::scratch([640, 480]);
         let h = batch.height;

@@ -107,7 +107,7 @@ pub fn issue(fields: &Map<String, Value>) -> Issue {
         .map(|n| format!(" by **{n}**"))
         .unwrap_or_default();
     let body = format!(
-        "{}\n\nReported on playmajestic.dev{by}\n\n<sub>Opened by the bug form on playmajestic.dev/hub. The reporter has this issue's link; they don't get GitHub notifications.</sub>",
+        "{}\n\nReported on majestic.invalid{by}\n\n<sub>Opened by the bug form on majestic.invalid/hub. The reporter has this issue's link; they don't get GitHub notifications.</sub>",
         quote(&text)
     );
     Issue {

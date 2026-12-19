@@ -1188,7 +1188,9 @@ fn components(name: &str) -> usize {
 /// shapes check out as on a frame (#9086).
 pub fn zero(name: &str) -> Option<majestic_shaders::Val> {
     index(name)?;
-    Some(majestic_shaders::Val::vector(&[0.0; 16][..components(name)]))
+    Some(majestic_shaders::Val::vector(
+        &[0.0; 16][..components(name)],
+    ))
 }
 
 /// The position of `name` in [`NAMES`].

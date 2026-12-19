@@ -68,9 +68,11 @@ fn a_reset_pack_draws_its_buffers_images_storage_and_shadow_from_the_start() {
         image.imgCounter=texCounter RED_INTEGER R32UI UNSIGNED_INT false false 1 1\n\
         blend.composite=ONE ONE ONE ONE\n",
     );
-    let pack =
-        majestic_shaders::Pack::from_zip_bytes("original-reset", zip.finish().unwrap().into_inner())
-            .unwrap();
+    let pack = majestic_shaders::Pack::from_zip_bytes(
+        "original-reset",
+        zip.finish().unwrap().into_inner(),
+    )
+    .unwrap();
     let mut macros = majestic_shaders::Macros::standard();
     let (properties, _) = majestic_shaders::read_properties(&pack, &mut macros);
     let load = || majestic_shaders::load_post(&pack, "", &properties, &macros, &Default::default());

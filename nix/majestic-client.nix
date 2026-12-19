@@ -59,7 +59,7 @@ rustPlatform.buildRustPackage {
 
   meta = {
     description = "Majestic, Minecraft: Java Edition 26.3 rewritten in Rust, and majestic-ctl";
-    homepage = "https://playmajestic.dev";
+    homepage = "https://github.com/Gato007-t/launch";
     license = lib.licenses.lgpl3Plus;
     mainProgram = "majestic-client";
     platforms = lib.platforms.linux ++ lib.platforms.darwin;

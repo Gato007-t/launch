@@ -446,7 +446,10 @@ fn an_unknown_route_is_refused_not_a_panic() {
 fn how_to_make_an_input_uses_the_game_programs_profile_and_folder() {
     let inputs = inputs();
     for (folder, flag) in [
-        ("target/release", "cargo build --release -p majestic-prepare"),
+        (
+            "target/release",
+            "cargo build --release -p majestic-prepare",
+        ),
         ("target/debug", "cargo build -p majestic-prepare"),
         (
             "target/fast",

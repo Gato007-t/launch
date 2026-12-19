@@ -460,7 +460,7 @@ mod tests {
             assert!(local(host), "{host}");
         }
         for host in [
-            "playmajestic.dev",
+            "majestic.invalid",
             "api.minecraftservices.com",
             "10.0.0.1",
             "127.example.com",

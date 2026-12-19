@@ -8,14 +8,14 @@
 //! are listed on its Modpacks tab.
 use super::line_edit::{self, Key, LineEdit};
 use super::*;
+use java_instance::Target;
 use majestic_launcher::browser::{
-    self, majestic, installed, java, java_instance, Kind as PackKind, Project, Query, SourceId,
+    self, installed, java, java_instance, majestic, Kind as PackKind, Project, Query, SourceId,
     Support,
 };
 use majestic_launcher::modpacks;
 use majestic_launcher::native_status;
 use majestic_port_pack::check::Check;
-use java_instance::Target;
 use std::collections::HashMap;
 use std::path::PathBuf;
 
@@ -2412,7 +2412,11 @@ mod tests {
     fn empty_results_after_switching_instances_drop_the_cached_card(cx: &mut gpui::TestAppContext) {
         cx.update(|cx| {
             let mut mods = Mods::new(cx);
-            mods.set_target(Some("majestic".into()), Some(PathBuf::from("majestic")), None);
+            mods.set_target(
+                Some("majestic".into()),
+                Some(PathBuf::from("majestic")),
+                None,
+            );
             mods.set_kind(PackKind::Shader);
             mods.source = SourceId::Modrinth;
             let mut project = project(PackKind::Shader, SourceId::Modrinth);
@@ -2469,7 +2473,12 @@ mod tests {
                 true,
                 SourceId::Modrinth,
             ),
-            (PackKind::Shader, SourceId::Majestic, true, SourceId::Majestic),
+            (
+                PackKind::Shader,
+                SourceId::Majestic,
+                true,
+                SourceId::Majestic,
+            ),
             (
                 PackKind::DataPack,
                 SourceId::Modrinth,

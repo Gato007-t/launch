@@ -1557,7 +1557,10 @@ mod tests {
                 "crates/majestic-client/Cargo.toml",
                 "[package]\nname = 'majestic-client'\nversion = '0.1.0'\n",
             );
-            fixture.put("crates/majestic-client/src/lib.rs", "mod game; mod entry;\n");
+            fixture.put(
+                "crates/majestic-client/src/lib.rs",
+                "mod game; mod entry;\n",
+            );
             fixture.put("crates/majestic-client/src/game.rs", game);
             fixture.put("crates/majestic-client/src/entry.rs", "fn start() {}\n");
             fixture
@@ -2700,7 +2703,13 @@ const LABEL: &str = "é"; struct AfterUnicode;
     #[test]
     fn a_method_fingerprint_follows_its_impl_bounds_but_not_trait_docs() {
         let hashes = |game: &str| by_key(&widen_with(&Fixture::new(game).0, &[]).unwrap().entries);
-        let key = |path: &str, kind| (format!("majestic_client::game::{path}"), kind, String::new());
+        let key = |path: &str, kind| {
+            (
+                format!("majestic_client::game::{path}"),
+                kind,
+                String::new(),
+            )
+        };
         let loose = hashes(
             "struct Slots<K>(K);\nimpl<K: PartialEq> Slots<K> { fn new(k: K) -> Self { Self(k) } }\ntrait Ctl {\n    /// One.\n    fn go(&self);\n}\n",
         );

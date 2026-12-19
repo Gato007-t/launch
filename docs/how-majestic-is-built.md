@@ -2,7 +2,7 @@
 
 Who writes Majestic, how changes are checked, and why it is safe to run. You can check every claim on this page in the repository, and anything not done yet is marked as not done.
 
-This page is also on the website: [playmajestic.dev/docs/how-majestic-is-built](https://github.com/Gato007-t/launch). The longer version, with what is still missing, is [Security](security.md).
+The longer version, with what is still missing, is [Security](security.md).
 
 ## Who builds it
 
@@ -31,7 +31,7 @@ Not every line is read by a person. Instead, every change is checked against the
 ## What it doesn't contain
 
 - **No Minecraft files.** Majestic contains no Minecraft code or assets. The launcher builds the game files on your computer from your own copy of Minecraft: Java Edition 26.3: an install you already have, or the game downloaded from Mojang's servers for your signed-in account, which must own it. The tables that convert the block and item ids of pre-1.13 worlds are made the same way: `majestic-prepare` reads them from your jar. A check that runs on every pull request (`tools/check_public_tree.py`) keeps game files and decompiled code out of the repository and its history.
-- **Code that was removed for its license.** On 24 October 2026 shader packs were removed ([#1561](https://github.com/Gato007-t/launch/pull/1561)), after a developer of Iris showed that our shader pack code had been written from Iris's source. They came back in `crates/majestic-shaders`, first written from a description of the pack format. In November, code translated from OpenJDK (GPL) was found in `majestic-core`'s math functions and in `majestic-world`'s copy of Java's `HashMap` ([#6741](https://github.com/Gato007-t/launch/issues/6741)). Both were written again without OpenJDK's sources: the math from Sun's fdlibm C sources, the `HashMap` from a description of its behaviour. [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md#code-removed-for-its-license) lists all three, for anyone holding an older version, and credits the code Majestic uses from other projects.
+- **Code that was removed for its license.** On 24 October 2026 shader packs were removed ([#1561](https://github.com/horizon-rust/horizon/pull/1561)), after a developer of Iris showed that our shader pack code had been written from Iris's source. They came back in `crates/majestic-shaders`, first written from a description of the pack format. In November, code translated from OpenJDK (GPL) was found in `majestic-core`'s math functions and in `majestic-world`'s copy of Java's `HashMap` ([#6741](https://github.com/horizon-rust/horizon/issues/6741)). Both were written again without OpenJDK's sources: the math from Sun's fdlibm C sources, the `HashMap` from a description of its behaviour. [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md#code-removed-for-its-license) lists all three, for anyone holding an older version, and credits the code Majestic uses from other projects.
 
 ## Check it yourself
 

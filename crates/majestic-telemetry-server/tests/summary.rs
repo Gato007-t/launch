@@ -1,5 +1,5 @@
 //! `GET /v1/benchmarks/summary` against the shared fixtures (tests/fixtures/benchmarks/): the same uploads must
-//! give the groups the website's `scripts/benchmarks.mjs` (Gato007-t/majestic-site) gives on its copy of them.
+//! give the groups the website's `scripts/benchmarks.mjs` (horizon-rust/horizon-site) gives on its copy of them.
 use std::sync::Arc;
 use std::sync::atomic::AtomicU32;
 
@@ -142,7 +142,7 @@ async fn uploads_come_back_grouped_and_anonymous() {
 
     let (code, body, origin) = get(&app, "/v1/benchmarks/summary").await;
     assert_eq!(code, StatusCode::OK);
-    assert_eq!(origin.as_deref(), Some("https://playmajestic.dev"));
+    assert_eq!(origin.as_deref(), Some("https://majestic.invalid"));
     let s: Value = serde_json::from_str(&body).unwrap();
     assert_eq!(s["groups"], expected()["groups"]);
     assert_eq!(s["groups"][0]["breakdowns"]["vram"][0]["installs"], 3);

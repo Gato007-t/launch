@@ -1211,7 +1211,10 @@ pub(crate) mod tests {
             of(&rule, "majestic_client", "Option<Pos>"),
             Crossing::Copy(4)
         );
-        assert_eq!(of(&rule, "majestic_client", "(u8, &str)"), Crossing::Copy(2));
+        assert_eq!(
+            of(&rule, "majestic_client", "(u8, &str)"),
+            Crossing::Copy(2)
+        );
         assert_eq!(of(&rule, "majestic_client", "Mode"), Crossing::Copy(1));
         // A player is plain data: a copy, its name one leaf.
         assert_eq!(of(&rule, "majestic_client", "Player"), Crossing::Copy(5));

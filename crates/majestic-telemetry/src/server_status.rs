@@ -3,7 +3,7 @@
 //! status state, a status request, and the server's JSON answer. Nothing about the asker is sent.
 //!
 //! The launcher shows the official server's count beside "N playing now", and the telemetry
-//! server writes it down every minute for playmajestic.dev/stats (`history`, the `official`
+//! server writes it down every minute for majestic.invalid/stats (`history`, the `official`
 //! series). [`OFFICIAL_ADDRESS`] is the official server's built-in address for both; the launcher
 //! takes the current one from `launcher/links.json`.
 use std::io::{Read, Write};

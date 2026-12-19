@@ -1508,9 +1508,11 @@ mod tests {
     #[test]
     fn done_is_declared_off_while_a_player_is_held() {
         use crate::widgets::{Action, end_frame, last_actions, set_action_screen};
-        let atlas = HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-            (std::path::Path::new("/nonexistent/majestic-test-assets")).to_owned(),
-        ))
+        let atlas = HudAtlas::build(
+            &majestic_assets::resource_source::ResourceSource::directory(
+                (std::path::Path::new("/nonexistent/majestic-test-assets")).to_owned(),
+            ),
+        )
         .unwrap();
         let mut ui = screen(2);
         ui.size = SIZE;

@@ -265,9 +265,9 @@ pub fn loadable(mods: &[std::path::PathBuf]) -> (Vec<std::path::PathBuf>, Vec<St
         let owned: Vec<String> = std::iter::once(m.id.clone())
             .chain(m.namespaces.iter().cloned())
             .collect();
-        let clash = on
-            .iter()
-            .find_map(|(_, id, ns)| majestic_mod_package::content::clash((id, ns), (&m.id, &owned)));
+        let clash = on.iter().find_map(|(_, id, ns)| {
+            majestic_mod_package::content::clash((id, ns), (&m.id, &owned))
+        });
         match clash {
             Some(why) => off.push(format!("{} not loaded: {why}", m.id)),
             None => on.push((path.clone(), m.id, owned)),

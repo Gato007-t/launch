@@ -237,7 +237,7 @@ pub struct NetLog {
 pub const MAJESTIC_CLIENTS_ONLY: &str = "majestic-clients-only";
 /// What another client is told.
 pub const MAJESTIC_CLIENTS_ONLY_REASON: &str =
-    "This server is for the Majestic client: playmajestic.dev";
+    "This server is for the Majestic client: github.com/Gato007-t/launch";
 /// The server.properties key (server.toml's `server.accept_older_clients`) that lets 26.2 clients join
 /// (off unless "true").
 pub const ACCEPT_OLDER_CLIENTS: &str = "majestic-accept-older-clients";

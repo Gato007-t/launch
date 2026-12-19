@@ -848,7 +848,8 @@ mod tests {
         // Client that only saw SetEquipment: no PatrolLeader, still a captain.
         state_mut(&mut m).patrol_leader = false;
         assert!(is_captain(&m));
-        m.extra.set_slot_stack(majestic_items::equipment::HEAD, None);
+        m.extra
+            .set_slot_stack(majestic_items::equipment::HEAD, None);
         assert!(!is_captain(&m));
     }
     #[test]

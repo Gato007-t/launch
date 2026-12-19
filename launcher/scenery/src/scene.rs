@@ -1,5 +1,5 @@
 //! The pixel sunset behind the glass look: a port of the website's `MajesticScene`
-//! (majestic-site `components/majestic-scene.tsx`, as the launcher mockup draws it with
+//! (horizon-site `components/majestic-scene.tsx`, as the launcher mockup draws it with
 //! `wideSun={{ x: 0.72, scale: 1.1, rise: 0.1 }}`), with its seeds, its random draws in the same
 //! order and its colour sums, so the same window size gives the same picture.
 //!

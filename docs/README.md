@@ -1,13 +1,12 @@
 # Majestic documentation
 
-To play, use [the launcher](../launcher/README.md); the project site is [playmajestic.dev](https://github.com/Gato007-t/launch). These pages are for developers. What is being done now and next, the work board and how to help: [the hub](https://github.com/Gato007-t/launch) ([ROADMAP.md](../ROADMAP.md), [roadmap/README.md](../roadmap/README.md) for keeping it current).
+To play, use [the launcher](../launcher/README.md); the project site is [github.com/Gato007-t/launch](https://github.com/Gato007-t/launch). These pages are for developers; most were written for [Horizon](https://github.com/horizon-rust/horizon), which Majestic is based on, and still describe how it works.
 
 ## Build and run
 
 - [AGENTS.md](../AGENTS.md) and [Architecture](architecture.md): where each part of the code lives, how `Game` is organised, which harness checks which area.
 - [How Majestic is built](how-majestic-is-built.md): who writes Majestic, how changes are checked, and what is safe to run.
 - [Release flow](release-flow.md): pull request checks, merging and the automatic Nightly releases that reach players.
-- [Operations](operations.md): running Majestic by hand when no agent runs and the maintainer's machines are off: merging, releases, offline runners, the mods registry, Kira, the official server, security.
 - [Build from source](native-client.md#run-from-a-checkout): your own copy of the game, resource preparation, `cargo run`.
 - [Build times](build-times.md): `tools/build_times.py` measures cold and incremental builds per crate and the critical path, writes a JSON report and a table, and compares two reports; the first numbers, Windows and Linux.
 - [Native client](native-client.md): options, controls, the dedicated server, `majestic-ctl` scripting, packaging, architecture.

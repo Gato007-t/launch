@@ -133,9 +133,12 @@ pub(super) fn spawn(
             .iter()
             .map(|(k, v)| (k.as_os_str(), v.as_os_str()))
             .filter(|(key, _)| {
-                !["MAJESTIC_RUNTIME_LEASE_HANDLES", "MAJESTIC_RUNTIME_DATA_ROOT"]
-                    .iter()
-                    .any(|k| key.to_string_lossy().eq_ignore_ascii_case(k))
+                ![
+                    "MAJESTIC_RUNTIME_LEASE_HANDLES",
+                    "MAJESTIC_RUNTIME_DATA_ROOT",
+                ]
+                .iter()
+                .any(|k| key.to_string_lossy().eq_ignore_ascii_case(k))
             })
             .chain([
                 (

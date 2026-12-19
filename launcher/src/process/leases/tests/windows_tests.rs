@@ -68,7 +68,10 @@ fn inherited_exclusion_exact_handles_arguments_and_failure_release() {
     let mut environment: Vec<_> = std::env::vars_os().collect();
     environment.extend([
         ("MAJESTIC_WINDOWS_LEASE_ACTOR".into(), "1".into()),
-        ("MAJESTIC_WINDOWS_READY".into(), ready.as_os_str().to_owned()),
+        (
+            "MAJESTIC_WINDOWS_READY".into(),
+            ready.as_os_str().to_owned(),
+        ),
         ("MAJESTIC_WINDOWS_STOP".into(), stop.as_os_str().to_owned()),
         ("MAJESTIC_WINDOWS_VALUE".into(), "☃ = value\nline".into()),
         ("majestic_runtime_lease_handles".into(), "bogus".into()),
@@ -170,7 +173,10 @@ fn actor() {
         assert_ne!(unsafe { GetHandleInformation(handle, &mut flags) }, 0);
         assert_ne!(flags & HANDLE_FLAG_INHERIT, 0);
     }
-    assert_ne!(std::env::var("MAJESTIC_RUNTIME_DATA_ROOT").unwrap(), "bogus");
+    assert_ne!(
+        std::env::var("MAJESTIC_RUNTIME_DATA_ROOT").unwrap(),
+        "bogus"
+    );
     assert_eq!(
         std::env::var("MAJESTIC_WINDOWS_VALUE").unwrap(),
         "☃ = value\nline"

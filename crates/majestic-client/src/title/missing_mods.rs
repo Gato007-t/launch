@@ -183,7 +183,11 @@ impl Title {
         missing: &[MissingMod],
     ) {
         let width = w - 32.0;
-        let mut lines = wrapped(atlas, &lang::get("majestic.missing_mods.description"), width);
+        let mut lines = wrapped(
+            atlas,
+            &lang::get("majestic.missing_mods.description"),
+            width,
+        );
         let description_lines = lines.len();
         lines.push(String::new());
         let mut rows = Vec::with_capacity(missing.len());

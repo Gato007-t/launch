@@ -5,11 +5,11 @@ Minecraft, and starts the client or a dedicated server. Built with [GPUI Fast](h
 a fork of Zed's UI framework [GPUI](https://www.gpui.rs) that draws unchanged views from the last frame;
 it has its own Cargo workspace and is not part of the game's builds.
 
-![Play](docs/play.png)
+Its look is Majestic's own (the logo's violet and indigo on near-black, Chakra Petch and Outfit), written from
+scratch in `src/majestic/`; the rest of this page is the technical reference, much of it from Horizon, which Majestic
+is based on.
 
-The opening, then Play ([clip](docs/opening.webm)):
-
-![Opening](docs/opening-1.png)
+![Inicio](docs/inicio.webp)
 
 ## What it does
 
@@ -316,7 +316,7 @@ address: players behind a shared one (a school, a dorm, a carrier's NAT) spend t
 So each answer is kept in `cache/github/` in the data folder and used again for 5 minutes without
 asking, then revalidated with its ETag. When GitHub answers with its rate limit, or not at all,
 Majestic's own releases are read through Kira's read-only mirror
-(`https://mcp.playmajestic.dev/github/public`; `MAJESTIC_GITHUB_MIRROR` replaces it, empty turns it
+(`https://mcp.majestic.invalid/github/public`; `MAJESTIC_GITHUB_MIRROR` replaces it, empty turns it
 off); when both fail the last saved answer is used, else the error names both. The release files
 themselves come from their download links, which that limit doesn't cover.
 
@@ -610,15 +610,14 @@ or build tools can fall back outside it. Direct Cargo runs of binary or integrat
 the same overrides: they link the library without `cfg(test)`, so its library-test fallback
 alone does not keep them out of the player's profile.
 
-Geist and Geist Mono (SIL Open Font License, `crates/majestic-theme/fonts/OFL-*.txt`, shared with the game's on-screen keyboard) are
-bundled so the type is the same on every platform.
+Chakra Petch and Outfit (SIL Open Font License, `assets/majestic/fuentes/OFL-*.txt`) are bundled so the type is the
+same on every platform.
 
 
 ## Screenshots
 
-![Servers](docs/servers.png)
-![Friends over the internet](docs/servers-tailscale.png)
-![Modpacks](docs/modpacks.png)
-![Versions](docs/versions.png)
-![Patch notes](docs/patch-notes.png)
-![Settings](docs/settings.png)
+![Acceso](docs/acceso.webp)
+![Shaders](docs/shaders.webp)
+![Mods de Majestic](docs/mods.webp)
+![Skins](docs/skins.webp)
+![Ajustes](docs/ajustes.webp)

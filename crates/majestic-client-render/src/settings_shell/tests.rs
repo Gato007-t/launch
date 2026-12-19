@@ -110,9 +110,11 @@ fn middle_of(shell: &mut Shell<Probe>, row: u32, size: (f32, f32)) -> (f32, f32)
 }
 
 fn atlas() -> HudAtlas {
-    HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-        "/nonexistent/majestic-test-assets".into(),
-    ))
+    HudAtlas::build(
+        &majestic_assets::resource_source::ResourceSource::directory(
+            "/nonexistent/majestic-test-assets".into(),
+        ),
+    )
     .unwrap()
 }
 

@@ -83,7 +83,10 @@ impl VaultConfig {
             );
         }
         if let Some(key) = &self.key_item {
-            out.insert("key_item".into(), majestic_items::item_nbt::item_to_nbt(key));
+            out.insert(
+                "key_item".into(),
+                majestic_items::item_nbt::item_to_nbt(key),
+            );
         }
         if let Some(table) = &self.override_loot_table_to_display {
             out.insert(

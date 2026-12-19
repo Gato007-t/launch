@@ -665,7 +665,8 @@ mod tests {
     /// kept, and the next save writes it back with the others instead of losing the file.
     #[test]
     fn a_byte_that_is_not_utf8_is_replaced_not_a_missing_file() {
-        let dir = std::env::temp_dir().join(format!("majestic-lists-latin1-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("majestic-lists-latin1-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("whitelist.json");
         let mut bytes = br#"[{"uuid":"069a79f4-44e9-4726-a5be-fca90e38aaf5","name":"Caf"#.to_vec();

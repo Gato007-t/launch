@@ -90,7 +90,10 @@ fn the_index_lists_each_function_with_its_text_or_its_refusal() {
     );
     assert_eq!(ticks.sha256, sha256(&GAME.as_bytes()[start..end]));
     let refused = |key: &str| index.refused[key].clone();
-    assert_eq!(refused("majestic_client::game::twice").code, Code::Ambiguous);
+    assert_eq!(
+        refused("majestic_client::game::twice").code,
+        Code::Ambiguous
+    );
     let generic = refused("majestic_client::game::Game::generic");
     assert_eq!(generic.code, Code::NotReplaceable);
     assert!(

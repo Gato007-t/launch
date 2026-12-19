@@ -14,8 +14,8 @@ model registration decorates an existing identity; it never declares a fluid.
 Do not revive `majestic-mods`.
 
 Reviewed upstream references:
-[Gato007-t/launch commit 73456ae0085f662006ce3ffe5866920be0d34e7a](https://github.com/Gato007-t/launch/commit/73456ae0085f662006ce3ffe5866920be0d34e7a)
-and [Gato007-t/launch commit 4584e2d7b5b3494f1cb024269cf510bca5f49863](https://github.com/Gato007-t/launch/commit/4584e2d7b5b3494f1cb024269cf510bca5f49863).
+[Gato007-t/launch commit 73456ae0085f662006ce3ffe5866920be0d34e7a](https://github.com/horizon-rust/horizon/commit/73456ae0085f662006ce3ffe5866920be0d34e7a)
+and [Gato007-t/launch commit 4584e2d7b5b3494f1cb024269cf510bca5f49863](https://github.com/horizon-rust/horizon/commit/4584e2d7b5b3494f1cb024269cf510bca5f49863).
 The first declares template-based fluids with optional physics, block and bucket
 references, registers world fluids after vanilla, copies the liquid template,
 and makes level states resolve to the mod's own fluid. Its client draws the

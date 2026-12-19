@@ -8,7 +8,7 @@ use majestic_launcher::browser::images;
 use majestic_launcher::instances::{self, Instance, Kind as InstanceKind};
 use std::sync::Arc;
 
-/// The loaders' logos as the launcher mockup on playmajestic.dev shows them, each its project's
+/// The loaders' logos as the launcher mockup on majestic.invalid shows them, each its project's
 /// own: see THIRD_PARTY_NOTICES.md.
 const FABRIC: &[u8] = include_bytes!("../assets/logos/fabric.png");
 const QUILT: &[u8] = include_bytes!("../assets/logos/quilt.png");
@@ -16,7 +16,7 @@ const NEOFORGE: &[u8] = include_bytes!("../assets/logos/neoforge.png");
 const FORGE: &[u8] = include_bytes!("../assets/logos/forge.png");
 /// Vanilla's mark: our own grass block (`tools/launcher_grass_block.py`), not Mojang's art.
 pub(super) const GRASS: &[u8] = include_bytes!("../assets/logos/grass-block.png");
-/// Majestic's mark (`docs/media/brand/icon.svg`), as the icon theme holds it.
+/// Majestic's mark (the M of `docs/media/brand/majestic-m.png`), as the icon theme holds it.
 const MARK: &[u8] = include_bytes!("../../packaging/icons/hicolor/256x256/apps/majestic.png");
 /// The loaders a logo is drawn for.
 const LOADERS: [&str; 4] = ["fabric", "quilt", "forge", "neoforge"];

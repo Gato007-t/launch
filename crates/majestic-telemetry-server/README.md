@@ -1,11 +1,11 @@
 # majestic-telemetry-server
 
-This server receives what players choose to send (performance summaries, crash and bug reports, benchmark uploads: [docs/telemetry.md](../../docs/telemetry.md)) and stores it in one SQLite file. It serves anonymous totals to the website. It also keeps the live player count from the games' anonymous "I'm playing" pings, in memory only, and takes what players send from the hub (playmajestic.dev/hub): votes and bug reports. It is one small Rust process, about 7 MB of memory when idle.
+This server receives what players choose to send (performance summaries, crash and bug reports, benchmark uploads: [docs/telemetry.md](../../docs/telemetry.md)) and stores it in one SQLite file. It serves anonymous totals to the website. It also keeps the live player count from the games' anonymous "I'm playing" pings, in memory only, and takes what players send from the hub (github.com/Gato007-t/launch/hub): votes and bug reports. It is one small Rust process, about 7 MB of memory when idle.
 
     cargo run --release                     # in this folder: its own workspace, like the launcher's
     PORT=8080 MAJESTIC_TELEMETRY_DB=/data/telemetry.sqlite3 majestic-telemetry-server
 
-It runs at **https://telemetry.playmajestic.dev** (`DEFAULT_ENDPOINT` in `crates/majestic-telemetry`). The game and the launcher use it unless `MAJESTIC_TELEMETRY_URL` names another server, or is `off` (tests and automated runs send nothing).
+It runs at **https://telemetry.majestic.invalid** (`DEFAULT_ENDPOINT` in `crates/majestic-telemetry`). The game and the launcher use it unless `MAJESTIC_TELEMETRY_URL` names another server, or is `off` (tests and automated runs send nothing).
 
 ## Endpoints
 
@@ -19,10 +19,10 @@ It runs at **https://telemetry.playmajestic.dev** (`DEFAULT_ENDPOINT` in `crates
 | `GET /v1/export/hardware?days=30&offset=0&limit=200` | Owner-only, same token: the play sessions of the last `days` per machine (CPU, threads, physical cores, RAM, GPU, drive, OS…), busiest first, with installs, sessions, hours, mean p50/p99 and the frame buckets. No minimum number of installs; no install ID. `next_offset` pages. |
 | `POST /v1/live` | A game's "I'm playing" ping (JSON, at most 512 bytes). Returns 204. Returns 400 for a bad ping, 413 for one too large, 429 over the address's limit, 503 when it holds `LIVE_MAX_SESSIONS` already. |
 | `GET /v1/live` | How many play now, exactly: `playing`, `lan`, `versions` (the 12 most played, the rest under `other`), `platforms`. Made again at most every 15 seconds, with the same `Access-Control-Allow-Origin`. |
-| `GET /v1/live/history?range=24h\|7d\|30d\|all&series=players\|official` | The live count (`players`, the default) or the official server's player count (`official`) over time for playmajestic.dev/stats: `series` of `[start, average, peak]`, the range's `peak` and the `all_time` one with their minute, the `latest` minute, the average per platform ([docs/telemetry.md](../../docs/telemetry.md)). Made again at most every minute (`Cache-Control: max-age=60`), on the live count's rate limit. 400 for another range or series. |
+| `GET /v1/live/history?range=24h\|7d\|30d\|all&series=players\|official` | The live count (`players`, the default) or the official server's player count (`official`) over time for github.com/Gato007-t/launch/stats: `series` of `[start, average, peak]`, the range's `peak` and the `all_time` one with their minute, the `latest` minute, the average per platform ([docs/telemetry.md](../../docs/telemetry.md)). Made again at most every minute (`Cache-Control: max-age=60`), on the live count's rate limit. 400 for another range or series. |
 | `POST /hub/vote` | `{"item": "<roadmap id>", "voter": "<the browser's random id>", "up": true}`: a 👍 on a roadmap item, one per voter; `"up": false` takes it back. Returns `{"item", "votes"}`. 400 for a bad id, 429 over the address's limit. |
 | `GET /hub/votes` | `{"votes": {"<item>": n}}`. Made again at most every minute. |
-| `POST /hub/report` | A bug report from the hub's form: `{"title", "did", "happened", "expected", "version"?, "system", "name"?}`. Opens a GitHub issue at once (labels `bug` and `from-website`, the `#majestic-bugs` template, "Reported on playmajestic.dev") and returns 201 `{"id", "issue": "<url>"}`. If GitHub fails: 202 `{"id", "issue": null}`, and the upkeep tries again for a week. The same report twice in a day returns the first one's issue. 400 for an empty or too long field, 429 over the address's limit, 503 past the day's cap or without `GITHUB_TOKEN`. |
+| `POST /hub/report` | A bug report from the hub's form: `{"title", "did", "happened", "expected", "version"?, "system", "name"?}`. Opens a GitHub issue at once (labels `bug` and `from-website`, the `#majestic-bugs` template, "Reported on github.com/Gato007-t/launch") and returns 201 `{"id", "issue": "<url>"}`. If GitHub fails: 202 `{"id", "issue": null}`, and the upkeep tries again for a week. The same report twice in a day returns the first one's issue. 400 for an empty or too long field, 429 over the address's limit, 503 past the day's cap or without `GITHUB_TOKEN`. |
 | `POST /v1/report` | A bug or performance report from the game: the fields in docs/telemetry.md "Bug reports from the game". Opens a GitHub issue in the game's template (labels `from-game`, and `bug` with the player's area or `perf`) and answers as `POST /hub/report` does. Its own daily cap; the same per-address limit as the hub's form. |
 | `GET /healthz` | `ok` |
 
@@ -32,7 +32,7 @@ The totals are grouped per version, OS, GPU vendor and render distance. Each gro
 
 ## Benchmarks summary
 
-`src/summary.rs` makes it with the same rules as the website's `scripts/benchmarks.mjs` (Gato007-t/majestic-site), which bakes the page's fallback copy; both are tested against the same fixtures (`tests/fixtures/benchmarks/` here, copied in the site's repository).
+`src/summary.rs` makes it with the same rules as the website's `scripts/benchmarks.mjs` (horizon-rust/horizon-site), which bakes the page's fallback copy; both are tested against the same fixtures (`tests/fixtures/benchmarks/` here, copied in the site's repository).
 
 - Only reports that compare: a version 1 `majestic-benchmark-report` of the standard flight over the four scenes, VSync off, no frame cap, on screen, from Majestic or plain vanilla, naming its GPU and CPU.
 - A group (GPU, CPU, render distance, game) is published only with **at least 3 different installs**. Each install counts once: the median of its runs, then the median across installs.
@@ -86,7 +86,7 @@ All are environment variables:
 - `MAJESTIC_TELEMETRY_LIVE_PER_HOUR` per address, pings and reads (600, bursts of 60: ten players behind one address)
 - `MAJESTIC_TELEMETRY_LIVE_WINDOW_SECONDS` (120)
 - `MAJESTIC_TELEMETRY_LIVE_MAX_SESSIONS` (200 000)
-- `MAJESTIC_TELEMETRY_OFFICIAL_SERVER` (`play.playmajestic.dev:24454`; `off` asks no server): the server whose player count is kept as the `official` series
+- `MAJESTIC_TELEMETRY_OFFICIAL_SERVER` (`play.majestic.invalid:24454`; `off` asks no server): the server whose player count is kept as the `official` series
 - `MAJESTIC_TELEMETRY_LIVE_MINUTE_DAYS` (7) and `…_LIVE_HOUR_DAYS` (90, at least 31): how long the history keeps minute and hourly samples; daily ones stay
 - `MAJESTIC_TELEMETRY_HUB_PER_HOUR` votes and vote reads per address (600, bursts of 60: a page load is one read, and several players can share an address)
 - `MAJESTIC_TELEMETRY_HUB_POSTS_PER_HOUR` bug reports per address (20, bursts of 2)
@@ -108,9 +108,9 @@ On Railway it is a service of the same project as the website:
 
 - Source: this repository, root directory `/` (the Dockerfile needs the shared crate), config file `/crates/majestic-telemetry-server/railway.json` (Dockerfile build, health check `/healthz`, one replica in `europe-west4`, Amsterdam: one SQLite file can't be shared).
 - A volume mounted at `/data`. The Dockerfile already sets `MAJESTIC_TELEMETRY_DB=/data/telemetry.sqlite3`, `MAJESTIC_TELEMETRY_TRUST_PROXY=1` and `MAJESTIC_TELEMETRY_CLIENT_IP_HEADER=x-real-ip`; Railway sets `PORT`.
-- The custom domain `telemetry.playmajestic.dev`: a `CNAME` at Porkbun to the target Railway gives.
+- The custom domain `telemetry.majestic.invalid`: a `CNAME` at Porkbun to the target Railway gives.
 
-Check it with `curl https://telemetry.playmajestic.dev/healthz`.
+Check it with `curl https://telemetry.majestic.invalid/healthz`.
 
 At Railway's prices (RAM $10/GB-month, CPU $20/vCPU-month, volumes $0.15/GB-month, egress $0.05/GB), one more service with a 1 GB volume uses about $0.35 a month:
 

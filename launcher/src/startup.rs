@@ -50,7 +50,7 @@ pub(super) fn add_fonts(cx: &mut App) {
             Cow::Borrowed(majestic_theme::fonts::GEIST_SEMIBOLD),
         ])
         .expect("bundled fonts");
-    // Majestic Launcher's faces: Figtree and Unbounded (SIL OFL 1.1).
+    // Majestic Launcher's faces: Chakra Petch and Outfit (SIL OFL 1.1).
     cx.text_system()
         .add_fonts(
             majestic::recursos::FUENTES

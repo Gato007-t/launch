@@ -443,7 +443,7 @@ mod tests {
         // The flag only exists for macOS processes.
         assert_eq!(host_for("windows", "x86_64", true), Host::Other);
 
-        let url = "https://playmajestic.dev/docs/install";
+        let url = "https://majestic.invalid/docs/install";
         assert_eq!(
             no_build_for(Host::Other, Some("nightly-2026-11-20"), url),
             "nightly-2026-11-20 has no build for this platform."
@@ -461,7 +461,7 @@ mod tests {
         assert_eq!(no_build_for(Host::IntelMac, None, url), intel);
         assert_eq!(
             no_build_for(Host::TranslatedMac, None, url),
-            "You're running the Intel launcher on an Apple Silicon Mac. Download the Apple Silicon launcher: https://playmajestic.dev/docs/install"
+            "You're running the Intel launcher on an Apple Silicon Mac. Download the Apple Silicon launcher: https://majestic.invalid/docs/install"
         );
 
         assert_eq!(

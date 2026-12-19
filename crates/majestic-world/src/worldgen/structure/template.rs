@@ -724,8 +724,8 @@ mod save_tests {
             name: "".into(),
             tag,
         };
-        let raw =
-            majestic_core::nbt::write_named(&named, majestic_core::nbt::Limits::templates()).unwrap();
+        let raw = majestic_core::nbt::write_named(&named, majestic_core::nbt::Limits::templates())
+            .unwrap();
         let file = crate::compression::Compression::Gzip.encode(&raw).unwrap();
         let resources = super::super::StructureResources::new(
             registry,
@@ -802,8 +802,8 @@ mod save_tests {
             name: "".into(),
             tag: tag.clone(),
         };
-        let raw =
-            majestic_core::nbt::write_named(&named, majestic_core::nbt::Limits::templates()).unwrap();
+        let raw = majestic_core::nbt::write_named(&named, majestic_core::nbt::Limits::templates())
+            .unwrap();
         let limits = majestic_core::nbt::Limits::templates();
         let tree = StructureTemplate::from_nbt(tag, registry, &transforms);
         let streamed = StructureTemplate::from_bytes(&raw, limits, registry, &transforms).unwrap();

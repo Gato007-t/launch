@@ -35,7 +35,7 @@ impl Launcher {
         for (i, inst) in lista.iter().enumerate() {
             let on = elegida.as_ref().is_some_and(|e| e.id == inst.id);
             let id = inst.id.clone();
-            let base = if on { marco() } else { plano() };
+            let base = if on { tarjeta_elegida() } else { tarjeta() };
             lateral = lateral.child(
                 base.id(ElementId::named_usize("instalacion", i))
                     .flex()
@@ -43,9 +43,22 @@ impl Launcher {
                     .gap(px(14.))
                     .p(px(16.))
                     .cursor_pointer()
-                    .when(on, |d| d.bg(ca(ORO, 0.07)))
-                    .hover(|s| s.bg(ca(0xffffff, 0.05)))
-                    .child(imagen("bloque-hierba.png").size(px(40.)))
+                    .when(!on, |d| d.hover(|s| s.border_color(ca(LILA, 0.35))))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .justify_center()
+                            .size(px(42.))
+                            .rounded(px(12.))
+                            .bg(if on {
+                                degradado()
+                            } else {
+                                degradado_suave(0.25)
+                            })
+                            .child(icono("cubo", 20., c(0xffffff))),
+                    )
                     .child(
                         div()
                             .flex()
@@ -55,7 +68,7 @@ impl Launcher {
                             .child(
                                 texto(15., FontWeight::EXTRA_BOLD, c(TINTA))
                                     .truncate()
-                                    .child(nombre_instalacion(&inst.name)),
+                                    .child(inst.name.clone()),
                             )
                             .child(texto(12.5, FontWeight::SEMIBOLD, c(SUAVE)).child(
                                 if inst.java.is_some() {
@@ -74,8 +87,9 @@ impl Launcher {
         }
         if lista.is_empty() {
             lateral = lateral.child(
-                plano().p(px(16.)).child(
+                tarjeta().p(px(18.)).child(
                     texto(14., FontWeight::NORMAL, c(SUAVE))
+                        .line_height(px(20.))
                         .child("Aún no hay instalaciones: se crea una sola al preparar el juego."),
                 ),
             );
@@ -97,46 +111,14 @@ impl Launcher {
         let preparada = self.selected().is_some_and(|t| backend::is_prepared(t));
         let home = inst.home.clone();
         let home_abrir = home.clone();
-        let mut fila_paquetes = div().flex().flex_col().gap(px(2.)).child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(14.))
-                .py(px(12.))
-                .border_b_1()
-                .border_color(ca(0xffffff, 0.06))
-                .child(
-                    div()
-                        .flex()
-                        .flex_none()
-                        .items_center()
-                        .justify_center()
-                        .size(px(38.))
-                        .border_1()
-                        .border_color(ca(ORO, 0.4))
-                        .child(icono("paquete", 18., c(ORO))),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .flex()
-                        .flex_col()
-                        .gap(px(3.))
-                        .child(
-                            texto(14.5, FontWeight::EXTRA_BOLD, c(TINTA))
-                                .child("Paquete de Tierras Fantásticas"),
-                        )
-                        .child(texto(12.5, FontWeight::NORMAL, c(TENUE)).child(
-                            "Lo manda el servidor al entrar: objetos, menús y sonidos propios.",
-                        )),
-                )
-                .child(sello("Siempre activo", VERDE_AGUA_TEXTO)),
-        );
+        let mut fila_paquetes = div().flex().flex_col().gap(px(2.));
+        let mut hay_paquetes = false;
         for (carpeta, tipo) in [
             ("resourcepacks", "Paquete de recursos"),
             ("shaderpacks", "Shaders"),
         ] {
             for nombre in paquetes(&home.join(carpeta)) {
+                hay_paquetes = true;
                 fila_paquetes = fila_paquetes.child(
                     div()
                         .flex()
@@ -145,7 +127,15 @@ impl Launcher {
                         .py(px(10.))
                         .border_b_1()
                         .border_color(ca(0xffffff, 0.06))
-                        .child(icono("paquete", 18., c(TENUE)))
+                        .child(hueco_icono(
+                            if carpeta == "shaderpacks" {
+                                "estrella"
+                            } else {
+                                "paquete"
+                            },
+                            34.,
+                            VIOLETA,
+                        ))
                         .child(
                             div()
                                 .flex_1()
@@ -163,10 +153,18 @@ impl Launcher {
                 );
             }
         }
+        if !hay_paquetes {
+            fila_paquetes = fila_paquetes.child(
+                plano().px(px(16.)).py(px(14.)).child(
+                    texto(13.5, FontWeight::NORMAL, c(SUAVE))
+                        .child("Esta instalación aún no tiene shaders ni paquetes de recursos."),
+                ),
+            );
+        }
         let tag = self.selected().cloned();
         let reparar = {
-            let b = boton("instalacion-reparar", NOCHE, Tam::Chico)
-                .child(icono("recargar", 15., c(NOCHE.letra)))
+            let b = boton("instalacion-reparar", Tono::Secundario, Tam::Chico)
+                .child(icono("recargar", 15., c(Tono::Secundario.letra())))
                 .child("Reparar archivos");
             if self.preparing || self.client.is_some() || tag.is_none() {
                 apagado(b)
@@ -177,7 +175,7 @@ impl Launcher {
                 }))
             }
         };
-        let detalle = marco()
+        let detalle = tarjeta()
             .flex_1()
             .min_w_0()
             .px(px(28.))
@@ -188,15 +186,17 @@ impl Launcher {
             .child(
                 div()
                     .flex()
+                    .flex_wrap()
                     .items_center()
                     .gap(px(14.))
                     .child(
                         div()
                             .flex_1()
+                            .min_w(px(240.))
                             .flex()
                             .flex_col()
                             .gap(px(5.))
-                            .child(titular(21., c(0xffffff)).child(nombre_instalacion(&inst.name)))
+                            .child(titular(24., c(0xffffff)).child(inst.name.clone()))
                             .child(texto(13.5, FontWeight::NORMAL, c(TENUE)).child(format!(
                                 "Minecraft {version} · {} · {}",
                                 if preparada {
@@ -208,8 +208,8 @@ impl Launcher {
                             ))),
                     )
                     .child(
-                        boton("instalacion-carpeta", NOCHE, Tam::Chico)
-                            .child(icono("carpeta", 15., c(NOCHE.letra)))
+                        boton("instalacion-carpeta", Tono::Secundario, Tam::Chico)
+                            .child(icono("carpeta", 15., c(Tono::Secundario.letra())))
                             .child("Abrir la carpeta")
                             .on_click(move |_, _, cx| cx.open_with_system(&home_abrir)),
                     )
@@ -220,7 +220,7 @@ impl Launcher {
             .child(titulo("Paquetes de esta instalación"))
             .child(fila_paquetes)
             .child(texto(12.5, FontWeight::NORMAL, c(TENUE)).child(
-                "Instala más en «Mods y paquetes»: se guardan en la carpeta de esta instalación.",
+                "Instala más en «Mods y shaders»: se guardan en la carpeta de esta instalación.",
             ));
         cuerpo("pantalla-instalaciones")
             .child(Self::majestic_cabecera(

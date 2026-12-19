@@ -1108,7 +1108,8 @@ fn only_the_typed_macos_removed_executable_failure_gets_the_restart_message() {
 
 #[test]
 fn session_files_are_private_and_complete() {
-    let dir = std::env::temp_dir().join(format!("majestic-launcher-session-{}", std::process::id()));
+    let dir =
+        std::env::temp_dir().join(format!("majestic-launcher-session-{}", std::process::id()));
     let account = Account {
         uuid: UUID.into(),
         name: "Notch".into(),
@@ -1168,7 +1169,10 @@ fn the_committed_client_id_is_its_first_guid_line() {
         Some("0000aaaa-1111-2222-3333-444444444444".into())
     );
     assert_eq!(committed_client_id("not-a-guid\n"), None);
-    assert_eq!(committed_client_id("00000000-1111-2222-3333-44444444444\n"), None);
+    assert_eq!(
+        committed_client_id("00000000-1111-2222-3333-44444444444\n"),
+        None
+    );
 }
 
 #[test]
@@ -2028,7 +2032,8 @@ fn a_refresh_saves_a_renewed_profile_and_leaves_an_unchanged_one() {
     let store = MemoryStore::default();
     let accounts = signed_in(&store, &secrets("original-minecraft", true));
     let (_, ep) = mock(|_| {});
-    let dir = std::env::temp_dir().join(format!("majestic-launcher-refresh-{}", std::process::id()));
+    let dir =
+        std::env::temp_dir().join(format!("majestic-launcher-refresh-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let file = dir.join("accounts.json");
     accounts.save_to(&file).unwrap();

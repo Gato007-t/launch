@@ -1208,7 +1208,8 @@ mod tests {
 
     #[test]
     fn staged_paths_keep_aliases_features_and_target_dependencies() {
-        let root = std::env::temp_dir().join(format!("majestic-group-paths-{}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("majestic-group-paths-{}", std::process::id()));
         let library = root.join("library");
         let ordinary = root.join("ordinary");
         std::fs::create_dir_all(&library).unwrap();

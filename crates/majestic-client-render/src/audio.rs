@@ -2928,9 +2928,11 @@ mod tests {
 
     #[test]
     fn level_capture_keeps_order_category_entity_and_actor_exclusion() {
-        let mut audio = Audio::silent(&majestic_assets::resource_source::ResourceSource::directory(
-            (Path::new("/nonexistent/majestic-entity-sound-test")).to_path_buf(),
-        ));
+        let mut audio = Audio::silent(
+            &majestic_assets::resource_source::ResourceSource::directory(
+                (Path::new("/nonexistent/majestic-entity-sound-test")).to_path_buf(),
+            ),
+        );
         audio.capture = Some(Vec::new());
         let mut expected = audio.random.clone();
         audio.play_on(
@@ -2969,9 +2971,11 @@ mod tests {
 
     #[test]
     fn entity_sound_packets_neither_rebroadcast_nor_advance_the_local_seed_generator() {
-        let mut audio = Audio::silent(&majestic_assets::resource_source::ResourceSource::directory(
-            (Path::new("/nonexistent/majestic-entity-sound-test")).to_path_buf(),
-        ));
+        let mut audio = Audio::silent(
+            &majestic_assets::resource_source::ResourceSource::directory(
+                (Path::new("/nonexistent/majestic-entity-sound-test")).to_path_buf(),
+            ),
+        );
         audio.capture = Some(Vec::new());
         let mut expected = audio.random.clone();
         let entity = crate::sound_engine::SoundEntity::new(7, [1.0, 2.0, 3.0], false);
@@ -2982,9 +2986,11 @@ mod tests {
     #[test]
     fn removal_marks_only_existing_references_to_that_entity() {
         use crate::sound_engine::SoundEntity;
-        let mut audio = Audio::silent(&majestic_assets::resource_source::ResourceSource::directory(
-            (Path::new("/nonexistent/majestic-entity-sound-test")).to_path_buf(),
-        ));
+        let mut audio = Audio::silent(
+            &majestic_assets::resource_source::ResourceSource::directory(
+                (Path::new("/nonexistent/majestic-entity-sound-test")).to_path_buf(),
+            ),
+        );
         let old = SoundEntity::new(7, [0.0; 3], false);
         let other = SoundEntity::new(8, [0.0; 3], false);
         for entity in [old.clone(), other.clone()] {
@@ -3009,9 +3015,11 @@ mod tests {
 
     #[test]
     fn button_click_uses_vanilla_ui_parameters_without_advancing_world_random() {
-        let mut audio = Audio::silent(&majestic_assets::resource_source::ResourceSource::directory(
-            (Path::new("/nonexistent/majestic-test-assets")).to_path_buf(),
-        ));
+        let mut audio = Audio::silent(
+            &majestic_assets::resource_source::ResourceSource::directory(
+                (Path::new("/nonexistent/majestic-test-assets")).to_path_buf(),
+            ),
+        );
         audio.engine.registry.add_file(
             "minecraft",
             br#"{"ui.button.click":{"sounds":["gui/button"]}}"#,
@@ -3046,9 +3054,11 @@ mod tests {
     #[test]
     fn a_mod_sound_plays_as_its_sound_play_says() {
         use mod_api::{SoundPlay, SoundSource};
-        let mut audio = Audio::silent(&majestic_assets::resource_source::ResourceSource::directory(
-            (Path::new("/nonexistent/majestic-test-assets")).to_path_buf(),
-        ));
+        let mut audio = Audio::silent(
+            &majestic_assets::resource_source::ResourceSource::directory(
+                (Path::new("/nonexistent/majestic-test-assets")).to_path_buf(),
+            ),
+        );
         audio.engine.registry.add_file(
             "minecraft",
             br#"{"ui.button.click":{"sounds":["gui/button"]}}"#,
@@ -3158,7 +3168,11 @@ mod tests {
         const VSCREEN: &str = "/run/user/1000/vscreen/main/wayland-1";
         assert!(output_disabled(env(&[("WAYLAND_DISPLAY", VSCREEN)])).is_some());
         assert!(
-            output_disabled(env(&[("WAYLAND_DISPLAY", VSCREEN), ("MAJESTIC_AUDIO", "1")])).is_none()
+            output_disabled(env(&[
+                ("WAYLAND_DISPLAY", VSCREEN),
+                ("MAJESTIC_AUDIO", "1")
+            ]))
+            .is_none()
         );
         assert!(
             output_disabled(env(&[("MAJESTIC_NO_AUDIO", "1"), ("MAJESTIC_AUDIO", "1")])).is_some()
@@ -3385,9 +3399,11 @@ mod tests {
 
     #[test]
     fn a_shared_listener_registers_even_in_the_hosts_world() {
-        let mut host = Audio::silent(&majestic_assets::resource_source::ResourceSource::directory(
-            (Path::new("/nonexistent/majestic-test-audio")).to_path_buf(),
-        ));
+        let mut host = Audio::silent(
+            &majestic_assets::resource_source::ResourceSource::directory(
+                (Path::new("/nonexistent/majestic-test-audio")).to_path_buf(),
+            ),
+        );
         host.set_world("minecraft:overworld");
         let mut guest = host.share(1);
         guest.set_world("minecraft:overworld");
@@ -3534,9 +3550,11 @@ mod tests {
 
     #[test]
     fn reusing_a_seat_does_not_reuse_its_channels_or_leave_its_camera() {
-        let host = Audio::silent(&majestic_assets::resource_source::ResourceSource::directory(
-            (Path::new("/nonexistent/majestic-test-audio")).to_path_buf(),
-        ));
+        let host = Audio::silent(
+            &majestic_assets::resource_source::ResourceSource::directory(
+                (Path::new("/nonexistent/majestic-test-audio")).to_path_buf(),
+            ),
+        );
         let mut guest = host.share(1);
         guest.set_world("overworld");
         guest.set_listener([1.0, 0.0, 0.0], 0.0, 0.0);
@@ -3765,9 +3783,11 @@ mod tests {
     /// The mixer live without an output device, and the button click's event: a sound
     /// holds a channel, and a stopped channel is let go at the next update.
     fn live_audio() -> Audio {
-        let mut audio = Audio::silent(&majestic_assets::resource_source::ResourceSource::directory(
-            (Path::new("/nonexistent/majestic-test-assets")).to_path_buf(),
-        ));
+        let mut audio = Audio::silent(
+            &majestic_assets::resource_source::ResourceSource::directory(
+                (Path::new("/nonexistent/majestic-test-assets")).to_path_buf(),
+            ),
+        );
         audio.engine.registry.add_file(
             "minecraft",
             br#"{"ui.button.click":{"sounds":["gui/button"]}}"#,

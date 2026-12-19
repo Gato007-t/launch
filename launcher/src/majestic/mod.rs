@@ -1,7 +1,8 @@
-//! Majestic Launcher: la interfaz de Tierras Fantásticas sobre el launcher (la barra de arriba, la
-//! barra de juego de abajo con JUGAR y las pantallas del diseño aprobado). Usa el mismo estado
-//! que la interfaz de Majestic (cuentas, versiones, el juego en marcha, su registro), así que
-//! iniciar sesión, preparar y jugar son los de siempre. `MAJESTIC_CLASICO=1` abre la de Majestic.
+//! Majestic Launcher: la interfaz propia sobre el launcher. Una barra lateral con la M, las
+//! secciones y JUGAR siempre a mano; arriba, la barra de título; a la derecha, la pantalla. Usa el
+//! mismo estado que el launcher de siempre (cuentas, versiones, el juego en marcha, su registro),
+//! así que iniciar sesión, preparar y jugar son los de siempre. `MAJESTIC_CLASICO=1` abre la
+//! interfaz clásica.
 use super::*;
 use estilo::*;
 use gpui::{AnyElement, ClipboardItem};
@@ -9,19 +10,18 @@ use gpui::{AnyElement, ClipboardItem};
 mod acceso;
 mod ajustes;
 mod avisos;
+mod barra;
 mod consola;
-mod dock;
 pub(crate) mod estilo;
 mod fondo;
 mod inicio;
 mod instalaciones;
+mod jugar;
 mod mods;
 mod mods_majestic;
-mod nav;
 pub(crate) mod recursos;
-mod servidor;
 mod skins;
-mod tienda;
+mod ventana;
 mod versiones;
 pub(crate) mod web;
 
@@ -32,21 +32,52 @@ pub(crate) fn activo() -> bool {
     std::env::var_os("MAJESTIC_CLASICO").is_none()
 }
 
-/// La barra de arriba y la de abajo, en píxeles.
-pub(crate) const ALTO_NAV: f32 = 64.;
-pub(crate) const ALTO_DOCK: f32 = 96.;
+/// La barra lateral y la de título, en píxeles.
+pub(crate) const ANCHO_BARRA: f32 = 256.;
+pub(crate) const ALTO_TITULO: f32 = 52.;
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum Pagina {
     #[default]
     Inicio,
-    Servidor,
-    Skins,
-    Mods,
-    Tienda,
-    Consola,
     Instalaciones,
+    Mods,
+    Skins,
+    Consola,
     Ajustes,
+}
+
+impl Pagina {
+    pub(crate) const TODAS: [Pagina; 6] = [
+        Pagina::Inicio,
+        Pagina::Instalaciones,
+        Pagina::Mods,
+        Pagina::Skins,
+        Pagina::Consola,
+        Pagina::Ajustes,
+    ];
+
+    pub(crate) fn nombre(self) -> &'static str {
+        match self {
+            Pagina::Inicio => "Inicio",
+            Pagina::Instalaciones => "Instalaciones",
+            Pagina::Mods => "Mods y shaders",
+            Pagina::Skins => "Skins",
+            Pagina::Consola => "Consola",
+            Pagina::Ajustes => "Ajustes",
+        }
+    }
+
+    pub(crate) fn icono(self) -> &'static str {
+        match self {
+            Pagina::Inicio => "casa",
+            Pagina::Instalaciones => "cubo",
+            Pagina::Mods => "pieza",
+            Pagina::Skins => "camiseta",
+            Pagina::Consola => "terminal",
+            Pagina::Ajustes => "engranaje",
+        }
+    }
 }
 
 /// Algo que se pide a internet: lo último que llegó, si se está pidiendo y el último error.
@@ -83,20 +114,16 @@ pub(crate) struct Estado {
     /// La skin elegida en la biblioteca y si se ve con brazos finos.
     pub skin: usize,
     pub fino: bool,
-    /// La pestaña de Mods y paquetes: 0, los mods de Majestic; desde 1, los tipos de Modrinth
+    /// La pestaña de Mods y shaders: 0, los mods de Majestic; desde 1, los tipos de Modrinth
     /// (`mods::TIPOS[mods_tipo - 1]`).
     pub mods_tipo: usize,
     pub mods: [Pedido<Vec<web::Paquete>>; 3],
-    /// Crates o rangos.
-    pub tienda_tab: usize,
-    pub tienda: Pedido<Vec<web::Producto>>,
-    pub servidor: Pedido<web::Servidor>,
     /// Todo, información, avisos o errores.
     pub filtro: usize,
     pub copiado: Option<(&'static str, Instant)>,
     /// Eligió jugar sin conexión en la pantalla de acceso.
     pub sin_cuenta: bool,
-    /// Ya se quitó la bienvenida de Majestic y su aviso de «jugando ahora».
+    /// Ya se quitó la bienvenida del launcher clásico y su aviso de «jugando ahora».
     pub preparado: bool,
     /// La consola: su desplazamiento y cuántas líneas tenía (para bajar al final con las nuevas).
     pub consola_scroll: gpui::ScrollHandle,
@@ -109,8 +136,10 @@ pub(crate) struct Estado {
     pub aviso_hmod: Option<Result<String, String>>,
     /// No se pudo dejar de fijar la versión vieja de la instalación: no se vuelve a probar.
     pub sin_seguir: bool,
-    /// Las skins que subiste y lo que pasó al aplicar la última.
+    /// Tus skins (las que subiste, guardadas en la carpeta del launcher) y lo que pasó al aplicar
+    /// la última.
     pub skins_propias: Vec<skins::Propia>,
+    pub skins_leidas: bool,
     pub aplicar: Option<skins::Aplicar>,
 }
 
@@ -123,13 +152,11 @@ impl Launcher {
         let acceso = self.sign_in.is_some()
             || (self.accounts.accounts.is_empty() && !self.majestic.sin_cuenta);
         let pagina = self.majestic.pagina;
-        // Lo de detrás (el paisaje, la nieve) lo dibuja `window_root::Backdrop`, aparte, para que
-        // la nieve no vuelva a dibujar el launcher en cada fotograma.
-        let nieve = !self.settings.reduce_motion.unwrap_or(false);
+        // Lo de detrás lo dibuja `window_root::Backdrop`, aparte.
         let fondo = if acceso || pagina == Pagina::Inicio {
-            window_root::Fondo::Escena { nieve }
+            window_root::Fondo::Inicio
         } else {
-            window_root::Fondo::Borroso
+            window_root::Fondo::Trabajo
         };
         self.backdrop.update(cx, |b, cx| {
             b.set(
@@ -152,7 +179,7 @@ impl Launcher {
             .relative()
             .size_full()
             .overflow_hidden()
-            .font_family(FIGTREE)
+            .font_family(LETRA)
             .text_color(c(TINTA));
         if acceso {
             return raiz
@@ -161,49 +188,48 @@ impl Launcher {
         }
         let contenido: AnyElement = match pagina {
             Pagina::Inicio => self.majestic_inicio(cx).into_any_element(),
-            Pagina::Servidor => self.majestic_servidor(cx).into_any_element(),
-            Pagina::Skins => self.majestic_skins(cx).into_any_element(),
-            Pagina::Mods => self.majestic_mods(cx).into_any_element(),
-            Pagina::Tienda => self.majestic_tienda(cx).into_any_element(),
-            Pagina::Consola => self.majestic_consola(cx).into_any_element(),
             Pagina::Instalaciones => self.majestic_instalaciones(cx).into_any_element(),
+            Pagina::Mods => self.majestic_mods(cx).into_any_element(),
+            Pagina::Skins => self.majestic_skins(cx).into_any_element(),
+            Pagina::Consola => self.majestic_consola(cx).into_any_element(),
             Pagina::Ajustes => self.majestic_ajustes(cx).into_any_element(),
         };
-        raiz.child(
+        let avisos = self.majestic_avisos(cx).map(|aviso| {
             div()
                 .absolute()
-                .top(px(ALTO_NAV))
-                .bottom(px(ALTO_DOCK))
-                .left_0()
-                .right_0()
-                .child(contenido),
-        )
-        .child(
+                .bottom(px(20.))
+                .left(px(32.))
+                .right(px(32.))
+                .flex()
+                .justify_center()
+                .child(aviso)
+        });
+        raiz.child(
             div()
                 .absolute()
                 .top_0()
                 .left_0()
-                .right_0()
-                .child(self.majestic_nav(pagina == Pagina::Inicio, window, cx)),
-        )
-        .child(
-            div()
-                .absolute()
-                .bottom_0()
-                .left_0()
-                .right_0()
-                .child(self.majestic_dock(cx)),
-        )
-        .children(self.majestic_avisos(cx).map(|aviso| {
-            div()
-                .absolute()
-                .bottom(px(ALTO_DOCK + 12.))
-                .left(px(24.))
-                .right(px(24.))
+                .size_full()
                 .flex()
-                .justify_center()
-                .child(aviso)
-        }))
+                .child(self.majestic_barra(cx))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .h_full()
+                        .flex()
+                        .flex_col()
+                        .child(self.majestic_titulo(cx))
+                        .child(
+                            div()
+                                .relative()
+                                .flex_1()
+                                .min_h_0()
+                                .child(contenido)
+                                .children(avisos),
+                        ),
+                ),
+        )
         .into_any_element()
     }
 
@@ -211,23 +237,21 @@ impl Launcher {
         self.majestic.pagina = pagina;
     }
 
-    /// Una sola vez: sin la bienvenida de Majestic ni su aviso de «jugando ahora» (iba a sus
-    /// servidores, que ya no existen).
+    /// Una sola vez: sin la bienvenida del launcher clásico ni su aviso de «jugando ahora» (iba a
+    /// servicios que Majestic no tiene).
     fn majestic_preparar(&mut self, _cx: &mut Context<Self>) {
         if self.majestic.preparado {
             return;
         }
         self.majestic.preparado = true;
-        // Para revisar una pantalla concreta (capturas): `MAJESTIC_PAGINA=servidor`, y
+        // Para revisar una pantalla concreta (capturas): `MAJESTIC_PAGINA=mods`, y
         // `MAJESTIC_SIN_CUENTA=1` para pasar la de acceso sin iniciar sesión.
         if let Ok(p) = std::env::var("MAJESTIC_PAGINA") {
             self.majestic.pagina = match p.as_str() {
-                "servidor" => Pagina::Servidor,
-                "skins" => Pagina::Skins,
-                "mods" => Pagina::Mods,
-                "tienda" => Pagina::Tienda,
-                "consola" => Pagina::Consola,
                 "instalaciones" => Pagina::Instalaciones,
+                "mods" => Pagina::Mods,
+                "skins" => Pagina::Skins,
+                "consola" => Pagina::Consola,
                 "ajustes" => Pagina::Ajustes,
                 _ => Pagina::Inicio,
             };
@@ -241,6 +265,12 @@ impl Launcher {
         {
             self.majestic.ajustes = n;
         }
+        if let Some(n) = std::env::var("MAJESTIC_MODS")
+            .ok()
+            .and_then(|n| n.parse().ok())
+        {
+            self.majestic.mods_tipo = n;
+        }
         if !self.settings.welcomed || !self.settings.ping_off || !self.settings.ping_notice_seen {
             self.settings.welcomed = true;
             self.settings.ping_off = true;
@@ -249,50 +279,8 @@ impl Launcher {
         }
     }
 
-    /// Lo que la pantalla de ahora necesita de internet.
+    /// Lo que la pantalla de ahora necesita de internet: solo Modrinth, al abrir Mods y shaders.
     fn majestic_pedir(&mut self, cx: &mut Context<Self>) {
-        if self.majestic.servidor.toca(Duration::from_secs(60)) {
-            self.majestic.servidor.cargando = true;
-            cx.spawn(async move |this, cx| {
-                let r = cx.background_spawn(async move { web::servidor() }).await;
-                let _ = this.update(cx, |this, cx| {
-                    let p = &mut this.majestic.servidor;
-                    p.cargando = false;
-                    p.cuando = Some(Instant::now());
-                    match r {
-                        Ok(s) => {
-                            p.dato = Some(s);
-                            p.error = None;
-                        }
-                        Err(e) => p.error = Some(e),
-                    }
-                    cx.notify();
-                });
-            })
-            .detach();
-        }
-        if self.majestic.pagina == Pagina::Tienda
-            && self.majestic.tienda.toca(Duration::from_secs(600))
-        {
-            self.majestic.tienda.cargando = true;
-            cx.spawn(async move |this, cx| {
-                let r = cx.background_spawn(async move { web::tienda() }).await;
-                let _ = this.update(cx, |this, cx| {
-                    let p = &mut this.majestic.tienda;
-                    p.cargando = false;
-                    p.cuando = Some(Instant::now());
-                    match r {
-                        Ok(s) => {
-                            p.dato = Some(s);
-                            p.error = None;
-                        }
-                        Err(e) => p.error = Some(e),
-                    }
-                    cx.notify();
-                });
-            })
-            .detach();
-        }
         let tipo = self.majestic.mods_tipo.saturating_sub(1);
         if self.majestic.pagina == Pagina::Mods
             && self.majestic.mods_tipo > 0
@@ -353,20 +341,25 @@ impl Launcher {
             .map(|a| (a.name.clone(), a.uuid.clone()))
     }
 
-    /// La cabeza de la cuenta que juega, o la del explorador si no hay cuenta.
+    /// La cabeza de la cuenta que juega, o un hueco con el icono de usuario si no hay cuenta.
     pub(crate) fn majestic_cabeza(&self, size: f32) -> AnyElement {
         match self.majestic_cuenta() {
             Some((_, uuid)) => self
                 .profile_heads
                 .draw(Some(&uuid), size, self.scale, &self.theme)
                 .into_any_element(),
-            None => imagen("cabeza-explorador.png")
+            None => div()
+                .flex()
+                .items_center()
+                .justify_center()
                 .size(px(size))
+                .bg(degradado_suave(0.35))
+                .child(icono("usuario", size * 0.55, c(TINTA)))
                 .into_any_element(),
         }
     }
 
-    /// La cabecera de una pantalla de trabajo: título, subtítulo y lo que vaya a la derecha.
+    /// La cabecera de una pantalla: título, subtítulo y lo que vaya a la derecha.
     pub(crate) fn majestic_cabecera(titulo: &str, subtitulo: String, derecha: Option<Div>) -> Div {
         div()
             .flex_shrink_0()
@@ -376,37 +369,29 @@ impl Launcher {
             .child(
                 div()
                     .flex_1()
+                    .min_w_0()
                     .flex()
                     .flex_col()
                     .gap(px(6.))
-                    .child(titular(26., c(TINTA)).child(titulo.to_string()))
-                    .child(texto(14., FontWeight::NORMAL, c(SUAVE)).child(subtitulo)),
+                    .child(titular(30., c(TINTA)).child(titulo.to_string()))
+                    .child(texto(14.5, FontWeight::NORMAL, c(SUAVE)).child(subtitulo)),
             )
             .children(derecha)
     }
 }
 
-/// El nombre de una instalación en pantalla: la que el launcher crea sola se llamaba «Majestic».
-pub(crate) fn nombre_instalacion(nombre: &str) -> String {
-    if nombre == "Majestic" {
-        "Tierras Fantásticas".into()
-    } else {
-        nombre.to_string()
-    }
-}
-
-/// El cuerpo de una pantalla de trabajo, con su margen y desplazable si no cabe.
+/// El cuerpo de una pantalla, con su margen y desplazable si no cabe.
 pub(crate) fn cuerpo(id: &'static str) -> Stateful<Div> {
     div()
         .id(id)
         .size_full()
         .overflow_y_scroll()
-        .px(px(56.))
-        .pt(px(28.))
-        .pb(px(24.))
+        .px(px(40.))
+        .pt(px(8.))
+        .pb(px(32.))
         .flex()
         .flex_col()
-        .gap(px(18.))
+        .gap(px(20.))
 }
 
 /// Abrir un enlace en el navegador.

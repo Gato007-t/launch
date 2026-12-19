@@ -472,7 +472,8 @@ mod tests {
     #[test]
     fn the_fallback_socket_folder_must_be_private() {
         use std::os::unix::fs::PermissionsExt;
-        let base = std::env::temp_dir().join(format!("majestic-control-dir-{}", std::process::id()));
+        let base =
+            std::env::temp_dir().join(format!("majestic-control-dir-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         std::fs::create_dir_all(&base).unwrap();
         // Made 0700 when missing, and then fine to reach.

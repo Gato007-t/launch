@@ -4811,9 +4811,9 @@ mod tests {
         // No block entity's `.jem` (a mob's only): vanilla's shapes, not a copy.
         let empty = pack("render-none", &[("optifine/cem/zombie.jem", "{}".into())]);
         assert!(Arc::ptr_eq(
-            &renderer.shapes_for(&majestic_assets::resource_source::ResourceSource::directory(
-                empty.to_path_buf()
-            )),
+            &renderer.shapes_for(
+                &majestic_assets::resource_source::ResourceSource::directory(empty.to_path_buf())
+            ),
             &renderer.vanilla
         ));
         let root = pack(

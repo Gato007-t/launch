@@ -34,7 +34,7 @@ use samples::{Sampling, Stopped};
 use spans::{SpanRecorder, Tick};
 use system::{BackgroundProbe, SystemProbe};
 pub use system::{
-    build, game_rules, hardware, hardware_now, majestic_options, machine, settings, warm_hardware,
+    build, game_rules, hardware, hardware_now, machine, majestic_options, settings, warm_hardware,
 };
 use timeline::{Drained, TimelineRecorder};
 use traffic::{TrafficRecorder, Wire};

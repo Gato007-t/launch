@@ -2918,8 +2918,10 @@ mod tests {
     /// title screen, so Back never opens the server list and its LAN discovery.
     #[test]
     fn back_from_a_single_player_disconnect_goes_to_the_title() {
-        let saves =
-            std::env::temp_dir().join(format!("majestic-mp-disconnect-back-{}", std::process::id()));
+        let saves = std::env::temp_dir().join(format!(
+            "majestic-mp-disconnect-back-{}",
+            std::process::id()
+        ));
         let lost = |to_title| Screen::Disconnected {
             reason: Text::literal("Disconnected"),
             retry: None,

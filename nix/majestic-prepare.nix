@@ -49,7 +49,7 @@ rustPlatform.buildRustPackage {
 
   meta = {
     description = "Prepare Majestic's game files from your own copy of Minecraft: Java Edition 26.3";
-    homepage = "https://playmajestic.dev";
+    homepage = "https://github.com/Gato007-t/launch";
     license = lib.licenses.lgpl3Plus;
     mainProgram = "majestic-prepare";
     platforms = lib.platforms.linux ++ lib.platforms.darwin;

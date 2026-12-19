@@ -187,7 +187,8 @@ impl Local {
             }
         }
         let snapshot_budget = (!manifest.entries().is_empty()).then(|| {
-            majestic_mod_runtime::byte_channel::channel(512 << 20).expect("positive snapshot budget")
+            majestic_mod_runtime::byte_channel::channel(512 << 20)
+                .expect("positive snapshot budget")
         });
         Self {
             snapshot_budget,

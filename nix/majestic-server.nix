@@ -35,7 +35,7 @@ rustPlatform.buildRustPackage {
       Holds none of Mojang's files: the server reads the game files you prepare from your own copy of
       Minecraft 26.3 with majestic-prepare (docs/hosting.md).
     '';
-    homepage = "https://playmajestic.dev";
+    homepage = "https://github.com/Gato007-t/launch";
     license = lib.licenses.lgpl3Plus;
     mainProgram = "majestic-server";
     platforms = lib.platforms.linux ++ lib.platforms.darwin;

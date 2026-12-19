@@ -36,8 +36,8 @@ impl Launcher {
         };
 
         let mut derecha = div().flex().items_center().gap(px(12.)).child(
-            boton("consola-carpeta", NOCHE, Tam::Chico)
-                .child(icono("carpeta", 15., c(NOCHE.letra)))
+            boton("consola-carpeta", Tono::Secundario, Tam::Chico)
+                .child(icono("carpeta", 15., c(Tono::Secundario.letra())))
                 .child("Carpeta de registros")
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     let home = this
@@ -51,8 +51,8 @@ impl Launcher {
         );
         if jugando {
             derecha = derecha.child(
-                boton("consola-cerrar", PELIGRO, Tam::Chico)
-                    .child(icono("cuadrado", 13., c(PELIGRO.letra)))
+                boton("consola-cerrar", Tono::Peligro, Tam::Chico)
+                    .child(icono("cuadrado", 13., c(Tono::Peligro.letra())))
                     .child("Cerrar el juego")
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         if let Some(client) = &this.client {
@@ -64,7 +64,7 @@ impl Launcher {
         }
         let cabecera = Self::majestic_cabecera("Consola", estado, Some(derecha));
 
-        let mut pestanas = div().flex().items_center();
+        let mut pestanas = pestanas();
         for (i, nombre) in FILTROS.iter().enumerate() {
             pestanas = pestanas.child(
                 pestana(
@@ -86,15 +86,15 @@ impl Launcher {
             _ => None,
         };
         let compartir = if let Some(url) = compartido.clone() {
-            boton("consola-enlace", COMPRAR, Tam::Chico)
-                .child(icono("externo", 15., c(COMPRAR.letra)))
+            boton("consola-enlace", Tono::Principal, Tam::Chico)
+                .child(icono("externo", 15., c(Tono::Principal.letra())))
                 .child("Abrir el enlace")
                 .on_click(abrir(url))
         } else if self.console.sharing {
-            apagado(boton("consola-compartir", NOCHE, Tam::Chico).child("Subiendo…"))
+            apagado(boton("consola-compartir", Tono::Secundario, Tam::Chico).child("Subiendo…"))
         } else {
-            boton("consola-compartir", NOCHE, Tam::Chico)
-                .child(icono("enlace", 15., c(NOCHE.letra)))
+            boton("consola-compartir", Tono::Secundario, Tam::Chico)
+                .child(icono("enlace", 15., c(Tono::Secundario.letra())))
                 .child("Compartir registro")
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.share_log(cx);
@@ -104,21 +104,18 @@ impl Launcher {
         let barra = div()
             .flex()
             .items_center()
-            .border_b_1()
-            .border_color(ca(0xffffff, 0.07))
-            .child(pestanas.flex_1())
+            .child(div().flex_1().flex().child(pestanas))
             .child(
                 div()
                     .flex()
                     .items_center()
                     .gap(px(12.))
-                    .pb(px(6.))
                     .child(
-                        boton("consola-copiar", NOCHE, Tam::Chico)
+                        boton("consola-copiar", Tono::Secundario, Tam::Chico)
                             .child(icono(
                                 if copiado { "check" } else { "copiar" },
                                 15.,
-                                c(NOCHE.letra),
+                                c(Tono::Secundario.letra()),
                             ))
                             .child(if copiado { "Copiado" } else { "Copiar" })
                             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
@@ -157,18 +154,16 @@ impl Launcher {
         for linea in visibles.into_iter().skip(desde) {
             let n = nivel(linea);
             let color = match n {
-                2 => c(0xff8f8a),
-                1 => c(0xf3c969),
-                _ => c(0xd5dbe5),
+                2 => c(ROJO_TEXTO),
+                1 => c(AMBAR),
+                _ => c(TINTA),
             };
             registro = registro.child(
                 div()
                     .px(px(18.))
                     .py(px(2.))
                     .when(n == 2, |d| {
-                        d.bg(ca(0xff5a55, 0.07))
-                            .border_l_2()
-                            .border_color(c(0xff6b65))
+                        d.bg(ca(ROJO, 0.07)).border_l_2().border_color(c(ROJO))
                     })
                     .text_color(color)
                     .child(linea.clone()),
@@ -185,18 +180,18 @@ impl Launcher {
                 texto(12.5, FontWeight::NORMAL, c(TENUE))
                     .flex_1()
                     .child(match compartido {
-                        Some(url) => format!("Enlace del registro: {url} (pásaselo al staff en Discord)."),
-                        None => "Si algo falla, pulsa «Compartir registro» y pasa el enlace al staff en Discord.".to_string(),
+                        Some(url) => format!("Enlace del registro: {url} (pásaselo a quien te ayude)."),
+                        None => "Si algo falla, pulsa «Compartir registro» y pasa el enlace a quien te ayude.".to_string(),
                     }),
             );
         cuerpo("pantalla-consola")
             .child(cabecera)
             .child(barra)
             .child(
-                marco()
+                tarjeta()
                     .flex_1()
                     .min_h(px(320.))
-                    .bg(ca(0x060a12, 0.9))
+                    .bg(ca(FONDO, 0.9))
                     .flex()
                     .flex_col()
                     .child(registro)

@@ -1076,7 +1076,10 @@ fn trial_case(
             l.trial_count.set(l.trial_count.get() + 1);
             // Zombie.readAdditionalSaveData: IsBaby halves the box
             // (getAgeScale); finalizeSpawn's fixed random never makes one.
-            let baby = match r.entity.get(&majestic_core::nbt::JavaString::from("IsBaby")) {
+            let baby = match r
+                .entity
+                .get(&majestic_core::nbt::JavaString::from("IsBaby"))
+            {
                 Some(Tag::Byte(v)) => *v != 0,
                 Some(Tag::Int(v)) => *v != 0,
                 _ => false,

@@ -134,9 +134,9 @@ pub fn main() -> Result<()> {
         registry,
         item_data.defaults(),
     )?;
-    let atlas = HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-        root.to_path_buf(),
-    ))?;
+    let atlas = HudAtlas::build(
+        &majestic_assets::resource_source::ResourceSource::directory(root.to_path_buf()),
+    )?;
     let banners = Banners::load(root, item_data.defaults());
     let items = ItemRenderer::load(
         &majestic_assets::resource_source::ResourceRoot::directory(root.to_path_buf()),

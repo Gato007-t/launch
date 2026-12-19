@@ -1,6 +1,6 @@
 use crate::gamerules::{GameRules as Rules, vanilla};
 use majestic_perf_format::Gauges;
-use majestic_perf_format::v1::{Build, GameRules, MajesticOptions, Machine, Settings};
+use majestic_perf_format::v1::{Build, GameRules, Machine, MajesticOptions, Settings};
 
 use std::sync::OnceLock;
 

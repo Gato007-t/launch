@@ -150,7 +150,7 @@ fn plain() -> Texture {
     }
 }
 
-/// Majestic's stand-in player, the website shop's own (`standInSkin` in majestic-site's
+/// Majestic's stand-in player, the website shop's own (`standInSkin` in horizon-site's
 /// `components/shop/model.ts`): original art painted from rows, not Mojang's. The Shop dresses it
 /// when the account has no skin the preview can read, so its pictures match the website's.
 fn stand_in() -> Texture {
@@ -867,7 +867,7 @@ impl Launcher {
             status: match state.as_str() {
                 "offline" => Status::Offline,
                 "failed" => {
-                    Status::Failed("cosmetics.playmajestic.dev · 503 · 2026-11-02 21:40".into())
+                    Status::Failed("cosmetics.majestic.invalid · 503 · 2026-11-02 21:40".into())
                 }
                 _ => Status::Ready,
             },
@@ -1318,7 +1318,7 @@ impl Launcher {
     }
 
     /// The Wardrobe's one way to the Shop tab, a plain secondary button (the Shop has the
-    /// cosmetics to try on and buy; paying happens on playmajestic.dev).
+    /// cosmetics to try on and buy; paying happens on majestic.invalid).
     fn shop_link(&self, id: &'static str, cx: &mut Context<Self>) -> Stateful<Div> {
         let label = "Get more cosmetics";
         button(id, label, Kind::Secondary, &self.theme).on_click(cx.listener(

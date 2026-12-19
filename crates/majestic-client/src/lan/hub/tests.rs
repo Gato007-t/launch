@@ -739,14 +739,12 @@ fn an_empty_advancement_tree_still_sends_a_first_reset_after_staging() {
     let task = hub.native_advancement_grants.pop().unwrap();
     assert!(task.grants.is_empty());
     let before: Vec<_> = rx.try_iter().collect();
-    assert!(
-        !before.iter().any(|out| match out {
-            crate::lan::Out::Packet(body) =>
-                majestic_protocol::buf::Reader::new(body).varint().ok()
-                    == Some(ids::UPDATE_ADVANCEMENTS),
-            _ => false,
-        })
-    );
+    assert!(!before.iter().any(|out| match out {
+        crate::lan::Out::Packet(body) =>
+            majestic_protocol::buf::Reader::new(body).varint().ok()
+                == Some(ids::UPDATE_ADVANCEMENTS),
+        _ => false,
+    }));
     hub.finish_native_first_tick(&task, &[], &mut AdvancementOwners::default());
     let found = rx.try_iter().any(|out| match out {
         crate::lan::Out::Packet(body) => {
@@ -2158,9 +2156,9 @@ fn an_attacks_swing_goes_with_it_past_the_move_behind() {
     inbox.push_back(majestic_client::lan::guest::InboxItem::uncredited(
         S::Attack(play::Attack { id: 7 }),
     ));
-    inbox.push_back(majestic_client::lan::guest::InboxItem::uncredited(S::Punch(
-        majestic_protocol::packets::Empty,
-    )));
+    inbox.push_back(majestic_client::lan::guest::InboxItem::uncredited(
+        S::Punch(majestic_protocol::packets::Empty),
+    ));
     inbox.push_back(majestic_client::lan::guest::InboxItem::uncredited(
         S::MovePlayerRot(play::MovePlayerRot {
             yaw: 90.0,

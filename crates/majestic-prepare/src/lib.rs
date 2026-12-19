@@ -1716,7 +1716,8 @@ mod tests {
 
     #[test]
     fn an_output_in_the_scratch_folder_is_one_folder_however_it_is_named() {
-        let dir = std::env::temp_dir().join(format!("majestic-prepare-same-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("majestic-prepare-same-{}", std::process::id()));
         let local = dir.join(".local");
         assert!(same_dir(&local, &dir.join("x").join("..").join(".local")).unwrap());
         assert!(!same_dir(&local, &local.join("majestic-client")).unwrap());

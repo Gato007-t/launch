@@ -9,7 +9,10 @@ use majestic_world::{
 fn templates_read_numeric_fields_like_vanilla() {
     let state = |name: &str| Tag::compound([("id", Tag::String(name.into()))]);
     let registry = BlockRegistry::from_nbt(&Tag::compound([
-        ("DataVersion", Tag::Int(majestic_core::version::DATA_VERSION)),
+        (
+            "DataVersion",
+            Tag::Int(majestic_core::version::DATA_VERSION),
+        ),
         (
             "states",
             Tag::List(vec![state("minecraft:air"), state("minecraft:stone")]),

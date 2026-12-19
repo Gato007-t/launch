@@ -407,8 +407,12 @@ fn level_attachments_survive_save_and_load() {
         sync: false,
     };
     let mut map = Attachments::default();
-    key.set(&mut map, majestic_mod_runtime::attachments::Holder::Level, 7)
-        .unwrap();
+    key.set(
+        &mut map,
+        majestic_mod_runtime::attachments::Holder::Level,
+        7,
+    )
+    .unwrap();
     save.save_attachments(&map).unwrap();
     assert_eq!(
         key.get(

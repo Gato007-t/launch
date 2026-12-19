@@ -358,7 +358,9 @@ impl Settings {
     /// settings were made from P1's rather than loaded.
     pub fn load_stores(path: &Path) {
         let dir = path.parent();
-        majestic_hooks::settings::engine::load(&mut |file| fs::read_to_string(dir?.join(file)).ok());
+        majestic_hooks::settings::engine::load(&mut |file| {
+            fs::read_to_string(dir?.join(file)).ok()
+        });
         // The controller's lines end their load: the settings made from P1's already hold them.
         crate::gamepad::store::loaded();
     }
@@ -1347,7 +1349,8 @@ mod tests {
         assert_eq!(updated.majestic.api, GraphicsApi::Vulkan);
 
         // At startup the launcher's `graphicsApi` picks the API; `auto` leaves it to options.txt.
-        let dir = std::env::temp_dir().join(format!("majestic-graphics-api-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("majestic-graphics-api-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         let options = dir.join("options.txt");

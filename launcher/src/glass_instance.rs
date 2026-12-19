@@ -1,4 +1,4 @@
-//! The instance dialog in the glass look (the mockup's `InstanceModal`, majestic-site
+//! The instance dialog in the glass look (the mockup's `InstanceModal`, horizon-site
 //! `components/launcher/instance-modal.tsx`): one plate round at 28 over the dimmed page. On the
 //! left, what the instance will be (its icon, name and what it plays) and its kind; on the right,
 //! what it plays, its name and group, and its icon; Cancel and Create at the foot. Dark

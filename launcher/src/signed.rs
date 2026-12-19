@@ -133,13 +133,13 @@ fn build_digest_in(
 mod tests {
     use super::*;
     /// The signature checks are Majestic's, tested against its repository.
-    const UPSTREAM: &str = "Gato007-t/launch";
+    const UPSTREAM: &str = "legacy-upstream/game";
     use majestic_release_sign::{sha256_hex, sums_file, SigningKey};
 
     #[test]
     fn metadata_cannot_escape_the_fork_download_path() {
         assert_eq!(asset_url_in(UPSTREAM, "v1/../../other?x#y", "a%b.zip"),
-            "https://github.com/Gato007-t/launch/releases/download/v1%2F..%2F..%2Fother%3Fx%23y/a%25b.zip");
+            "https://github.com/legacy-upstream/game/releases/download/v1%2F..%2F..%2Fother%3Fx%23y/a%25b.zip");
     }
 
     #[test]
@@ -157,7 +157,7 @@ mod tests {
         let tampered =
             |_: &str| -> Result<Option<Vec<u8>>, String> { Ok(Some(b"anything".to_vec())) };
         assert!(majestic_release_sign::legacy_digest_for(
-            "Gato007-t/launch",
+            "legacy-upstream/game",
             "v2026.10.12",
             "majestic-linux-x86_64.tar.gz"
         )
@@ -194,7 +194,7 @@ mod tests {
         let signature = key.sign("v2099.01.01", sums.as_bytes());
         // GitHub as it answers for a signed release (any tag: the files are what a replay would serve).
         let signed = |url: &str| -> Result<Option<Vec<u8>>, String> {
-            assert!(url.starts_with("https://github.com/Gato007-t/launch/releases/download/"));
+            assert!(url.starts_with("https://github.com/legacy-upstream/game/releases/download/"));
             Ok(Some(
                 if url.ends_with(".sig") {
                     signature.clone()
@@ -262,7 +262,14 @@ mod tests {
         };
         let nightly = serving(majestic_release_sign::NIGHTLY, VERSION);
         assert_eq!(
-            build_digest_in(UPSTREAM, "nightly", VERSION, "majestic.zip", &keys, &nightly),
+            build_digest_in(
+                UPSTREAM,
+                "nightly",
+                VERSION,
+                "majestic.zip",
+                &keys,
+                &nightly
+            ),
             Ok(sha256_hex(b"game"))
         );
         // Another version than the one signed (an older Nightly served as tonight's, or the reverse).
@@ -294,9 +301,15 @@ mod tests {
         assert!(refused.contains("SHA256SUMS.v2.sig"), "{refused}");
         let release = serving("v0.2.81", "v0.2.81");
         assert!(digest_in(UPSTREAM, "v0.2.81", "majestic.zip", &keys, &release).is_ok());
-        assert!(
-            build_digest_in(UPSTREAM, "nightly", VERSION, "majestic.zip", &keys, &release).is_err()
-        );
+        assert!(build_digest_in(
+            UPSTREAM,
+            "nightly",
+            VERSION,
+            "majestic.zip",
+            &keys,
+            &release
+        )
+        .is_err());
         // A snapshot installs with its own version's signature; it never passes for a Nightly, nor a
         // Nightly for it, nor a snapshot for a release.
         const SNAPSHOT: &str = "snapshot-2026-10-28-0c02067";
@@ -321,9 +334,15 @@ mod tests {
             &snapshot
         )
         .is_err());
-        assert!(
-            build_digest_in(UPSTREAM, SNAPSHOT, SNAPSHOT, "majestic.zip", &keys, &nightly).is_err()
-        );
+        assert!(build_digest_in(
+            UPSTREAM,
+            SNAPSHOT,
+            SNAPSHOT,
+            "majestic.zip",
+            &keys,
+            &nightly
+        )
+        .is_err());
         // A genuine snapshot served under the Nightly's tag: its title is no Nightly's, and its
         // version is refused on the Nightly channel before its (valid) signature is read.
         assert_eq!(

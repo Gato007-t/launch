@@ -144,13 +144,13 @@ fn a_server_without_a_name_gets_the_games_default() {
 }
 
 /// The official server as the launcher knows it before links.json is read.
+/// The earlier address the tests move from.
+const PREVIOUS: &str = "majestic.bunchy7s.dev";
+
+/// The official server as a links.json that names one would offer it (Majestic's own names none
+/// yet: [`the_official_address_comes_from_links_json`]).
 fn add_official_default(home: &Path) -> Result<(), String> {
-    let links = Links::default();
-    add_official(
-        home,
-        &links.official_server,
-        &links.official_server_previous,
-    )
+    add_official(home, OFFICIAL_ADDRESS, &[PREVIOUS.to_string()])
 }
 
 fn ips(home: &Path) -> Vec<String> {
@@ -202,10 +202,10 @@ fn the_official_server_is_put_on_top_once() {
     // Already there under the player's own name and spelling: not duplicated.
     let home = scratch("official-present");
     let mut list = List::load(&home);
-    list.add("SMP", "Play.PlayMajestic.dev:25565").unwrap();
+    list.add("SMP", "Play.Majestic.INVALID:25565").unwrap();
     list.save(&home).unwrap();
     add_official_default(&home).unwrap();
-    assert_eq!(ips(&home), ["Play.PlayMajestic.dev:25565"]);
+    assert_eq!(ips(&home), ["Play.Majestic.INVALID:25565"]);
     // A list that can't be read is left alone, and offered again once it can be.
     let home = scratch("official-broken");
     fs::write(home.join(FILE), b"not nbt").unwrap();
@@ -277,7 +277,7 @@ fn a_moved_official_server_moves_the_players_entry_once() {
         &home,
         &[
             ("Old", "majestic.bunchy7s.dev"),
-            ("New", "play.playmajestic.dev"),
+            ("New", "play.majestic.invalid"),
         ],
         "majestic.bunchy7s.dev",
     );
@@ -325,31 +325,40 @@ fn a_moved_official_server_moves_the_players_entry_once() {
 
 #[test]
 fn the_official_address_comes_from_links_json() {
-    // The defaults: the new host, and the old one to move from.
+    // The defaults: Majestic has no official server yet, so a list gets none.
     let defaults = Links::default();
-    assert_eq!(defaults.official_server, "play.playmajestic.dev");
-    assert_eq!(defaults.official_server_previous, ["majestic.bunchy7s.dev"]);
+    assert_eq!(defaults.official_server, "");
+    assert!(defaults.official_server_previous.is_empty());
     // The file on main says the same.
     let file = Links::parse(include_str!("../../links.json"));
     assert_eq!(file, defaults);
+    let home = scratch("links-none");
+    add_official(
+        &home,
+        &defaults.official_server,
+        &defaults.official_server_previous,
+    )
+    .unwrap();
+    assert!(shown(&home).is_empty());
+    assert!(!home.join(OFFICIAL_MARKER).exists());
     // A later move is a links.json edit: the list follows it, from either earlier address.
     let links = Links::parse(
         r#"{"official_server": " next.example ",
-            "official_server_previous": ["play.playmajestic.dev", "majestic.bunchy7s.dev", ""]}"#,
+            "official_server_previous": ["play.majestic.invalid", "majestic.bunchy7s.dev", ""]}"#,
     );
     assert_eq!(links.official_server, "next.example");
     assert_eq!(
         links.official_server_previous,
-        ["play.playmajestic.dev", "majestic.bunchy7s.dev"]
+        ["play.majestic.invalid", "majestic.bunchy7s.dev"]
     );
     let home = scratch("links-move");
     offered_at(
         &home,
         &[
-            ("SMP", "play.playmajestic.dev"),
+            ("SMP", "play.majestic.invalid"),
             ("Old", "majestic.bunchy7s.dev"),
         ],
-        "play.playmajestic.dev",
+        "play.majestic.invalid",
     );
     add_official(
         &home,

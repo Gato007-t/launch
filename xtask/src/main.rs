@@ -31,7 +31,7 @@
 //! before this one and DIFF the `majestic-stage surface-diff --json` of its surface against this
 //! one's, which fill the index's surface comparison.
 //! `perf-wasm`: builds `crates/majestic-perf` for `wasm32-unknown-unknown` with the `wasm` feature
-//! and writes `target/perf-wasm/{majestic_perf.wasm,majestic_perf.js}`, which Gato007-t/majestic-site imports into
+//! and writes `target/perf-wasm/{majestic_perf.wasm,majestic_perf.js}`, which horizon-rust/horizon-site imports into
 //! its static assets (docs/perf-platform.md §7.1).
 
 mod mod_api;
@@ -78,7 +78,10 @@ fn main() -> ExitCode {
         [task, what] if task == "mixins-tool" && what == "release" => {
             use majestic_mod_package::mixins_tool::{REV, release_tag};
             println!("tag={}\nrev={REV}", release_tag());
-            println!("source={}/{REV}", majestic_addresses::MAJESTIC_MIXINS_SOURCE);
+            println!(
+                "source={}/{REV}",
+                majestic_addresses::MAJESTIC_MIXINS_SOURCE
+            );
             Ok(())
         }
         [task, what, source] if task == "mixins-tool" && what == "patch" => {
@@ -300,7 +303,7 @@ fn icons() -> Result<(), String> {
         &repo.join("crates/majestic-theme/icons/majestic-64.png"),
         &render(&square, (64, 64))?,
     )?;
-    // Avatars, and the website's icons (majestic-site copies docs/media/brand/web/ into its public/).
+    // Avatars, and the website's icons (horizon-site copies docs/media/brand/web/ into its public/).
     let avatar = brand.join("avatar.svg");
     for (svg, size, out) in [
         (

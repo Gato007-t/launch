@@ -1,4 +1,4 @@
-//! The live count over time, for playmajestic.dev/stats: `GET /v1/live/history`.
+//! The live count over time, for majestic.invalid/stats: `GET /v1/live/history`.
 //!
 //! Once a minute the server writes the live count (`live`) down: how many play, how many have a
 //! world open to LAN or friends, and how many per platform. Only those totals, never a session,

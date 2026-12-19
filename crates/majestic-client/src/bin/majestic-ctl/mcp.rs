@@ -11,7 +11,11 @@ const INSTRUCTIONS: &str = "Play Majestic, a Rust reimplementation of Minecraft 
 /// The revisions this server advertises: `majestic_mcp` serves them (`2026-07-28` stateless,
 /// `2025-06-18` for the clients that still open with `initialize`).
 fn server() -> majestic_mcp::Server<'static> {
-    majestic_mcp::Server::new("majestic-ctl", majestic_core::release::VERSION, INSTRUCTIONS)
+    majestic_mcp::Server::new(
+        "majestic-ctl",
+        majestic_core::release::VERSION,
+        INSTRUCTIONS,
+    )
 }
 
 fn tools() -> Vec<Value> {
@@ -134,7 +138,8 @@ impl Session {
             );
         };
         if cmd.name == "screenshot" {
-            let path = std::env::temp_dir().join(format!("majestic-ctl-{}.png", std::process::id()));
+            let path =
+                std::env::temp_dir().join(format!("majestic-ctl-{}.png", std::process::id()));
             let result = self
                 .run(&["screenshot".to_owned(), path.display().to_string()])
                 .and_then(|reply| {
@@ -332,7 +337,10 @@ mod tests {
 
     #[test]
     fn protocol_basics() {
-        let mut s = Session::new(std::env::temp_dir().join("majestic-ctl-mcp-test.sock"), None);
+        let mut s = Session::new(
+            std::env::temp_dir().join("majestic-ctl-mcp-test.sock"),
+            None,
+        );
         let mut app = |method: &str, params: &Value| s.handle(method, params);
         let server = server();
         let line = |method: &str, params: Value| {

@@ -476,21 +476,22 @@ impl<T: 'static> Group<T> {
             {
                 continue;
             }
-            let words =
-                match instance.get_typed_func::<(), u32>(&mut group.store, "majestic_group_words") {
-                    Err(_) => None,
-                    Ok(words) => {
-                        Some(
-                            words
-                                .call(&mut group.store, ())
-                                .map_err(|e| LinkError::Call {
-                                    member: name.clone(),
-                                    function: "majestic_group_words".into(),
-                                    why: format!("{e:#}"),
-                                })?,
-                        )
-                    }
-                };
+            let words = match instance
+                .get_typed_func::<(), u32>(&mut group.store, "majestic_group_words")
+            {
+                Err(_) => None,
+                Ok(words) => {
+                    Some(
+                        words
+                            .call(&mut group.store, ())
+                            .map_err(|e| LinkError::Call {
+                                member: name.clone(),
+                                function: "majestic_group_words".into(),
+                                why: format!("{e:#}"),
+                            })?,
+                    )
+                }
+            };
             if words.is_none_or(|words| words as usize != mod_api::wire::GROUP_WORDS) {
                 return Err(LinkError::Std {
                     member: name.clone(),

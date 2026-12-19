@@ -94,7 +94,7 @@ Two crates. The game ships the small one; everything that reads a capture lives 
                                          reader · follow reader · query · stats · summary · ids · diff · export
                                               │                    │                     │
                                        CLI subcommands      majestic-perf mcp     wasm32 build ──► web UI
-                                                                                                 (majestic-site)
+                                                                                                 (horizon-site)
 ```
 
 ### 2.1 `crates/majestic-perf-format` (shipped)
@@ -144,7 +144,7 @@ known to build for wasm32. A dev-dependency test checks that a report written by
 | `majestic-client-lib`, `majestic-client` (game, dedicated server) | `majestic-perf-format` | triggers, the writer, the remote channel (§4.2) |
 | `majestic-threads` | nothing new | stays free of internal dependencies; it keeps producing its in-memory `Profile` |
 | `majestic-perf` | `majestic-perf-format` | never a dependency of anything shipped |
-| web UI (`Gato007-t/majestic-site`) | `majestic_perf.wasm`, a build artifact of this repo | draws only |
+| web UI (`horizon-rust/horizon-site`) | `majestic_perf.wasm`, a build artifact of this repo | draws only |
 
 The conversion from `majestic_threads::Profile` to the `samples` message lives in majestic-client-render. It replaces
 `profile/viewer.rs`, which today builds the same columnar data inside majestic-threads
@@ -902,11 +902,11 @@ the load settle before stopping it.
 - Spec B's nightly regression rule (permutation test, MAD history) stays in its own tool. It is a CI policy over a
   history, not a question about two captures.
 
-## 7. The web UI (`Gato007-t/majestic-site`)
+## 7. The web UI (`horizon-rust/horizon-site`)
 
 ### 7.1 What it is and where it lives
 
-- **Location and stack.** The browser UI and upload API live in Gato007-t/majestic-site, the Next.js App Router website behind playmajestic.dev. The UI has its own root layout under `app/perf/`; helpers live under `lib/perf/`, translations under `messages/perf/`, and static assets under `public/perf/`. The routes are `/perf`, `/perf/c/<id>` and `/api/perf/captures`; configuration stays in environment variables. The game's defaults are playmajestic.dev's (`PERF_VIEWER` and `PERF_CAPTURES` in `majestic-addresses`), and `MAJESTIC_PERF_VIEWER` and `MAJESTIC_PERF_CAPTURES` point a build elsewhere.
+- **Location and stack.** The browser UI and upload API live in horizon-rust/horizon-site, the Next.js App Router website behind github.com/Gato007-t/launch. The UI has its own root layout under `app/perf/`; helpers live under `lib/perf/`, translations under `messages/perf/`, and static assets under `public/perf/`. The routes are `/perf`, `/perf/c/<id>` and `/api/perf/captures`; configuration stays in environment variables. The game's defaults are github.com/Gato007-t/launch's (`PERF_VIEWER` and `PERF_CAPTURES` in `majestic-addresses`), and `MAJESTIC_PERF_VIEWER` and `MAJESTIC_PERF_CAPTURES` point a build elsewhere.
 - **The wasm does the computing.** The page loads `majestic_perf.wasm`, the `majestic-perf` library built for
   `wasm32-unknown-unknown` with feature `wasm`, for reading, queries and statistics. The UI only draws, and every
   number it shows comes from a wasm call. So the web UI and the CLI cannot disagree, and no second implementation

@@ -6,11 +6,11 @@
 //! State is in memory; nothing about players is logged.
 pub mod limits;
 
+use limits::{Bucket, Limiter, Rates};
 use majestic_friends::{
     code,
     wire::{self, ErrorCode, FromRelay, ToRelay},
 };
-use limits::{Bucket, Limiter, Rates};
 use std::{
     collections::HashMap,
     io::{self, Read, Write},

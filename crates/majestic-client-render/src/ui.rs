@@ -2018,9 +2018,11 @@ mod tests {
     }
 
     fn atlas() -> HudAtlas {
-        HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-            (std::path::Path::new("/nonexistent/majestic-test-assets")).to_owned(),
-        ))
+        HudAtlas::build(
+            &majestic_assets::resource_source::ResourceSource::directory(
+                (std::path::Path::new("/nonexistent/majestic-test-assets")).to_owned(),
+            ),
+        )
         .unwrap()
     }
 
@@ -2392,9 +2394,11 @@ mod tests {
     #[test]
     fn append_fields_highlight_the_whole_value_and_blink_their_cursor() {
         use crate::hud::Blend;
-        let atlas = HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-            (Path::new("/nonexistent/majestic-test-assets")).to_owned(),
-        ))
+        let atlas = HudAtlas::build(
+            &majestic_assets::resource_source::ResourceSource::directory(
+                (Path::new("/nonexistent/majestic-test-assets")).to_owned(),
+            ),
+        )
         .unwrap();
         let end = 10.0 + HudBatch::text_width(&atlas, "abc") + 1.0;
         let span = |b: &HudBatch, r: &std::ops::Range<u32>| {
@@ -2498,9 +2502,11 @@ mod tests {
     }
     #[test]
     fn edit_box_clicks_place_the_cursor_and_select() {
-        let atlas = HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-            (Path::new("/nonexistent/majestic-test-assets")).to_owned(),
-        ))
+        let atlas = HudAtlas::build(
+            &majestic_assets::resource_source::ResourceSource::directory(
+                (Path::new("/nonexistent/majestic-test-assets")).to_owned(),
+            ),
+        )
         .unwrap();
         let mut e = EditBox::new(10.0, 0.0, 200.0, 20.0);
         e.set_value("hello world");
@@ -2524,9 +2530,11 @@ mod tests {
     /// shown start pages back.
     #[test]
     fn edit_box_steps_back_when_the_cursor_reaches_the_first_shown_character() {
-        let atlas = HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-            (Path::new("/nonexistent/majestic-test-assets")).to_owned(),
-        ))
+        let atlas = HudAtlas::build(
+            &majestic_assets::resource_source::ResourceSource::directory(
+                (Path::new("/nonexistent/majestic-test-assets")).to_owned(),
+            ),
+        )
         .unwrap();
         let mut e = EditBox::new(0.0, 0.0, 60.0, 20.0);
         e.set_value("the quick brown fox jumps over");

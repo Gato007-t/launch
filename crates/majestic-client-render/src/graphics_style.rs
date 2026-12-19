@@ -486,9 +486,11 @@ mod tests {
     use super::*;
 
     fn atlas() -> HudAtlas {
-        HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-            (std::path::Path::new("/nonexistent/majestic-test-assets")).to_owned(),
-        ))
+        HudAtlas::build(
+            &majestic_assets::resource_source::ResourceSource::directory(
+                (std::path::Path::new("/nonexistent/majestic-test-assets")).to_owned(),
+            ),
+        )
         .unwrap()
     }
 

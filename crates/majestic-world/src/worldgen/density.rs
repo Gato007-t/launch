@@ -979,7 +979,8 @@ mod tests {
             let seed = 9;
             let mut compiler = DensityCompiler::new_seeded(registry.into_graph(), seed, false);
             let volume =
-                majestic_core::noise::DensityVolume::new([3, 5, 2], [-7, 16, 4], [4, 8, 4]).unwrap();
+                majestic_core::noise::DensityVolume::new([3, 5, 2], [-7, 16, 4], [4, 8, 4])
+                    .unwrap();
             for (root, varies, offset) in roots {
                 let sampler = compiler.get_sampler(root).unwrap();
                 let mut values = vec![0.0; volume.size()];

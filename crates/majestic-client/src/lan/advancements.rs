@@ -990,8 +990,10 @@ mod tests {
 
     /// A resources dir with those registries and the given recipe files.
     fn resources(name: &str, recipes: &[(&str, &str)]) -> PathBuf {
-        let root =
-            std::env::temp_dir().join(format!("majestic-recipe-book-{name}-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!(
+            "majestic-recipe-book-{name}-{}",
+            std::process::id()
+        ));
         let _ = std::fs::remove_dir_all(&root);
         let dir = root.join("data/minecraft/recipe");
         std::fs::create_dir_all(&dir).unwrap();
@@ -1072,7 +1074,10 @@ mod tests {
         let packet = UpdateAdvancements::read(&mut reader).unwrap();
         assert_eq!(reader.remaining(), 0);
         assert_eq!(packet.added.len(), 2);
-        for (id, foil) in [("majestic_test:glint", true), ("majestic_test:plain", false)] {
+        for (id, foil) in [
+            ("majestic_test:glint", true),
+            ("majestic_test:plain", false),
+        ] {
             let wire = &packet
                 .added
                 .iter()

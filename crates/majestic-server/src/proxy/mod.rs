@@ -516,7 +516,8 @@ mod tests {
 
     #[test]
     fn a_secret_that_is_not_ours_stops_the_start_and_ours_is_kept() {
-        let dir = std::env::temp_dir().join(format!("majestic-proxy-secret-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("majestic-proxy-secret-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join(SECRET_FILE), "velocitys-own").unwrap();

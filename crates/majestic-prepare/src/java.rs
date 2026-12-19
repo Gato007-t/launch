@@ -530,7 +530,8 @@ mod tests {
 
     #[test]
     fn installed_jdks_prefer_the_pinned_major() {
-        let dir = std::env::temp_dir().join(format!("majestic-prepare-jdks-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("majestic-prepare-jdks-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         let parent = dir.join("Eclipse Adoptium");
         for jdk in [

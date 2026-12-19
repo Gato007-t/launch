@@ -1,6 +1,6 @@
 # majestic-mod-registry
 
-The service behind the registry's submission form (`playmajestic.dev/mods/submit`). A creator signs in with GitHub and
+The service behind the registry's submission form (`github.com/Gato007-t/launch/mods/submit`). A creator signs in with GitHub and
 **lists a project by its GitHub repository and a page** (`repo` plus name, summary, licence...): the service checks that the
 repository is public and opens a pull request adding `mods/<id>.toml` to
 [Gato007-t/majestic-mods](https://github.com/Gato007-t/majestic-mods), where a reviewer reads the repository once.
@@ -79,7 +79,7 @@ REGISTRY_PUBLIC_URL=http://localhost:4173 REGISTRY_SESSION_KEY=... GITHUB_CLIENT
 | `REGISTRY_DB` | The ratings' SQLite file: default `/data/registry.sqlite3`, the volume |
 | `PORT` | Default 8080 |
 
-On Railway it is the service `majestic-mod-registry` of the project `majestic-site`, next to the website: built from
+On Railway it is the service `majestic-mod-registry` of the project `horizon-site`, next to the website: built from
 `main` with this `Dockerfile` from the repository root (it copies all of `crates/`, `tools/layering/mod_vocab_state.json` and
 `tools/mixins/narrow-reference-rule.patch`: `majestic-mod-vocab`'s build script reads the game's hook sources and that
 inventory, and `majestic-mod-package` includes that patch; the `mod-registry` workflow builds the image), health check `/healthz`, no public

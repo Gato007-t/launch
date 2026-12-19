@@ -301,9 +301,11 @@ fn controller_rows_group_wrapped_mods_and_exclude_the_description() {
     let mut wrapped_mod = gone();
     wrapped_mod.id = "first_line\nsecond_line".into();
     f.title.ask_missing_mods("Gone", vec![wrapped_mod, gone()]);
-    let atlas = HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
-        "/nonexistent/majestic-test-assets".into(),
-    ))
+    let atlas = HudAtlas::build(
+        &majestic_assets::resource_source::ResourceSource::directory(
+            "/nonexistent/majestic-test-assets".into(),
+        ),
+    )
     .unwrap();
     let mut batch = HudBatch::new(
         [240, 480],

@@ -31,7 +31,7 @@ rustPlatform.buildRustPackage {
 
   meta = {
     description = "Majestic's headless game engine, run by majestic-server";
-    homepage = "https://playmajestic.dev";
+    homepage = "https://github.com/Gato007-t/launch";
     license = lib.licenses.lgpl3Plus;
     mainProgram = "majestic-engine";
     platforms = lib.platforms.linux ++ lib.platforms.darwin;

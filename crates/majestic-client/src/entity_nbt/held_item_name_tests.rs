@@ -74,9 +74,9 @@ fn horse_head_and_body_survive_save_load_and_drop_independently() {
         &mut horse,
         &death,
         &mut crate::random_sequences::RandomSequences::default(),
-        &mut majestic_core::random::LevelRandom::for_level(majestic_core::random::LegacyRandom::new(
-            7,
-        )),
+        &mut majestic_core::random::LevelRandom::for_level(
+            majestic_core::random::LegacyRandom::new(7),
+        ),
     );
     assert!(
         items

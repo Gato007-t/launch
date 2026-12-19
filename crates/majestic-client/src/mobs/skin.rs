@@ -205,8 +205,9 @@ fn flatten_item(
     out: &mut Vec<SkinVertex>,
 ) -> Option<StoredItem> {
     use majestic_assets::model::Direction as D;
-    let other =
-        |q: &majestic_assets::bake::ModelQuad| q.light_emission != 0 || q.material.force_translucent;
+    let other = |q: &majestic_assets::bake::ModelQuad| {
+        q.light_emission != 0 || q.material.force_translucent
+    };
     if model.quads.is_empty() || model.quads.iter().any(other) {
         return None;
     }

@@ -1106,7 +1106,8 @@ impl Lists<'_> {
         &self,
         file: &str,
     ) -> majestic_platform::server_files::user_lists::UserList<E> {
-        let mut list = majestic_platform::server_files::user_lists::UserList::new(self.0.join(file));
+        let mut list =
+            majestic_platform::server_files::user_lists::UserList::new(self.0.join(file));
         let _ = list.load();
         list
     }

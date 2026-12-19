@@ -384,7 +384,7 @@ To generate the world around spawn ahead of the players, Majestic has its own `p
 ([pregeneration](pregeneration.md)).
 To let only the Majestic client join, set `majestic-clients-only = true` under `[properties]` (off by default).
 Other clients are turned away while they connect with "This server is for the Majestic client:
-playmajestic.dev", and the console says which client it was. The check reads the brand a client names itself
+github.com/Gato007-t/launch", and the console says which client it was. The check reads the brand a client names itself
 by (`minecraft:brand`), which any client can fake: it keeps out players who didn't install Majestic, not
 cheaters. The server's own checks (reach, movement) are what protect it.
 
@@ -493,7 +493,7 @@ for a kick, only the reason `multiplayer.disconnect.server_shutdown` is held; ba
 player as they are.
 
 It is not a general proxy: one game, the one this server runs, and no routing (for several servers, see
-[#7484](https://github.com/Gato007-t/launch/issues/7484)). Clients of an older release (`accept_older_clients`)
+[#7484](https://github.com/horizon-rust/horizon/issues/7484)). Clients of an older release (`accept_older_clients`)
 can't join through it. The game's own port is private: a login that doesn't come from the proxy is refused.
 
 The server restarts the game by itself if it crashes: after 5 s, then waiting longer each time, up to 5

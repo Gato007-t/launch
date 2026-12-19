@@ -108,7 +108,7 @@ game = "26.3"
 [[mods]]
 id = "coords_hud"
 version = "0.1.0"
-sha256 = "f891bde88f4b841fd35c4f3305bc8904b671ebe9d5ad28d5aecc57e8b23fc3ce"
+sha256 = "e0783ca8d254394629a0f77b61ae44cbfe092a184826f5fbb6683d4e9e38f17b"
 on = true                   # optional, default true: turned on in the profile's majestic-mods.txt
 ```
 

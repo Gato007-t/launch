@@ -262,7 +262,11 @@ fn problems_say_what_to_do() {
         &dir,
     );
     assert_eq!(reports.fix, Some(Fix::Prepare));
-    let other = Problem::explain_with("majestic-server: a server is already running in x", "", &dir);
+    let other = Problem::explain_with(
+        "majestic-server: a server is already running in x",
+        "",
+        &dir,
+    );
     assert_eq!(other, Problem::plain("A server is already running in x"));
     fs::remove_dir_all(&dir).unwrap();
 }

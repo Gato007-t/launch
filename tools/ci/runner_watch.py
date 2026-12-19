@@ -9,7 +9,7 @@ and then fails it, and nothing says why: triage commands go unanswered, Nightlie
 check stays yellow. This script lists the jobs of this repository's queued and running workflow runs that wait for
 a self-hosted runner, and when any has waited longer than --hours in a pool where no job runs at all (so the
 runners are offline, not just busy) it opens one issue (or updates its text) saying
-which runners are missing, what stops because of it and what to do (docs/operations.md). When nothing waits any
+which runners are missing, what stops because of it and what to do (Horizon's docs/operations.md). When nothing waits any
 more, it comments and closes that issue. Needs only the workflow token's `actions: read` and `issues: write`, so it
 runs on GitHub's own runners even when every self-hosted one is gone.
 """
@@ -23,7 +23,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 TITLE = "CI: self-hosted runners are not taking jobs"
-GUIDE = "https://github.com/Gato007-t/launch/blob/main/docs/operations.md#self-hosted-runners-are-offline"
+GUIDE = "https://github.com/horizon-rust/horizon/blob/main/docs/operations.md#self-hosted-runners-are-offline"
 
 # What stops while no runner with this label takes jobs, and what the Team does meanwhile. A job asks for a set of
 # labels; the first of these it asks for names it.
@@ -91,7 +91,7 @@ def body(waiting, now):
     for label, effect, action in EFFECTS:
         if label in pools:
             lines.append(f"- `{label}`: {effect} {action}")
-    lines += ["", f"The whole procedure: [docs/operations.md]({GUIDE}). This issue closes itself when no job "
+    lines += ["", f"The whole procedure: [Horizon's docs/operations.md]({GUIDE}). This issue closes itself when no job "
                   "waits any more."]
     return "\n".join(lines) + "\n"
 

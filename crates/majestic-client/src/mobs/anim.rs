@@ -1663,8 +1663,10 @@ mod flight_pose_tests {
             version: 0,
         };
         let mut m = player();
-        m.extra
-            .set_slot_id(majestic_items::equipment::MAINHAND, Some("ruby:wand".into()));
+        m.extra.set_slot_id(
+            majestic_items::equipment::MAINHAND,
+            Some("ruby:wand".into()),
+        );
         m.extra.using_item = 20;
         // A content item's consumable names the animation, not its id.
         m.extra.use_animation = UseAnimation::Brush;

@@ -15,12 +15,12 @@ use super::{
 use crate::registry::BlockStateId;
 pub use codec::{MaterialBiomeTag, MaterialConditionReference, MaterialConditionRegistry};
 pub use density::MaterialDensitySources;
+pub use library::MaterialRuleLibrary;
 use majestic_core::noise::Noise;
 use majestic_core::{
     position::BlockPos,
     random::{PositionalRandom, RandomSource},
 };
-pub use library::MaterialRuleLibrary;
 pub use noise::MaterialNoiseSources;
 use rule::CompiledRule;
 pub use rule::{BandRule, CompiledSurfaceRule, SurfaceFill, SurfaceVariants};

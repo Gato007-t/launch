@@ -1,7 +1,7 @@
 // Adapted from Starling (https://github.com/starling-client/starling, `android` branch at
 // 150a414b09a1, the input part of `crates/majestic-client-render/src/android_runtime.rs`), written
-// by Vasysik and the Starling contributors. Copyright (c) 2026 Ludovic Marie and the Majestic
-// contributors, under the same MIT license as Majestic (LICENSE at the repository root).
+// by Vasysik and the Starling contributors. Copyright (c) 2026 Ludovic Marie and the Horizon
+// contributors, under the same MIT license as Horizon (LICENSE at the repository root).
 
 //! The Android input runtime: which input device is in charge, the connected
 //! controllers and the keypad profile, held once for the whole process. The

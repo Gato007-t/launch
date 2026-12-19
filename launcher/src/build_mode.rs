@@ -979,9 +979,10 @@ impl Launcher {
                 if this.native_step.is_some() || named {
                     return;
                 }
-                this.mods.message = majestic_launcher::browser::java::set_enabled(&home, &id, false)
-                    .err()
-                    .map(Err);
+                this.mods.message =
+                    majestic_launcher::browser::java::set_enabled(&home, &id, false)
+                        .err()
+                        .map(Err);
                 this.mods.route_open = None;
                 this.instance_mods_changed();
                 cx.notify();

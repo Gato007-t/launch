@@ -1903,12 +1903,12 @@ pub(crate) mod client_layout_v1_21_4 {
         };
         let known: Vec<(i32, Vec<i64>)> = HEIGHTMAPS
             .iter()
-            .filter_map(
-                |&(kind, name)| match map.get(&majestic_core::nbt::JavaString::from(name)) {
+            .filter_map(|&(kind, name)| {
+                match map.get(&majestic_core::nbt::JavaString::from(name)) {
                     Some(majestic_core::nbt::Tag::LongArray(longs)) => Some((kind, longs.clone())),
                     _ => None,
-                },
-            )
+                }
+            })
             .collect();
         w.varint(known.len() as i32);
         for (kind, longs) in known {

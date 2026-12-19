@@ -41,7 +41,10 @@ pub(super) fn template(path: &Path) -> Result<String, String> {
         .ok_or_else(|| crate::i18n::tr("This game source has no native inventory entry template. Update Majestic and rebuild the mods against this game.").to_string())
 }
 
-pub(super) fn main_rs(template: &str, mods: &[&majestic_platform::mod_package::Manifest]) -> String {
+pub(super) fn main_rs(
+    template: &str,
+    mods: &[&majestic_platform::mod_package::Manifest],
+) -> String {
     // Own the bytes even when the staged SDK template references a static in a dylib.
     let template = template.replace(
         "std::hint::black_box(&majestic_mod_package::holder::CAPABILITY);",

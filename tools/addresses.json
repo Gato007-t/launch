@@ -38,7 +38,7 @@
     "crates/cargo-majestic-mod/src/registry.rs gato007-t.github.io",
     "crates/majestic-client-render/src/pack_browser.rs api.modrinth.com",
     "crates/majestic-client/src/mod_registry.rs gato007-t.github.io",
-    "crates/majestic-client/src/mod_registry.rs playmajestic.dev",
+    "crates/majestic-client/src/mod_registry.rs majestic.invalid",
     "crates/majestic-mod-registry/src/github.rs api.github.com",
     "crates/majestic-mod-registry/src/github.rs github.com",
     "crates/majestic-mod-registry/src/github.rs uploads.github.com",
@@ -53,7 +53,7 @@
     "crates/majestic-server/src/update.rs api.github.com",
     "launcher/src/backend.rs api.github.com",
     "launcher/src/backend.rs github.com",
-    "launcher/src/backend.rs playmajestic.dev",
+    "launcher/src/backend.rs majestic.invalid",
     "launcher/src/backend.rs raw.githubusercontent.com",
     "launcher/src/browser.rs modrinth.com",
     "launcher/src/browser/curseforge.rs api.curseforge.com",
@@ -63,7 +63,7 @@
     "launcher/src/browser/download.rs mediafilez.forgecdn.net",
     "launcher/src/browser/majestic.rs github.com",
     "launcher/src/browser/majestic.rs gato007-t.github.io",
-    "launcher/src/browser/majestic.rs playmajestic.dev",
+    "launcher/src/browser/majestic.rs majestic.invalid",
     "launcher/src/browser/images.rs cdn.modrinth.com",
     "launcher/src/browser/images.rs edge.forgecdn.net",
     "launcher/src/browser/images.rs files.minecraftforge.net",
@@ -75,7 +75,7 @@
     "launcher/src/browser/modrinth.rs modrinth.com",
     "launcher/src/game_log.rs api.mclo.gs",
     "launcher/src/github.rs api.github.com",
-    "launcher/src/github.rs mcp.playmajestic.dev",
+    "launcher/src/github.rs mcp.majestic.invalid",
     "launcher/src/github_mods.rs api.github.com",
     "launcher/src/github_mods.rs codeload.github.com",
     "launcher/src/github_mods.rs github.com",
@@ -93,7 +93,7 @@
     "launcher/src/native_mods.rs github.com",
     "launcher/src/rust_toolchain.rs github.com",
     "launcher/src/rust_toolchain.rs static.rust-lang.org",
-    "launcher/src/shop.rs playmajestic.dev",
+    "launcher/src/shop.rs majestic.invalid",
     "launcher/src/signed.rs github.com",
     "launcher/src/tailscale.rs api.tailscale.com",
     "launcher/src/tailscale.rs login.tailscale.com",
@@ -102,6 +102,6 @@
     "crates/majestic-mod-package/src/index/registry.rs github.com",
     "crates/majestic-telemetry-server/src/github.rs api.github.com",
     "crates/majestic-telemetry-server/src/github.rs github.com",
-    "crates/majestic-telemetry-server/src/lib.rs playmajestic.dev"
+    "crates/majestic-telemetry-server/src/lib.rs majestic.invalid"
   ]
 }

@@ -944,7 +944,10 @@ mod tests {
         )
         .validate(&module)
         .unwrap_or_else(|e| panic!("{}", e.emit_to_string(&text)));
-        for entry in ["majestic_shadow_vs_displaced", "majestic_shadow_fs_displaced"] {
+        for entry in [
+            "majestic_shadow_vs_displaced",
+            "majestic_shadow_fs_displaced",
+        ] {
             assert!(
                 module.entry_points.iter().any(|e| e.name == entry),
                 "{entry}"

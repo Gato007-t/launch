@@ -2135,9 +2135,10 @@ pub(super) fn network_stack(
             .other("minecraft:kinetic_weapon")
             .and_then(|value| crate::item_sync::kinetic::encode(value, synced_id))
         {
-            stack
-                .added
-                .push((majestic_protocol::item::component::KINETIC_WEAPON, component));
+            stack.added.push((
+                majestic_protocol::item::component::KINETIC_WEAPON,
+                component,
+            ));
         }
         // These built-ins use their own stream codecs, not the custom NBT route.
         for (name, kind) in [
@@ -2398,9 +2399,10 @@ pub(super) fn network_stack(
         // PotionContents: the potion by its `minecraft:potion` id, the custom
         // colour, custom effects and custom name.
         if let Some(contents) = potion_contents(d, synced_id) {
-            stack
-                .added
-                .push((majestic_protocol::item::component::POTION_CONTENTS, contents));
+            stack.added.push((
+                majestic_protocol::item::component::POTION_CONTENTS,
+                contents,
+            ));
         }
         // SuspiciousStewEffects: each effect by its `minecraft:mob_effect` id.
         if !d.stew_effects.is_empty() {
@@ -2765,7 +2767,9 @@ mod tests {
             let mut w = Writer::new();
             majestic_protocol::item::Slot::write(&Some(stack), &mut w);
             let mut r = Reader::new(&w.data);
-            let decoded = majestic_protocol::item::Slot::read(&mut r).unwrap().unwrap();
+            let decoded = majestic_protocol::item::Slot::read(&mut r)
+                .unwrap()
+                .unwrap();
             assert!(decoded.component(component::CAN_BREAK).is_some());
             assert_eq!(r.remaining(), 0);
         }

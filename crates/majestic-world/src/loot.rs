@@ -15,8 +15,8 @@ mod query_context;
 pub use fill::ContainerLootContext;
 #[path = "loot/tags.rs"]
 mod loot_tags;
-use majestic_core::random::{LegacyRandom, RandomSource};
 pub use loot_tags::LootTags;
+use majestic_core::random::{LegacyRandom, RandomSource};
 use serde_json::Value;
 use std::{
     cell::RefCell,
@@ -2714,7 +2714,8 @@ mod namespace_tests {
     /// function appends, and alone when it does not.
     #[test]
     fn set_banner_pattern_writes_the_layers() {
-        let root = std::env::temp_dir().join(format!("majestic-loot-banner-{}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("majestic-loot-banner-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         let table = r#"{"pools": [{"rolls": 1, "entries": [{"type": "minecraft:item", "name": "minecraft:white_banner",
             "modifier": [

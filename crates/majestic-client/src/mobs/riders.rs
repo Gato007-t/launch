@@ -818,7 +818,8 @@ mod tests {
         vehicle.extra.rider = Some(72);
         vehicle.ai.nav.speed_modifier = 9.25;
         let mut mobs: JoinList<_> = [rider, vehicle].into_iter().collect();
-        let root = std::env::var_os("MAJESTIC_TEST_RESOURCES").expect("prepared resources required");
+        let root =
+            std::env::var_os("MAJESTIC_TEST_RESOURCES").expect("prepared resources required");
         assert!(crate::mobs::world::with_resource_test_world(
             std::path::Path::new(&root),
             &seen,
@@ -864,7 +865,8 @@ mod tests {
         rider.extra.mount = Some(vehicle.id);
         vehicle.extra.rider = Some(rider.id);
         let retained = [rider.seen(None, &crate::items::Items::empty())];
-        let root = std::env::var_os("MAJESTIC_TEST_RESOURCES").expect("prepared resources required");
+        let root =
+            std::env::var_os("MAJESTIC_TEST_RESOURCES").expect("prepared resources required");
         assert!(crate::mobs::world::with_resource_test_world(
             std::path::Path::new(&root),
             &[],

@@ -23,7 +23,8 @@ fn match_tool(items: &str) -> Vec<u8> {
 
 #[test]
 fn block_tables_resolve_predicate_ids_from_the_packs() {
-    let root = std::env::temp_dir().join(format!("majestic-loot-predicates-{}", std::process::id()));
+    let root =
+        std::env::temp_dir().join(format!("majestic-loot-predicates-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     fs::create_dir_all(root.join("data/minecraft/loot_table/blocks")).unwrap();
     fs::create_dir_all(root.join("data/minecraft/predicate/tool")).unwrap();

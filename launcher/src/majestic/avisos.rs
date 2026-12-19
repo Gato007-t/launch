@@ -111,8 +111,8 @@ impl Launcher {
         }
         if let Some((tipo, texto_mensaje)) = mensaje {
             let (fondo, borde, letra) = match tipo {
-                Tipo::Aviso => (0x2a2108, ORO_CLARO, 0xffe9b8),
-                Tipo::Error => (0x2a0d0d, 0xff9f9a, 0xffd5d2),
+                Tipo::Aviso => (0x2a1c08, AMBAR, 0xffe9b8),
+                Tipo::Error => (0x2a0a18, ROJO, ROJO_TEXTO),
             };
             columna = columna.child(
                 div()
@@ -155,14 +155,14 @@ impl Launcher {
             let abrir = informe.clone();
             acciones = acciones
                 .child(
-                    boton("cierre-ver", NOCHE, Tam::Chico)
-                        .child(icono("ojo", 14., c(NOCHE.letra)))
+                    boton("cierre-ver", Tono::Secundario, Tam::Chico)
+                        .child(icono("ojo", 14., c(Tono::Secundario.letra())))
                         .child("Ver el informe")
                         .on_click(move |_, _, cx| crate::glass_toast::open(cx, &abrir)),
                 )
                 .child(
-                    boton("cierre-copiar", NOCHE, Tam::Chico)
-                        .child(icono("copiar", 14., c(NOCHE.letra)))
+                    boton("cierre-copiar", Tono::Secundario, Tam::Chico)
+                        .child(icono("copiar", 14., c(Tono::Secundario.letra())))
                         .child(if crash.copied {
                             "Copiado"
                         } else {
@@ -181,8 +181,8 @@ impl Launcher {
         }
         acciones = acciones
             .child(
-                boton("cierre-registros", NOCHE, Tam::Chico)
-                    .child(icono("carpeta", 14., c(NOCHE.letra)))
+                boton("cierre-registros", Tono::Secundario, Tam::Chico)
+                    .child(icono("carpeta", 14., c(Tono::Secundario.letra())))
                     .child("Abrir los registros")
                     .on_click(|_, _, cx| {
                         let carpeta = backend::logs_dir();
@@ -191,7 +191,7 @@ impl Launcher {
                     }),
             )
             .child(
-                boton("cierre-cerrar", NOCHE, Tam::Chico)
+                boton("cierre-cerrar", Tono::Secundario, Tam::Chico)
                     .child("Cerrar")
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.crash = None;
@@ -215,22 +215,22 @@ impl Launcher {
             .px(px(20.))
             .py(px(16.))
             .rounded(px(12.))
-            .bg(ca(0x2a0d0d, 0.95))
+            .bg(ca(0x2a0a18, 0.95))
             .border_1()
-            .border_color(ca(0xff9f9a, 0.5))
+            .border_color(ca(ROJO, 0.5))
             .child(
                 div()
                     .flex()
                     .items_center()
                     .gap(px(10.))
-                    .child(icono("info", 17., c(0xff9f9a)))
+                    .child(icono("info", 17., c(ROJO)))
                     .child(
-                        texto(15., FontWeight::EXTRA_BOLD, c(0xffe3e0))
+                        texto(15., FontWeight::EXTRA_BOLD, c(0xffe6ea))
                             .child("El juego se cerró de golpe"),
                     ),
             )
             .child(
-                texto(13., FontWeight::NORMAL, c(0xffd5d2))
+                texto(13., FontWeight::NORMAL, c(ROJO_TEXTO))
                     .min_w_0()
                     .line_height(px(19.))
                     .child(por_que),

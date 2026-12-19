@@ -16,12 +16,14 @@ use std::sync::{Mutex, OnceLock, PoisonError};
 /// checked against the serial code. Unset, the setting decides.
 fn forced() -> Option<u8> {
     static FORCED: OnceLock<Option<u8>> = OnceLock::new();
-    *FORCED.get_or_init(|| match std::env::var("MAJESTIC_PARALLEL_TICK").as_deref() {
-        Ok("0" | "off" | "false") => Some(0),
-        Ok("1" | "on" | "true") => Some(1),
-        Ok("verify") => Some(2),
-        _ => None,
-    })
+    *FORCED.get_or_init(
+        || match std::env::var("MAJESTIC_PARALLEL_TICK").as_deref() {
+            Ok("0" | "off" | "false") => Some(0),
+            Ok("1" | "on" | "true") => Some(1),
+            Ok("verify") => Some(2),
+            _ => None,
+        },
+    )
 }
 
 /// The Parallel Tick setting, as the window last applied it; Off until it does (a dedicated

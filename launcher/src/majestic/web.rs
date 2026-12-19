@@ -1,14 +1,11 @@
-//! Lo que Majestic Launcher lee de fuera, siempre en un hilo aparte: la web de Tierras Fantásticas
-//! (la IP del servidor, quién está jugando, la tienda) y Modrinth (shaders y paquetes).
+//! Lo que Majestic Launcher lee de fuera, siempre en un hilo aparte: Modrinth (shaders y
+//! paquetes) y sus imágenes. Nada más: Majestic no tiene servicios propios.
 use std::io::Read;
 use std::sync::Arc;
 use std::time::Duration;
 
-/// La web del servidor (tierrasfantásticas.store).
-pub const WEB: &str = "https://xn--tierrasfantsticas-hpb.store";
-pub const WHATSAPP: &str = "https://chat.whatsapp.com/CqULG1UFixUJFuN3xwtXrm";
-pub const DISCORD: &str = "https://discord.gg/tRrunHBZE";
-const AGENTE: &str = "MajesticLauncher/0.1";
+/// Modrinth pide que cada cliente diga quién es.
+const AGENTE: &str = concat!("MajesticLauncher/", env!("CARGO_PKG_VERSION"));
 
 /// Las raíces de siempre más las de `SSL_CERT_FILE`, si lo hay: un proxy de empresa (o de pruebas)
 /// que firma sus propios certificados.
@@ -75,111 +72,6 @@ pub fn imagen(url: &str) -> Option<Arc<gpui::Image>> {
     Some(Arc::new(gpui::Image::from_bytes(formato, bytes)))
 }
 
-#[derive(Clone, Default)]
-pub struct Servidor {
-    pub ip: String,
-    pub discord: String,
-    /// Jugadores conectados ahora, si el puente del servidor contestó hace poco.
-    pub en_linea: Option<usize>,
-    pub maximo: Option<usize>,
-    pub jugadores: Vec<String>,
-}
-
-/// La IP y quién está jugando (`/api/config` y `/api/status` de la web).
-pub fn servidor() -> Result<Servidor, String> {
-    let config = json(&format!("{WEB}/api/config"))?;
-    let mut s = Servidor {
-        ip: config["serverIp"].as_str().unwrap_or_default().to_string(),
-        discord: config["discordUrl"].as_str().unwrap_or(DISCORD).to_string(),
-        ..Default::default()
-    };
-    if let Ok(status) = json(&format!("{WEB}/api/status")) {
-        if status["online"].as_bool() == Some(true) {
-            s.en_linea = status["players"]["online"].as_u64().map(|n| n as usize);
-            s.maximo = status["players"]["max"].as_u64().map(|n| n as usize);
-            s.jugadores = status["players"]["list"]
-                .as_array()
-                .map(|l| {
-                    l.iter()
-                        .filter_map(|n| n.as_str().map(str::to_string))
-                        .collect()
-                })
-                .unwrap_or_default();
-        }
-    }
-    Ok(s)
-}
-
-#[derive(Clone)]
-pub struct Producto {
-    pub id: String,
-    pub nombre: String,
-    pub descripcion: String,
-    /// En centavos de la moneda de la tienda.
-    pub precio: u64,
-    pub categoria: String,
-    pub imagen: Option<Arc<gpui::Image>>,
-}
-
-impl Producto {
-    pub fn precio_texto(&self) -> String {
-        format!("{},{:02} USD", self.precio / 100, self.precio % 100)
-    }
-
-    /// La compra se hace en la web: abre esta crate o este rango con su ventana de pago.
-    pub fn enlace(&self) -> String {
-        format!("{WEB}/tienda.html?buy={}", self.id)
-    }
-
-    /// La primera frase de la descripción, para las tarjetas.
-    pub fn resumen(&self) -> String {
-        let d = self.descripcion.trim();
-        match d.find(". ") {
-            Some(i) => d[..i + 1].to_string(),
-            None => d.to_string(),
-        }
-    }
-}
-
-/// Las crates y los rangos de la tienda (`/api/products`), con sus imágenes.
-pub fn tienda() -> Result<Vec<Producto>, String> {
-    let todos = json(&format!("{WEB}/api/products"))?;
-    let lista = todos.as_array().ok_or("La tienda no contestó bien")?;
-    let mut productos: Vec<Producto> = lista
-        .iter()
-        .filter(|p| matches!(p["category"].as_str(), Some("crates" | "rangos")))
-        .filter(|p| p["price"].as_u64().unwrap_or(0) > 0)
-        .map(|p| Producto {
-            id: p["id"].as_str().unwrap_or_default().to_string(),
-            nombre: p["name"].as_str().unwrap_or_default().to_string(),
-            descripcion: p["description"].as_str().unwrap_or_default().to_string(),
-            precio: p["price"].as_u64().unwrap_or(0),
-            categoria: p["category"].as_str().unwrap_or_default().to_string(),
-            imagen: None,
-        })
-        .collect();
-    // Solo las que se ven primero bajan su imagen: la destacada, 8 crates y los rangos.
-    let rutas: Vec<Option<String>> = lista
-        .iter()
-        .filter(|p| matches!(p["category"].as_str(), Some("crates" | "rangos")))
-        .filter(|p| p["price"].as_u64().unwrap_or(0) > 0)
-        .map(|p| p["image"].as_str().map(str::to_string))
-        .collect();
-    let mut crates = 0;
-    for (producto, ruta) in productos.iter_mut().zip(rutas) {
-        let quiere = producto.categoria == "rangos" || {
-            crates += 1;
-            crates <= 9
-        };
-        if quiere {
-            if let Some(ruta) = ruta {
-                producto.imagen = imagen(&format!("{WEB}/{}", ruta.trim_start_matches('/')));
-            }
-        }
-    }
-    Ok(productos)
-}
-
 #[derive(Clone)]
 pub struct Paquete {
     pub titulo: String,
@@ -189,7 +81,7 @@ pub struct Paquete {
     pub slug: String,
     pub icono: Option<Arc<gpui::Image>>,
     pub captura: Option<Arc<gpui::Image>>,
-    /// Uno de los shaders que Majestic Edition probó ([`SHADERS_PROBADOS`]).
+    /// Uno de los shaders probados en Majestic Edition ([`SHADERS_PROBADOS`]).
     pub probado: bool,
 }
 

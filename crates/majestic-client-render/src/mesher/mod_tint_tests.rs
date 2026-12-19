@@ -16,7 +16,9 @@ pub(super) fn resources() -> Option<std::path::PathBuf> {
             std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("../../.local/majestic-client/26.3")
         });
-    root.join("majestic-resources.json").exists().then_some(root)
+    root.join("majestic-resources.json")
+        .exists()
+        .then_some(root)
 }
 
 // Independent API fixture for the air, stone and two leaf states exercised below.

@@ -5,7 +5,8 @@ use std::net::TcpListener;
 #[test]
 #[ignore = "daily"]
 fn sharing_retries_the_pin_without_reuploading_or_exposing_the_owner_token() {
-    let dir = std::env::temp_dir().join(format!("majestic-perf-share-retry-{}", std::process::id()));
+    let dir =
+        std::env::temp_dir().join(format!("majestic-perf-share-retry-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("capture.hzperf");
     let bytes = b"\x1f\x8bcapture".to_vec();

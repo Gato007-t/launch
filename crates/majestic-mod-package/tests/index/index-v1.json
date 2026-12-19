@@ -18,7 +18,7 @@
       "source": "https://github.com/Gato007-t/launch",
       "icon": "https://gato007-t.github.io/majestic-mods/icons/coords_hud.png?v=565b7c33f72f",
       "categories": ["utility"],
-      "key": "RWS/AoT50ekAULLFG7HiTPTE4eTQEONCCMbKsPE7JBxt3XJ37BY4w7bp",
+      "key": "RWQc60qAQz5vxWxwX7l+ttIOVMFliYS45t7w0lQeTNri3SYTrF1cNvKL",
       "versions": [
         {
           "version": "0.1.0",
@@ -32,9 +32,9 @@
           "file": {
             "name": "coords_hud-0.1.0.hmod",
             "url": "https://github.com/Gato007-t/majestic-mods/releases/download/coords_hud-0.1.0/coords_hud-0.1.0.hmod",
-            "size": 448,
-            "sha256": "f891bde88f4b841fd35c4f3305bc8904b671ebe9d5ad28d5aecc57e8b23fc3ce",
-            "signature": "untrusted comment: test fixture signature\nRUS/AoT50ekAUNGOFYYzLx14ztEwWHyuuRmX4RMAJRLQZtahDe1pdBarv034NUBDbKubCXPrNlaoGNgyBdLh+yImG01fkAuWdwQ=\ntrusted comment: coords_hud 0.1.0 content fixture\nNgKmC0TYjDjfZkDqfXKlEGOtkB0kq8WiiYU51042pbRhS7Xb9qNLLvqCgks5ehimk5f6AuXx1fcilPYbRf/lDw==\n"
+            "size": 451,
+            "sha256": "e0783ca8d254394629a0f77b61ae44cbfe092a184826f5fbb6683d4e9e38f17b",
+            "signature": "untrusted comment: test fixture signature\nRUQc60qAQz5vxVRUHD3pV8PfENiQYhx66LDO9ByWAqHxbcHHN+gQQg2st7H5cDi5aEt6kp9+xnRjDknBDngYOFW7v2EXuCR7agg=\ntrusted comment: coords_hud 0.1.0 content fixture\nE1XgNbtHw79tHO7Li2nf5mGKQz0YxeL8Af+UujSQ+oPuVs8vyWEl6LA8YUPqNWZLM5C1/t9HUv/66ByafYEvCQ==\n"
           }
         }
       ]
@@ -64,14 +64,14 @@
             {
               "id": "coords_hud",
               "version": "0.1.0",
-              "sha256": "f891bde88f4b841fd35c4f3305bc8904b671ebe9d5ad28d5aecc57e8b23fc3ce"
+              "sha256": "e0783ca8d254394629a0f77b61ae44cbfe092a184826f5fbb6683d4e9e38f17b"
             }
           ],
           "file": {
             "name": "cozy-1.0.0.hpack",
             "url": "https://github.com/Gato007-t/majestic-mods/releases/download/cozy-1.0.0/cozy-1.0.0.hpack",
-            "size": 471,
-            "sha256": "4ad64fdf094fe3d4a52d7b0d22ee8ea5889d0b76cc3f12c588db501a0ad0c4bd"
+            "size": 474,
+            "sha256": "77b68ea58e79c367dcca567fc9a9f030485295021692d65b228266608ab6d9f4"
           }
         }
       ],
@@ -102,7 +102,7 @@
             "name": "glow-1.0.0.hshader",
             "url": "https://github.com/Gato007-t/majestic-mods/releases/download/glow-1.0.0/glow-1.0.0.hshader",
             "size": 733,
-            "sha256": "9e7e2f54db26151ff30d4f39a0192b6f82144afa6507d4fffb3157977e15d178"
+            "sha256": "437036c39a73676730d172c9fea70f494904d6bbbad5e8a12ad90c0ce037eb9b"
           }
         }
       ],

@@ -142,7 +142,8 @@ fn an_exhausted_biome_table_refuses_every_save_before_touching_the_world() {
     let (registry, biomes) = super::loot_tests::fixture();
     let registry: &'static BlockRegistry = Box::leak(Box::new(registry));
     let biomes = Arc::new(biomes);
-    let root = std::env::temp_dir().join(format!("majestic-biome-exhausted-{}", std::process::id()));
+    let root =
+        std::env::temp_dir().join(format!("majestic-biome-exhausted-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("playerdata")).unwrap();
     std::fs::write(root.join("level.dat"), b"level bytes").unwrap();

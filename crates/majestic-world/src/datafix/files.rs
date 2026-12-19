@@ -1591,7 +1591,8 @@ mod upgrade_tests {
     /// every chunk at the current version.
     #[test]
     fn parallel_region_upgrade_matches_one_thread() {
-        let base = std::env::temp_dir().join(format!("majestic-par-regions-{}", std::process::id()));
+        let base =
+            std::env::temp_dir().join(format!("majestic-par-regions-{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
         let mut outputs = Vec::new();
         for threads in [1, 4] {
@@ -1866,7 +1867,8 @@ mod upgrade_tests {
     /// stored as `compression` at an old version: the file is kept aside
     /// whole, not deleted, and the world still upgrades.
     fn assert_kept_aside(name: &str, compression: Compression, staged: &[u8]) {
-        let dir = std::env::temp_dir().join(format!("majestic-aside-{name}-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("majestic-aside-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         let pos = ChunkPos::new(3, 4);
         region_with_chunk(&dir, pos, 4000, big(7), compression);
@@ -2111,7 +2113,8 @@ mod upgrade_tests {
     /// tables).
     #[test]
     fn a_failed_stats_write_keeps_the_old_file() {
-        let dir = std::env::temp_dir().join(format!("majestic-json-replace-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("majestic-json-replace-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         let file = dir.join("player.json");
@@ -2182,7 +2185,8 @@ mod upgrade_tests {
     #[cfg(unix)]
     #[test]
     fn a_linked_dat_temporary_is_refused() {
-        let dir = std::env::temp_dir().join(format!("majestic-dat-link-tmp-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("majestic-dat-link-tmp-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         let file = dir.join("level.dat");
         let old = Tag::compound([("DataVersion", Tag::Int(4000))]);

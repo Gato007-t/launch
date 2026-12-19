@@ -84,7 +84,9 @@ impl PrimedTnt {
             ..Default::default()
         }
     }
-    pub fn collision_context(&self) -> majestic_world::collision_context::CollisionContext<'static> {
+    pub fn collision_context(
+        &self,
+    ) -> majestic_world::collision_context::CollisionContext<'static> {
         majestic_world::collision_context::CollisionContext::for_entity(
             majestic_world::collision_context::CollisionEntity {
                 identity: majestic_world::entity_obstruction::EntityIdentity(u64::from(self.id)),
@@ -294,7 +296,8 @@ impl PrimedTnt {
                 self.position,
                 None,
             );
-            self.velocity = majestic_world::entity_move::scale_by_block_speed(self.velocity, factor);
+            self.velocity =
+                majestic_world::entity_move::scale_by_block_speed(self.velocity, factor);
         }
         let tops = self.apply_effects_from_blocks(
             world,

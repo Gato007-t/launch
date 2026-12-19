@@ -129,13 +129,18 @@ fn build(rust: &Toolchain, dir: &Path) -> Result<(), String> {
     let partial = dir.join(".source");
     // Built only during a native build: a stop ends its source download too.
     let top = super::unpack_archive_until(
-        &format!("{}/{MIXINS_REV}", majestic_addresses::MAJESTIC_MIXINS_SOURCE),
+        &format!(
+            "{}/{MIXINS_REV}",
+            majestic_addresses::MAJESTIC_MIXINS_SOURCE
+        ),
         &partial,
         256 << 20,
         &super::check_cancelled,
     )?;
     mixins_tool::apply(&top, PATCH).map_err(|why| {
-        format!("E_MIXINS_PATCH: {PATCH_NAME} does not apply to majestic-mixins {MIXINS_REV}: {why}")
+        format!(
+            "E_MIXINS_PATCH: {PATCH_NAME} does not apply to majestic-mixins {MIXINS_REV}: {why}"
+        )
     })?;
     let mut cmd = rust.command(&rust.cargo());
     rust_toolchain::low_priority(&mut cmd);

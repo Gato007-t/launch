@@ -1065,7 +1065,10 @@ mod tests {
                 |d| d.majestic = Some((Some("nightly-2026-11-13-aaaaaaa".into()), Channel::Stable)),
                 installation,
             ),
-            (|d| d.majestic = Some((None, Channel::Nightly)), installation),
+            (
+                |d| d.majestic = Some((None, Channel::Nightly)),
+                installation,
+            ),
             // The Hooks section was opened and a command typed.
             (
                 |d| {

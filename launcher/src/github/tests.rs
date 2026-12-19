@@ -442,3 +442,10 @@ fn a_network_only_read_never_answers_from_the_kept_copy() {
     assert_eq!(kept.unwrap(), Some(list("new")));
     let _ = fs::remove_dir_all(cache);
 }
+
+#[test]
+fn majestic_names_no_mirror() {
+    // Kira's mirror was Horizon's; nothing of ours reads GitHub through someone else's server.
+    assert_eq!(MIRROR, "");
+    assert_eq!(mirror_url_with(RELEASES, MIRROR), None);
+}

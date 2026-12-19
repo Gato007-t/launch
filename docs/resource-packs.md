@@ -93,7 +93,7 @@ reads the pack; what is left is the GUI scaling types and the core shaders, plus
 | Gap | Size | Where |
 | --- | --- | --- |
 | GUI scaling `tile`, `stretch` | small | `ui.rs` |
-| Core shaders but GUI text, the block outline, the sky and the stars | large | [#13218](https://github.com/Gato007-t/launch/issues/13218) |
+| Core shaders but GUI text, the block outline, the sky and the stars | large | [#13218](https://github.com/horizon-rust/horizon/issues/13218) |
 
 ## Testing a pack
 

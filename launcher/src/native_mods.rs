@@ -4705,7 +4705,10 @@ mod tests {
         let log = fs::read_to_string(log_path()).unwrap();
         assert!(log.contains("is not prepared yet"), "{log}");
         // The command line's log names the command that prepares it (#18659).
-        assert!(log.contains("`majestic-launcher prepare --version"), "{log}");
+        assert!(
+            log.contains("`majestic-launcher prepare --version"),
+            "{log}"
+        );
         assert!(!log.contains("Build again"), "{log}");
         assert!(!log.contains("the last build's output"), "{log}");
         // A failure after compiler output keeps those diagnostics and the final reason.

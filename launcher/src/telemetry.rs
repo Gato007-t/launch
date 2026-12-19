@@ -39,7 +39,7 @@ pub const SWITCHES: [(Kind, &str, &str, &str); 4] = [
         Kind::Benchmark,
         "Benchmark uploads",
         "Your benchmark results, for the community results page.",
-        "The results of benchmarks you run, for the community results on playmajestic.dev.",
+        "The results of benchmarks you run, for the community results on majestic.invalid.",
     ),
 ];
 
@@ -194,8 +194,9 @@ pub fn preview() -> (String, String) {
             Payload::Crash(Crash {
                 system: system.clone(),
                 error: "panicked at crates/majestic-client/src/game.rs:120:9: …".into(),
-                stack: "majestic_client::game::Game::tick (crates/majestic-client/src/game.rs:120:9)"
-                    .into(),
+                stack:
+                    "majestic_client::game::Game::tick (crates/majestic-client/src/game.rs:120:9)"
+                        .into(),
                 thread: "Render thread".into(),
                 details: vec![("Graphics".into(), "Apple M4 Pro (Metal)".into())],
             }),
@@ -440,7 +441,7 @@ mod tests {
         );
         assert_eq!(
             (host.trim_end_matches('.'), port),
-            ("play.playmajestic.dev", 24454)
+            ("play.majestic.invalid", 24454)
         );
         assert!(official_players(crate::server_list::OFFICIAL_ADDRESS).is_some());
         assert_eq!(official_players(""), None);
@@ -449,8 +450,8 @@ mod tests {
     #[test]
     fn the_stats_page_is_on_the_website() {
         assert_eq!(
-            stats_url("https://playmajestic.dev").as_deref(),
-            Some("https://playmajestic.dev/stats")
+            stats_url("https://majestic.invalid").as_deref(),
+            Some("https://majestic.invalid/stats")
         );
         assert_eq!(
             stats_url("https://example.org/majestic/").as_deref(),

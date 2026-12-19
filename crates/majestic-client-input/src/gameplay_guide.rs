@@ -361,8 +361,14 @@ pub fn resolve_menu(f: &MenuFacts) -> Guide {
                 Confirm,
                 "majestic.controller.direct_craft",
             )),
-            Some(Row::new(Extra, "majestic.controller.guide.place_recipe_all")),
-            alternatives.then_some(Row::new(Alternate, "majestic.controller.guide.alternatives")),
+            Some(Row::new(
+                Extra,
+                "majestic.controller.guide.place_recipe_all",
+            )),
+            alternatives.then_some(Row::new(
+                Alternate,
+                "majestic.controller.guide.alternatives",
+            )),
         ]
         .into_iter()
         .flatten()

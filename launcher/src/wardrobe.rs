@@ -56,10 +56,10 @@ impl Error {
                     "The shop isn't selling right now. Nothing was charged."
                 }
                 // Paddle sells where the player is: the founder set is claimed through its free
-                // checkout, which the Shop opens on playmajestic.dev (`Error::use_checkout`).
+                // checkout, which the Shop opens on majestic.invalid (`Error::use_checkout`).
                 "use_checkout" => {
                     "Where you are, the founder set is claimed through a free checkout on \
-                     playmajestic.dev. Claim it from the Shop: it opens the checkout for you."
+                     majestic.invalid. Claim it from the Shop: it opens the checkout for you."
                 }
                 "not_offered_here" => "The founder set can't be claimed from your country.",
                 _ => "Paddle couldn't start the checkout. Nothing was charged.",

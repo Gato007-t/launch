@@ -832,7 +832,8 @@ mod tests {
     }
 
     fn world(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("majestic-owner-{name}-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("majestic-owner-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         dir
     }
@@ -1500,8 +1501,9 @@ mod tests {
     /// a command or a datapack gives.
     fn small_body(resources: &crate::motion::MotionResources) -> crate::motion::PlayerMotion {
         use majestic_world::attributes::{Modifier, Operation};
-        let mut m = crate::motion::PlayerMotion::new(resources, majestic_core::geometry::Vec3::ZERO)
-            .expect("a body");
+        let mut m =
+            crate::motion::PlayerMotion::new(resources, majestic_core::geometry::Vec3::ZERO)
+                .expect("a body");
         let key = m.attributes.key("minecraft:scale").unwrap();
         let handle = m.attributes.get_instance(Some(key)).unwrap().unwrap();
         m.attributes

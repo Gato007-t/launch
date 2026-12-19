@@ -23,10 +23,10 @@ pub struct Back {
 /// What Majestic Launcher shows behind itself.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Fondo {
-    /// The Christmas landscape, with snow unless motion is reduced.
-    Escena { nieve: bool },
-    /// The same landscape blurred and dark, behind the work screens.
-    Borroso,
+    /// The black and violet night with the M's chevrons, as it is (Home and signing in).
+    Inicio,
+    /// The same night darker, behind the work screens.
+    Trabajo,
 }
 
 pub struct Backdrop {

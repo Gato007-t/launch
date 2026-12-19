@@ -1460,7 +1460,8 @@ impl ResolvedSources {
         overlay: &PackOverlay,
         context: &majestic_world::native_load_context::LoadContext,
     ) -> Result<Self> {
-        let context = context.with_fluid_tags(majestic_items::items::fluid_tag_list(root, overlay)?);
+        let context =
+            context.with_fluid_tags(majestic_items::items::fluid_tag_list(root, overlay)?);
         Self::resolve(
             majestic_items::recipe_sources::sources(root, overlay)?,
             &context,
@@ -2958,7 +2959,8 @@ mod tests {
     }
     #[test]
     fn a_shapeless_recipe_makes_the_item_its_bare_result_names() {
-        let root = std::env::temp_dir().join(format!("majestic-bare-result-{}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("majestic-bare-result-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(root.join("data/minecraft/recipe")).unwrap();
         fs::write(
@@ -3136,7 +3138,8 @@ mod tests {
     #[test]
     fn recipe_filters_remove_and_swap() {
         mod_platform::testing::with_recipe_types(&["mymod:crusher"], || {
-            let root = std::env::temp_dir().join(format!("majestic-filters-{}", std::process::id()));
+            let root =
+                std::env::temp_dir().join(format!("majestic-filters-{}", std::process::id()));
             let _ = fs::remove_dir_all(&root);
             fs::create_dir_all(root.join("data/minecraft/recipe")).unwrap();
             let crusher = |input: &str| {

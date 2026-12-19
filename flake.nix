@@ -134,7 +134,7 @@
 
             meta = with pkgs.lib; {
               description = "Launcher for Majestic, Minecraft: Java Edition rewritten in Rust";
-              homepage = "https://playmajestic.dev";
+              homepage = "https://github.com/Gato007-t/launch";
               license = licenses.lgpl3Plus;
               platforms = [ "x86_64-linux" "aarch64-linux" ];
               mainProgram = pname;

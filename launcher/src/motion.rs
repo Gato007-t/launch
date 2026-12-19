@@ -1,4 +1,4 @@
-//! The launcher's motion, as the website's launcher plays it (majestic-site's `launcher.css` and
+//! The launcher's motion, as the website's launcher plays it (horizon-site's `launcher.css` and
 //! Tailwind's defaults): hovers ease over the design's quick curve (150 ms,
 //! `cubic-bezier(0.4, 0, 0.2, 1)`); toasts and a new page arrive as `hzl-pop` does (a fade and a
 //! 6 px rise over 200 ms); a switch's knob slides for 200 ms; a mouse wheel's notch glides over

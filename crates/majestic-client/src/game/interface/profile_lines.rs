@@ -411,13 +411,13 @@ mod tests {
 
     #[test]
     fn a_shared_profile_is_one_line_with_an_underlined_link_and_copy() {
-        let url = "https://playmajestic.dev/perf/c/55bwef5st6";
+        let url = "https://majestic.invalid/perf/c/55bwef5st6";
         let line = chat(english(|| shared(url)));
         assert_eq!(
             line.plain(),
-            "[H] Shared: playmajestic.dev/perf/c/55bwef5st6 [Copy]"
+            "[H] Shared: majestic.invalid/perf/c/55bwef5st6 [Copy]"
         );
-        let link = span(&line, "playmajestic.dev/perf/c/55bwef5st6");
+        let link = span(&line, "majestic.invalid/perf/c/55bwef5st6");
         assert_eq!(link.style.color, Some(WHITE));
         assert_eq!(link.style.underlined, Some(true));
         assert_eq!(link.style.click, Some(ClickEvent::OpenUrl(url.into())));

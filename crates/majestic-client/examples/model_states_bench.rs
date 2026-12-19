@@ -94,9 +94,9 @@ impl Fixture {
     }
     fn load(&self, reuse: bool) -> Result<(StateModels, Sprites)> {
         // The first parse and block filtering match models::prepare in both paths.
-        let mut sprites = Sprites::new(majestic_client::resource_source::ResourceSource::directory(
-            self.root.clone(),
-        ));
+        let mut sprites = Sprites::new(
+            majestic_client::resource_source::ResourceSource::directory(self.root.clone()),
+        );
         let catalog = if reuse {
             let facts = self.facts()?;
             let blocks = self.block_names(facts.keys());
@@ -277,7 +277,9 @@ mod tests {
         fs::remove_file(fixture.root.join("model-states.json"))?;
         // A parsed document remains usable without reopening its source file.
         StateModels::from_facts(
-            &majestic_assets::resource_source::ResourceSource::directory(fixture.root.to_path_buf()),
+            &majestic_assets::resource_source::ResourceSource::directory(
+                fixture.root.to_path_buf(),
+            ),
             &fixture.registry,
             &blocks,
             &mut Sprites::new(majestic_client::resource_source::ResourceSource::directory(

@@ -85,11 +85,12 @@ mod tests {
     fn frame_registers_full_bounds_and_narrates_with_matching_hover_and_focus_art() {
         // Widget state is thread-local: leave the test runner's frame alone.
         std::thread::spawn(|| {
-            let mut atlas =
-                HudAtlas::build(&majestic_assets::resource_source::ResourceSource::directory(
+            let mut atlas = HudAtlas::build(
+                &majestic_assets::resource_source::ResourceSource::directory(
                     std::path::PathBuf::from("/nonexistent/frame-button-assets"),
-                ))
-                .unwrap();
+                ),
+            )
+            .unwrap();
             for (key, u0, size) in [
                 ("gui/realms/upload", 0.1, 56),
                 ("gui/sprites/widget/slot_frame", 0.5, 60),

@@ -866,8 +866,8 @@ fn timeline_ids(root: &ResourceSource, json: &Json, out: &mut Vec<String>, depth
                     })
             {
                 let mut members = Vec::new();
-                members.extend(majestic_world::tag_layers::TagLayers::from_file(&tag).build(
-                    |inner| {
+                members.extend(
+                    majestic_world::tag_layers::TagLayers::from_file(&tag).build(|inner| {
                         let mut child = Vec::new();
                         timeline_ids(
                             root,
@@ -876,8 +876,8 @@ fn timeline_ids(root: &ResourceSource, json: &Json, out: &mut Vec<String>, depth
                             depth + 1,
                         );
                         child
-                    },
-                ));
+                    }),
+                );
                 if removes {
                     out.retain(|kept| !members.contains(kept));
                 } else {
