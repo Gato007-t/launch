@@ -866,6 +866,7 @@ mod tests {
                     format: wgpu::TextureFormat::Rgba16Float,
                     usage: wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::COPY_SRC,
                     view_formats: &[],
+                    texture_binding_view_dimension: None,
                 })
             })
             .collect();

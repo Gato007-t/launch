@@ -2125,7 +2125,7 @@ mod tests {
         let undeclared = "#version 330 core\nuniform mat4 projectionMatrix, modelViewMatrix;\n\
              void main() { gl_Position = projectionMatrix * modelViewMatrix * \
              vec4(vaPosition + vaNormal, 1.0); }\n";
-        core_matrix_program_with(undeclared, &[("vaNormal", "hz_Normal")])
+        core_matrix_program_with(undeclared, &[("vaNormal", "vec3", "hz_Normal")])
             .unwrap_or_else(|e| panic!("{e:?}"));
         let declared = "#version 330 core\nin vec3 vaPosition;\n\
              void main() { gl_Position = vec4(vaPosition, 1.0); }\n";
@@ -2137,7 +2137,7 @@ mod tests {
 
     fn core_matrix_program_with(
         source: &str,
-        more: &[(&str, &str)],
+        more: &[(&'static str, &'static str, &'static str)],
     ) -> Result<Program, Vec<Error>> {
         let files = [
             ("shaders/gbuffers_line.vsh", source),
@@ -2150,8 +2150,8 @@ mod tests {
         let macros = Macros::standard();
         let vertex = preprocess(&pack, "gbuffers_line.vsh", &macros);
         let fragment = preprocess(&pack, "gbuffers_line.fsh", &macros);
-        let mut attributes = vec![("vaPosition".to_owned(), "hz_Vertex.xyz".to_owned())];
-        attributes.extend(more.iter().map(|(n, v)| (n.to_string(), v.to_string())));
+        let mut attributes = vec![("vaPosition", "vec3", "hz_Vertex.xyz")];
+        attributes.extend_from_slice(more);
         let inputs = GbuffersInputs {
             body: "hz_Vertex = vec4(0.25, 0.5, -2.0, 1.0);".into(),
             attributes,

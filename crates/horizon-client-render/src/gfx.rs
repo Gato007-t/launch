@@ -8465,6 +8465,7 @@ impl Renderer {
                     usage: wgpu::TextureUsages::RENDER_ATTACHMENT
                         | wgpu::TextureUsages::TEXTURE_BINDING,
                     view_formats: &[],
+                    texture_binding_view_dimension: None,
                 })
                 .create_view(&Default::default());
             self.dlss_color = Some((size, view));
@@ -8506,6 +8507,8 @@ impl Renderer {
                 jitter_clip: jitter,
                 jitter_pixels: dlss::Dlss::jitter_pixels(jitter, size),
                 reproject,
+                // A shader pack's world is never bent by Horizon's world warp.
+                motion: bytemuck::Zeroable::zeroed(),
                 reset,
                 index: 0,
             };
@@ -10497,6 +10500,7 @@ impl Renderer {
             // its composed picture onto it directly, and the engine's resolve does
             // the same without a pack.
             let format = self.output.frame.format;
+            let hdr = self.hdr.is_some();
             let (device, frame_gen) = (&self.device, &mut self.frame_gen);
             let made = frame_targets::made(device, frame_targets::Kind::FrameGeneration, || {
                 let frames = frame_gen.frames(
@@ -10508,7 +10512,7 @@ impl Renderer {
                     &config,
                 );
                 if frames.is_some() {
-                    frame_gen.world(device, &config, format);
+                    frame_gen.world(device, &config, format, hdr);
                 }
                 frames
             });
@@ -15695,7 +15699,7 @@ impl Renderer {
             let fg_world = fg_frames.is_some().then(|| {
                 let format = self.output.frame.format;
                 self.frame_gen
-                    .world(&self.device, &self.world_post, &self.config, format)
+                    .world(&self.device, &self.config, format, self.hdr.is_some())
             });
             // With DLSS the pack's `final` draws at the pack's own size, as if that were the
             // screen, and DLSS rebuilds the screen's from it (`pack_dlss` below).
@@ -16306,6 +16310,8 @@ impl Renderer {
             mut laps,
             world,
         } = present;
+        // Frame generation's frames go to its present thread (`vsync_submitted`).
+        let fg = fg_frames.is_some();
         // A 0.2 pack in SDR: its picture finishes on 8 bits before the hand, the camera overlays
         // and the HUD draw over it (`overlay_format`). With frame generation the finish lands
         // on its real frame, whose format is the surface's.
@@ -16689,7 +16695,7 @@ impl Renderer {
             if !self.paced_elsewhere {
                 self.wait_in_flight();
             }
-        } else {
+        } else if let Some(submission) = submission {
             self.vsync_submitted(submission, fg);
         }
         self.last_wait += present.elapsed();

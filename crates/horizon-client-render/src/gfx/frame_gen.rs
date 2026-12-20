@@ -199,6 +199,10 @@ struct Gpu {
     /// format, where the renderer's `Post` writes the frame's (a pack's float
     /// one). The groups it binds sample the same float textures.
     present: super::world_post::Post,
+    /// With HDR output the made frame and the world are drawn onto the frame's own float
+    /// targets, not the surface's: `present` then writes the frame's format (Majestic's fix for
+    /// an HDR10 surface, whose format differs from the frame's).
+    hdr: bool,
     present_world: wgpu::BindGroup,
     present_output: wgpu::BindGroup,
     size: [u32; 2],
@@ -432,6 +436,7 @@ impl FrameGen {
                     usage: wgpu::TextureUsages::RENDER_ATTACHMENT
                         | wgpu::TextureUsages::TEXTURE_BINDING,
                     view_formats: &[],
+                    texture_binding_view_dimension: None,
                 })
                 .create_view(&Default::default());
             state.target = Some((size, view));
@@ -531,18 +536,19 @@ impl FrameGen {
     }
 
     /// The world's target at the screen's size this frame, where `Post::finish` draws, in
-    /// the frame's `format`.
+    /// the frame's `format`. `hdr`: HDR output, whose made frames land on the frame's targets.
     pub fn world(
         &mut self,
         device: &wgpu::Device,
         config: &wgpu::SurfaceConfiguration,
         format: wgpu::TextureFormat,
+        hdr: bool,
     ) -> wgpu::TextureView {
         let size = [config.width, config.height];
         if self
             .gpu
             .as_ref()
-            .is_none_or(|g| g.size != size || g.format != format)
+            .is_none_or(|g| g.size != size || g.format != format || g.hdr != hdr)
         {
             let world = device
                 .create_texture(&wgpu::TextureDescriptor {
@@ -565,7 +571,8 @@ impl FrameGen {
                 })
                 .create_view(&Default::default());
             let interpolation = interpolation::Interpolation::new(device, size);
-            let present = super::world_post::Post::new(device, config.format);
+            let present =
+                super::world_post::Post::new(device, if hdr { format } else { config.format });
             let present_world = present.bind(device, &world);
             let present_output = present.bind(device, interpolation.output());
             self.gpu = Some(Gpu {
@@ -573,6 +580,7 @@ impl FrameGen {
                 format,
                 flow: optical_flow::OpticalFlow::new(device, size),
                 present,
+                hdr,
                 present_world,
                 present_output,
                 interpolation,
@@ -661,6 +669,7 @@ impl FrameGen {
                         format: wgpu::TextureFormat::Rgba16Float,
                         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
                         view_formats: &[],
+                        texture_binding_view_dimension: None,
                     });
                     let group = gpu
                         .present
@@ -817,7 +826,8 @@ impl super::Renderer {
         pack_drew_world: bool,
     ) -> bool {
         let format = self.output.frame.format;
-        let world = self.frame_gen.world(&self.device, &self.config, format);
+        let hdr = self.hdr.is_some();
+        let world = self.frame_gen.world(&self.device, &self.config, format, hdr);
         // A native pack composes the picture itself: its post chain ran in the
         // frame (`run_post` on the scaled world), and its output pass replaces
         // the engine's resolve wherever the picture lands — the frame's world

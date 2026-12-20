@@ -3797,14 +3797,20 @@ mod tests {
             let at = ui.point_at(&s, size, Item::Vanilla(Opt::RenderDistance));
             ui.draw_test_frame(&s, &mut batch, &atlas, at, false, None, &mut |_, _| {});
             crate::widgets::end_frame(crate::widgets::generation() + 1);
-            let dock = Columns::of(size.0, size.1).dock;
+            // Majestic's settings strip has room for NOTE_LINES lines (the DLSS notes).
+            let dock = Columns::of(size.0, size.1)
+                .with_note_lines(super::NOTE_LINES)
+                .dock;
             let note = crate::widgets::last_labelled()
                 .into_iter()
                 .find(|w| [w.x, w.y, w.w, w.h] == dock)
                 .unwrap()
                 .label;
             let lines = atlas.font.split(&Text::literal(&note), dock[2] - 24.0);
-            assert!(lines.len() <= 2, "truncated description: {note}");
+            assert!(
+                lines.len() <= super::NOTE_LINES,
+                "truncated description: {note}"
+            );
             note
         };
         lang::scoped(lang::Language::load(&[], "en_us"), || {

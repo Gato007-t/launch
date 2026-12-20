@@ -246,6 +246,10 @@ impl Streamline {
                 flags,
                 descriptor.memory_budget_thresholds,
                 has_nv_optimus,
+                // Streamline's interposer hooks Vulkan's own swapchain (`VK_KHR_swapchain`): never
+                // DXGI's, whatever wgpu would pick.
+                wgpu::VulkanSwapchainKind::Native,
+                None,
                 None,
             )
             .map_err(|e| format!("wgpu on Streamline's instance: {e}"))?;

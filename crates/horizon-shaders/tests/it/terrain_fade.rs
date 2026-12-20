@@ -36,8 +36,11 @@ fn terrain_vertex_reads_renderer_fade_without_a_pack_declaration() {
     );
 }
 
+/// Majestic: a vertex program that reads `mc_chunkFade` where the renderer gives no fade
+/// (entities, block entities, composites, as Eclipse shares terrain's vertex code with them) reads
+/// 1, fully faded in, where Horizon refuses it; a fragment program still has no fade to read.
 #[test]
-fn missing_terrain_value_is_an_error_instead_of_an_invented_fade() {
+fn missing_terrain_value_reads_fully_faded_in() {
     let vertex = Preprocessed {
         code: "void main() { gl_Position = vec4(mc_chunkFade); }".into(),
         ..Default::default()
@@ -53,9 +56,9 @@ fn missing_terrain_value_is_an_error_instead_of_an_invented_fade() {
             Target::Buffers,
             &GbuffersInputs::default()
         )
-        .is_err()
+        .is_ok()
     );
-    assert!(translate_composite(&vertex, &fragment, Target::Buffers).is_err());
+    assert!(translate_composite(&vertex, &fragment, Target::Buffers).is_ok());
     let supplied = GbuffersInputs {
         attributes: vec![("mc_chunkFade", "float", "0.25")],
         ..Default::default()
@@ -144,8 +147,9 @@ fn geometry_probe(vertex_declaration: &str) -> [Preprocessed; 3] {
     })
 }
 
+/// Without its provider the vertex stage reads 1 (Majestic's rule above), with a geometry stage too.
 #[test]
-fn geometry_vertex_reads_the_provided_fade_and_requires_its_provider() {
+fn geometry_vertex_reads_the_provided_fade_or_fully_faded_in() {
     let [vertex, mut geometry, fragment] = geometry_probe("");
     let mut inputs = GeometryInputs {
         inputs: GbuffersInputs {
@@ -160,7 +164,7 @@ fn geometry_vertex_reads_the_provided_fade_and_requires_its_provider() {
     assert_eq!(count, 1);
     inputs.inputs.attributes.clear();
     geometry.code = geometry.code.replace("mc_chunkFade", "stage_bias");
-    assert!(translate_geometry(&vertex, &geometry, &fragment, &inputs).is_err());
+    assert!(translate_geometry(&vertex, &geometry, &fragment, &inputs).is_ok());
 }
 
 #[test]

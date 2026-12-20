@@ -185,7 +185,6 @@ pub(crate) fn draw_edition(atlas: &HudAtlas, batch: &mut HudBatch, w: f32, logo_
         );
     }
 }
-}
 
 fn draw_static_edition(atlas: &HudAtlas, batch: &mut HudBatch, rect: [f32; 4], tint: u32) {
     // The edition banner is generated in the atlas for Horizon's branding.

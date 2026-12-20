@@ -166,7 +166,7 @@ impl Run {
     /// world onto `made`. Whether there is a made frame.
     fn frame(&mut self, pixels: &[[f32; 4]], made: &wgpu::TextureView) -> bool {
         let (device, queue) = (&self.device, &self.queue);
-        let world = self.fg.world(device, &self.config, FLOAT);
+        let world = self.fg.world(device, &self.config, FLOAT, true);
         let mut encoder = device.create_command_encoder(&Default::default());
         let source = upload(device, queue, pixels);
         self.post
