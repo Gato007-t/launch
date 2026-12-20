@@ -46,6 +46,18 @@ jobs:
       MIXIN: ${{ inputs.mixin || '' }}
       HORIZON_LAUNCHER_NO_SELF_UPDATE: '1'
     steps:
+      # Solo para bajar Minecraft de Mojang como en juego-windows.yml (antes de nada: checkout vacía la carpeta).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools/ci/descargar_minecraft.py
+            research-lock.json
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
       - name: Carpetas del juego y del launcher, nuevas
         run: |
           echo "HORIZON_HOME=$RUNNER_TEMP\\juego" >> "$GITHUB_ENV"
@@ -69,6 +81,14 @@ jobs:
           echo "VERSION=$tag" >> "$GITHUB_ENV"
           bin/horizon-launcher.exe install "$tag"
           bin/horizon-launcher.exe versions --installed
+      # Lo que hace el jugador la primera vez con su Minecraft: el launcher prepara la versión con el 26.3 de su
+      # carpeta (aquí, la del launcher oficial bajada de Mojang y comprobada por su sha1). Sin eso no compila.
+      - name: Preparar la versión con el Minecraft 26.3 de Mojang
+        timeout-minutes: 30
+        run: |
+          set -euo pipefail
+          python tools/ci/descargar_minecraft.py "$RUNNER_TEMP/minecraft" --assets --os windows
+          bin/horizon-launcher.exe prepare --minecraft "$(cygpath -w "$RUNNER_TEMP/minecraft")" --version "$VERSION"
       - name: Instalar los mods nativos (solo la API)
         run: |
           set -euo pipefail

@@ -176,6 +176,12 @@ build-data.tar.xz`):
 Medido el 20 dic con `595f8552` y el índice público: 778 paquetes de 307 mods nativos, 74 funcionan en la versión
 más nueva de cada uno (de 289 a 307 en dos días: la comunidad sube mods todo el rato).
 
+**La prueba de punta a punta** es `.github/workflows/prueba-nativos.yml` (a mano, o al cambiarlo en una rama
+`claude/**`): en un Windows limpio de GitHub, el `.exe` del launcher de la rama instala la última versión publicada,
+la prepara con el Minecraft 26.3 bajado de Mojang (`tools/ci/descargar_minecraft.py`, como el jugador con el suyo),
+instala mods nativos del catálogo que encajan y los compila con su Rust contra nuestro SDK (`native-build`); luego,
+uno que no encaja (el juego se compila sin él) y, si se le da, uno que cambia código del juego.
+
 **Sin DLSS con mods nativos, de momento.** El juego con mods nativos es el ejecutable que sale del SDK, y el SDK es
 de la cadena GNU: el DLSS de NVIDIA (`dlss_wgpu`) se enlaza con una biblioteca estática de Microsoft (MSVC) que GNU
 no enlaza, y DLSS y Frame Generation van unidos al crear el dispositivo. Sin mods nativos el juego es el de siempre,
