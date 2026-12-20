@@ -71,9 +71,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p listas
-          # Las Releases del SDK, de la más nueva a la más vieja.
+          # Las Releases del SDK, de la más nueva a la más vieja por cuándo salieron (la API no las da en ese orden).
           gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
-            --jq '.[] | select(.tag_name | test("^sdk-[0-9a-f]{40}$")) | .tag_name' > sdks.txt
+            --jq '[.[] | select(.tag_name | test("^sdk-[0-9a-f]{40}$"))] | sort_by(.published_at) | reverse | .[].tag_name' \
+            > sdks.txt
           if [ ! -s sdks.txt ]; then
             echo "::error::No hay ninguna Release sdk-<commit>: no hay versiones que juzgar"
             exit 1

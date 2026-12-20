@@ -43,8 +43,10 @@ def releases(repo: str) -> list[dict]:
 
 def plan(todas: list[dict], conservar: int) -> tuple[list[dict], list[dict]]:
     """Las Releases y los archivos de `objects` que sobran: (releases, archivos)."""
+    # Por cuándo salieron (`published_at`): el `created_at` de GitHub es la fecha del commit de la etiqueta, y la
+    # etiqueta puede ir a otro commit (tools/ci/destino_etiqueta.sh).
     versionadas = sorted((r for r in todas if VERSIONADA.match(r["tag_name"])),
-                         key=lambda r: r["created_at"], reverse=True)
+                         key=lambda r: r.get("published_at") or r["created_at"], reverse=True)
     quedan = versionadas[:conservar]
     cortos = [VERSIONADA.match(r["tag_name"]).group(1) for r in quedan]
     # El SDK de una versión que se queda es el de su commit (el corto del nombre de la versión).
