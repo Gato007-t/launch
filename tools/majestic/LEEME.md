@@ -40,7 +40,8 @@ juego y del launcher, los `.desktop`) y copia encima nuestros iconos (`marca/`).
 siempre la misma salida. Deja en paz las minúsculas (rutas, nombres de archivo), los identificadores, Distant
 Horizons, «horizonte» en otros idiomas y lo que habla con los servidores de Horizon. Las excepciones están arriba
 del archivo (`PROTEGER`, `RUST_INTACTOS`, `LITERALES_INTACTOS`, `LITERALES_INTACTOS_EN`, `LITERALES_CAMBIADOS_EN`),
-cada una con su motivo.
+cada una con su motivo; `PY_LITERALES` son los textos del juego que escriben las herramientas de Python (los
+mensajes de `tools/prebuilt_game.py` que salen en el ejecutable del SDK).
 
 `python3 tools/majestic/marca.py . --comprobar` tiene que decir **0 por cambiar** antes de publicar: si un texto
 nuevo dice Horizon donde el jugador lo ve, sale aquí. (Solo mira archivos que git conoce: los nuevos, tras `git add`.)
@@ -93,19 +94,56 @@ Lo nuestro, por zonas. Si Horizon cambia lo mismo, se queda lo de los dos: lo nu
 - **El juego** — el rótulo MAJESTIC EDITION (`crates/horizon-client/src/title*`), `look.rs` de `horizon-game`.
 - **El launcher** — `launcher/src/majestic/` es todo nuestro (la interfaz, el catálogo de la comunidad en
   `comunidad.rs`); se engancha en `main.rs`, `launcher_render.rs`, `window_root.rs` y `startup.rs`. Además:
-  `dist/majestic.rs` y `dist.rs` (las versiones del juego salen de nuestra Release `nightly`, el resto de la lista
-  firmada de Horizon), `account.rs` (nuestro ID de Microsoft, el llavero), `look.rs` (la paleta), `links.json`,
+  `dist/majestic.rs` y `dist.rs` (las versiones del juego, su SDK y su fuente salen de nuestras Releases, el resto
+  de la lista firmada de Horizon), `account.rs` (nuestro ID de Microsoft, el llavero), `look.rs` (la paleta), `links.json`,
   `backend.rs` (dónde se descarga el launcher), `shop.rs`, `build.rs` y `assets/majestic/`.
 - **Workflows** — `.github/` solo tiene los nuestros (`juego-windows.yml`, `launcher-windows.yml`); el script quita
   los de Horizon de cada instantánea, así que ahí no hay conflictos.
+  `juego-windows.yml` hace también el SDK con los pasos de `prebuilt-game-build.yml` de Horizon: si Horizon cambia
+  `tools/prebuilt_game.py` o `tools/ci/nightly.py`, mira que los pasos del job `sdk-windows` sigan siendo los suyos
+  y que `tools/majestic/validar_sdk.py` siga pasando.
 - **Documentos** — `README.md` y `LEEME.md` son nuestros (Horizon tiene su `README.md`: se queda el nuestro).
 
-## Lo que aún no se puede: los mods nativos
+## Los mods nativos: el SDK de Majestic Edition
 
-De los 405 proyectos del catálogo de Horizon, 289 son **mods nativos** (`native-mod`). Se compilan contra el SDK
-de la versión exacta del juego (`sdk-<build>`), que Horizon publica para sus versiones. Majestic Edition es otra
-versión (con DLSS), así que hace falta **nuestro** SDK, y aún no lo publicamos. El launcher los enseña con la marca
-«Nativo» y el botón «Aún no». Funcionan ya: los mods de contenido y wasm, los shaders y los paquetes.
+De los 405 proyectos del catálogo de Horizon, 289 son **mods nativos** (`native-mod`): código de Rust que se compila
+en el PC del jugador contra el SDK de la versión exacta del juego (`docs/modding/src/how-to/native-mods`). El SDK
+de Horizon es de sus versiones; Majestic Edition es otra, así que publicamos **el nuestro** con cada versión.
 
-Para publicarlo habría que compilar el juego también para `x86_64-pc-windows-gnu` (como hace Horizon) y subir su SDK
-con la Release `nightly`. Esa versión no puede llevar DLSS (el SDK de NVIDIA es para MSVC): es trabajo por delante.
+**Qué publica `juego-windows.yml` al fusionar en `main`** (Releases de este repositorio, todas prerelease y nunca
+«latest»):
+
+| Release | Qué lleva | Para qué |
+|---|---|---|
+| `nightly-<fecha>-<commit>` | `horizon-windows-x64.zip`, `SHA256SUMS`, `sdk.json` (y la firma si hay claves) | La versión; el launcher busca su SDK por este nombre exacto |
+| `nightly` | Lo mismo que la última | El alias de siempre |
+| `sdk-<commit de 40>` | Las partes del SDK (`runtime`, `api` y `engine` de `x86_64-pc-windows-gnu`, `api-source`, `build-data`, `surface.json`, `calls.json`), `sdk.json` y su `SHA256SUMS` | Lo que se baja al compilar un mod |
+| `objects` | El código fuente de cada versión: archivo con el nombre de su SHA-256 y la etiqueta `horizon@<commit>` | Los mods que cambian código del juego (`[[native.mixin]]`, `[[native.loop]]`) |
+
+`tools/majestic/podar_releases.py --conservar 3` (al final de la publicación) deja las 3 últimas versiones con su
+SDK y su fuente y borra lo demás; `--seco` enseña lo que borraría sin borrar nada.
+
+**Cómo se hace el SDK.** El job `sdk-windows` es la pata de Windows de `prebuilt-game-build.yml` de Horizon, tal
+cual: `tools/prebuilt_game.py` `build` (el juego como biblioteca de Rust con la cadena `x86_64-pc-windows-gnu` de
+`tools/ci/rust-version`, la misma que baja el launcher), `smoke` (dos mods de ejemplo enlazan solo con el SDK),
+`start` (el juego instalado carga los dos), `exports` y `pack`. El job `sdk` junta las partes, añade
+`api-source.tar.xz` (`tools/sdk_api_source.py`), escribe `sdk.json` y lo comprueba con
+`tools/majestic/validar_sdk.py` (el `validate_release` de Horizon con una sola pata: Windows). Si el SDK falla, la
+versión sale igual, sin mods nativos.
+
+**El launcher** (`launcher/src/dist/majestic.rs`) lee las Releases de este repositorio con una sola llamada y añade a
+la lista de Horizon las 3 últimas versiones con su SDK y su fuente. La compilación es la del launcher de Horizon
+(`native_build.rs`, `build_mode.rs`, su Rust en `rust_toolchain.rs`); `launcher/src/majestic/nativos.rs` es nuestra
+cara: el permiso de los mods nativos, «Compilar y jugar», su progreso con Cancelar y la nota de cada mod en Mods.
+
+**Qué mods funcionan** (`launcher/src/native_mods/fit.rs` de Horizon): los hechos para nuestra versión, y los que
+**encajan**: los que usan solo la API de los mods (`uses.json`) y nada de lo que usan cambió en nuestro
+`surface.json`; los mixin y loop se juzgan por las huellas `game:*` de lo que tocan. No encajan los que traen código
+del motor (`[[native.module]]`, `[[native.bridge]]`, `[[native.state]]` o internos sin declarar): esos solo van en
+la versión para la que se hicieron. Medido en el catálogo del 20 dic: 213 de los 289 son solo de la API.
+
+**Sin DLSS con mods nativos, de momento.** El juego con mods nativos es el ejecutable que sale del SDK, y el SDK es
+de la cadena GNU: el DLSS de NVIDIA (`dlss_wgpu`) se enlaza con una biblioteca estática de Microsoft (MSVC) que GNU
+no enlaza, y DLSS y Frame Generation van unidos al crear el dispositivo. Sin mods nativos el juego es el de siempre,
+con DLSS. Para tener DLSS también con mods nativos: hacerlo con Streamline (`sl.dlss`, una DLL que se carga al
+arrancar, como ya hace Frame Generation) en vez de la biblioteca estática.

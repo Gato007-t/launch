@@ -67,11 +67,28 @@ este en orden para los mods.»
   Horizon, con su icono, autor y descargas, y las marcas Oficial, Nuevo (últimos 14 días) y Nativo. Se vuelve a leer
   solo cada 10 minutos (`launcher/src/majestic/comunidad.rs`). «Instalar» lo baja, comprueba su SHA-256 contra el
   catálogo firmado y lo enciende en la instalación elegida.
-- **Los mods nativos** (289 de los 405 del catálogo) se ven pero aún no se instalan: necesitan el SDK de nuestra
-  versión del juego, que aún no publicamos (`tools/majestic/LEEME.md`, al final). Los de contenido y wasm, los
-  shaders y los paquetes funcionan ya.
-- **Las versiones del juego** salen de nuestra Release `nightly` (`launcher/src/dist/majestic.rs`); la lista firmada
-  de Horizon solo aporta el catálogo de mods y sus SDK.
+- **Los mods nativos**: ver la sección siguiente. Los de contenido y wasm, los shaders y los paquetes van sin
+  compilar nada.
+- **Las versiones del juego** salen de nuestras Releases (`nightly` y `nightly-<fecha>-<commit>`, con su SDK:
+  `launcher/src/dist/majestic.rs`); la lista firmada de Horizon solo aporta el catálogo de mods.
+
+## Mods nativos con Majestic Edition (20 dic 2026)
+
+Lo que pidió el dueño, literal: «osea no hiciste ni mierda? mods nativos que no nos van a servir?»
+
+- **Cada versión sale con su SDK** (`juego-windows.yml`, jobs `sdk-windows` y `sdk`): el juego como biblioteca de
+  Rust para la cadena GNU de Windows, probado con dos mods de ejemplo, y el código fuente de la versión. Va en las
+  Releases `nightly-<fecha>-<commit>`, `sdk-<commit>` y `objects`; se guardan las 3 últimas versiones. Detalle en
+  `tools/majestic/LEEME.md` («Los mods nativos»).
+- **En el launcher**: en el catálogo, los nativos tienen «Instalar» (la primera vez pide el permiso de los mods
+  nativos, con nuestro estilo). Con un mod nativo encendido el botón dice «Compilar y jugar»: el launcher baja su
+  Rust y el SDK, compila y abre el juego; la primera vez tarda unos minutos, luego no. En Mods, cada mod nativo dice
+  si está hecho para tu versión, si encaja o por qué no.
+- **Cuáles funcionan**: los hechos para nuestra versión y los que encajan (usan solo la API de los mods y nada de lo
+  que usan cambió): 213 de los 289 son de ese tipo. Los que traen código del motor solo van en la versión para la
+  que se hicieron.
+- **Con mods nativos el juego va sin DLSS por ahora** (el DLSS de NVIDIA es para el compilador de Microsoft y el SDK
+  es GNU). Sin mods nativos, el juego es el de siempre, con DLSS. Arreglo pendiente: DLSS con Streamline (`sl.dlss`).
 
 ## Iniciar sesión con Microsoft
 
@@ -127,5 +144,6 @@ contra el `SHA256SUMS` de la Release.
    en el portal de desarrolladores de Discord (la de Horizon diría «Jugando Horizon»). Su ID va en la variable
    `MAJESTIC_DISCORD_APP_ID` del repositorio y `juego-windows.yml` la pasa al compilar (`crates/horizon-discord`).
 4. La Release vieja `fantastic-launcher` sigue en GitHub; se puede borrar cuando el dueño quiera.
-5. El SDK de nuestra versión, para los mods nativos de la comunidad (`tools/majestic/LEEME.md`).
+5. DLSS también con mods nativos: con Streamline (`sl.dlss`) en vez de la biblioteca estática de NVIDIA
+   (`tools/majestic/LEEME.md`, «Los mods nativos»).
 6. Lo que el dueño diga de la interfaz nueva al probarla.
