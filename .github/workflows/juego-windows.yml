@@ -23,6 +23,7 @@ on:
     branches: [main, 'claude/**']
     paths:
       - 'crates/**'
+      - 'third_party/**'
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'research-lock.json'

@@ -15,6 +15,7 @@ on:
     paths:
       - 'launcher/**'
       - 'crates/**'
+      - 'third_party/**'
       - 'packaging/icons/**'
       - '.cargo/**'
       - '.github/workflows/launcher-windows.yml'
