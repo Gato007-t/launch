@@ -64,6 +64,7 @@ LITERALES_INTACTOS_EN = {
 # cambian a mano, porque «horizon» en minúsculas casi siempre es un nombre interno.
 LITERALES_CAMBIADOS_EN = {
     "launcher/src/new_instance.rs": {"my horizon": "my majestic"},
+    "launcher/src/installer.rs": {"C:\\Games\\horizon launcher": "C:\\Games\\majestic launcher"},
 }
 
 PROTEGER = [

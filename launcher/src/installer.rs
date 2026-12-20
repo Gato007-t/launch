@@ -667,8 +667,8 @@ mod tests {
             PathBuf::from(r"C:\Games\Majestic Launcher")
         );
         assert_eq!(
-            folder_for(Path::new(r"C:\Games\horizon launcher")),
-            PathBuf::from(r"C:\Games\horizon launcher")
+            folder_for(Path::new(r"C:\Games\majestic launcher")),
+            PathBuf::from(r"C:\Games\majestic launcher")
         );
     }
 
