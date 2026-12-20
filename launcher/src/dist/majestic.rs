@@ -2,23 +2,31 @@
 //!
 //! The game Majestic Launcher installs is Majestic Edition: Horizon with Majestic's own work on top
 //! (DLSS, frame generation, the shader fixes). Its builds are published by Majestic's repository
-//! ([`REPO`]) as the GitHub Release `nightly` (`.github/workflows/juego-windows.yml`), not by
-//! Horizon. So the releases list the launcher works from is Horizon's signed list with Horizon's own
-//! game and launcher builds taken out and Majestic's put in ([`merge`]):
+//! ([`REPO`]) as GitHub Releases (`.github/workflows/juego-windows.yml`), not by Horizon. So the
+//! releases list the launcher works from is Horizon's signed list with Horizon's own game and
+//! launcher builds taken out and Majestic's put in ([`merge`]):
 //!
-//! - Majestic's tags come first, with Majestic's download base first ([`BASE`]).
-//! - Horizon's other tags (mod SDKs, the mixins tool) and its pinned sources stay as Horizon signed
-//!   them, with Horizon's bases after Majestic's, so the community's mods are fetched as before.
+//! - Majestic's tags come first, with Majestic's download base first ([`BASE`]): its newest
+//!   versions (`nightly-<date>-<commit>`, [`VERSIONS`] of them), the mod SDK of each
+//!   (`sdk-<commit>`), with which native mods are built against that exact game, and, for a build
+//!   from before versions were named, the `nightly` Release itself.
+//! - The source of each of those versions (`horizon@<commit>`, which native mods that change game
+//!   code build from) is pinned from the `objects` Release, whose files are named by their SHA-256
+//!   as the launcher fetches them.
+//! - Horizon's other tags (its mod SDKs, the mixins tool) and its pinned sources stay as Horizon
+//!   signed them, with Horizon's bases after Majestic's, so the community's mods are fetched as
+//!   before.
 //! - The links are Majestic's (`launcher/links.json`), never the ones Horizon's list carries.
 //! - The registry list (the community's mod catalog) is not touched: it stays Horizon's, verified
 //!   by Horizon's keys.
 //!
-//! What is read from GitHub ([`refresh`]): the Release's title and file sizes from the API, and its
-//! `SHA256SUMS`. The list pins `SHA256SUMS` by its SHA-256 and each file by the SHA-256 in it, so
-//! every download is checked as Horizon's are. While `majestic-release-keys.txt` names no key, that
-//! trust is GitHub's HTTPS ([`horizon_release_sign::unsigned_sums_for`]); once it names one, the
-//! build's `SHA256SUMS.v2.sig` must be signed by it for the build's exact version, or the build is
-//! not listed.
+//! What is read from GitHub ([`refresh`]): the Releases' titles and file sizes from the API, in one
+//! answer, and each chosen Release's `SHA256SUMS`. The list pins `SHA256SUMS` by its SHA-256 and
+//! each file by the SHA-256 in it, so every download is checked as Horizon's are. While
+//! `majestic-release-keys.txt` names no key, that trust is GitHub's HTTPS
+//! ([`horizon_release_sign::unsigned_sums_for`]); once it names one, the build's
+//! `SHA256SUMS.v2.sig` (an SDK's `SHA256SUMS.sig`) must be signed by it for the build's exact
+//! version (the SDK's tag), or the build is not listed.
 //!
 //! The last list read is kept in the launcher's `dist` folder ([`RECORD`]), so the launcher still
 //! knows the builds offline.
@@ -31,15 +39,18 @@ use std::path::Path;
 pub const REPO: &str = sign::MAJESTIC;
 /// Where Majestic's builds are downloaded from: `(tag, file)` of its GitHub Releases.
 pub const BASE: &str = "https://github.com/Gato007-t/launch/releases/download/{tag}/{file}";
-/// The Releases of Majestic's game builds, as the GitHub API gives them.
-const API: &str = "https://api.github.com/repos/Gato007-t/launch/releases/tags/";
-/// The tags read: the current build. The launcher lists it under its version
-/// (`nightly-<date>-<commit>`, from its title).
-const TAGS: [&str; 1] = [sign::NIGHTLY];
+/// Majestic's Releases, newest first, as the GitHub API gives them: one answer for all of them.
+const API: &str = "https://api.github.com/repos/Gato007-t/launch/releases?per_page=100";
+/// How many of Majestic's newest versions are offered, each with its SDK. The workflow keeps as
+/// many (`tools/majestic/podar_releases.py`).
+pub const VERSIONS: usize = 3;
+/// The Release that holds each version's source, each file named by its SHA-256 and labelled
+/// `horizon@<commit>`: what a list's `objects` are fetched from (`(objects, <sha256>)`).
+pub const OBJECTS: &str = "objects";
 /// The file the last list read is kept in, in the launcher's `dist` folder.
 pub const RECORD: &str = "majestic-releases.json";
 /// The most the API's answer is read to.
-const MAX_API: usize = 1 << 20;
+const MAX_API: usize = 8 << 20;
 
 /// The list as it is kept: what [`refresh`] read, and when.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -47,6 +58,20 @@ pub struct Kept {
     /// When it was read from GitHub (`2026-12-20T10:00:00Z`): the list's age.
     pub read_at: String,
     pub tags: Vec<KeptTag>,
+    /// The sources of Majestic's versions, as `horizon@<commit>`: what native mods that change game
+    /// code build from. Absent from a list kept by an older launcher.
+    #[serde(default)]
+    pub objects: std::collections::BTreeMap<String, KeptObject>,
+}
+
+/// A version's source in the `objects` Release: the file named by its SHA-256.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KeptObject {
+    pub sha256: String,
+    pub size: u64,
+    /// When it was published (shown only).
+    #[serde(default)]
+    pub date: String,
 }
 
 /// One of Majestic's builds, as it is kept.
@@ -81,6 +106,10 @@ struct ApiRelease {
 struct ApiAsset {
     name: String,
     size: u64,
+    #[serde(default)]
+    label: Option<String>,
+    #[serde(default)]
+    updated_at: Option<String>,
 }
 
 /// Majestic's links: the launcher's own `links.json`.
@@ -130,6 +159,17 @@ pub fn merge(horizon: Option<Record>, kept: Option<&Kept>) -> Option<Record> {
         );
         bases.extend(horizon.bases.into_iter().filter(|b| b != BASE));
         objects = horizon.objects;
+    }
+    // Majestic's sources: fetched as Horizon's are, `(objects, <sha256>)`, from Majestic's base first.
+    for (key, object) in kept.map(|k| &k.objects).into_iter().flatten() {
+        objects.insert(
+            key.clone(),
+            horizon_release_sign::dist::Object {
+                sha256: object.sha256.clone(),
+                size: object.size,
+                date: object.date.clone(),
+            },
+        );
     }
     let releases = Releases {
         tags,
@@ -237,42 +277,136 @@ fn build_of(
     }))
 }
 
-/// Reads Majestic's builds from GitHub and keeps them in `dir`. A tag GitHub doesn't have is left
-/// out; when GitHub can't be reached, the list kept before stays.
+/// The commit an SDK's tag names (`sdk-<40 hex>`), or None for any other tag.
+fn sdk_commit(tag: &str) -> Option<&str> {
+    tag.strip_prefix("sdk-")
+        .filter(|c| c.len() == 40 && c.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+/// The commit a version names (`nightly-<date>-<commit>`, shortened), or None.
+fn version_commit(version: &str) -> Option<&str> {
+    sign::is_build(Channel::Nightly, version)
+        .then(|| version.rsplit('-').next())
+        .flatten()
+}
+
+/// The Releases offered, in the API's order (newest first): the newest [`VERSIONS`] versions; the
+/// `nightly` Release when it is a build none of them is (one published before versions were
+/// named); and the SDK of each of those builds.
+fn chosen(releases: &[ApiRelease]) -> Vec<&ApiRelease> {
+    let versions: Vec<&ApiRelease> = releases
+        .iter()
+        .filter(|r| sign::is_build(Channel::Nightly, &r.tag_name))
+        .take(VERSIONS)
+        .collect();
+    let alias = releases.iter().find(|r| {
+        r.tag_name == sign::NIGHTLY
+            && r.name
+                .as_deref()
+                .and_then(|title| sign::build_title_version(Channel::Nightly, title))
+                .is_none_or(|version| !versions.iter().any(|v| v.tag_name == version))
+    });
+    let commits: Vec<String> = versions
+        .iter()
+        .map(|r| r.tag_name.clone())
+        .chain(alias.and_then(|r| {
+            sign::build_title_version(Channel::Nightly, r.name.as_deref().unwrap_or_default())
+        }))
+        .filter_map(|version| version_commit(&version).map(str::to_owned))
+        .collect();
+    releases
+        .iter()
+        .filter(|r| {
+            versions.iter().any(|v| v.tag_name == r.tag_name)
+                || alias.is_some_and(|a| a.tag_name == r.tag_name)
+                || sdk_commit(&r.tag_name)
+                    .is_some_and(|sdk| commits.iter().any(|c| sdk.starts_with(c.as_str())))
+        })
+        .collect()
+}
+
+/// The sources (`horizon@<commit>`) of the SDKs in `tags`, from the `objects` Release among
+/// `releases`: each file named by its SHA-256, labelled with its key.
+fn sources(
+    releases: &[ApiRelease],
+    tags: &[KeptTag],
+) -> std::collections::BTreeMap<String, KeptObject> {
+    let commits: Vec<&str> = tags.iter().filter_map(|t| sdk_commit(&t.tag)).collect();
+    releases
+        .iter()
+        .filter(|r| r.tag_name == OBJECTS)
+        .flat_map(|r| &r.assets)
+        .filter(|a| {
+            a.name.len() == 64
+                && a.name
+                    .bytes()
+                    .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        })
+        .filter_map(|a| {
+            let key = a.label.as_deref()?;
+            let commit = key.strip_prefix("horizon@")?;
+            commits.contains(&commit).then(|| {
+                (
+                    key.to_owned(),
+                    KeptObject {
+                        sha256: a.name.clone(),
+                        size: a.size,
+                        date: a.updated_at.clone().unwrap_or_default(),
+                    },
+                )
+            })
+        })
+        .collect()
+}
+
+/// Reads Majestic's builds from GitHub and keeps them in `dir`. When GitHub can't be reached, the
+/// list kept before stays.
 pub fn refresh_in(dir: &Path) -> Result<(), String> {
     let keys = sign::trusted_keys_for(REPO);
-    let mut tags = Vec::new();
-    for tag in TAGS {
-        let release = match super::open(&format!("{API}{tag}"))? {
-            None => continue,
-            Some(response) => {
-                let mut body = Vec::new();
-                std::io::Read::read_to_end(
-                    &mut std::io::Read::take(response.into_reader(), MAX_API as u64 + 1),
-                    &mut body,
-                )
-                .map_err(|e| format!("Download interrupted: {e}"))?;
-                if body.len() > MAX_API {
-                    return Err(format!("GitHub's answer for {tag} is too long."));
-                }
-                serde_json::from_slice::<ApiRelease>(&body)
-                    .map_err(|e| format!("GitHub's answer for {tag} doesn't read: {e}"))?
+    let releases: Vec<ApiRelease> = match super::open(API)? {
+        None => Vec::new(),
+        Some(response) => {
+            let mut body = Vec::new();
+            std::io::Read::read_to_end(
+                &mut std::io::Read::take(response.into_reader(), MAX_API as u64 + 1),
+                &mut body,
+            )
+            .map_err(|e| format!("Download interrupted: {e}"))?;
+            if body.len() > MAX_API {
+                return Err("GitHub's list of Majestic's releases is too long.".into());
             }
-        };
+            serde_json::from_slice(&body)
+                .map_err(|e| format!("GitHub's list of Majestic's releases doesn't read: {e}"))?
+        }
+    };
+    let mut tags = Vec::new();
+    for release in chosen(&releases) {
+        let tag = release.tag_name.as_str();
         let small = |name: &str| -> Result<Option<Vec<u8>>, String> {
             super::small_from(&[BASE.to_owned()], tag, name, super::MAX_SUMS, |_| Ok(()))
         };
         let sums = small(sign::SUMS)?;
         let signature = match keys.is_empty() {
             true => None,
-            false => small(sign::SIGNATURE_V2)?.and_then(|s| String::from_utf8(s).ok()),
-        };
-        if let Some(build) = build_of(&release, sums.as_deref(), signature.as_deref(), &keys)? {
+            // A build's is signed for its version; an SDK's for its tag (`tools/ci/sign_release.sh`).
+            false if sdk_commit(tag).is_some() => small(sign::SIGNATURE)?,
+            false => small(sign::SIGNATURE_V2)?,
+        }
+        .and_then(|s| String::from_utf8(s).ok());
+        if let Some(build) = build_of(release, sums.as_deref(), signature.as_deref(), &keys)? {
             tags.push(build);
         }
     }
+    let objects = sources(&releases, &tags);
     let read_at = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
-    keep_in(dir, &Kept { read_at, tags })
+    keep_in(
+        dir,
+        &Kept {
+            read_at,
+            tags,
+            objects,
+        },
+    )
 }
 
 #[cfg(test)]
@@ -316,6 +450,7 @@ mod tests {
                     size: 10,
                 }],
             }],
+            objects: Default::default(),
         }
     }
 
@@ -391,14 +526,8 @@ mod tests {
             tag_name: "nightly".into(),
             name: Some("Nightly 2026-12-20 · 0123abc".into()),
             assets: vec![
-                ApiAsset {
-                    name: "horizon-windows-x64.zip".into(),
-                    size: 1234,
-                },
-                ApiAsset {
-                    name: "SHA256SUMS".into(),
-                    size: 90,
-                },
+                asset("horizon-windows-x64.zip", 1234),
+                asset("SHA256SUMS", 90),
             ],
         };
         let hex = "ab".repeat(32);
@@ -418,6 +547,157 @@ mod tests {
         assert_eq!(build_of(&release, None, None, &[]).unwrap(), None);
         // With a key, an unsigned build is refused.
         assert!(build_of(&release, Some(sums.as_bytes()), None, &[[7; 32]]).is_err());
+    }
+
+    fn asset(name: &str, size: u64) -> ApiAsset {
+        ApiAsset {
+            name: name.into(),
+            size,
+            label: None,
+            updated_at: None,
+        }
+    }
+
+    fn release(tag: &str, title: &str) -> ApiRelease {
+        ApiRelease {
+            tag_name: tag.into(),
+            name: Some(title.into()),
+            assets: vec![],
+        }
+    }
+
+    fn tags(releases: &[&ApiRelease]) -> Vec<String> {
+        releases.iter().map(|r| r.tag_name.clone()).collect()
+    }
+
+    const A: &str = "aaaaaaa000000000000000000000000000000000";
+    const B: &str = "bbbbbbb000000000000000000000000000000000";
+
+    #[test]
+    fn the_newest_versions_are_offered_with_their_sdks() {
+        let a = A;
+        let sdk = |c: &str| release(&format!("sdk-{c}"), "SDK");
+        let releases = vec![
+            release("nightly", "Nightly 2026-12-23 · ddddddd"),
+            release("nightly-2026-12-23-ddddddd", "Nightly 2026-12-23 · ddddddd"),
+            sdk(&"d".repeat(40)),
+            release("nightly-2026-12-22-ccccccc", "Nightly 2026-12-22 · ccccccc"),
+            release("majestic-launcher", "Majestic Launcher"),
+            release("nightly-2026-12-21-bbbbbbb", "Nightly 2026-12-21 · bbbbbbb"),
+            sdk(B),
+            release("nightly-2026-12-20-aaaaaaa", "Nightly 2026-12-20 · aaaaaaa"),
+            sdk(a),
+            release(OBJECTS, "Sources"),
+            // Not one of Majestic's SDKs by its name.
+            release("sdk-ddddddd", "SDK"),
+        ];
+        assert_eq!(
+            tags(&chosen(&releases)),
+            [
+                "nightly-2026-12-23-ddddddd".to_string(),
+                format!("sdk-{}", "d".repeat(40)),
+                "nightly-2026-12-22-ccccccc".into(),
+                "nightly-2026-12-21-bbbbbbb".into(),
+                format!("sdk-{B}"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_nightly_from_before_named_versions_is_still_offered() {
+        let releases = vec![
+            release("nightly", "Nightly 2026-12-20 · 98f95b3"),
+            release("majestic-launcher", "Majestic Launcher"),
+        ];
+        assert_eq!(tags(&chosen(&releases)), ["nightly"]);
+        // With its SDK, when there is one.
+        let sdk = format!("sdk-98f95b3{}", "0".repeat(33));
+        let releases = vec![
+            release("nightly", "Nightly 2026-12-20 · 98f95b3"),
+            release(&sdk, "SDK"),
+        ];
+        assert_eq!(tags(&chosen(&releases)), ["nightly".to_string(), sdk]);
+    }
+
+    #[test]
+    fn each_offered_sdk_brings_its_source() {
+        let a = A;
+        let source = |name: &str, label: Option<&str>| ApiAsset {
+            label: label.map(str::to_owned),
+            updated_at: Some("2026-12-20T09:00:00Z".into()),
+            ..asset(name, 70)
+        };
+        let objects = ApiRelease {
+            assets: vec![
+                source(&"1".repeat(64), Some(&format!("horizon@{a}"))),
+                // Another version's, not offered.
+                source(&"2".repeat(64), Some(&format!("horizon@{B}"))),
+                // Not a source by its name or label.
+                source("notes.txt", Some(&format!("horizon@{a}"))),
+                source(&"3".repeat(64), None),
+            ],
+            ..release(OBJECTS, "Sources")
+        };
+        let offered = KeptTag {
+            tag: format!("sdk-{a}"),
+            title: "SDK".into(),
+            sums: "00".into(),
+            files: vec![],
+        };
+        let found = sources(&[objects], &[offered]);
+        assert_eq!(
+            found.into_iter().collect::<Vec<_>>(),
+            [(
+                format!("horizon@{a}"),
+                KeptObject {
+                    sha256: "1".repeat(64),
+                    size: 70,
+                    date: "2026-12-20T09:00:00Z".into(),
+                }
+            )]
+        );
+    }
+
+    #[test]
+    fn majestics_sources_are_pinned_beside_horizons() {
+        let mut kept = ours();
+        kept.objects.insert(
+            format!("horizon@{}", A),
+            KeptObject {
+                sha256: "1".repeat(64),
+                size: 70,
+                date: String::new(),
+            },
+        );
+        let Some(Record::Current(mut horizons)) = Some(horizon(&["sdk-x"])) else {
+            unreachable!()
+        };
+        if let Body::Releases(r) = &mut horizons.body {
+            r.objects.insert(
+                "horizon-mixins@e59da90".into(),
+                horizon_release_sign::dist::Object {
+                    sha256: "2".repeat(64),
+                    size: 9,
+                    date: "2026-11-09T16:06:37Z".into(),
+                },
+            );
+        }
+        let merged = merge(Some(Record::Current(horizons)), Some(&kept));
+        let objects = &releases(&merged).objects;
+        assert_eq!(objects.len(), 2);
+        assert_eq!(objects[&format!("horizon@{}", A)].sha256, "1".repeat(64));
+        assert_eq!(objects["horizon-mixins@e59da90"].size, 9);
+    }
+
+    #[test]
+    fn a_list_kept_by_an_older_launcher_still_reads() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join(RECORD),
+            r#"{"read_at": "2026-12-20T10:00:00Z", "tags": []}"#,
+        )
+        .unwrap();
+        assert_eq!(kept_in(dir.path()).unwrap().objects.len(), 0);
     }
 
     #[test]

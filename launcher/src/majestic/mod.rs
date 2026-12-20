@@ -20,6 +20,7 @@ mod instalaciones;
 mod jugar;
 mod mods;
 mod mods_majestic;
+mod nativos;
 pub(crate) mod recursos;
 mod skins;
 mod ventana;
@@ -140,6 +141,10 @@ pub(crate) struct Estado {
     pub comunidad: Pedido<Vec<comunidad::Comunidad>>,
     pub comunidad_filtro: usize,
     pub comunidad_instalando: Option<String>,
+    /// El mod nativo del catálogo que se instala en cuanto se dé el permiso.
+    pub nativo_tras_permiso: Option<String>,
+    /// La instalación elegida tiene mods nativos sin compilar para su versión (lo mira JUGAR).
+    pub nativos_por_compilar: bool,
     pub aviso_comunidad: Option<Result<String, String>>,
     /// No se pudo dejar de fijar la versión vieja de la instalación: no se vuelve a probar.
     pub sin_seguir: bool,
@@ -237,6 +242,7 @@ impl Launcher {
                         ),
                 ),
         )
+        .children(self.majestic_permiso_nativos(cx))
         .into_any_element()
     }
 

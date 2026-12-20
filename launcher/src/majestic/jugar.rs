@@ -16,6 +16,8 @@ pub(super) enum Fase {
 pub(super) enum Accion {
     Jugar,
     PrepararYJugar,
+    /// Hay mods nativos encendidos sin compilar para esta versión: se compilan y luego se juega.
+    CompilarYJugar,
     /// Sin cuenta que tenga el juego: lleva a iniciar sesión.
     IniciarSesion,
     /// Nada que hacer todavía (no hay versión del juego).
@@ -42,6 +44,9 @@ impl Launcher {
         if self.starting_client.is_some() {
             return Fase::Cargando("Iniciando…".into(), None);
         }
+        if let Some((texto_fase, p)) = self.majestic_compilando() {
+            return Fase::Cargando(texto_fase, p);
+        }
         let java = self.selected_instance().is_some_and(|i| i.java.is_some());
         let owner = if horizon_launcher::developer_offline::selected() {
             Some(true)
@@ -53,6 +58,9 @@ impl Launcher {
             tag => {
                 let listo = java || tag.is_some_and(|t| backend::is_prepared(t));
                 match play_press(listo, owner, false) {
+                    PlayPress::Play if self.majestic.nativos_por_compilar && !java => {
+                        Accion::CompilarYJugar
+                    }
                     PlayPress::Play => Accion::Jugar,
                     PlayPress::PrepareThenPlay => Accion::PrepararYJugar,
                     PlayPress::Nothing if owner == Some(false) => Accion::IniciarSesion,
@@ -73,6 +81,7 @@ impl Launcher {
                     .zip(self.selected_instance().map(|i| i.id.clone()));
                 self.prepare(backend::MinecraftFrom::Install);
             }
+            Accion::CompilarYJugar => self.majestic_compilar_y_jugar(),
             Accion::IniciarSesion => self.start_sign_in(),
             Accion::Nada => {}
         }
@@ -86,6 +95,7 @@ impl Launcher {
         alto: f32,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
+        self.majestic.nativos_por_compilar = self.majestic_nativos_por_compilar(cx);
         let fase = self.majestic_fase();
         let (tono, etiqueta, progreso) = match &fase {
             Fase::Listo(Accion::IniciarSesion) => {
@@ -93,6 +103,9 @@ impl Launcher {
             }
             Fase::Listo(Accion::PrepararYJugar) => {
                 (Tono::Principal, "Preparar y jugar".to_string(), None)
+            }
+            Fase::Listo(Accion::CompilarYJugar) => {
+                (Tono::Principal, "Compilar y jugar".to_string(), None)
             }
             Fase::Listo(_) => (Tono::Principal, espaciado("JUGAR"), None),
             Fase::Cargando(texto_fase, p) => {
@@ -124,7 +137,10 @@ impl Launcher {
                     .opacity(0.85),
             );
         }
-        if matches!(fase, Fase::Listo(Accion::Jugar | Accion::PrepararYJugar)) {
+        if matches!(
+            fase,
+            Fase::Listo(Accion::Jugar | Accion::PrepararYJugar | Accion::CompilarYJugar)
+        ) {
             b = b.child(icono(
                 "jugar",
                 if grande { 20. } else { 16. },
@@ -155,6 +171,18 @@ impl Launcher {
                 .hover(|s| s.text_color(c(0xffffff)))
         };
         match self.majestic_fase() {
+            Fase::Cargando(..) if self.native_step.is_some() => {
+                (!self.native_stopping).then(|| {
+                    enlace("jugar-cancelar", "Cancelar").on_click(cx.listener(
+                        |this, _: &ClickEvent, _, cx| {
+                            if !this.native_stopping {
+                                this.stop_native_build();
+                            }
+                            cx.notify();
+                        },
+                    ))
+                })
+            }
             Fase::Cargando(..) if self.pre_launch_stoppable() || self.preparing => {
                 Some(enlace("jugar-cancelar", "Cancelar").on_click(cx.listener(
                     |this, _: &ClickEvent, _, cx| {
@@ -191,6 +219,7 @@ impl Launcher {
             Fase::Listo(Accion::Nada) => "sin descargar",
             Fase::Listo(Accion::PrepararYJugar) => "falta prepararla",
             Fase::Listo(Accion::IniciarSesion) => "inicia sesión",
+            Fase::Listo(Accion::CompilarYJugar) => "falta compilar sus mods nativos",
             Fase::Cargando(..) => "preparándose",
             Fase::Jugando => "jugando",
             Fase::Listo(Accion::Jugar) => "lista para jugar",

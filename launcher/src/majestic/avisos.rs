@@ -87,6 +87,14 @@ impl Launcher {
                     .map(|e| (Tipo::Error, format!("No se pudo preparar el juego: {e}")))
             })
             .or_else(|| {
+                self.native_error.as_ref().map(|e| {
+                    (
+                        Tipo::Error,
+                        format!("No se pudieron compilar los mods nativos: {e}"),
+                    )
+                })
+            })
+            .or_else(|| {
                 self.install_error.as_ref().map(|(tag, e)| {
                     (
                         Tipo::Error,
@@ -141,6 +149,7 @@ impl Launcher {
                         this.client_error = None;
                         this.prepare_error = None;
                         this.install_error = None;
+                        this.native_error = None;
                         cx.notify();
                     })),
             );

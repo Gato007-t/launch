@@ -8,8 +8,9 @@
 //! juego, su SHA-256 comprobado contra el índice y, si el autor firma, su firma; luego queda en
 //! `horizon-mods/` y encendido en `horizon-mods.txt` de la instalación elegida.
 //!
-//! Los nativos (código Rust que se compila con el juego) necesitan el SDK de cada compilación del
-//! juego, y Majestic Edition aún no publica el suyo: se ven, con esa nota, pero no se instalan.
+//! Los nativos (código Rust que se compila con el juego) se instalan igual, tras el permiso de los
+//! mods nativos la primera vez (`nativos.rs`), y se compilan al pulsar JUGAR con el SDK que Majestic
+//! Edition publica con cada versión.
 use super::*;
 use horizon_launcher::browser::{self, horizon, installed, Source};
 use std::sync::Arc;
@@ -210,11 +211,12 @@ impl Launcher {
         .detach();
     }
 
-    fn majestic_instalar_comunidad(&mut self, id: String, cx: &mut Context<Self>) {
+    pub(super) fn majestic_instalar_comunidad(&mut self, id: String, cx: &mut Context<Self>) {
         if self.majestic.comunidad_instalando.is_some() {
             return;
         }
         let home = self.majestic_carpeta_juego();
+        let nativo = horizon::is_native_mod(&id);
         self.majestic.comunidad_instalando = Some(id.clone());
         self.majestic.aviso_comunidad = None;
         cx.spawn(async move |this, cx| {
@@ -228,6 +230,9 @@ impl Launcher {
             let _ = this.update(cx, |this, cx| {
                 this.majestic.comunidad_instalando = None;
                 this.majestic.aviso_comunidad = Some(match r {
+                    Ok(nombre) if nativo => Ok(format!(
+                        "Instalado: {nombre}. Es nativo: se compila con tu juego al pulsar JUGAR."
+                    )),
                     Ok(nombre) => Ok(format!(
                         "Instalado: {nombre}. Ya está encendido: se carga al abrir el juego."
                     )),
@@ -317,9 +322,11 @@ impl Launcher {
                 texto(13., FontWeight::NORMAL, c(AMBAR))
                     .line_height(px(20.))
                     .child(
-                        "Los mods nativos se compilan con el juego y necesitan el SDK de cada \
-                         versión. Majestic Edition aún no publica el suyo: por ahora no se \
-                         pueden instalar.",
+                        "Los mods nativos se compilan con tu juego: la primera vez que pulsas \
+                         JUGAR tras instalarlos tarda unos minutos. Funcionan los hechos para tu \
+                         versión y los que encajan con ella (usan solo la API y nada de lo que \
+                         usan cambió); en Mods ves cómo queda cada uno. Con mods nativos el juego \
+                         va sin DLSS por ahora.",
                     ),
             );
         }
@@ -388,18 +395,21 @@ impl Launcher {
             boton(id_boton, Tono::Estado, Tam::Chico)
                 .child(icono("check", 15., c(Tono::Estado.letra())))
                 .child("Instalado")
-        } else if m.nativo {
-            apagado(boton(id_boton, Tono::Secundario, Tam::Chico).child("Aún no"))
         } else if self.majestic.comunidad_instalando.as_deref() == Some(m.id.as_str()) {
             apagado(boton(id_boton, Tono::Principal, Tam::Chico).child("Instalando…"))
         } else if self.majestic.comunidad_instalando.is_some() {
             apagado(boton(id_boton, Tono::Principal, Tam::Chico).child("Instalar"))
         } else {
             let id = m.id.clone();
+            let nativo = m.nativo;
             boton(id_boton, Tono::Principal, Tam::Chico)
                 .child("Instalar")
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    this.majestic_instalar_comunidad(id.clone(), cx);
+                    if nativo {
+                        this.majestic_instalar_nativo(id.clone(), cx);
+                    } else {
+                        this.majestic_instalar_comunidad(id.clone(), cx);
+                    }
                     cx.notify();
                 }))
         };

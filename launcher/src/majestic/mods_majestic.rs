@@ -5,9 +5,9 @@
 //! del juego.
 //!
 //! Los de contenido (bloques, objetos, texturas, recetas...) y los de WebAssembly funcionan: el
-//! juego los lee al arrancar. Los nativos (código Rust que se compila con el juego) necesitan el
-//! SDK de cada versión del juego, que Majestic Edition aún no publica: no se añaden, para no
-//! dejar JUGAR esperando una compilación que no puede hacer.
+//! juego los lee al arrancar. Los nativos (código Rust que se compila con el juego) van a
+//! `horizon-native-mods/` y se compilan al pulsar JUGAR con el SDK de la versión, que Majestic
+//! Edition publica con cada una (`nativos.rs`); su fila dice cómo llega cada uno al juego.
 use super::*;
 use crate::build_mode::ModKind;
 use crate::instance_mods::ModRow;
@@ -49,8 +49,9 @@ impl Launcher {
             .line_height(px(21.))
             .child(
                 "Los mods de Majestic son archivos .hmod. Los de contenido (bloques, objetos, \
-                 texturas, recetas) y los de WebAssembly se cargan al abrir el juego. Instálalos \
-                 del catálogo de la comunidad, aquí abajo, o añade uno desde su archivo.",
+                 texturas, recetas) y los de WebAssembly se cargan al abrir el juego; los nativos \
+                 se compilan con tu juego la primera vez que pulsas JUGAR. Instálalos del catálogo \
+                 de la comunidad, aquí abajo, o añade uno desde su archivo.",
             );
 
         let mut pagina = div().flex().flex_col().gap(px(16.)).child(
@@ -103,8 +104,10 @@ impl Launcher {
         let nativo = matches!(fila.kind.as_ref().map(|k| k.0), Some(ModKind::Native));
         let nota = if fila.missing {
             Some("No se encuentra su archivo.".to_string())
-        } else if nativo {
-            Some("Los mods nativos aún no funcionan en Majestic Edition.".to_string())
+        } else if nativo && fila.on {
+            fila.kind
+                .as_ref()
+                .map(|(_, id)| self.majestic_nota_nativo(id, cx))
         } else {
             fila.error.clone()
         };
@@ -250,8 +253,9 @@ impl Launcher {
     }
 }
 
-/// Copia el `.hmod` de `archivo` a `horizon-mods/<id>.hmod` de `home` (sustituye una versión
-/// anterior) y lo enciende en `horizon-mods.txt`; dice su nombre. Un mod nativo se rechaza.
+/// Copia el `.hmod` de `archivo` a `horizon-mods/<id>.hmod` de `home` (un mod nativo, a
+/// `horizon-native-mods/`; sustituye una versión anterior) y lo enciende en `horizon-mods.txt`;
+/// dice su nombre. Un nativo se compila al pulsar JUGAR, tras su permiso.
 pub(super) fn anadir_mod(home: &Path, archivo: &Path) -> Result<String, String> {
     let nombre = archivo
         .file_name()
@@ -262,15 +266,12 @@ pub(super) fn anadir_mod(home: &Path, archivo: &Path) -> Result<String, String> 
     }
     let paquete =
         Package::read(archivo).map_err(|e| format!("{nombre} no es un mod de Majestic ({e})."))?;
-    if paquete.is_native() {
-        return Err(format!(
-            "{} es un mod nativo (código Rust que se compila con el juego): Majestic Edition \
-             aún no puede compilarlos. Los mods de contenido y de WebAssembly sí funcionan.",
-            paquete.manifest.name
-        ));
-    }
     let id = &paquete.manifest.id;
-    let carpeta = home.join(java::MODS_DIR);
+    let carpeta = home.join(if paquete.is_native() {
+        horizon_platform::mod_package::mod_list::NATIVE_DIR
+    } else {
+        java::MODS_DIR
+    });
     std::fs::create_dir_all(&carpeta).map_err(|e| e.to_string())?;
     let destino = carpeta.join(format!("{id}.hmod"));
     let temporal = carpeta.join(format!(".{id}.hmod.copiando"));

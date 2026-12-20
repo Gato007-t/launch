@@ -6788,7 +6788,9 @@ pub fn {f}("
             workflow.matches(&format!("dist/{game}")).count() >= 2,
             "juego-windows.yml must sum and publish {game}"
         );
-        assert!(workflow.contains("gh release create nightly"));
+        // The build goes out under its own version and under the `nightly` alias.
+        assert!(workflow.contains("for tag in \"$version\" nightly; do"));
+        assert!(workflow.contains("gh release create \"$tag\""));
     }
 
     #[test]
