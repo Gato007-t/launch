@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Knockback on a dedicated server, against vanilla's, seen by vanilla clients.
 
-A vanilla dedicated server and Majestic's (`majestic-client --dedicated --nogui`) each serve a copy of one flat
+A vanilla dedicated server and Horizon's (`horizon-client --dedicated --nogui`) each serve a copy of one flat
 world vanilla generated first, in survival on Normal, with Alice and Bob as operators. KnockbackClient, two
 players made of vanilla's protocol code, joins them both and runs one script on each:
 
@@ -14,6 +14,8 @@ players made of vanilla's protocol code, joins them both and runs one script on 
   first stops Alice's sprint), a mace smash, and a weak hit then a stronger one inside Bob's hurt cooldown.
   Bob's own ClientboundSetEntityMotionPacket (the knockback his client applies, Player.causeExtraKnockback),
   Alice's motion packets and her sprint flag as the server sets it are compared exactly;
+- Bob, in creative, hits an end crystal (his own push, and Alice's, in survival nine blocks away: she is hurt and
+  pushed by a blast Bob set off);
 - a zombie hits Bob, twice: the knockback reaches Bob's client once his server-side copy has
   travelled a tick (the mob's hit, then ServerPlayer's travel, then ServerEntity.sendChanges). It is night, so
   that no zombie burns (a burning mob is in its hurt cooldown);
@@ -26,7 +28,7 @@ a frozen game that has stopped, `hit` a hit that has landed (a frozen server sti
 lands in Alice's next tick), and `blast` a right click whose blast has moved a given entity (test_bed_explosion_parity).
 A server that stalls under load gets the same ticks as an idle one.
 
-Each case is compared on its own. KNOWN lists the cases Majestic still gets wrong and why; one that matches
+Each case is compared on its own. KNOWN lists the cases Horizon still gets wrong and why; one that matches
 again is reported, and should leave the list.
 """
 import os
@@ -65,7 +67,7 @@ PROPERTIES = {
     'max-players': '5',
     'pause-when-empty-seconds': '-1',
 }
-# Cases Majestic still gets wrong, and why.
+# Cases Horizon still gets wrong, and why.
 KNOWN = {
 }
 
@@ -192,16 +194,36 @@ def zombie_half_shield_case():
             'cmd Alice gamemode survival']
 
 
-def blast_case(blast, row):
+def blast_case(blast, row, bystander=False):
     """A blast two blocks east of Bob in creative, which hurts him not: an end crystal he hits himself, or primed TNT
     about to go off. The push his client is sent (the explosion packet's playerKnockback, ServerExplosion.hitPlayers)
-    and his motion packet. Each case has a floor of its own (`row` blocks south), as a blast digs a crater."""
+    and his motion packet. Each case has a floor of its own (`row` blocks south), as a blast digs a crater.
+
+    With `bystander`, Alice stands in survival nine blocks north of the crystal Bob hits: she is hurt (`/data get
+    entity @s Health`, her regeneration off so that no tick adds to it) and pushed by a blast she did not set off.
+    She wears Blast Protection IV netherite: its explosion knockback resistance cancels the push, so the case compares
+    the hurt and the blast packet without the separate motion-timing difference."""
     at, z = (V[0], V[1], V[2] + row), V[2] + row
     summon = {'crystal': f'cmd Alice summon minecraft:end_crystal {at[0] + 2} {at[1]} {z} {{ShowBottom:0b}}',
               'tnt': f'cmd Alice summon minecraft:tnt {at[0] + 2} {at[1]} {z} {{fuse:20s}}'}[blast]
     lines = ['cmd Alice kill @e[type=!player]', 'cmd Bob gamemode creative',
-             f'cmd Alice tp Bob {at[0]} {at[1]} {at[2]} -90 0', *stand('Bob', at, -90), 'ticks 20', summon, 'ticks 5']
+             f'cmd Alice tp Bob {at[0]} {at[1]} {at[2]} -90 0', *stand('Bob', at, -90)]
+    watcher = (at[0] + 2, at[1], z - 9)
+    if bystander:
+        lines += ['cmd Alice gamerule natural_health_regeneration false',
+                  f'cmd Alice tp Alice {watcher[0]} {watcher[1]} {watcher[2]} 0 0', *stand('Alice', watcher, 0),
+                  *[f'cmd Alice item replace entity @s armor.{slot} with minecraft:netherite_{piece}'
+                    '[enchantments={"minecraft:blast_protection":4}]'
+                    for slot, piece in (('head', 'helmet'), ('chest', 'chestplate'), ('legs', 'leggings'),
+                                        ('feet', 'boots'))]]
+    lines += ['ticks 20', summon, 'ticks 5']
     lines += ['attack Bob end_crystal', 'ticks 10'] if blast == 'crystal' else ['ticks 30']
+    if bystander:
+        lines += ['cmd Alice data get entity @s Health', 'cmd Alice effect give @s minecraft:instant_health 1 5 true',
+                  'cmd Alice gamerule natural_health_regeneration true',
+                  *[f'cmd Alice item replace entity @s armor.{slot} with minecraft:air'
+                    for slot in ('head', 'chest', 'legs', 'feet')],
+                  f'cmd Alice tp Alice {A[0]} {A[1]} {A[2]} -90 0', *stand('Alice', A, -90)]
     return lines + [*stand('Bob', at, -90), 'cmd Bob gamemode survival', 'cmd Alice kill @e[type=!player]',
                     f'cmd Alice tp Bob {V[0]} {V[1]} {V[2]} 90 0', *stand('Bob', V, 90)]
 
@@ -231,6 +253,7 @@ CASES = {
     'pvp-cooldown': pvp_case(cooldown=True),
     'zombie-hits-bob': mob_hits_case('zombie'),
     'crystal-creative': blast_case('crystal', 16),
+    'crystal-bystander': blast_case('crystal', 48, bystander=True),
     'tnt-creative': blast_case('tnt', 32),
     'pvp-takeoff': pvp_takeoff_case(),
 }
@@ -446,11 +469,12 @@ def run_side(label, server_command, client_command, build, world):
 
 
 DATA = re.compile(r'^chat \S+ has the following entity data: \[(.*)\]$')
+HEALTH = re.compile(r'^chat \S+ has the following entity data: (-?[0-9.]+)f$')
 
 
 def compared(lines):
-    """Per case, what is compared: the mob's Pos and Motion (to 1e-9), and each player's motion packets, the push
-    each explosion packet carries for them and their sprint flag."""
+    """Per case, what is compared: the mob's Pos and Motion (to 1e-9), Alice's health when a case reads it, and each
+    player's motion packets, the push each explosion packet carries for them and their sprint flag."""
     cases = {}
     for line in lines:
         who, step, text = line.split(' ', 2)
@@ -461,6 +485,8 @@ def compared(lines):
         data = DATA.match(text)
         if who == 'Alice' and data:
             kept.append('data ' + ' '.join(f'{float(v.rstrip("d")):.9f}' for v in data.group(1).split(', ')))
+        elif who == 'Alice' and (health := HEALTH.match(text)):
+            kept.append('health ' + health.group(1))
         elif text.startswith(('motion self', 'sprinting', 'explode push')):
             kept.append(f'{who} {text}')
         elif text.startswith('error') or text.startswith('disconnected'):
@@ -474,33 +500,33 @@ def main():
     build.mkdir(parents=True, exist_ok=True)
     report = build / 'report.json'
     report.unlink(missing_ok=True)
-    oracle = lab.ROOT / 'mods/majestic/src/test/java/dev/majesticlab/parity/KnockbackClient.java'
+    oracle = lab.ROOT / 'mods/horizon/src/test/java/dev/horizonlab/parity/KnockbackClient.java'
     classes = build / 'classes'
     shutil.rmtree(classes, ignore_errors=True)
     classes.mkdir()
     dependencies = os.pathsep.join(map(str, [jars['server'], *libraries]))
     subprocess.run(['javac', '--release', str(lock['minecraft']['java_major']), '-proc:none', '-nowarn', '-sourcepath',
-                    lab.ROOT / 'mods/majestic/src/test/java', '-cp', dependencies, '-d', classes, oracle],
+                    lab.ROOT / 'mods/horizon/src/test/java', '-cp', dependencies, '-d', classes, oracle],
                    cwd=lab.ROOT, check=True, capture_output=True)
-    subprocess.run(fast_bins.command('majestic-client'), cwd=lab.ROOT,
+    subprocess.run(fast_bins.command('horizon-client'), cwd=lab.ROOT,
                    check=True, capture_output=True)
     import json
     metadata = json.loads(subprocess.check_output(['cargo', 'metadata', '--no-deps', '--format-version', '1'],
                                                   cwd=lab.ROOT, text=True))
-    binary = Path(metadata['target_directory']) / 'fast' / ('majestic-client.exe' if os.name == 'nt' else 'majestic-client')
+    binary = Path(metadata['target_directory']) / 'fast' / ('horizon-client.exe' if os.name == 'nt' else 'horizon-client')
     vanilla_server = ['java', '-Xmx2g', '-Duser.timezone=UTC', '-cp', dependencies, 'net.minecraft.server.Main', 'nogui']
-    majestic_server = [binary, '--resources', lab.RESOURCES, '--dedicated', '--nogui']
-    client = ['java', '-Xmx1g', '-cp', str(classes) + os.pathsep + dependencies, 'dev.majesticlab.parity.KnockbackClient']
+    horizon_server = [binary, '--resources', lab.RESOURCES, '--dedicated', '--nogui']
+    client = ['java', '-Xmx1g', '-cp', str(classes) + os.pathsep + dependencies, 'dev.horizonlab.parity.KnockbackClient']
 
     world = generate_world(vanilla_server, build)
     vanilla = compared(run_side('vanilla', vanilla_server, client, build, world))
     takeoff = [line for line in vanilla.get('pvp-takeoff', []) if line.startswith('Alice motion self ')]
     if len(takeoff) != 1 or not 0.4 < float(takeoff[0].split()[4]) < 0.43:
         raise AssertionError(f'pvp-takeoff: vanilla did not hit after the jump and before travel: {takeoff}')
-    majestic = compared(run_side('majestic', majestic_server, client, build, world))
+    horizon = compared(run_side('horizon', horizon_server, client, build, world))
     differ, fixed = [], []
     for case in CASES:
-        want, got = vanilla.get(case, []), majestic.get(case, [])
+        want, got = vanilla.get(case, []), horizon.get(case, [])
         if case not in vanilla or any(' error ' in f' {l} ' or 'disconnected' in l for l in want):
             raise AssertionError(f'{case}: vanilla recorded nothing or failed: {want}')
         if want == got:
@@ -510,16 +536,16 @@ def main():
         if case in KNOWN:
             continue
         import difflib
-        differ.append(f'{case}:\n' + '\n'.join(difflib.unified_diff(want, got, 'vanilla', 'majestic', n=1, lineterm='')))
+        differ.append(f'{case}:\n' + '\n'.join(difflib.unified_diff(want, got, 'vanilla', 'horizon', n=1, lineterm='')))
     if fixed:
         print('matching vanilla now, take them out of KNOWN: ' + ', '.join(fixed))
     if differ:
-        raise AssertionError(f'{len(differ)} cases differ (see {build}/vanilla.txt and majestic.txt):\n'
+        raise AssertionError(f'{len(differ)} cases differ (see {build}/vanilla.txt and horizon.txt):\n'
                              + '\n'.join(differ)[:8000])
     lab.write_json(report, dict(
         schema=1, minecraft=lock['minecraft']['version'], platform=platform.platform(),
         java=subprocess.check_output(['java', '--version'], text=True).splitlines()[0],
-        cases=len(CASES), known=sorted(KNOWN), output_sha256=lab.digest(build / 'majestic.txt', 'sha256'),
+        cases=len(CASES), known=sorted(KNOWN), output_sha256=lab.digest(build / 'horizon.txt', 'sha256'),
         scope='Knockback on a dedicated server, as two vanilla-codec players get it: a player hitting a cow and '
               'a zombie (plain, sprinting, Knockback II, critical, in the air; the mob\'s motion and path over 20 '
               'ticks), a player hitting a player (the same, a raised shield, netherite, two hits, a mace smash; '

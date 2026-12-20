@@ -3,7 +3,7 @@
 
   world_compare.py WORLD_A WORLD_B [--noise WORLD_C] [--dimension overworld]
 
-WORLD_A is the reference (a world vanilla 26.3 saved), WORLD_B the world Majestic saved from the same
+WORLD_A is the reference (a world vanilla 26.3 saved), WORLD_B the world Horizon saved from the same
 seed; only the chunks both saved are compared. What a generator must match and what it need not:
 
 - The spawn, the biome of every cell and every structure start must be identical (a chunk that has
@@ -150,6 +150,11 @@ def read_chunks(folder):
             length = struct.unpack('>I', data[at:at + 4])[0]
             kind, body = data[at + 4], data[at + 5:at + 4 + length]
             cx, cz = int(rx) * 32 + i % 32, int(rz) * 32 + i // 32
+            if kind & 0x80:
+                # A chunk too large for the region: a stub here, its stream in c.X.Z.mcc beside it.
+                with open(os.path.join(folder, 'c.%d.%d.mcc' % (cx, cz)), 'rb') as stream:
+                    body = stream.read()
+                kind &= 0x7F
             if kind == 1:
                 body = gzip.decompress(body)
             elif kind == 2:
@@ -268,7 +273,7 @@ def percent(x):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('a', help='the reference world (vanilla)')
-    p.add_argument('b', help='the world to check (Majestic)')
+    p.add_argument('b', help='the world to check (Horizon)')
     p.add_argument('--noise', help="a second world of A's game and seed: the floor between two runs of one game")
     p.add_argument('--dimension', default='overworld')
     args = p.parse_args()

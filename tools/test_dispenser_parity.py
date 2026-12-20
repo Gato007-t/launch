@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Compare vanilla dispensers and droppers with Majestic's, one activation per case.
+"""Compare vanilla dispensers and droppers with Horizon's, one activation per case.
 
 A dispenser or dropper at the origin faces a random direction and holds the
 case's items; the block in front (and below it) comes from a palette of blocks
 the behaviours care about, and some cases put a target entity in front. Vanilla
 `DispenserBlock.dispenseFrom` runs over the headless level of the block update
-oracle (`VanillaDispenserOracle`); Majestic runs its game glue as a component probe on a server thread
-(`MAJESTIC_DISPENSE_FIXTURE`). Both print block changes, container contents,
+oracle (`VanillaDispenserOracle`); Horizon runs its game glue as a component probe on a server thread
+(`HORIZON_DISPENSE_FIXTURE`). Both print block changes, container contents,
 spawned entities (type, position, motion), the targets afterwards, level events,
 sounds, game events and the level random. Motion drawn from an entity's own
 unseeded random (vanilla marks it "~") is compared within its spread.
@@ -295,6 +295,16 @@ def egg_and_pickup_cases(states, only):
                 yield dict(seed=1, time=0, mode='dispense', pos=[0, 0, 0], cells=cells,
                            items=[[0, 0, 0, 0, item]],
                            expected_spawn=['minecraft:' + spawned] if spawned else ['minecraft:item'])
+    if not only or only in 'minecraft:villager_spawn_egg minecraft:zombie_villager_spawn_egg':
+        # Villager.applyImplicitComponent(VILLAGER_VARIANT): the egg's type
+        # replaces the plains biome's, printed as `type=` on the `N` line.
+        for egg, variant in [('villager', 'snow'), ('zombie_villager', 'desert')]:
+            item = '{id:"minecraft:%s_spawn_egg",count:1,components:{"minecraft:villager/variant":"minecraft:%s"}}' % (
+                egg, variant)
+            yield dict(seed=1, time=0, mode='dispense', pos=[0, 0, 0],
+                       cells=[[0, 0, 0, states.get('dispenser', facing='north', triggered='false')],
+                              [0, -1, -1, states.get('stone')]],
+                       items=[[0, 0, 0, 0, item]])
     if not only or only in 'minecraft:shears mooshroom_pickup':
         for kind, brown in [('mooshroom', False), ('mooshroom', True), ('sheep', False)]:
             for baby in (False, True):
@@ -309,6 +319,21 @@ def egg_and_pickup_cases(states, only):
                            expected_pickups=0 if baby else (5 if kind == 'mooshroom' else -1),
                            expected_pickup_delay=0 if kind == 'mooshroom' else 10,
                            entities=[entity])
+
+
+def sulfur_swallow_cases(states, only):
+    """Every sulfur-cube swallow posts one `minecraft:unequip` game event
+    (recorded as a `G` line on both sides and compared): an empty-bodied
+    cube's first swallow and a swallow replacing a body it already held."""
+    if only and only not in 'minecraft:stone minecraft:slime_block sulfur_cube':
+        return
+    for body in (None, plain('slime_block')):
+        entity = {'type': 'minecraft:sulfur_cube', 'pos': [0.5, 0.0, -0.5], 'yaw': 0.0}
+        if body is not None:
+            entity['equip'] = {'body': body}
+        yield dict(seed=1, time=0, mode='dispense', pos=[0, 0, 0],
+                   cells=[[0, 0, 0, states.get('dispenser', facing='north', triggered='false')]],
+                   items=[[0, 0, 0, 0, plain('stone')]], entities=[entity])
 
 
 def cases(facts, count, seed, only):
@@ -362,6 +387,7 @@ def cases(facts, count, seed, only):
             yield case
     yield from vehicle_cases(states, seed, only)
     yield from egg_and_pickup_cases(states, only)
+    yield from sulfur_swallow_cases(states, only)
     kinds = list(ITEMS)
     if not only:
         yield {'seed': 42, 'mode': 'dispense', 'pos': [0, 0, 0],
@@ -485,7 +511,7 @@ def voice(line):
 
 
 def run(command, **kwargs):
-    runner = run_game if Path(command[0]).stem == 'majestic-client' else subprocess.run
+    runner = run_game if Path(command[0]).stem == 'horizon-client' else subprocess.run
     done = runner(command, capture_output=True, text=True, **kwargs)
     if done.returncode:
         print((done.stdout + done.stderr)[-4000:])
@@ -544,7 +570,7 @@ def main():
         args.count = 6000
     lock, jars, libraries = base.verify_artifacts()
     facts = h.load_facts()
-    resources = lab.LOCAL / 'majestic-client' / lock['minecraft']['version']
+    resources = lab.LOCAL / 'horizon-client' / lock['minecraft']['version']
     work = lab.LOCAL / 'dispenser-parity'
     work.mkdir(parents=True, exist_ok=True)
     all_cases = list(cases(facts, args.count, args.seed, args.only))
@@ -552,17 +578,17 @@ def main():
     classes = work / 'classes'
     classes.mkdir(exist_ok=True)
     dependencies = os.pathsep.join(map(str, [jars['server'], *libraries]))
-    java_root = lab.ROOT / 'mods/majestic/src/test/java'
+    java_root = lab.ROOT / 'mods/horizon/src/test/java'
     run(['javac', '--release', str(lock['minecraft']['java_major']), '-proc:none', '-sourcepath', str(java_root), '-nowarn',
-         '-cp', dependencies, '-d', str(classes), str(java_root / 'dev/majesticlab/parity/VanillaDispenserOracle.java')])
-    run(['java', '-Xmx3G', '-cp', str(classes) + os.pathsep + dependencies, 'dev.majesticlab.parity.VanillaDispenserOracle',
+         '-cp', dependencies, '-d', str(classes), str(java_root / 'dev/horizonlab/parity/VanillaDispenserOracle.java')])
+    run(['java', '-Xmx3G', '-cp', str(classes) + os.pathsep + dependencies, 'dev.horizonlab.parity.VanillaDispenserOracle',
          str(resources), str(work / 'cases.jsonl'), str(work / 'native.txt')])
-    run([*fast_bins.command('majestic-client'), '-q'], cwd=lab.ROOT,
+    run([*fast_bins.command('horizon-client'), '-q'], cwd=lab.ROOT,
         env={**os.environ, 'CARGO_BUILD_JOBS': os.environ.get('CARGO_BUILD_JOBS', '3')})
-    executable = lab.cargo_target() / ('fast/majestic-client.exe' if os.name == 'nt' else 'fast/majestic-client')
+    executable = lab.cargo_target() / ('fast/horizon-client.exe' if os.name == 'nt' else 'fast/horizon-client')
     with tempfile.TemporaryDirectory(prefix='game-', dir=work) as game_dir:
         run([str(executable), '--resources', str(resources), '--game-dir', game_dir], cwd=work,
-            env=lab.game_env(MAJESTIC_DISPENSE_FIXTURE=f'{work / "cases.jsonl"},{work / "rust.txt"}'))
+            env=lab.game_env(HORIZON_DISPENSE_FIXTURE=f'{work / "cases.jsonl"},{work / "rust.txt"}'))
     # Loot table names (D) are vanilla's bookkeeping; the drops themselves are compared.
     ignore = tuple(prefix + ' ' for prefix in args.ignore.split(',') if prefix) + ('D ',)
     native = h.split_cases((work / 'native.txt').read_text(), ignore)
@@ -574,7 +600,7 @@ def main():
         if a and a[0].startswith('error'):
             errors.setdefault(a[0], []).append(case)
             continue
-        for side, lines in [('vanilla', a), ('majestic', b)]:
+        for side, lines in [('vanilla', a), ('horizon', b)]:
             if 'expected_spawn' in case:
                 spawned = [line.split()[1] for line in lines if line.startswith('N ')]
                 assert spawned == case['expected_spawn'], (side, case, spawned)

@@ -6,8 +6,8 @@
 use super::*;
 use crate::glass_ui::{self as ui, white};
 use gpui::{deferred, ExternalPaths};
-use majestic_launcher::worlds::World;
-use majestic_theme::glass::{fill, ink, radius};
+use horizon_launcher::worlds::World;
+use horizon_theme::glass::{fill, ink, radius};
 use std::path::Path;
 use worlds_page::Action;
 
@@ -65,7 +65,7 @@ impl Launcher {
                         .child(tr(
                             "No worlds yet. Make one in the game and it shows up here.",
                         ))
-                        .child(ui::link("worlds-folder", tr("Open folder")).on_click(
+                        .child(ui::link("worlds-folder", tr("Open folder"), &t).on_click(
                             move |_, _, cx| {
                                 let _ = std::fs::create_dir_all(&saves);
                                 crate::glass_toast::open(cx, &saves);
@@ -75,7 +75,7 @@ impl Launcher {
             );
         }
         // Pictures line up: a world without one gets a plain tile when another has one.
-        let pictures = list.iter().any(|w| w.icon.is_some());
+        let pictures = list.iter().any(|w| self.worlds.icons.contains_key(&w.path));
         // A long saves folder: only the rows near the view are built (`cull`). The world being
         // worked on and the one whose ⋯ menu is open stay built, wherever the page is scrolled.
         let kept: Vec<bool> = list
@@ -139,7 +139,11 @@ impl Launcher {
             }));
         if pictures {
             row = row.child(picture(
-                w.icon.clone().map(gpui::ImageSource::from),
+                self.worlds
+                    .icons
+                    .get(&w.path)
+                    .cloned()
+                    .map(gpui::ImageSource::from),
                 "earth",
             ));
         }
@@ -154,7 +158,7 @@ impl Launcher {
                 .child(ui::icon("arrow-right-01", 15., white(ink::FULL)))
         } else {
             ui::text(13., FontWeight::NORMAL, ink::QUIET)
-                .child(majestic_launcher::storage::format_bytes(w.size))
+                .child(horizon_launcher::storage::format_bytes(w.size))
         };
         let more = ui::icon_button(
             SharedString::from(format!("{key}-more")),
@@ -278,7 +282,7 @@ impl Launcher {
         let t = self.theme;
         let instance = self.selected_instance()?;
         let (home, name) = (instance.home.clone(), instance.name.clone());
-        self.load_servers(home);
+        self.load_servers(home, cx);
         self.ping_servers(cx);
         let list = self.multiplayer.list.clone();
         let adding = self.multiplayer.adding;
@@ -290,7 +294,9 @@ impl Launcher {
                         .flex()
                         .gap(px(4.))
                         .child(tr("No servers saved in this instance."))
-                        .child(ui::link("server-add", tr("Add server")).on_click(toggle_add(cx))),
+                        .child(
+                            ui::link("server-add", tr("Add server"), &t).on_click(toggle_add(cx)),
+                        ),
                 ),
             );
         }
@@ -349,7 +355,7 @@ impl Launcher {
     fn glass_server_row(
         &mut self,
         i: usize,
-        server: majestic_launcher::server_list::Server,
+        server: horizon_launcher::server_list::Server,
         icon: Option<std::sync::Arc<gpui::Image>>,
         pictures: bool,
         cx: &mut Context<Self>,
@@ -357,7 +363,9 @@ impl Launcher {
         let t = self.theme;
         let key = SharedString::from(format!("server-{i}"));
         let hovered = self.list_hover.as_ref() == Some(&key);
-        let confirming = self.multiplayer.confirm_remove == Some(i);
+        // After a change, until the list is read again, a row's place may name another server.
+        let current = self.multiplayer.current();
+        let confirming = current && self.multiplayer.confirm_remove == Some(i);
         let hover = self.list_hover_listener(key.clone(), cx);
         let ip = server.ip.clone();
         // The mockup's dot and "address · 3 of 10", or "Offline" with Join off.
@@ -393,7 +401,7 @@ impl Launcher {
         );
         // Signed out, Join signs in first, as Play does; otherwise a dimmed Join says why.
         let signed_out =
-            self.owner == Some(false) && !majestic_launcher::developer_offline::selected();
+            self.owner == Some(false) && !horizon_launcher::developer_offline::selected();
         let join = if signed_out && !offline {
             join.tooltip(ui::tip(tr("Sign in to join")))
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
@@ -414,14 +422,15 @@ impl Launcher {
                     "Wait for the game to finish starting or installing"
                 })))
         };
-        let remove = (hovered || confirming).then(|| {
+        let gone = server.clone();
+        let remove = (current && (hovered || confirming)).then(|| {
             if confirming {
                 danger_button(
                     SharedString::from(format!("{key}-remove")),
                     tr("Click again to remove").into(),
                 )
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    this.edit_servers(|list| list.remove(i).map(|_| ()));
+                    this.remove_server(i, &gone);
                     cx.notify();
                 }))
                 .into_any_element()
@@ -531,7 +540,7 @@ pub(super) fn danger_button(id: SharedString, label: SharedString) -> Stateful<D
         .cursor_pointer()
         .child(ui::back_tint(
             radius::CONTROL,
-            gpui::rgba(majestic_theme::glass::DANGER_HOVER << 8 | 0x1f).into(),
+            gpui::rgba(horizon_theme::glass::DANGER_HOVER << 8 | 0x1f).into(),
         ))
         .child(
             ui::text(13., FontWeight::MEDIUM, ink::FULL)

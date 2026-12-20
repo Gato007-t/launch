@@ -1,11 +1,11 @@
 # Server API
 
-What a host, a panel or a bot can do with a Majestic server: the `majestic-server` commands, `server.toml` and the
+What a host, a panel or a bot can do with a Horizon server: the `horizon-server` commands, `server.toml` and the
 control API. How to host: [hosting.md](../hosting.md); the design: [server.md](../server.md).
 
 ## Overview
 
-`majestic-server` sets up a server folder, runs the game as a dedicated server under a supervisor (restarts on a crash,
+`horizon-server` sets up a server folder, runs the game as a dedicated server under a supervisor (restarts on a crash,
 backups on a schedule, updates with a rollback), and lets other programs manage it through a local HTTP API with a
 token. The web panel uses that API, and so can a moderation bot: players, kick, ban and pardon (by name or
 address), op and deop, the whitelist, and metrics as Prometheus text.
@@ -18,17 +18,17 @@ address), op and deop, the whitelist, and metrics as Prometheus text.
 
 ## Guide
 
-1. `majestic-server init` in an empty folder, then `majestic-server start` ([hosting.md](../hosting.md)).
-2. From a script: `majestic-server status --json`, `majestic-server cmd say hi`, `majestic-server backup`. By hand:
-   `majestic-server console` attaches to the running server (live log, status header, command line).
+1. `horizon-server init` in an empty folder, then `horizon-server start` ([hosting.md](../hosting.md)).
+2. From a script: `horizon-server status --json`, `horizon-server cmd say hi`, `horizon-server backup`. By hand:
+   `horizon-server console` attaches to the running server (live log, status header, command line).
    When the game is stopped, the supervisor and API remain available: `POST /api/v1/start` (or
-   `majestic-server start`) starts it again.
-   From an AI agent: `majestic-server --dir /srv/minecraft mcp` is an MCP server on stdio with a tool per endpoint
+   `horizon-server start`) starts it again.
+   From an AI agent: `horizon-server --dir /srv/minecraft mcp` is an MCP server on stdio with a tool per endpoint
    (`players`, `ban`, `events`, `set_config`...); add it to the agent's MCP servers, run as the server's user.
-3. From a program: read `.majestic/api.json` (address and token), then `GET /api/v1/status` with
+3. From a program: read `.horizon/api.json` (address and token), then `GET /api/v1/status` with
    `Authorization: Bearer <token>`. A program that runs elsewhere or keeps its settings (a Discord bot) uses a
    fixed address and token: `[api] bind` and `[api] token` in `server.toml` ([hosting.md](../hosting.md#a-bot-or-a-tool-of-your-own)).
-4. Moderate: `majestic-server players`, `majestic-server ban NAME [REASON]`, or `POST /api/v1/players/ban`. An
+4. Moderate: `horizon-server players`, `horizon-server ban NAME [REASON]`, or `POST /api/v1/players/ban`. An
    action runs vanilla's console command on the running game, so it kicks, logs and saves `banned-players.json`
    exactly as an operator's `/ban` does; the CLI also edits the vanilla list directly while stopped. The reply
    says whether anything `changed` and has the console's lines.
@@ -47,13 +47,13 @@ address), op and deop, the whitelist, and metrics as Prometheus text.
 
 ## Reference
 
-[server-reference.md](server-reference.md), generated from `majestic-server`'s source: the help text, every
+[server-reference.md](server-reference.md), generated from `horizon-server`'s source: the help text, every
 `server.toml` key with its default and the `server.properties` key it writes, and every endpoint.
 
 ## Examples
 
 ```sh
-token=$(jq -r .token .majestic/api.json); address=$(jq -r .address .majestic/api.json)
+token=$(jq -r .token .horizon/api.json); address=$(jq -r .address .horizon/api.json)
 curl -s -H "Authorization: Bearer $token" "http://$address/api/v1/status"
 curl -s -H "Authorization: Bearer $token" -d '{"line": "list"}' "http://$address/api/v1/command"
 curl -s -H "Authorization: Bearer $token" "http://$address/api/v1/players"
@@ -86,7 +86,7 @@ not a new package rescan or a list inferred from resource namespaces.
 {
   "mods": [{"id": "example", "version": "1.0"}],
   "provenance": {
-    "engine": {"found": true, "target": "server", "base": "v1", "majestic": "abc", "hooks": 326},
+    "engine": {"found": true, "target": "server", "base": "v1", "horizon": "abc", "hooks": 326},
     "native": [{"id": "build_example", "version": "0.9", "sha256": "ff"}]
   }
 }
@@ -106,11 +106,9 @@ answer; those fields now live only under `provenance`.
 
 - **Mods on a dedicated server**: turn on and off, and their settings, once native mods can be built for the
   server ([content mods](../modding/src/how-to/content-mods.md), [native mods](../modding/src/how-to/native-mods/11-multiplayer.md)).
-- **Vanilla's management protocol**: the world upgrade's notifications are not yet sent (the other
-  advertised methods, including `serversettings/*`, are implemented). A kick's translatable message is
-  sent as its key.
 - **Compatibility tests**: golden replies for the remaining endpoint groups (the lifecycle replies are pinned),
   and a `server.toml` from each release line.
+- **Vanilla's management protocol**: a kick's translatable message is sent as its key.
 
 ## Changelog
 
@@ -130,7 +128,10 @@ answer; those fields now live only under `provenance`.
   `players`, `players/kick`, `server/{status,save,stop,system_message}`, and the four lists' getters.
 - Vanilla's management protocol's live settings (`serversettings/*`), including changes persisted to
   `server.properties` where vanilla persists them.
+- Vanilla's management protocol's world-upgrade notifications, while a dedicated server upgrades an older world
+  as it opens it: `world/upgrade_started`, `world/upgrade_progress` (`progress` from 0 to 1, at most once a
+  second), `world/upgrade_finished` and `world/upgrade_failed` (a `reason` that names no server path).
 - The management protocol's TLS (on by default, as in vanilla): a PKCS12 keystore, or a self-signed one generated
-  in `.majestic/` when none is set.
+  in `.horizon/` when none is set.
 - The management protocol's `allowlist/{add,remove,set,clear}` and `bans/{add,remove,set,clear}`.
 - The management protocol's `ip_bans/{add,remove,set,clear}` and `operators/{add,remove,set,clear}`.

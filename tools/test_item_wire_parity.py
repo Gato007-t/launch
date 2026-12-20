@@ -7,9 +7,9 @@ default component value of every vanilla item, the SNBT fixtures below
 (direct holders, tags and lists, optional fields, every consume effect,
 block predicates with component matchers, the mob variants) and patches
 built in Java (components without a persistent codec, removals). The Rust
-probe decodes each with majestic_protocol::item::Slot and must consume every
+probe decodes each with horizon_protocol::item::Slot and must consume every
 byte and find the same component ids in the same order; a stack whose
-components Majestic only reads past must also encode back to the same bytes.
+components Horizon only reads past must also encode back to the same bytes.
 Every id in DataComponents must be covered."""
 import argparse
 import json
@@ -24,6 +24,17 @@ except ImportError:
     import test_rust_parity as base
 
 COMPONENT_TYPES = 122
+
+# Probe ItemStack.CODEC before wire encoding, including inputs it must reject.
+PERSISTENT = [
+    '{id:"minecraft:stone"}',
+    *['{id:"minecraft:stone",count:' + count + '}'
+      for count in ('0', '1', '99', '100', '2.75f', '4294967297L', '"2"')],
+    '{id:"minecraft:diamond_sword",components:{"minecraft:damage":5}}',
+    '{id:"minecraft:diamond_sword",components:{"minecraft:damage":"bad"}}',
+    '{id:"minecraft:stick",components:{"minecraft:consumable":{on_consume_effects:[{type:"minecraft:apply_effects",effects:[{id:"minecraft:speed"}]}]}}}',
+    '{id:"minecraft:stick",components:{"minecraft:consumable":{on_consume_effects:[{type:"minecraft:apply_effects",effects:[{id:"minecraft:speed"},{}]}]}}}',
+]
 
 FIXTURES = [
     ('custom_data', '{custom_data:{a:1,b:"x",c:[1,2]}}'),
@@ -151,7 +162,7 @@ def main():
     if args.prepare:
         lab.prepare()
     lock, jars, libraries = base.verify_artifacts()
-    oracle = lab.ROOT / 'mods/majestic/src/test/java/dev/majesticlab/parity/VanillaItemWireOracle.java'
+    oracle = lab.ROOT / 'mods/horizon/src/test/java/dev/horizonlab/parity/VanillaItemWireOracle.java'
     classes = build / 'classes'
     classes.mkdir(exist_ok=True)
 
@@ -160,15 +171,25 @@ def main():
             base.run(list(map(str, command)), stdout=log, stderr=subprocess.STDOUT)
     dependency_path = os.pathsep.join(map(str, libraries))
     run(['javac', '--release', lock['minecraft']['java_major'], '-proc:none', '-sourcepath',
-         lab.ROOT / 'mods/majestic/src/test/java', '-cp', str(jars['server']) + os.pathsep + dependency_path,
+         lab.ROOT / 'mods/horizon/src/test/java', '-cp', str(jars['server']) + os.pathsep + dependency_path,
          '-d', classes, oracle], 'compile-java')
     fixtures = build / 'fixtures.tsv'
     fixtures.write_text(''.join(f'{label}\t{{id:"minecraft:{ITEMS.get(label, "stick")}",count:1,components:{snbt}}}\n'
                                 for label, snbt in FIXTURES), encoding='utf-8')
     vanilla_path, rust_path = build / 'vanilla.jsonl', build / 'rust.jsonl'
+    persistent = build / 'persistent.snbt'
+    persistent.write_text('\n'.join(PERSISTENT) + '\n', encoding='utf-8')
+    counts = build / 'persistent-vanilla.txt'
     run(['java', '-Xmx1G', '-cp', os.pathsep.join([str(classes), str(jars['server']), dependency_path]),
-         'dev.majesticlab.parity.VanillaItemWireOracle', fixtures, vanilla_path], 'oracle')
-    run(['cargo', 'build', '--profile', 'fast', '-p', 'majestic-protocol', '--example', 'item_wire_probe'], 'compile-rust')
+         'dev.horizonlab.parity.VanillaItemWireOracle', fixtures, vanilla_path, persistent, counts], 'oracle')
+    run(['cargo', 'run', '--quiet', '--profile', 'fast', '-p', 'horizon-items', '--example',
+         'persistent_item_probe', '--', persistent], 'persistent-rust')
+    expected = counts.read_text(encoding='utf-8').splitlines()
+    actual = (build / 'persistent-rust.log').read_text(encoding='utf-8').splitlines()
+    for snbt, java, rust in zip(PERSISTENT, expected, actual, strict=True):
+        if java != rust:
+            raise SystemExit(f'ItemStack.CODEC mismatch: {snbt}: vanilla {java}, Rust {rust}')
+    run(['cargo', 'build', '--profile', 'fast', '-p', 'horizon-protocol', '--example', 'item_wire_probe'], 'compile-rust')
     binary = lab.cargo_target() / 'fast/examples' / ('item_wire_probe.exe' if os.name == 'nt' else 'item_wire_probe')
     run([binary, vanilla_path, rust_path], 'rust')
     read = lambda path: [json.loads(line) for line in path.read_text(encoding='utf-8').splitlines() if line.strip()]

@@ -3,10 +3,12 @@
 
 Java (VanillaEntityDeathLootOracle) builds the real victim, killer and damage
 source on a stand-in ServerLevel and runs LivingEntity.die's drop step; Rust
-(entity_death_loot_fixture) runs majestic_client::mobs::drops on the same cases.
+(entity_death_loot_fixture) runs horizon_client::mobs::drops on the same cases.
 Every living entity type with a loot table is killed by a player with and
 without looting, by nothing, on fire, with a smelting weapon, as a baby, with
-luck and with worn equipment, plus each table's special conditions (sheep
+luck, with worn equipment and with worn equipment carrying a component patch
+(max_damage, damage or unbreakable set or removed ahead of a plain following
+slot, so the death damage roll's random consumption is compared too), plus each table's special conditions (sheep
 colours, cube sizes, frog kills, skeleton and charged creeper kills, fireballs,
 lightning, raid captains, vehicles and an enderman's carried block). Loot draws come from the world's random
 sequences; several victims are killed in turn per case.
@@ -26,9 +28,9 @@ except ImportError:
 
 # Living entity types with an entity loot table that the corpus skips: players
 # and stands are not mobs, the dragon dies over 200 ticks, and the giant is
-# not a Majestic mob type.
+# not a Horizon mob type.
 SKIPPED = {'player', 'mannequin', 'armor_stand', 'ender_dragon', 'giant'}
-# Types Majestic keeps body armour for in the head slot: their corpus wears
+# Types Horizon keeps body armour for in the head slot: their corpus wears
 # body items instead of helmets.
 BODY = {'horse', 'donkey', 'mule', 'skeleton_horse', 'zombie_horse', 'camel', 'camel_husk', 'llama', 'trader_llama',
         'happy_ghast', 'nautilus', 'zombie_nautilus', 'sulfur_cube', 'wolf'}
@@ -75,6 +77,24 @@ def corpus(types):
             **{head: 'minecraft:carved_pumpkin', f'chance_{head}': 2.0})
         add(f'{n}-gear-mob', type=t, killer='minecraft:skeleton', source='arrow', kills=4, feet='minecraft:iron_boots', chance_feet=1.0,
             weapon='minecraft:bow;looting:3')
+    # Mob.dropCustomDeathLoot's damage roll on the worn stack's components
+    # (ItemStack.isDamageableItem): a patched mainhand (chance 1.0, so it
+    # always drops and is never preserved) ahead of a plain iron boots feet
+    # stack in SLOTS order, so a roll wrongly taken or skipped in the
+    # mainhand also shifts the feet stack's damage via the entity random the
+    # two slots share. `+component[=int]` sets a component patch on the worn
+    # stack, `-component` removes it (see the oracle's and the fixture's
+    # parsers); both handle only max_damage, damage and unbreakable.
+    for name, mainhand in [
+        ('unbreakable', 'minecraft:iron_sword;+minecraft:unbreakable'),
+        ('removed-damage', 'minecraft:iron_sword;-minecraft:damage'),
+        ('removed-max-damage', 'minecraft:iron_sword;-minecraft:max_damage'),
+        ('patched-max-damage', 'minecraft:iron_sword;+minecraft:max_damage=10'),
+        ('added-damage-components', 'minecraft:stick;+minecraft:max_damage=10;+minecraft:damage=0'),
+        ('added-max-damage-only', 'minecraft:stick;+minecraft:max_damage=10'),
+    ]:
+        add(f'gear-patch-{name}', type='minecraft:zombie', killer='player', kills=4,
+            mainhand=mainhand, chance_mainhand=1.0, feet='minecraft:iron_boots', chance_feet=1.0)
     for color in DYES:
         add(f'sheep-{color}', type='minecraft:sheep', color=color, killer='player', kills=3)
         add(f'sheep-{color}-sheared', type='minecraft:sheep', color=color, sheared=1, killer='player', kills=2)
@@ -85,6 +105,8 @@ def corpus(types):
         for size in [1, 2, 4]:
             add(f'magma_cube-frog-{frog}-{size}', type='minecraft:magma_cube', size=size, killer='minecraft:frog', frog='minecraft:' + frog,
                 pkill=rng.choice([0, 1]), kills=3)
+    for source in ('generic', 'attack', 'distinct'):
+        add('direct-' + source, type='minecraft:pig', killer='minecraft:zombie', source=source)
     add('creeper-skeleton', type='minecraft:creeper', killer='minecraft:skeleton', source='arrow', pkill=1, kills=3)
     add('creeper-stray', type='minecraft:creeper', killer='minecraft:stray', source='arrow', kills=2)
     for victim in ['zombie', 'skeleton', 'creeper', 'wither_skeleton', 'piglin', 'zombie_villager', 'cow']:
@@ -130,10 +152,10 @@ def main():
     resources = lab.RESOURCES
     tables = resources / 'data/minecraft/loot_table/entities'
     types = sorted('minecraft:' + p.stem for p in tables.glob('*.json') if p.stem not in SKIPPED)
-    oracle = lab.ROOT / 'mods/majestic/src/test/java/dev/majesticlab/parity/VanillaEntityDeathLootOracle.java'
-    sources = [oracle, Path(__file__), lab.ROOT / 'crates/majestic-client/examples/probe/entity_death_loot_fixture.rs',
-               lab.ROOT / 'crates/majestic-client/src/mobs/drops.rs', lab.ROOT / 'crates/majestic-client/src/mobs/enderman.rs',
-               lab.ROOT / 'crates/majestic-world/src/loot.rs']
+    oracle = lab.ROOT / 'mods/horizon/src/test/java/dev/horizonlab/parity/VanillaEntityDeathLootOracle.java'
+    sources = [oracle, Path(__file__), lab.ROOT / 'crates/horizon-client/examples/probe/entity_death_loot_fixture.rs',
+               lab.ROOT / 'crates/horizon-client/src/mobs/drops.rs', lab.ROOT / 'crates/horizon-client/src/mobs/enderman.rs',
+               lab.ROOT / 'crates/horizon-world/src/loot.rs']
     tested = base.source_hashes(sources)
     inputs = build / 'inputs.txt'
     cases = corpus(types)
@@ -145,11 +167,11 @@ def main():
     def run(command, name):
         with (build / (name + '.log')).open('w', encoding='utf-8') as log:
             base.run(list(map(str, command)), stdout=log, stderr=subprocess.STDOUT)
-    run(['javac', '--release', lock['minecraft']['java_major'], '-proc:none', '-sourcepath', str(lab.ROOT / 'mods/majestic/src/test/java'),
+    run(['javac', '--release', lock['minecraft']['java_major'], '-proc:none', '-sourcepath', str(lab.ROOT / 'mods/horizon/src/test/java'),
          '-cp', str(jars['server']) + os.pathsep + deps, '-d', classes, oracle], 'compile-java')
     run(['java', '-Xmx2G', '-cp', os.pathsep.join([str(classes), str(jars['server']), deps]),
-         'dev.majesticlab.parity.VanillaEntityDeathLootOracle', inputs, build / 'server.txt'], 'server')
-    run(['cargo', 'build', '--profile', 'fast', '-p', 'majestic-client-lib', '--example', 'client_probe'], 'compile-rust')
+         'dev.horizonlab.parity.VanillaEntityDeathLootOracle', inputs, build / 'server.txt'], 'server')
+    run(['cargo', 'build', '--profile', 'fast', '-p', 'horizon-client-lib', '--example', 'client_probe'], 'compile-rust')
     metadata = json.loads(subprocess.check_output(['cargo', 'metadata', '--no-deps', '--format-version', '1'], cwd=lab.ROOT, text=True))
     binary = Path(metadata['target_directory']) / 'fast/examples/client_probe'
     run([binary, 'entity_death_loot_fixture', resources, inputs, build / 'rust.txt'], 'rust')

@@ -1,20 +1,21 @@
-//! The Windows setup window: `majestic-launcher-setup.exe` installs, `majestic-launcher.exe
+//! The Windows setup window: `horizon-launcher-setup.exe` installs, `horizon-launcher.exe
 //! uninstall` removes. The launcher's own sky and plates (docs/design-system.md, "Night"); the
-//! work is `majestic_launcher::installer`, on a thread, reported over a channel.
-use crate::glass_ui;
+//! work is `horizon_launcher::installer`, on a thread, reported over a channel.
 use crate::scene;
 use crate::shell::{c, text};
 use crate::sky::Sky;
 use crate::theme::{self, night, Theme};
 use crate::titlebar;
 use crate::Kind;
+use crate::{glass_ui, location_page};
 use gpui::{
     div, prelude::*, px, size, App, Bounds, ClickEvent, Context, Div, PathPromptOptions, Render,
     Task, Window, WindowBounds, WindowOptions,
 };
-use majestic_launcher::backend::Settings;
-use majestic_launcher::i18n::{self, tr};
-use majestic_launcher::installer::{self, Mode, Options, Step};
+use horizon_launcher::backend::{self, Settings};
+use horizon_launcher::data_location::Roots;
+use horizon_launcher::i18n::{self, tr};
+use horizon_launcher::installer::{self, Mode, Options, Step};
 use std::sync::mpsc::{channel, Receiver};
 use std::time::{Duration, Instant};
 
@@ -43,6 +44,7 @@ pub struct Setup {
     /// frame.
     settings_stamp: Option<(std::time::SystemTime, u64)>,
     options: Options,
+    data_roots: Option<Roots>,
     /// An install is already there: the button says Update.
     update: bool,
     stage: Stage,
@@ -57,7 +59,7 @@ pub fn open(mode: Mode, cx: &mut App) {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             window_min_size: Some(size(px(760.), px(520.))),
             titlebar: Some(titlebar::options()),
-            app_id: Some("majestic-launcher".into()),
+            app_id: Some("horizon-launcher".into()),
             ..Default::default()
         },
         |window, cx| cx.new(|cx| Setup::new(mode, window, cx)),
@@ -79,8 +81,17 @@ fn step_text(step: Step) -> String {
     }
 }
 
+fn setup_data_roots() -> Roots {
+    Roots {
+        launcher: backend::data_dir(),
+        game: backend::game_home(),
+        build: backend::build_dir(),
+    }
+}
+
 impl Setup {
     fn new(mode: Mode, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        crate::startup::after_first_frame(window, crate::startup::cleanup_updates);
         let settings = Settings::load();
         i18n::set(settings.language());
         titlebar::apply_appearance(window, settings.appearance);
@@ -93,6 +104,7 @@ impl Setup {
             sky_wake: None,
             settings_stamp: Self::settings_stamp(),
             options: Options::new(),
+            data_roots: (mode == Mode::Install).then(setup_data_roots),
             update: installer::installed().is_some(),
             stage: Stage::Welcome,
             rx: None,
@@ -101,8 +113,7 @@ impl Setup {
 
     /// The settings file's write time and size, to notice a change made in the launcher.
     fn settings_stamp() -> Option<(std::time::SystemTime, u64)> {
-        let meta =
-            std::fs::metadata(majestic_launcher::backend::data_dir().join("settings.json")).ok()?;
+        let meta = std::fs::metadata(backend::data_dir().join("settings.json")).ok()?;
         Some((meta.modified().ok()?, meta.len()))
     }
 
@@ -282,6 +293,24 @@ impl Setup {
                             .to_string(),
                     ))
                     .child(self.folder_row(cx))
+                    .children(self.data_roots.as_ref().map(|roots| {
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(4.))
+                            .child(text(night::CAPTION, c(n.muted)).child(tr("Data folder")))
+                            .children([
+                                (tr("Game downloads and launcher data"), &roots.launcher),
+                                (tr("Game saves and instances"), &roots.game),
+                                (tr("Native-mod builds and compiler"), &roots.build),
+                            ].into_iter().map(|(label, path)| {
+                                text(night::CAPTION, c(n.ink_soft))
+                                    .child(location_page::data_path(label, path))
+                            }))
+                            .children(location_page::move_hint().map(|hint| {
+                                text(night::CAPTION, c(n.muted)).child(hint)
+                            }))
+                    }))
                     .child(self.toggle(
                         "desktop",
                         self.options.desktop,
@@ -390,7 +419,7 @@ impl Setup {
                     );
             }
         }
-        glass_ui::dialog_plate(majestic_theme::glass::radius::MODAL)
+        glass_ui::dialog_plate(horizon_theme::glass::radius::MODAL)
             .w(px(560.))
             .p(px(32.))
             .flex()
@@ -427,16 +456,19 @@ impl Render for Setup {
         glass_ui::set_on(t.glass);
         glass_ui::set_light(!t.dark);
         glass_ui::set_look(t.look);
-        crate::glass::begin_build(window);
+        // Defer atlas frees until a frame actually painted content, not a cached-layer replay.
+        let painted = crate::glass::begin_build(window);
         crate::glass::set_look(t.look);
         crate::glass::set_light(!t.dark);
-        self.sky.free_replaced(window);
+        if painted {
+            self.sky.free_replaced(window);
+        }
         // The launcher's own backdrop: the redesign's scene in the dark look, tinted by the
         // player's accent as the launcher tints it, and the dawn sky in the light one (the
         // redesign has no light scene yet). The setup therefore looks like the client it
         // installs: a player with a blue accent gets the blue scene, not the night sunset.
-        let tint = (t.dark && t.look.accent != majestic_theme::glass::ACCENT)
-            .then(|| majestic_theme::glass::mix_oklab(t.look.accent, 0x767676, 0.58));
+        let tint = (t.dark && t.look.accent != horizon_theme::glass::ACCENT)
+            .then(|| horizon_theme::glass::mix_oklab(t.look.accent, 0x767676, 0.58));
         self.scene
             .update(cx, |scene, cx| scene.set_look(tint, t.look.blur, cx));
         let sky = if t.dark {
@@ -466,6 +498,8 @@ impl Render for Setup {
             .size_full()
             .bg(t.side)
             .child(sky)
+            // Acknowledge content paints (including non-glass themes) so atlas frees are gated.
+            .child(crate::glass::content_paint_ack())
             .children(titlebar::render(&t, window))
             .child(
                 div()
@@ -477,5 +511,69 @@ impl Render for Setup {
                     .child(card),
             )
             .children(titlebar::resize_handles(window))
+    }
+}
+
+#[cfg(test)]
+mod data_folder_tests {
+    use super::*;
+    use std::{env, fs, path::PathBuf, process::Command};
+
+    #[test]
+    fn setup_reads_distinct_configured_data_roots() {
+        const CHILD: &str = "HORIZON_SETUP_DATA_TEST_CHILD";
+        const LOCATION_FILE: &str = "HORIZON_LAUNCHER_LOCATION_FILE";
+        if env::var_os(CHILD).is_some() {
+            let roots = horizon_launcher::data_location::configured_roots()
+                .unwrap()
+                .unwrap();
+            assert_ne!(roots.launcher, roots.build);
+            assert_eq!(setup_data_roots(), roots);
+            return;
+        }
+
+        let tool_safe = |path: &std::path::Path| {
+            path.is_absolute()
+                && path
+                    .to_str()
+                    .is_some_and(|s| s.is_ascii() && !s.bytes().any(|b| b.is_ascii_whitespace()))
+        };
+        let temp = env::temp_dir().canonicalize().unwrap();
+        let base = if tool_safe(&temp) {
+            temp
+        } else {
+            // A Windows profile can put TEMP under a path the build tools cannot use.
+            env::var_os("ProgramData")
+                .map(PathBuf::from)
+                .filter(|path| tool_safe(path))
+                .unwrap_or_else(|| PathBuf::from(r"C:\ProgramData"))
+        };
+        let scratch = tempfile::tempdir_in(base).unwrap();
+        let roots = Roots {
+            launcher: scratch.path().join("launcher"),
+            game: scratch.path().join("game"),
+            build: scratch.path().join("build"),
+        };
+        for path in [&roots.launcher, &roots.game, &roots.build] {
+            fs::create_dir(path).unwrap();
+        }
+        let config = serde_json::json!({ "version": 1, "roots": roots });
+        let pointer = scratch.path().join("location.json");
+        fs::write(&pointer, serde_json::to_vec(&config).unwrap()).unwrap();
+
+        // The location is cached per process. CI also sets home overrides for other tests.
+        let result = Command::new(env::current_exe().unwrap())
+            .args([
+                "--include-ignored",
+                "--exact",
+                "setup_page::data_folder_tests::setup_reads_distinct_configured_data_roots",
+            ])
+            .env(CHILD, "1")
+            .env(LOCATION_FILE, pointer)
+            .env_remove("HORIZON_LAUNCHER_HOME")
+            .env_remove("HORIZON_HOME")
+            .status()
+            .unwrap();
+        assert!(result.success());
     }
 }

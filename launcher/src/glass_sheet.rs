@@ -6,8 +6,8 @@
 use super::*;
 use crate::glass_instance::section;
 use crate::glass_ui::{self as ui, white};
-use majestic_launcher::instances::{Channel, Icon, Instance, Kind as InstanceKind, Plays};
-use majestic_theme::glass::{ink, radius};
+use horizon_launcher::instances::{Channel, Icon, Instance, Kind as InstanceKind, Plays};
+use horizon_theme::glass::{ink, radius};
 use new_instance::NewKind;
 use servers_page::Field;
 
@@ -32,7 +32,7 @@ impl SheetTab {
     ];
 
     /// The sections `instance` has something to set in: the Launch section is for a Java instance
-    /// (Majestic's own edition runs without Java).
+    /// (Horizon's own edition runs without Java).
     fn shown(instance: &Instance) -> impl Iterator<Item = SheetTab> + '_ {
         SheetTab::ALL
             .into_iter()
@@ -70,9 +70,9 @@ impl SheetTab {
         }
     }
 
-    /// `MAJESTIC_LAUNCHER_SHEET` (screenshots): the section the sheet opens on.
+    /// `HORIZON_LAUNCHER_SHEET` (screenshots): the section the sheet opens on.
     pub(super) fn from_env() -> Option<SheetTab> {
-        let name = std::env::var("MAJESTIC_LAUNCHER_SHEET").ok()?;
+        let name = std::env::var("HORIZON_LAUNCHER_SHEET").ok()?;
         SheetTab::ALL
             .into_iter()
             .find(|t| t.about().0.eq_ignore_ascii_case(&name))
@@ -114,8 +114,8 @@ struct Draft {
     icon: Option<Icon>,
     /// A picture chosen, or the saved one removed.
     picture: bool,
-    /// Majestic's version and builds, for an instance that plays Majestic.
-    majestic: Option<(Option<String>, Channel)>,
+    /// Horizon's version and builds, for an instance that plays Horizon.
+    horizon: Option<(Option<String>, Channel)>,
     plays: Plays,
     /// A Java instance's arguments and window size.
     java: (String, (String, String)),
@@ -134,7 +134,7 @@ impl Draft {
             saved.launch.pre_launch.clone(),
             saved.launch.wrapper.clone(),
             saved.launch.post_exit.clone(),
-            majestic_launcher::launch::env_line(&saved.launch.env),
+            horizon_launcher::launch::env_line(&saved.launch.env),
         ];
         let general = self.name != saved.name
             || self.group != saved.group.clone().unwrap_or_default()
@@ -142,7 +142,7 @@ impl Draft {
             || self.picture;
         let installation = self.plays != Plays::of(saved)
             || self
-                .majestic
+                .horizon
                 .as_ref()
                 .is_some_and(|(pin, channel)| *pin != saved.version || *channel != saved.channel);
         let launch = saved.java.as_ref().is_some_and(|j| {
@@ -205,7 +205,7 @@ impl Launcher {
                 Some(None) => saved.home.join(instances::PICTURE).is_file(),
                 None => false,
             },
-            majestic: (d.java.kind == NewKind::Majestic).then(|| (d.pin.clone(), d.channel)),
+            horizon: (d.java.kind == NewKind::Horizon).then(|| (d.pin.clone(), d.channel)),
             plays: self.draft_plays(saved).unwrap_or_else(|| Plays::of(saved)),
             java: (
                 self.servers.value(Field::JavaArgs).trim().to_string(),
@@ -234,17 +234,8 @@ impl Launcher {
                 ),
                 None => java.minecraft.clone(),
             },
-            // An instance that keeps no version of its own plays the latest, unless Use held
-            // the launcher's version on an older one: then it says which.
-            None if instance.version.is_none() && self.version_of(instance).is_some() => match self
-                .held_version()
-                .filter(|_| instance.channel == Channel::Nightly)
-            {
-                Some(tag) => self.version_name(tag),
-                None => tr("Latest version").to_string(),
-            },
-            None => self.version_of(instance).map_or_else(
-                || tr("No version installed").to_string(),
+            None => instance.version.as_deref().map_or_else(
+                || tr("Latest version").to_string(),
                 |tag| self.version_label(tag),
             ),
         }
@@ -271,7 +262,7 @@ impl Launcher {
             cx.notify();
         });
         let what = match kind {
-            NewKind::Majestic => tr("Majestic"),
+            NewKind::Horizon => tr("Majestic"),
             NewKind::Vanilla => tr("Vanilla"),
             NewKind::Modded => tr("Modded"),
         };
@@ -295,7 +286,7 @@ impl Launcher {
                     .min_w_0()
                     .child(
                         div()
-                            .font_family(majestic_theme::glass::DISPLAY_FONT)
+                            .font_family(horizon_theme::glass::DISPLAY_FONT)
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_size(px(20.))
                             .line_height(px(26.))
@@ -403,7 +394,7 @@ impl Launcher {
                     .gap(px(3.))
                     .child(
                         div()
-                            .font_family(majestic_theme::glass::DISPLAY_FONT)
+                            .font_family(horizon_theme::glass::DISPLAY_FONT)
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_size(px(19.))
                             .line_height(px(23.))
@@ -441,8 +432,8 @@ impl Launcher {
             }
             SheetTab::Installation => {
                 pane = pane.children(self.switch_notice(&editing));
-                if kind == NewKind::Majestic {
-                    pane = pane.child(self.majestic_versions(cx));
+                if kind == NewKind::Horizon {
+                    pane = pane.child(self.horizon_versions(cx));
                 } else {
                     self.load_versions(cx);
                     pane = pane.child(self.minecraft_versions(cx));
@@ -568,7 +559,8 @@ impl Launcher {
                     .gap(px(12.))
                     .p(px(12.))
                     .child(cats)
-                    .child(pane),
+                    // Its own bar: a long tab (Installation's two pickers open) shows that it scrolls.
+                    .child(self.sheet_scroll.wrap(pane, &self.theme).flex_1().min_w_0()),
             )
             .child(foot.border_t_1().border_color(white(0.1)))
             .with_animation(
@@ -658,7 +650,7 @@ impl Launcher {
                             .gap(px(6.))
                             .child(
                                 div()
-                                    .font_family(majestic_theme::glass::DISPLAY_FONT)
+                                    .font_family(horizon_theme::glass::DISPLAY_FONT)
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_size(px(18.))
                                     .text_color(white(ink::FULL))
@@ -833,7 +825,7 @@ impl Launcher {
             self.sheet_size = Some((editing.id.clone(), None));
             let (id, home) = (editing.id.clone(), editing.home.clone());
             let size = cx.background_spawn(async move {
-                majestic_launcher::storage::allocated_bytes(&home).unwrap_or(0)
+                horizon_launcher::storage::allocated_bytes(&home).unwrap_or(0)
             });
             cx.spawn(async move |this, cx| {
                 let bytes = size.await;
@@ -875,11 +867,11 @@ impl Launcher {
         )
     }
 
-    /// General's danger zone: delete the instance (to the Trash), asked once more. Majestic's own
+    /// General's danger zone: delete the instance (to the Trash), asked once more. Horizon's own
     /// instance, the game's home, has none.
     fn sheet_danger(&mut self, editing: &Instance, cx: &mut Context<Self>) -> Option<Div> {
         let delete = self.delete_button(editing, cx)?;
-        let danger = ui::color(majestic_theme::glass::DANGER_HOVER);
+        let danger = ui::color(horizon_theme::glass::DANGER_HOVER);
         Some(
             div()
                 .flex()
@@ -1008,8 +1000,8 @@ mod tests {
             group: String::new(),
             icon: None,
             picture: false,
-            majestic: Some((None, Channel::Stable)),
-            plays: Plays::Majestic,
+            horizon: Some((None, Channel::Stable)),
+            plays: Plays::Horizon,
             java: (String::new(), (String::new(), String::new())),
             hooks: None,
             switches: None,
@@ -1062,13 +1054,10 @@ mod tests {
             (|d| d.icon = Some(Icon::Colour("#6b4bff".into())), general),
             (|d| d.picture = true, general),
             (
-                |d| d.majestic = Some((Some("nightly-2026-11-13-aaaaaaa".into()), Channel::Stable)),
+                |d| d.horizon = Some((Some("nightly-2026-11-13-aaaaaaa".into()), Channel::Stable)),
                 installation,
             ),
-            (
-                |d| d.majestic = Some((None, Channel::Nightly)),
-                installation,
-            ),
+            (|d| d.horizon = Some((None, Channel::Nightly)), installation),
             // The Hooks section was opened and a command typed.
             (
                 |d| {

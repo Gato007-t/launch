@@ -50,7 +50,7 @@ fn panel_receives_only_named_nonrepeat_presses() {
 
     @unittest.skipUnless(shutil.which("rustc"), "requires Rust")
     def test_original_event_after_handling_and_source_gates(self):
-        source = "".join((ROOT / "crates/majestic-client/src" / path).read_text(encoding="utf-8")
+        source = "".join((ROOT / "crates/horizon-client/src" / path).read_text(encoding="utf-8")
                          for path in ("game/runtime/window_handler.rs", "game.rs"))
         actual = method(source, "window_event")
         fixture = r"""
@@ -62,7 +62,7 @@ mod input_trace {
     #[derive(Clone, Copy)]
     pub enum InputOrigin { User, Agent, Game }
 }
-mod majestic_client {
+mod horizon_client {
     pub mod keybinds {
         pub fn key_name(code: i32) -> Option<&'static str> { (code == 1).then_some("key.keyboard.a") }
         pub fn layout_key_name(_: super::super::PhysicalKey, layout: &&'static str) -> Option<&'static str> {
@@ -103,6 +103,8 @@ struct Game { window: Option<Window>, modifiers: u32, early: bool, input: bool, 
               calls: Vec<&'static str>, observed: Vec<(&'static str, Option<&'static str>, u32, KeyAction, u32)> }
 impl Game {
     fn scripted_run(&self) -> bool { false }
+    fn loading_overlay_preview_blocks_key(&self, _: &KeyEvent) -> bool { false }
+    fn loading_overlay_preview_active(&self) -> bool { false }
     fn with_user_input<R>(&mut self, input: bool, f: impl FnOnce(&mut Self) -> R) -> R {
         let was = std::mem::replace(&mut self.input, input);
         let result = f(self);

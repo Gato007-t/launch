@@ -10,12 +10,12 @@ use std::{
 };
 
 fn fixture() -> PathBuf {
-    let root = std::env::temp_dir().join(format!("majestic-startup-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("horizon-startup-{}", std::process::id()));
     for folder in ["game/telemetry", "launcher", "data", "config", "probes"] {
         fs::create_dir_all(root.join(folder)).unwrap();
     }
     fs::write(root.join("launcher/settings.json"), r#"{"skip_opening":true,"install_new_versions":false,"desktop_entry":false,"ping_notice_seen":true}"#).unwrap();
-    let consent = serde_json::json!({"version":majestic_telemetry::CONSENT_VERSION,"choices":{}});
+    let consent = serde_json::json!({"version":horizon_telemetry::CONSENT_VERSION,"choices":{}});
     fs::write(
         root.join("game/telemetry/consent.json"),
         consent.to_string(),
@@ -28,18 +28,18 @@ fn fixture() -> PathBuf {
 fn launch(root: &Path) -> Child {
     let inherited_path = std::env::var_os("PATH").unwrap();
     let paths = std::iter::once(root.join("probes")).chain(std::env::split_paths(&inherited_path));
-    majestic_launcher::process::command(env!("CARGO_BIN_EXE_majestic-launcher"))
+    horizon_launcher::process::command(env!("CARGO_BIN_EXE_horizon-launcher"))
         .current_dir(root)
         .env("PATH", std::env::join_paths(paths).unwrap())
-        .env("MAJESTIC_HOME", root.join("game"))
-        .env("MAJESTIC_LAUNCHER_HOME", root.join("launcher"))
+        .env("HORIZON_HOME", root.join("game"))
+        .env("HORIZON_LAUNCHER_HOME", root.join("launcher"))
         .env("XDG_DATA_HOME", root.join("data"))
         .env("XDG_CONFIG_HOME", root.join("config"))
-        .env("MAJESTIC_LAUNCHER_NO_SELF_UPDATE", "1")
-        .env("MAJESTIC_NO_AUDIO", "1")
-        .env("MAJESTIC_TELEMETRY_URL", "off")
-        .env("MAJESTIC_STARTUP_PROBE_LOG", root.join("probes.log"))
-        .env("MAJESTIC_LAUNCHER_BENCH", root.join("timing.json"))
+        .env("HORIZON_LAUNCHER_NO_SELF_UPDATE", "1")
+        .env("HORIZON_NO_AUDIO", "1")
+        .env("HORIZON_TELEMETRY_URL", "off")
+        .env("HORIZON_STARTUP_PROBE_LOG", root.join("probes.log"))
+        .env("HORIZON_LAUNCHER_BENCH", root.join("timing.json"))
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
@@ -130,7 +130,7 @@ fn one_mib_entry_stack(source: &Path, directory: &Path) -> PathBuf {
 fn cli_settings_work_with_one_mib_process_stack() {
     let home = tempfile::tempdir().unwrap();
     let root = home.path();
-    let executable = one_mib_entry_stack(Path::new(env!("CARGO_BIN_EXE_majestic-launcher")), root);
+    let executable = one_mib_entry_stack(Path::new(env!("CARGO_BIN_EXE_horizon-launcher")), root);
     fs::create_dir(root.join("launcher")).unwrap();
     fs::write(
         root.join("launcher/settings.json"),
@@ -138,35 +138,35 @@ fn cli_settings_work_with_one_mib_process_stack() {
     )
     .unwrap();
     let run = |args: &[&str]| {
-        majestic_launcher::process::command(&executable)
+        horizon_launcher::process::command(&executable)
             .args(args)
             .current_dir(root)
-            .env("MAJESTIC_HOME", root.join("game"))
-            .env("MAJESTIC_LAUNCHER_HOME", root.join("launcher"))
+            .env("HORIZON_HOME", root.join("game"))
+            .env("HORIZON_LAUNCHER_HOME", root.join("launcher"))
             .env("XDG_DATA_HOME", root.join("data"))
             .env("XDG_CONFIG_HOME", root.join("config"))
-            .env("MAJESTIC_LAUNCHER_TRASH", root.join("trash"))
-            .env("MAJESTIC_LAUNCHER_CLIPBOARD", root.join("clipboard"))
-            .env("MAJESTIC_LAUNCHER_DESKTOP", root.join("desktop"))
-            .env("MAJESTIC_LAUNCHER_NO_SELF_UPDATE", "1")
-            .env("MAJESTIC_NO_AUDIO", "1")
-            .env("MAJESTIC_NO_KEYCHAIN", "1")
-            .env("MAJESTIC_TELEMETRY_URL", "off")
+            .env("HORIZON_LAUNCHER_TRASH", root.join("trash"))
+            .env("HORIZON_LAUNCHER_CLIPBOARD", root.join("clipboard"))
+            .env("HORIZON_LAUNCHER_DESKTOP", root.join("desktop"))
+            .env("HORIZON_LAUNCHER_NO_SELF_UPDATE", "1")
+            .env("HORIZON_NO_AUDIO", "1")
+            .env("HORIZON_NO_KEYCHAIN", "1")
+            .env("HORIZON_TELEMETRY_URL", "off")
             .output()
             .unwrap()
     };
-    let output = run(&["--json", "settings", "opening-animation", "off"]);
+    let output = run(&["--json", "settings", "prune-old-versions", "off"]);
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     let settings: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(settings["opening_animation"], false);
+    assert_eq!(settings["prune_old_versions"], false);
     let saved: serde_json::Value =
         serde_json::from_slice(&fs::read(root.join("launcher/settings.json")).unwrap()).unwrap();
-    assert_eq!(saved["skip_opening"], true);
+    assert_eq!(saved["prune_old_versions"], false);
     // Command failures still leave the process with their original exit code.
-    let refused = run(&["--json", "settings", "opening-animation", "invalid"]);
+    let refused = run(&["--json", "settings", "prune-old-versions", "invalid"]);
     assert_eq!(refused.status.code(), Some(1), "{refused:?}");
     assert!(refused.stdout.is_empty(), "{refused:?}");
     let saved: serde_json::Value =
         serde_json::from_slice(&fs::read(root.join("launcher/settings.json")).unwrap()).unwrap();
-    assert_eq!(saved["skip_opening"], true);
+    assert_eq!(saved["prune_old_versions"], false);
 }

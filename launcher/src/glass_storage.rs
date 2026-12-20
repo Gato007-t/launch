@@ -1,7 +1,7 @@
 //! Cached storage inventory; filesystem work never runs on the render thread.
 use super::*;
 use crate::glass_ui as ui;
-use majestic_launcher::browser;
+use horizon_launcher::browser;
 use storage::Category;
 
 /// What a Clear click asks to confirm, and what answering does: `Some(clear)` starts that
@@ -271,7 +271,7 @@ impl Launcher {
             card = card.child(self.storage_confirmation(asked, cx));
         }
         let summary = card;
-        let mut card = crate::glass::plate(majestic_theme::glass::radius::PANEL)
+        let mut card = crate::glass::plate(horizon_theme::glass::radius::PANEL)
             .flex()
             .flex_col()
             .p(px(8.));
@@ -325,7 +325,7 @@ impl Launcher {
             ));
         }
         let breakdown = card;
-        let mut card = crate::glass::plate(majestic_theme::glass::radius::PANEL).p(px(8.));
+        let mut card = crate::glass::plate(horizon_theme::glass::radius::PANEL).p(px(8.));
         if self.settings.native_mods_allowed_at.is_some() {
             // Turn off asks first: it switches mods off in every instance, and each comes back
             // only from its own instance. Counting and switching off read every instance's

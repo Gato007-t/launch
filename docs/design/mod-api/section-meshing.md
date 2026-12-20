@@ -1,8 +1,8 @@
 # Design: section meshing
 
-Proposal for [arismoko/majestic#1508](https://github.com/arismoko/majestic/issues/1508), requiring
+Proposal for [arismoko/horizon#1508](https://github.com/arismoko/horizon/issues/1508), requiring
 maintainer approval before code. Implementation follows R2 GPU instancing
-([arismoko/majestic#808](https://github.com/arismoko/majestic/issues/808)); this page does not claim
+([arismoko/horizon#808](https://github.com/arismoko/horizon/issues/808)); this page does not claim
 that prerequisite is complete. No Rust API is implemented here.
 
 ## Scope and reference
@@ -19,8 +19,8 @@ Vanilla 26.3 `SectionCompiler.compile` traverses the section, collects block
 entities separately, emits fluid and model geometry into material layers, and
 sorts translucent quads. Verified with `python3 tools/rea_vanilla.py method
 net.minecraft.client.renderer.chunk.SectionCompiler compile` from
-`/workspace/majestic`; its callers are queried with the corresponding `callers`
-command. The proposed frozen plan is Majestic policy, not a vanilla hook.
+`/workspace/horizon`; its callers are queried with the corresponding `callers`
+command. The proposed frozen plan is Horizon policy, not a vanilla hook.
 The issue identifies only a partial NeoForge counterpart: model data and model
 quad hooks, not whole-section replacement. Public
 [model documentation](https://docs.neoforged.net/docs/resources/client/models/modelsystem/)
@@ -80,7 +80,7 @@ of subscribed states/positions. Geometry callbacks emit bounded section batches
 before the ordinary block loop; that loop reads concrete data only, with no
 per-block trait objects, wasm calls or dynamic listener lookup.
 
-[arismoko/majestic#2305](https://github.com/arismoko/majestic/pull/2305)'s biome colour resolvers
+[arismoko/horizon#2305](https://github.com/arismoko/horizon/pull/2305)'s biome colour resolvers
 already require worker colour execution. Preserve that declared worker-safe
 capability: capture resolver state and lifetime with the job, use the existing
 tint evaluation/cache path, and forbid live mutable world access. Its colour
@@ -108,7 +108,7 @@ faces; translucent neighbours do not acquire opaque occlusion automatically.
 Shader packs consume the same material attributes as vanilla terrain; a mod
 cannot choose a raw pipeline, blend mode or frame format here.
 
-Follow [arismoko/majestic#1498](https://github.com/arismoko/majestic/issues/1498) and
+Follow [arismoko/horizon#1498](https://github.com/arismoko/horizon/issues/1498) and
 [the colour design](../hdr-linear-light.md): shader API 0.2 colour
 is linear light with BT.709 primaries, paper white 1.0, and values above 1.0
 retained. Existing packed ARGB tint/light inputs remain vanilla-space inputs;
@@ -127,17 +127,17 @@ checks or callbacks already exist.
 
 | Route | Current file:line owner | Required design behavior |
 | --- | --- | --- |
-| Initial dispatch and worker mesh | `majestic-client-render/src/streaming.rs:2237`, `:1142`; `majestic-client-render/src/mesher.rs:1741`, `:1751` | Capture plan before dispatch; mesh immutable snapshot |
-| Block/state write, neighbours, borders | `majestic-client-render/src/world.rs:385` | Dirty all sections intersecting radius-one dependency, including vertical and diagonal borders |
-| Chunk arrival, biome and light updates | `majestic-client-render/src/streaming.rs:3455`, `:3466`, `:3476`; `:1302`, `:1341` | Invalidate dependent halo plans even if centre states did not change |
-| Unload | `majestic-client-render/src/streaming.rs:516`, `:1394`, `:1961` | Invalidate lifetime generation, cancel jobs, remove uploads; dirty surviving neighbours |
-| Resource/model replacement | `majestic-client-render/src/streaming.rs:1277`, `:1283`; `majestic-client/src/game.rs:14161` | Atomically replace WorkerContext and prepared geometry epoch; rebuild loaded sections |
-| Biome-tint refresh | `majestic-client/src/game/modding/native_biome_colors.rs:16` | Capture new colours/resolvers and remesh through resource reload |
-| Shader/renderer rebuild and pending uploads | `majestic-client/src/game.rs:14161`, `:14178` | Clear pending old output; rebuild affected plans through shared invalidation |
-| Cancelled/stale completion | `majestic-client-render/src/streaming.rs:1887` | Refuse results with mismatching token or absent column; recycle buffers |
-| Prepared geometry generation | `majestic-client-render/src/gfx/prepared_model.rs:268`, `:273` | Keep old resources leased while jobs run; refuse old-generation publication |
-| Block entities and layer emission | `majestic-client-render/src/mesher.rs:1751`; vanilla `SectionCompiler.compile` | Integrate proposed R2 skip decision here; retain separate self-draw lifecycle and translucent sorting |
-| Native/wasm tint and teardown | `majestic-client-render/src/mesher/mod_tint.rs:20`, `:110` | Extend captured data/lifetime boundary; proposed geometry adapters belong in game, not render crate |
+| Initial dispatch and worker mesh | `horizon-client-render/src/streaming.rs:2237`, `:1142`; `horizon-client-render/src/mesher.rs:1741`, `:1751` | Capture plan before dispatch; mesh immutable snapshot |
+| Block/state write, neighbours, borders | `horizon-client-render/src/world.rs:385` | Dirty all sections intersecting radius-one dependency, including vertical and diagonal borders |
+| Chunk arrival, biome and light updates | `horizon-client-render/src/streaming.rs:3455`, `:3466`, `:3476`; `:1302`, `:1341` | Invalidate dependent halo plans even if centre states did not change |
+| Unload | `horizon-client-render/src/streaming.rs:516`, `:1394`, `:1961` | Invalidate lifetime generation, cancel jobs, remove uploads; dirty surviving neighbours |
+| Resource/model replacement | `horizon-client-render/src/streaming.rs:1277`, `:1283`; `horizon-client/src/game.rs:14161` | Atomically replace WorkerContext and prepared geometry epoch; rebuild loaded sections |
+| Biome-tint refresh | `horizon-client/src/game/modding/native_biome_colors.rs:16` | Capture new colours/resolvers and remesh through resource reload |
+| Shader/renderer rebuild and pending uploads | `horizon-client/src/game.rs:14161`, `:14178` | Clear pending old output; rebuild affected plans through shared invalidation |
+| Cancelled/stale completion | `horizon-client-render/src/streaming.rs:1887` | Refuse results with mismatching token or absent column; recycle buffers |
+| Prepared geometry generation | `horizon-client-render/src/gfx/prepared_model.rs:268`, `:273` | Keep old resources leased while jobs run; refuse old-generation publication |
+| Block entities and layer emission | `horizon-client-render/src/mesher.rs:1751`; vanilla `SectionCompiler.compile` | Integrate proposed R2 skip decision here; retain separate self-draw lifecycle and translucent sorting |
+| Native/wasm tint and teardown | `horizon-client-render/src/mesher/mod_tint.rs:20`, `:110` | Extend captured data/lifetime boundary; proposed geometry adapters belong in game, not render crate |
 
 Every job/result carries section lifetime, section revision, halo revisions,
 resource epoch, tint generation and mod generation. Publication checks all of
@@ -201,7 +201,7 @@ These are future implementation tests, not results of this documentation change.
 
 - Final R2b geometry identity and R2 self-draw extraction type are still moving.
   Recommend binding the proposed keys/skip bit to those approved types after
-  arismoko/majestic#808, retaining the generation and lifetime rules above.
+  arismoko/horizon#808, retaining the generation and lifetime rules above.
 - Limits need representative mod scenes before implementation approval.
   Recommend the explicit bounds above as initial ceilings, then measure dense
   connected geometry and wasm batches before increasing them; do not ship an

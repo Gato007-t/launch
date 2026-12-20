@@ -1,9 +1,9 @@
 """The mod API surface report: what a pull request changes in what mods can name, and in what wasm mods are checked by.
 
-Exports the surface of the merge base and of the checked-out tree with the head's `majestic-stage`, each with its calls
+Exports the surface of the merge base and of the checked-out tree with the head's `horizon-stage`, each with its calls
 and core (`--calls`: what the game compares when a wasm mod loads), diffs them, and writes the classified report to the
 job summary. It also compares what both builds compiled (`--layouts`): the core layout and every call's hash, as the
-game compares them, which `crates/majestic-mod-api/examples/wire_layouts.rs` prints. The head's are built here; the
+game compares them, which `crates/horizon-mod-api/examples/wire_layouts.rs` prints. The head's are built here; the
 base's are read from the build folder's store (`--store-layouts`, which only main's pushes fill, one file per commit;
 a symlink, another schema, no calls or a call count other than the one written beside them is a miss) or built by checking the base
 out in place, with its own copy of the example, then the head again. A base without the example is compared by source
@@ -30,11 +30,12 @@ import tempfile
 import time
 import tomllib
 import urllib.request
+from collections.abc import Sequence
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-NOTES = "crates/majestic-mod-vocab/changes"
-LAYOUTS_EXAMPLE = "crates/majestic-mod-api/examples/wire_layouts.rs"
+NOTES = "crates/horizon-mod-vocab/changes"
+LAYOUTS_EXAMPLE = "crates/horizon-mod-api/examples/wire_layouts.rs"
 LAYOUTS_SCHEMA = 1
 # Stored compiled layouts kept in the build folder, newest first; one is about 200 KB.
 LAYOUTS_KEPT = 300
@@ -83,6 +84,54 @@ def git(*args: str) -> str:
     return subprocess.run(["git", *args], cwd=ROOT, check=True, capture_output=True, text=True).stdout
 
 
+def previous_sdk(base: str, run_git=git) -> str | None:
+    """The nearest published SDK tag on `base`, or None when this checkout has no such tag."""
+    def tags() -> list[str]:
+        return run_git("for-each-ref", "--merged", base, "--format=%(refname:strip=2)", "refs/tags/sdk-*").splitlines()
+
+    sdk_tags = tags()
+    if not sdk_tags:
+        try:
+            run_git("fetch", "-q", "--tags", "origin")
+            sdk_tags = tags()
+        except subprocess.CalledProcessError:
+            pass
+    candidates = []
+    for tag in sdk_tags:
+        try:
+            sha = run_git("rev-parse", f"{tag}^{{}}").strip()
+            distance = int(run_git("rev-list", "--count", f"{sha}..{base}").strip())
+        except (ValueError, subprocess.CalledProcessError):
+            continue
+        candidates.append((distance, sha))
+    return min(candidates)[1] if candidates else None
+
+
+def _tool_argv(tool: str | os.PathLike[str] | Sequence[str]) -> list[str]:
+    """Normalize a tool executable path or pre-split command vector to argv."""
+    if isinstance(tool, (str, os.PathLike)):
+        return [os.fspath(tool)]
+    return [str(part) for part in tool]
+
+
+def historical_surface(tool: str | os.PathLike[str] | Sequence[str], sha: str, work: Path) -> tuple[Path, Path]:
+    """Export the surface and calls boundary of a published SDK for PR note validation."""
+    git("fetch", "-q", "--no-tags", "--depth", "1", "origin", sha)
+    archive = work / "historical-source.tar"
+    source = work / "historical-source"
+    source.mkdir()
+    with archive.open("wb") as output:
+        subprocess.run(["git", "archive", sha, "Cargo.toml", "Cargo.lock", "crates", "docs", "tools/layering"],
+                       cwd=ROOT, stdout=output, check=True)
+    subprocess.run(["tar", "-xf", str(archive)], cwd=source, stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL, check=True)
+    surface = work / "historical-surface.json"
+    calls = work / "historical-calls.json"
+    subprocess.run([*_tool_argv(tool), "surface", str(source), str(surface), "--calls", str(calls)], cwd=ROOT,
+                   capture_output=True, text=True, check=True)
+    return surface, calls
+
+
 def unpack(sha: str, into: Path) -> None:
     git("fetch", "-q", "--no-tags", "--depth", "1", "origin", sha)
     archive = subprocess.Popen(["git", "archive", sha, "crates", "tools/layering"], cwd=ROOT, stdout=subprocess.PIPE)
@@ -97,7 +146,7 @@ def target_dir() -> Path:
 
 def build_layouts() -> str:
     """The checked-out tree's compiled layouts (the `wire_layouts` example's output)."""
-    subprocess.run(["cargo", "build", "--locked", "--quiet", "-p", "majestic-mod-api", "--example", "wire_layouts"],
+    subprocess.run(["cargo", "build", "--locked", "--quiet", "-p", "horizon-mod-api", "--example", "wire_layouts"],
                    cwd=ROOT, check=True)
     binary = target_dir() / "debug" / "examples" / ("wire_layouts.exe" if os.name == "nt" else "wire_layouts")
     return subprocess.run([str(binary)], cwd=ROOT, check=True, capture_output=True, text=True).stdout
@@ -192,8 +241,8 @@ def store_layouts(store: Path, build=build_layouts, run_git=git) -> Path:
 
 
 # The gate's own code: a pull request that changes it is checked by the code it changes.
-GATE_PATHS = ("tools/ci/surface_report.py", "tools/ci/surface.toml", "crates/majestic-mod-surface/",
-              "crates/majestic-mod-api-gen/src/bin/majestic-stage.rs", LAYOUTS_EXAMPLE)
+GATE_PATHS = ("tools/ci/surface_report.py", "tools/ci/surface.toml", "crates/horizon-mod-surface/",
+              "crates/horizon-stage/", LAYOUTS_EXAMPLE)
 WORKFLOW = ".github/workflows/ci.yml"
 
 
@@ -222,10 +271,12 @@ def last_line(text: str) -> str:
     return lines[-1] if lines else "no message"
 
 
-def report(tool: str, base: Path, head: Path, work: Path, gate_on: bool, layouts=None) -> tuple[int, str]:
+def report(tool: str | os.PathLike[str] | Sequence[str], base: Path, head: Path, work: Path, gate_on: bool,
+           layouts=None, historical: tuple[Path, Path] | None = None) -> tuple[int, str]:
     """Exports both trees at once, diffs them; (exit code, report text). `layouts()` writes both builds' compiled
     layouts to work (`compiled_layouts`)."""
-    exports = {name: subprocess.Popen([tool, "surface", str(tree), str(work / f"{name}.json"),
+    tool_argv = _tool_argv(tool)
+    exports = {name: subprocess.Popen([*tool_argv, "surface", str(tree), str(work / f"{name}.json"),
                                        "--calls", str(work / f"{name}-calls.json")],
                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
                for name, tree in (("base", base), ("head", head))}
@@ -235,7 +286,7 @@ def report(tool: str, base: Path, head: Path, work: Path, gate_on: bool, layouts
     if exports["head"].returncode != 0:
         return 1, f"The surface export of this tree failed: {last_line(results['head'][1])}.\n"
     if exports["base"].returncode != 0:
-        return unchecked(gate_on, f"the head's majestic-stage cannot read the base tree ({last_line(results['base'][1])})")
+        return unchecked(gate_on, f"the head's horizon-stage cannot read the base tree ({last_line(results['base'][1])})")
     compiled, said = False, ""
     if layouts is not None:
         try:
@@ -244,9 +295,10 @@ def report(tool: str, base: Path, head: Path, work: Path, gate_on: bool, layouts
             if gate_on:
                 return unchecked(gate_on, f"the compiled layouts could not be built ({error})")
             said = f"No compiled layouts ({error}).\n"
-    command = [tool, "surface-diff", str(work / "base.json"), str(work / "head.json"),
+    command = [*tool_argv, "surface-diff", str(work / "base.json"), str(work / "head.json"),
                "--calls", str(work / "base-calls.json"), str(work / "head-calls.json"),
                *(["--layouts", str(work / "base-layouts.json"), str(work / "head-layouts.json")] if compiled else []),
+               *(["--historical", str(historical[0]), "--historical-calls", str(historical[1])] if historical else []),
                "--notes", str(head / NOTES), "--base-notes", str(base / NOTES), "--json", str(work / "diff.json")]
     if gate_on:
         command.append("--gate")
@@ -254,7 +306,7 @@ def report(tool: str, base: Path, head: Path, work: Path, gate_on: bool, layouts
     # A base surface of another schema is an unreadable base, like a tree the exporter cannot read.
     base_schema = f"{work / 'base.json'}: surface schema "
     if diff.returncode == 2 and base_schema in diff.stderr:
-        return unchecked(gate_on, f"the head's majestic-stage cannot read the base surface ({last_line(diff.stderr)})")
+        return unchecked(gate_on, f"the head's horizon-stage cannot read the base surface ({last_line(diff.stderr)})")
     text = said + diff.stdout + diff.stderr
     return (0 if diff.returncode == 0 else 1), text
 
@@ -289,7 +341,7 @@ def main() -> int:
         print(f"Stored {store_layouts(Path(sys.argv[2]))}")
         return 0
     started = time.monotonic()
-    tool = os.environ["MAJESTIC_STAGE_TOOL"]
+    tool = os.environ["HORIZON_STAGE_TOOL"]
     gate_on = gate(ROOT / "tools/ci/surface.toml")
     with tempfile.TemporaryDirectory(dir=os.environ.get("RUNNER_TEMP")) as directory:
         work = Path(directory)
@@ -302,6 +354,13 @@ def main() -> int:
             sha, why = None, f"the base could not be fetched: {error}"
         if sha:
             fetched = time.monotonic() - started
+            historical = None
+            try:
+                if git("diff", "--name-only", sha, "HEAD", "--", NOTES).strip():
+                    if previous := previous_sdk(sha):
+                        historical = historical_surface(tool, previous, work)
+            except (OSError, subprocess.CalledProcessError, ValueError):
+                pass
             store = os.environ.get("WIRE_LAYOUTS_STORE")
             timed = []
 
@@ -311,7 +370,10 @@ def main() -> int:
                     return compiled_layouts(sha, work, Path(store) if store else None)
                 finally:
                     timed.append(time.monotonic() - began)
-            code, text = report(tool, work / "base", ROOT, work, gate_on, layouts)
+            if historical is None:
+                code, text = report(tool, work / "base", ROOT, work, gate_on, layouts)
+            else:
+                code, text = report(tool, work / "base", ROOT, work, gate_on, layouts, historical)
             text = gate_changed(sha) + text
             built = f", compiled layouts {timed[0]:.1f}s" if timed else ""
             text += f"Base {sha}; fetch {fetched:.1f}s{built}, total {time.monotonic() - started:.1f}s\n"

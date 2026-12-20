@@ -19,7 +19,7 @@ class Counterparts(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
-        self.hooks = self.root / "crates/majestic-mod-vocab/src/hooks/example.rs"
+        self.hooks = self.root / "crates/horizon-mod-vocab/src/hooks/example.rs"
         self.hooks.parent.mkdir(parents=True)
         self.context = {"root": str(self.root / "docs/modding")}
 
@@ -99,6 +99,8 @@ fn draw();
         root = Path(__file__).resolve().parents[1]
         config = tomllib.loads((root / "docs/modding/book.toml").read_text())
         command = shlex.split(config["preprocessor"]["neoforge-counterparts"]["command"])
+        if command and command[0] == "python3":
+            command[0] = sys.executable
         context = {"root": str(root / "docs/modding")}
         with tempfile.TemporaryDirectory() as elsewhere:
             supported = subprocess.run([*command, "supports", "html"], cwd=elsewhere,

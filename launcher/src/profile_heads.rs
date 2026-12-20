@@ -23,6 +23,17 @@ struct Head {
     images: RefCell<HashMap<(u32, u32), Arc<RenderImage>>>,
 }
 
+/// Whether `head` already satisfies a request for `url` at `now`: a fetch is
+/// in flight, a failure is still inside its retry window (with or without a
+/// fallback face — the stamp exists precisely for the no-fallback case), or
+/// the head holds a face with no known failure.
+fn fresh(head: &Head, url: &Option<String>, now: Instant) -> bool {
+    head.url == *url
+        && (head.pending
+            || head.retry_at.is_some_and(|t| now < t)
+            || head.face.is_some() && head.retry_at.is_none())
+}
+
 impl Heads {
     /// Asks for the heads of `accounts`; forgets the others.
     pub fn request(&mut self, accounts: &[account::Account], resources: PathBuf, tx: &Sender<Msg>) {
@@ -30,11 +41,11 @@ impl Heads {
             .retain(|uuid, _| accounts.iter().any(|a| &a.uuid == uuid));
         for account in accounts {
             let url = account.skin.as_ref().map(|s| s.0.clone());
-            if self.0.get(&account.uuid).is_some_and(|h| {
-                h.url == url
-                    && (h.pending
-                        || h.face.is_some() && h.retry_at.is_none_or(|t| Instant::now() < t))
-            }) {
+            if self
+                .0
+                .get(&account.uuid)
+                .is_some_and(|h| fresh(h, &url, Instant::now()))
+            {
                 continue;
             }
             let previous = self.0.remove(&account.uuid).and_then(|h| h.face);
@@ -50,7 +61,7 @@ impl Heads {
             );
             let (account, resources, tx) = (account.clone(), resources.clone(), tx.clone());
             std::thread::spawn(move || {
-                let (face, failed) = majestic_launcher::heads::profile_face(
+                let (face, failed) = horizon_launcher::heads::profile_face(
                     &account,
                     &backend::data_dir().join("profile-heads"),
                     &resources,
@@ -108,6 +119,33 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_failed_head_without_a_fallback_still_waits_out_its_retry() {
+        let now = Instant::now();
+        let url = Some("skin".to_string());
+        let head = |face: bool, retry_at: Option<Instant>, pending: bool| Head {
+            url: url.clone(),
+            pending,
+            face: face.then(|| vec![[0, 0, 0, 255]; 64]),
+            retry_at,
+            images: RefCell::default(),
+        };
+        let soon = Some(now + Duration::from_secs(30));
+        let past = Some(now - Duration::from_secs(1));
+        // In flight, a clean face, and a fallback inside its window all keep.
+        assert!(fresh(&head(false, None, true), &url, now));
+        assert!(fresh(&head(true, None, false), &url, now));
+        assert!(fresh(&head(true, soon, false), &url, now));
+        // The failed, faceless case the retry stamp exists for.
+        assert!(fresh(&head(false, soon, false), &url, now));
+        // Due for a retry, or never fetched: fetch again.
+        assert!(!fresh(&head(false, past, false), &url, now));
+        assert!(!fresh(&head(true, past, false), &url, now));
+        assert!(!fresh(&head(false, None, false), &url, now));
+        // A different skin URL never matches.
+        assert!(!fresh(&head(true, None, false), &Some("other".into()), now));
+    }
+
+    #[test]
     fn stale_skin_results_are_ignored_and_scaled_images_are_reused() {
         let mut heads = Heads::default();
         let current = Some("current-skin".to_string());
@@ -137,7 +175,7 @@ mod tests {
         assert!(heads.0["player"].retry_at.is_none());
         let theme = Theme::for_appearance(
             backend::Appearance::Dark,
-            majestic_launcher::themes::Accent::VIOLET,
+            horizon_launcher::themes::Accent::VIOLET,
             gpui::WindowAppearance::Dark,
         );
         let _ = heads.draw(Some("player"), 32., 2., &theme);

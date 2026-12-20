@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The dragon fight on a dedicated server, against vanilla's, seen by a vanilla client.
 
-A vanilla dedicated server and Majestic's (`majestic-client --dedicated --nogui`) each serve a copy of one flat
+A vanilla dedicated server and Horizon's (`horizon-client --dedicated --nogui`) each serve a copy of one flat
 world vanilla generated first, with the same server.properties. A vanilla-codec client (VanillaProtocolClient in
 its entity mode) joins, and once its chunks are in, the console sends it to the End, over the exit portal. Nobody
 else is in the End: the fight must start from that player alone (`EnderDragonFight.tick` finds it among the
@@ -91,33 +91,33 @@ def main():
     build.mkdir(parents=True, exist_ok=True)
     report = build / 'report.json'
     report.unlink(missing_ok=True)
-    oracle = lab.ROOT / 'mods/majestic/src/test/java/dev/majesticlab/parity/VanillaProtocolClient.java'
+    oracle = lab.ROOT / 'mods/horizon/src/test/java/dev/horizonlab/parity/VanillaProtocolClient.java'
     classes = build / 'classes'
     shutil.rmtree(classes, ignore_errors=True)
     classes.mkdir()
     dependencies = os.pathsep.join(map(str, [jars['server'], *libraries]))
     subprocess.run(['javac', '--release', str(lock['minecraft']['java_major']), '-proc:none', '-nowarn', '-sourcepath',
-                    lab.ROOT / 'mods/majestic/src/test/java', '-cp', dependencies, '-d', classes, oracle],
+                    lab.ROOT / 'mods/horizon/src/test/java', '-cp', dependencies, '-d', classes, oracle],
                    cwd=lab.ROOT, check=True, capture_output=True)
-    # SERVER_DRAGON_SIDES=vanilla (or majestic) runs one side and reads the other's last transcript.
-    sides = [s for s in os.environ.get('SERVER_DRAGON_SIDES', 'vanilla,majestic').split(',') if s]
-    if 'majestic' in sides:
-        subprocess.run(fast_bins.command('majestic-client'), cwd=lab.ROOT,
+    # SERVER_DRAGON_SIDES=vanilla (or horizon) runs one side and reads the other's last transcript.
+    sides = [s for s in os.environ.get('SERVER_DRAGON_SIDES', 'vanilla,horizon').split(',') if s]
+    if 'horizon' in sides:
+        subprocess.run(fast_bins.command('horizon-client'), cwd=lab.ROOT,
                        check=True, capture_output=True)
     import json
     metadata = json.loads(subprocess.check_output(['cargo', 'metadata', '--no-deps', '--format-version', '1'],
                                                   cwd=lab.ROOT, text=True))
-    binary = Path(metadata['target_directory']) / 'fast' / ('majestic-client.exe' if os.name == 'nt' else 'majestic-client')
+    binary = Path(metadata['target_directory']) / 'fast' / ('horizon-client.exe' if os.name == 'nt' else 'horizon-client')
     vanilla_server = ['java', '-Xmx2g', '-Duser.timezone=UTC', '-cp', dependencies, 'net.minecraft.server.Main', 'nogui']
-    majestic_server = [binary, '--resources', lab.RESOURCES, '--dedicated', '--nogui']
+    horizon_server = [binary, '--resources', lab.RESOURCES, '--dedicated', '--nogui']
     client = ['java', '-Xmx1g', '-Duser.timezone=UTC', '-cp', str(classes) + os.pathsep + dependencies,
-              'dev.majesticlab.parity.VanillaProtocolClient']
+              'dev.horizonlab.parity.VanillaProtocolClient']
 
     world = build / 'generate' / 'world'
-    if not world.exists() or set(sides) == {'vanilla', 'majestic'}:
+    if not world.exists() or set(sides) == {'vanilla', 'horizon'}:
         world = generate_world(vanilla_server, build)
     results = {}
-    for label, command in [('vanilla', vanilla_server), ('majestic', majestic_server)]:
+    for label, command in [('vanilla', vanilla_server), ('horizon', horizon_server)]:
         if label in sides:
             results[label] = run_side(label, command, client, build, world)
         else:
@@ -132,17 +132,17 @@ def main():
             problems.append(f'{label}: no dragon was tracked to the player in the End')
             continue
         summaries[label] = dragon_summary(dragons[0])
-    if not problems and summaries['vanilla'] != summaries['majestic']:
-        problems.append(f'the dragons differ:\n  vanilla {summaries["vanilla"]}\n  majestic {summaries["majestic"]}')
+    if not problems and summaries['vanilla'] != summaries['horizon']:
+        problems.append(f'the dragons differ:\n  vanilla {summaries["vanilla"]}\n  horizon {summaries["horizon"]}')
     if problems:
-        raise AssertionError(f'see {build}/vanilla.txt and majestic.txt:\n' + '\n'.join(problems))
+        raise AssertionError(f'see {build}/vanilla.txt and horizon.txt:\n' + '\n'.join(problems))
     lab.write_json(report, dict(
         schema=1, minecraft=lock['minecraft']['version'], platform=platform.platform(),
         java=subprocess.check_output(['java', '--version'], text=True).splitlines()[0],
-        dragon=summaries['majestic'], output_sha256=lab.digest(build / 'majestic.txt', 'sha256'),
+        dragon=summaries['horizon'], output_sha256=lab.digest(build / 'horizon.txt', 'sha256'),
         scope='A lone player sent to the End of a dedicated server: the fight starts from it, the dragon spawns '
               'and is tracked to its vanilla-codec client (spawn data, synched data entries, attributes).'))
-    print(f'server dragon: the fight started, dragon tracked as vanilla does ({summaries["majestic"]})')
+    print(f'server dragon: the fight started, dragon tracked as vanilla does ({summaries["horizon"]})')
 
 
 if __name__ == '__main__':

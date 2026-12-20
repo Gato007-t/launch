@@ -7,20 +7,20 @@
 //! siempre deja una elección a mano donde está aunque llegue una versión nueva (`Settings::pick`,
 //! `following`), y la instalación se quedaría en la vieja.
 use super::*;
-use majestic_launcher::instances::Channel;
+use horizon_launcher::instances::Channel;
 
 /// La fecha de la primera Nightly de Majestic Edition (las de antes son de la edición anterior).
 const PRIMERA: &str = "2026-12-19";
 
 /// Si `tag` es una versión de Majestic Edition: una Nightly de este repo, desde [`PRIMERA`].
 pub(crate) fn es_majestic(tag: &str) -> bool {
-    majestic_launcher::nightly::date_of(tag).is_some_and(|fecha| fecha >= PRIMERA)
+    horizon_launcher::nightly::date_of(tag).is_some_and(|fecha| fecha >= PRIMERA)
 }
 
 /// Cómo se nombra una versión en pantalla: «Majestic Edition · 19 dic · ec8942f», o «Versión
 /// vieja · 22 nov» para las de antes.
 pub(crate) fn nombre_version(tag: &str) -> String {
-    let Some(fecha) = majestic_launcher::nightly::date_of(tag) else {
+    let Some(fecha) = horizon_launcher::nightly::date_of(tag) else {
         return format!("Versión vieja · {tag}");
     };
     let mes = match fecha.get(5..7) {
@@ -75,7 +75,7 @@ impl Launcher {
             return;
         };
         if inst.version.is_some() || inst.channel == Channel::Stable {
-            let hecho = majestic_launcher::instances::edit(&inst.id, |meta| {
+            let hecho = horizon_launcher::instances::edit(&inst.id, |meta| {
                 meta.version = None;
                 meta.channel = None;
             });
@@ -96,7 +96,7 @@ impl Launcher {
     fn majestic_usar_version(&mut self, tag: String) {
         if let Some(inst) = self.selected_instance().cloned() {
             if inst.version.is_some() {
-                let _ = majestic_launcher::instances::edit(&inst.id, |meta| meta.version = None);
+                let _ = horizon_launcher::instances::edit(&inst.id, |meta| meta.version = None);
                 self.reload_instances();
             }
         }
@@ -104,7 +104,8 @@ impl Launcher {
             self.settings.selected = Some(tag.clone());
             self.settings.following = Some(tag);
         } else {
-            self.settings.pick(tag);
+            self.settings.selected = Some(tag);
+            self.settings.following = None;
         }
         self.save_settings();
     }
@@ -114,7 +115,7 @@ impl Launcher {
     pub(super) fn majestic_panel_versiones(&mut self, cx: &mut Context<Self>) -> Div {
         let actual = self.selected().cloned();
         let instalando = self.installing.clone();
-        let nueva = self.updates.majestic.clone();
+        let nueva = self.updates.horizon.clone();
         let mut panel = div().flex().flex_col().gap(px(12.));
 
         // Lo que juega ahora y lo que hay que hacer.

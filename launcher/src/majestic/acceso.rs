@@ -2,7 +2,7 @@
 //! tarjeta a la derecha. Es el inicio de sesión de Microsoft del launcher: un código que se
 //! escribe en microsoft.com/link; la contraseña nunca pasa por aquí.
 use super::*;
-use majestic_launcher::account::SignInState;
+use horizon_launcher::account::SignInState;
 
 impl Launcher {
     pub(super) fn majestic_acceso(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> Div {
@@ -58,7 +58,7 @@ impl Launcher {
         };
         let raya_pasos = || div().w(px(26.)).h(px(1.)).bg(ca(0xffffff, 0.16));
         // Sin app de Microsoft propia (la registra el dueño), esta compilación no puede iniciar sesión.
-        let sin_app = majestic_launcher::account::client_id().is_none();
+        let sin_app = horizon_launcher::account::client_id().is_none();
         let pasos = div()
             .flex()
             .items_center()

@@ -9,7 +9,7 @@ and then fails it, and nothing says why: triage commands go unanswered, Nightlie
 check stays yellow. This script lists the jobs of this repository's queued and running workflow runs that wait for
 a self-hosted runner, and when any has waited longer than --hours in a pool where no job runs at all (so the
 runners are offline, not just busy) it opens one issue (or updates its text) saying
-which runners are missing, what stops because of it and what to do (Horizon's docs/operations.md). When nothing waits any
+which runners are missing, what stops because of it and what to do (docs/operations.md). When nothing waits any
 more, it comments and closes that issue. Needs only the workflow token's `actions: read` and `issues: write`, so it
 runs on GitHub's own runners even when every self-hosted one is gone.
 """
@@ -28,23 +28,27 @@ GUIDE = "https://github.com/horizon-rust/horizon/blob/main/docs/operations.md#se
 # What stops while no runner with this label takes jobs, and what the Team does meanwhile. A job asks for a set of
 # labels; the first of these it asks for names it.
 EFFECTS = [
-    ("majestic-light", "Small jobs (triage and claim commands, pull request labels, overlap notes, the Mojang "
+    ("horizon-light", "Small jobs (triage and claim commands, pull request labels, overlap notes, the Mojang "
                       "republish check, a pull request's parity scope) wait instead of running.",
      "An organisation owner sets the repository variable `SELF_HOSTED_CI` to `off`: they run on GitHub's runners."),
-    ("majestic-checks", "`verify` and `launcher` of the pull requests whose number ends in 0 wait, so those pull "
+    ("horizon-checks", "`verify` and `launcher` of the pull requests whose number ends in 0 wait, so those pull "
                        "requests can't merge.",
      "An organisation owner sets `SELF_HOSTED_CI` to `off` (or `light`), then the authors push again or a Team "
      "member re-runs the checks. Forks' pull requests see no repository variable: they wait for the runners."),
-    ("majestic-parity-main", "parity-main doesn't run, so no newer commit of main is green for the Nightly: Nightlies "
+    ("horizon-parity-main", "parity-main doesn't run, so no newer commit of main is green for the Nightly: Nightlies "
                             "keep shipping the last green commit or nothing.",
      "Nothing to do on GitHub: the harnesses need the maintainer's Minecraft. Merge on `verify` as usual; label "
      "risky pull requests `needs-proof`."),
-    ("majestic-nightly", "The Nightly's macOS builds wait, so no Nightly is published.",
-     "Players keep the last Nightly. Nothing to do on GitHub until a Mac runner is back."),
-    ("majestic-release", "The launcher's macOS builds wait, so no launcher release is published.",
+    ("horizon-nightly", "A job still asks for the old Mac Nightly runner (the Nightly's macOS builds run on GitHub's "
+                        "macos-15 now).",
+     "Point the job at a hosted runner or cancel it."),
+    ("horizon-release", "The launcher's macOS builds wait, so no launcher release is published.",
      "Players keep their launcher. Nothing to do on GitHub until a Mac runner is back."),
-    ("majestic-game", "A pull request's own parity job waits (it isn't required: merging still works).",
-     "Merge on `verify` after reading the diff; label pull requests that touch gameplay `needs-proof`."),
+    ("horizon-game", "A deliberately requested job waits for a runner: a parity job (a `run-parity` label, or a "
+                      "hand-started nightly or JFR run). Automatic pull-request parity no longer queues, since no "
+                      "repository runner advertises this label (it isn't required: merging still works).",
+     "Merge on `verify` after reading the diff, cancel the waiting labelled run, and label pull requests that "
+     "touch gameplay `needs-proof`."),
 ]
 
 
@@ -91,7 +95,7 @@ def body(waiting, now):
     for label, effect, action in EFFECTS:
         if label in pools:
             lines.append(f"- `{label}`: {effect} {action}")
-    lines += ["", f"The whole procedure: [Horizon's docs/operations.md]({GUIDE}). This issue closes itself when no job "
+    lines += ["", f"The whole procedure: [docs/operations.md]({GUIDE}). This issue closes itself when no job "
                   "waits any more."]
     return "\n".join(lines) + "\n"
 
@@ -131,7 +135,7 @@ def open_issue(repo):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--repo", default="Gato007-t/launch")
+    parser.add_argument("--repo", default="horizon-rust/horizon")
     parser.add_argument("--hours", type=float, default=2.0, help="how long a job may wait before it counts")
     parser.add_argument("--dry-run", action="store_true", help="print what it would do, change nothing")
     args = parser.parse_args()

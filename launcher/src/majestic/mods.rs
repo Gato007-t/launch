@@ -5,7 +5,7 @@
 //! (`shaderpacks` o `resourcepacks`). Los paquetes de datos van dentro de un mundo, así que esos
 //! se abren en Modrinth.
 use super::*;
-use majestic_launcher::browser::{installed, modrinth::Modrinth, Source};
+use horizon_launcher::browser::{installed, modrinth::Modrinth, Source};
 
 /// Las pestañas: la primera, los mods de Majestic; las demás, los tipos de Modrinth de [`TIPOS`].
 pub(crate) const PESTANAS: [&str; 4] = [
@@ -154,7 +154,7 @@ impl Launcher {
         let cabecera = Self::majestic_cabecera(
             "Mods y shaders",
             if pestana_elegida == 0 {
-                "Los mods de Majestic de esta instalación: actívalos, quítalos o añade otros."
+                "Los mods de esta instalación y el catálogo de la comunidad, que se actualiza solo."
                     .into()
             } else if clase == "shader" {
                 "Primero los probados en Majestic Edition; después, lo más descargado de Modrinth."
@@ -191,9 +191,10 @@ impl Launcher {
         // Lo que el instalador ya puso en esta instalación (por su slug de Modrinth).
         let ya: std::collections::HashSet<String> =
             installed::Installed::load(&self.majestic_carpeta_juego())
-                .entries
+                .map(|i| i.entries)
+                .unwrap_or_default()
                 .into_iter()
-                .filter(|e| e.source == majestic_launcher::browser::SourceId::Modrinth)
+                .filter(|e| e.source == horizon_launcher::browser::SourceId::Modrinth)
                 .map(|e| e.slug)
                 .collect();
         if let Some(aviso) = self.majestic.aviso_mods.clone() {

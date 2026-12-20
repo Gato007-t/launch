@@ -1,7 +1,7 @@
 # Parallel mob tick: reach and acceptance requirements
 
 Design: [#14457](https://github.com/horizon-rust/horizon/issues/14457).
-Implementation: `crates/majestic-client/src/game/creatures/mob_islands.rs`.
+Implementation: `crates/horizon-client/src/game/creatures/mob_islands.rs`.
 The parallel mob loop (`mob_group.rs`, `mob_islands.rs`, `prep.rs`) is currently compiled only with the nondefault
 `upstream-parallel-mobs` feature (`game/mobs/creatures/mod.rs`), so `parallel_tick` does not run mob islands in the
 default build; the other parallel phases follow the setting.
@@ -46,7 +46,7 @@ turn added before the move:
 
 - `moveRelative(amount, input)` adds `input * amount` with the input normalized when longer than
   1, so it adds at most `|amount|`. Its `amount` is, by travel mode: on the ground
-  `getFrictionInfluencedSpeed`, which is `speed` (Majestic's `friction_speed`: `speed` for a
+  `getFrictionInfluencedSpeed`, which is `speed` (Horizon's `friction_speed`: `speed` for a
   friction of 0.6 or less, `speed * 0.216 / friction³ < speed` above); in the air the flying speed,
   `0.02` or a tenth of `speed` for a ridden mount; in water `0.02 + (speed - 0.02) * efficiency`,
   at most `max(0.02, speed)`; flying mobs the type's air speed or `speed` (allay, nautilus,
@@ -102,6 +102,10 @@ joins the mobs near its owner and no mob between. A pet whose owner isn't in thi
 such place: it cannot teleport. The resource-backed regression teleports a wolf, a cat and a
 parrot from one herd to their owner in the next, with the third herd in a group of its own.
 
+## Villager points of interest
+
+A villager's claims are the points it already holds (its snapshot's `job`, `bed`, `potential_job` and `meeting`, at any distance) plus the POI blocks it could claim this tick: acquisition (`pois_in_range`) searches the world's POI index within 48 blocks (`POI_CLAIM`), so the planner enumerates those blocks (`villager_brain::pois_in_block_box`) once per column of villagers and claims their points, not the whole 48-block box around every villager. With no POI block in range a villager claims nothing and joins no village reader, so herds of villagers with no beds or job blocks tick apart however far a reader's village reads reach (#15519). A column too wide to enumerate (a teleporting meal's body reaches the world's floor) keeps the whole acquisition box instead.
+
 ## Teleport consumables
 
 A mob that finishes an item whose consumable has `ConsumeEffect::TeleportRandomly` (chorus fruit;
@@ -133,7 +137,7 @@ The ordered level random (above) makes a mob's first draw wait for every mob bef
 list, on every group. A villager's brain draws on nearly every turn (behaviour durations in
 `Timed::begin`, one-in-N rolls such as `nextInt(20) != 0`), and the result of most rolls decides
 what the villager does in the same turn, so those draws cannot be put off. With
-`MAJESTIC_PARALLEL_TICK` on, the brain therefore draws from a `LegacyRandom` seeded from a hash of
+`HORIZON_PARALLEL_TICK` on, the brain therefore draws from a `LegacyRandom` seeded from a hash of
 the mob's id and the game time (`parallel::villagers_own_random`, `villager::tick_brain`), not
 from the level random. The seed takes no draw, so the villager's own random (movement, looks,
 sounds) keeps vanilla's sequence. No villager waits for another mob's draws, and a measured world whose
@@ -157,7 +161,7 @@ the mob waits until every lane has passed its place in the list. The official se
 76 µs a turn and two parrots 540 µs, against 5 µs for a zombie, nearly all of it waiting, the
 process used 1.4 cores, and the loop took as long as the serial one.
 
-With `MAJESTIC_PARALLEL_TICK` on, a turn's level-random draws therefore come from a `LegacyRandom`
+With `HORIZON_PARALLEL_TICK` on, a turn's level-random draws therefore come from a `LegacyRandom`
 seeded from the mob's id and the game time (`parallel::mobs_own_random`, `mob_turn_random`,
 `Group::tick`), as the villagers' brains already did, and the mob loop no longer advances the
 level random. The same reasoning holds: vanilla's odds, not its values, which no player can rely
@@ -168,14 +172,14 @@ turns' new RNGs (`in_seed_order`) and the lookups by id.
 
 ## Why a tick ran serially
 
-A capture (`majestic-ctl profile`, `/profiler`) counts every tick of the loop under `mob_islands.ticks`, labelled
+A capture (`horizon-ctl profile`, `/profiler`) counts every tick of the loop under `mob_islands.ticks`, labelled
 `verdict`: `grouped`, or the rule that kept the tick serial: `one_lane`, `mods_hook_turns`, `few_mobs`
 (under 256 mobs in the loop), `repeating_seeds`, `mod_effect`, `few_ticking`, `over_budget`, `one_island` (one island holds more than
 three quarters of the ticking mobs) and `one_group`, or one of four that say a reach has no finite bound, which keeps every mob of the level
 serial: `unbounded_state` (a mob's position or velocity is not finite), `unbounded_locomotion`,
 `unbounded_meal` and `unbounded_lists`. The server log names the first such mob, once a minute. The gauges `mob_islands.ticking`, `.islands` and
 `.largest_island` hold what the last plan that got that far found. Read them with
-`majestic-perf query series` on the capture.
+`horizon-perf query series` on the capture.
 
 ## Native mods and the profiler
 
@@ -212,6 +216,11 @@ listens) and keep the two notifications, which the server thread tells at the jo
 turn. A mob carrying a content mod's effect keeps the tick serial while mods
 are loaded. The entity tick Pre's cancellations are heard before the loop and passed to every group.
 
+A lingering potion cloud doses its mobs at its own place in the join order (#12183): a cloud
+that joined before some of the loop's mobs doses before the turn of the first of them, every mob
+in its box, whatever their island. A tick with such a dose runs serially. A cloud that joined after
+every mob doses after the loop, so its dose does not keep the tick serial (another rule still can).
+
 The tick profiler samples on whichever thread runs a mob: each helper samples for whoever
 samples on the server thread, into its own sums, which join the server thread's when it ends.
 A sampled mob's time on a helper includes its waits for earlier mobs' level random.
@@ -225,11 +234,11 @@ parallel safety for dynamically loaded mods; integration remains behind the gate
 Acceptance command (not validation of the default build, which keeps the loop serial):
 
 ```sh
-cargo test -p majestic-client --lib game::creatures::mob_islands:: -- --include-ignored --test-threads=1
+cargo test -p horizon-client --lib game::creatures::mob_islands:: -- --include-ignored --test-threads=1
 ```
 
-Set `MAJESTIC_TEST_RESOURCES` to prepared resources and isolate game homes as `CLAUDE.md`
-requires. Do not set `MAJESTIC_TEST_SEEDS` when proving grouped execution: it forces fallback.
+Set `HORIZON_TEST_RESOURCES` to prepared resources and isolate game homes as `CLAUDE.md`
+requires. Do not set `HORIZON_TEST_SEEDS` when proving grouped execution: it forces fallback.
 
 ## Other ways a turn moves a mob
 

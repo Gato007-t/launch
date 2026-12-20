@@ -21,6 +21,12 @@ from tests.symlinks import symlink_or_skip
 COMMIT = "c" * 40
 
 
+def sdk_environment(**overrides: str):
+    # Restoring os.environ with patch.dict drops inherited empty values from the Windows
+    # process environment. Later Git fixtures then see a key without its GIT_CONFIG_VALUE_n.
+    return patch.object(os, "environ", {**os.environ, **overrides})
+
+
 def tar_members(archive: bytes) -> list[tuple]:
     """An xz-compressed tar's members with everything but their mode: name, type, size, times, owners, contents."""
     with tarfile.open(fileobj=io.BytesIO(lzma.decompress(archive))) as tar:
@@ -29,8 +35,9 @@ def tar_members(archive: bytes) -> list[tuple]:
 
 
 # Packing the Linux fixture (`SdkAssetTests.out`) runs a process pool, and Python can't start one on Windows while
-# `sys.platform` says "linux" (it takes the POSIX spawn path). CI runs these on Linux, where the fixture is native.
-packs_the_linux_fixture = unittest.skipIf(os.name == "nt", "packs the Linux fixture through a process pool")
+# `sys.platform` says "linux" (it takes the POSIX spawn path). The fixture's `.so` names and Linux target triple are
+# also only what the tool expects on Linux. CI runs these on Linux, where the fixture is native.
+packs_the_linux_fixture = unittest.skipUnless(sys.platform.startswith("linux"), "packs the Linux fixture")
 
 
 def write_build_data(root: Path, identity: dict | None = None, commit: str = COMMIT) -> None:
@@ -40,8 +47,8 @@ def write_build_data(root: Path, identity: dict | None = None, commit: str = COM
         (root / name).write_text(json.dumps({"schema": 1, "build": {"commit": commit}}))
     so, exe = prebuilt_game.dylib_suffix(), ".exe" if sys.platform == "win32" else ""
     lib = prebuilt_game.dylib_prefix()
-    members = {"runtime": [f"bin/majestic-client{exe}",
-                           f"deps/{lib}majestic_mod_host{so}", f"deps/{lib}majestic_mod_wasm{so}",
+    members = {"runtime": [f"bin/horizon-client{exe}",
+                           f"deps/{lib}horizon_mod_host{so}", f"deps/{lib}horizon_mod_wasm{so}",
                            *[f"deps/{lib}{crate}{so}" for crate in ("mod_api", "mod_vocab", "mod_points")]],
                "api": [prebuilt_game.NATIVE_MODS_TEMPLATE, "deps/libmod_api-1.rmeta", "deps/libmod_points-1.rmeta"]}
     for name in members["runtime"] + members["api"]:
@@ -54,6 +61,32 @@ def write_build_data(root: Path, identity: dict | None = None, commit: str = COM
 
 
 class StageToolTests(unittest.TestCase):
+    def test_tracked_blobs_drains_tar_padding_before_waiting_for_git(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            archive_path = root / "fixture.tar"
+            content = b"tracked file contents"
+            with tarfile.open(archive_path, "w") as archive:
+                member = tarfile.TarInfo("tracked.txt")
+                member.size = len(content)
+                archive.addfile(member, io.BytesIO(content))
+            with archive_path.open("ab") as archive:
+                # Use more padding than a pipe can buffer, so the writer needs the reader to finish.
+                archive.write(bytes(2 * 1024 * 1024))
+
+            pipe_archive = (
+                "from pathlib import Path; import sys; "
+                "sys.stdout.buffer.write(Path(sys.argv[1]).read_bytes())"
+            )
+            real_popen = subprocess.Popen
+
+            def archive_process(_command, **kwargs):
+                return real_popen([sys.executable, "-c", pipe_archive, str(archive_path)],
+                                  stderr=subprocess.DEVNULL, **kwargs)
+
+            with patch.object(prebuilt_game.subprocess, "Popen", side_effect=archive_process):
+                self.assertEqual(list(prebuilt_game.tracked_blobs(root, COMMIT)), [("tracked.txt", content)])
+
     def test_prebuilt_tool_stages_fresh_tracked_copy_without_cargo(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -61,7 +94,7 @@ class StageToolTests(unittest.TestCase):
             source.mkdir()
             committed = b"fn first() {}\nfn second() {}\n"
             (source / "tracked.rs").write_bytes(committed)
-            manifest = source / "crates/majestic-mod-wasm/Cargo.toml"
+            manifest = source / "crates/horizon-mod-wasm/Cargo.toml"
             manifest.parent.mkdir(parents=True)
             manifest.write_text("[package]\nname = 'fixture'\n")
             git = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.autocrlf=false"]
@@ -74,7 +107,7 @@ class StageToolTests(unittest.TestCase):
             (source / "tracked.rs").write_bytes(committed.replace(b"\n", b"\r\n") + b"fn edited() {}\r\n")
             (source / "untracked.rs").write_text("not copied")
             target = root / "output"
-            tool = root / "unused" / ".." / "majestic-stage"
+            tool = root / "unused" / ".." / "horizon-stage"
             calls = []
             real_run = prebuilt_game.run
 
@@ -149,7 +182,7 @@ class SyncUnchangedTests(unittest.TestCase):
             self.assertEqual((dest / "target" / "stale.o").read_bytes(), b"object")
 
     # A timing comparison, so it is a measurement rather than a check: a busy runner can reorder it.
-    @unittest.skipUnless(os.environ.get("MAJESTIC_MEASURE_STAGE") == "1", "set MAJESTIC_MEASURE_STAGE=1 to measure")
+    @unittest.skipUnless(os.environ.get("HORIZON_MEASURE_STAGE") == "1", "set HORIZON_MEASURE_STAGE=1 to measure")
     def test_measure_syncing_unchanged_files_against_rewriting_them(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -232,7 +265,7 @@ class RegistryPatchTests(unittest.TestCase):
             declared = patch / "Cargo.toml"
             declared.write_text("manifest")
             (sdk / "deps").mkdir()
-            for crate in ("majestic_mod_wasm", "majestic_mod_host"):
+            for crate in ("horizon_mod_wasm", "horizon_mod_host"):
                 (sdk / "deps" / f"lib{crate}.so").write_bytes(b"")
             write_build_data(sdk, {"patch_files": {
                 "patches/allocator-sys/Cargo.toml": prebuilt_game.sha256(declared)}})
@@ -252,15 +285,15 @@ class RegistryPatchTests(unittest.TestCase):
 
 
 class SdkAssetTests(unittest.TestCase):
-    RUNTIME = ["deps/libmajestic_mod_host.so", "deps/libmajestic_mod_wasm.so", "bin/majestic-client",
+    RUNTIME = ["deps/libhorizon_mod_host.so", "deps/libhorizon_mod_wasm.so", "bin/horizon-client",
                "deps/libmod_api.so", "deps/libmod_vocab.so", "deps/libmod_points.so"]
     API = ["deps/libmod_api-1.rmeta", "deps/libmod_points-1.rmeta", "host/libserde_derive.so"]
-    ENGINE = ["deps/libmajestic_client-1.rmeta", "native/libwindows.a"]
+    ENGINE = ["deps/libhorizon_client-1.rmeta", "native/libwindows.a"]
 
     def setUp(self):
         # The fixture is a Linux build (`out`), so its executable has no ".exe" on whatever OS the tests run:
         # `EXECUTABLE` is set when the tool is imported, which the `sys.platform` patches below come after.
-        patcher = patch.object(prebuilt_game, "EXECUTABLE", "majestic-client")
+        patcher = patch.object(prebuilt_game, "EXECUTABLE", "horizon-client")
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -280,10 +313,12 @@ class SdkAssetTests(unittest.TestCase):
 
     def pack(self, out: Path, dist: Path) -> None:
         def run(command, **kwargs):
-            self.assertEqual(command[-3:], ["surface", str(prebuilt_game.ROOT), str(dist / "surface.json")])
+            self.assertEqual(command[-5:], ["surface", str(prebuilt_game.ROOT), str(dist / "surface.json"),
+                                            "--calls", str(dist / "calls.json")])
             (dist / "surface.json").write_text('{"hash": "ab"}')
+            (dist / "calls.json").write_text('{"schema": 1}')
         with patch.object(prebuilt_game, "head", return_value=COMMIT), patch.object(prebuilt_game, "run", side_effect=run):
-            prebuilt_game.pack(out, dist, stage_tool=Path("majestic-stage"))
+            prebuilt_game.pack(out, dist, stage_tool=Path("horizon-stage"))
 
     @packs_the_linux_fixture
     def test_pack_writes_three_archives_that_split_the_package_and_the_same_every_run(self):
@@ -298,9 +333,10 @@ class SdkAssetTests(unittest.TestCase):
                 with patch.object(sys, "platform", "linux"):
                     self.pack(out, dist)
                 names = sorted(path.name for path in dist.iterdir())
-                self.assertEqual(names, ["api-x86_64-unknown-linux-gnu-server.tar.xz", "build-data.tar.xz",
-                                         "engine-x86_64-unknown-linux-gnu-server.tar.xz",
-                                         "runtime-x86_64-unknown-linux-gnu-server.tar.xz", "surface.json"])
+                self.assertEqual(names, sorted(["api-x86_64-unknown-linux-gnu-server.tar.xz", "build-data.tar.xz",
+                                                "engine-x86_64-unknown-linux-gnu-server.tar.xz",
+                                                "runtime-x86_64-unknown-linux-gnu-server.tar.xz", "surface.json",
+                                                "calls.json"]))
                 with tarfile.open(dist / "build-data.tar.xz") as tar:
                     self.assertEqual(tar.getnames(), [".", "./functions.json", "./internals.json", "./loops.json",
                                                       "./points.json"])
@@ -354,7 +390,7 @@ class SdkAssetTests(unittest.TestCase):
     def test_check_refuses_slices_naming_absent_or_shared_files(self):
         api = [*self.API, *prebuilt_game.API_BUILD_DATA, prebuilt_game.NATIVE_MODS_TEMPLATE]
         for change, why in (({"api": [*api, "deps/libgone-1.rmeta"]}, "absent files"),
-                            ({"api": [*api, "deps/libmajestic_mod_host.so"]}, "overlap"),
+                            ({"api": [*api, "deps/libhorizon_mod_host.so"]}, "overlap"),
                             # Each slice holds the members the required inputs name (so neither is empty).
                             ({"api": []}, "lack required members"),
                             ({"runtime": [prebuilt_game.IDENTITY, *self.RUNTIME[:2]]}, "lack required members"),
@@ -381,36 +417,36 @@ class SdkAssetTests(unittest.TestCase):
             return ({"id": name, "name": name, "targets": [{"kind": [kind]}]},
                     {"id": name, "deps": [{"pkg": dep, "dep_kinds": [{"kind": dep_kind}]} for dep, dep_kind in deps]})
         packages, nodes = zip(
-            package("majestic-mod-api", deps=[("vocab", None), ("macros", None), ("tool", "build")]),
-            package("majestic-mod-points", deps=[("vocab", None)]),
+            package("horizon-mod-api", deps=[("vocab", None), ("macros", None), ("tool", "build")]),
+            package("horizon-mod-points", deps=[("vocab", None)]),
             package("vocab", deps=[("serde", None)]),
             package("serde"),
             package("macros", "proc-macro", deps=[("syn", None)]),
             package("syn"),
             package("tool"),
-            package("majestic-mod-host", "dylib", deps=[("majestic-mod-api", None), ("engine", None)]),
-            package("majestic-mod-wasm", "dylib"),
+            package("horizon-mod-host", "dylib", deps=[("horizon-mod-api", None), ("engine", None)]),
+            package("horizon-mod-wasm", "dylib"),
             package("engine"),
         )
         metadata = {"packages": list(packages), "resolve": {"nodes": list(nodes)}}
         self.assertEqual(prebuilt_game.api_closure(metadata),
-                         {"majestic-mod-api", "majestic-mod-points", "vocab", "serde", "macros"})
-        copied = {name: [f"deps/lib{name}-1.rmeta"] for name in ("majestic-mod-api", "majestic-mod-points", "vocab",
+                         {"horizon-mod-api", "horizon-mod-points", "vocab", "serde", "macros"})
+        copied = {name: [f"deps/lib{name}-1.rmeta"] for name in ("horizon-mod-api", "horizon-mod-points", "vocab",
                                                                   "serde", "syn", "tool", "engine")}
         copied["macros"] = ["host/libmacros-1.so"]
-        copied["majestic-mod-host"] = ["deps/libmajestic_mod_host.so"]
-        copied["majestic-mod-wasm"] = ["deps/libmajestic_mod_wasm.so"]
-        sliced = prebuilt_game.slices(metadata, copied, ["bin/majestic-client"])
-        self.assertEqual(sliced["runtime"], sorted([prebuilt_game.IDENTITY, "bin/majestic-client",
-                                                    "deps/libmajestic_mod_host.so", "deps/libmajestic_mod_wasm.so"]))
+        copied["horizon-mod-host"] = ["deps/libhorizon_mod_host.so"]
+        copied["horizon-mod-wasm"] = ["deps/libhorizon_mod_wasm.so"]
+        sliced = prebuilt_game.slices(metadata, copied, ["bin/horizon-client"])
+        self.assertEqual(sliced["runtime"], sorted([prebuilt_game.IDENTITY, "bin/horizon-client",
+                                                    "deps/libhorizon_mod_host.so", "deps/libhorizon_mod_wasm.so"]))
         self.assertEqual(sliced["api"], sorted([
-            "deps/libmajestic-mod-api-1.rmeta", "deps/libmajestic-mod-points-1.rmeta", "deps/libvocab-1.rmeta",
+            "deps/libhorizon-mod-api-1.rmeta", "deps/libhorizon-mod-points-1.rmeta", "deps/libvocab-1.rmeta",
             "deps/libserde-1.rmeta", "host/libmacros-1.so", *prebuilt_game.API_BUILD_DATA,
             prebuilt_game.NATIVE_MODS_TEMPLATE]))
         # Each slice unpacks to its own folder, so a game library inside the API closure is refused.
-        nodes[1]["deps"].append({"pkg": "majestic-mod-wasm", "dep_kinds": [{"kind": None}]})
-        with self.assertRaisesRegex(SystemExit, "majestic-mod-wasm"):
-            prebuilt_game.slices(metadata, copied, ["bin/majestic-client"])
+        nodes[1]["deps"].append({"pkg": "horizon-mod-wasm", "dep_kinds": [{"kind": None}]})
+        with self.assertRaisesRegex(SystemExit, "horizon-mod-wasm"):
+            prebuilt_game.slices(metadata, copied, ["bin/horizon-client"])
 
     @packs_the_linux_fixture
     def test_gather_takes_every_legs_archives_once_and_one_build_data_that_all_copies_match(self):
@@ -426,7 +462,7 @@ class SdkAssetTests(unittest.TestCase):
             prebuilt_game.gather(legs, root / "dist")
             self.assertEqual(sorted(path.name for path in (root / "dist").iterdir()), sorted(
                 [f"{kind}-x86_64-unknown-linux-gnu{suffix}.tar.xz" for kind in ("api", "engine", "runtime")
-                 for suffix in ("", "-server")] + ["build-data.tar.xz", "surface.json"]))
+                 for suffix in ("", "-server")] + ["build-data.tar.xz", "surface.json", "calls.json"]))
 
             def refused(why, change):
                 broken = root / "broken"
@@ -448,6 +484,7 @@ class SdkAssetTests(unittest.TestCase):
                 prebuilt_game.tar_xz(folder, prebuilt_game.tree(folder), leg / archive)
 
             refused("surface.json differs", lambda leg: (leg / "surface.json").write_text('{"hash": "cd"}'))
+            refused("calls.json differs", lambda leg: (leg / "calls.json").write_text('{"schema": 2}'))
             refused("points.json differ",
                     lambda leg: repack(leg, "build-data.tar.xz", prebuilt_game.POINTS, "{}"))
             # The package's own copy, in the api slice, is checked too.
@@ -458,22 +495,22 @@ class SdkAssetTests(unittest.TestCase):
             refused("no build-data.tar.xz", lambda leg: (leg / "build-data.tar.xz").unlink())
 
     def test_pack_exports_the_surface_with_the_tool_staging_built(self):
-        # Staging builds majestic-stage in <target>/prebuilt/tools: the surface export runs that binary, and builds one
+        # Staging builds horizon-stage in <target>/prebuilt/tools: the surface export runs that binary, and builds one
         # in the same place only when staging left none, never a second copy in <target>/release.
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / "cargo-target"
             tools = (target / "prebuilt" / "tools").resolve()
-            for platform, name in (("linux", "majestic-stage"), ("darwin", "majestic-stage"), ("win32", "majestic-stage.exe")):
+            for platform, name in (("linux", "horizon-stage"), ("darwin", "horizon-stage"), ("win32", "horizon-stage.exe")):
                 with self.subTest(platform=platform), patch.object(sys, "platform", platform), \
-                        patch.dict(os.environ, {"CARGO_TARGET_DIR": str(target)}), \
+                        sdk_environment(CARGO_TARGET_DIR=str(target)), \
                         contextlib.redirect_stdout(io.StringIO()):
                     # No staged tool: Cargo builds it in staging's target folder.
                     command, env = prebuilt_game.surface_tool()
                     self.assertEqual(command, ["cargo", "run", "--locked", "--release", "-q", "-p",
-                                               "majestic-mod-api-gen", "--bin", "majestic-stage", "--"])
+                                               "horizon-stage", "--bin", "horizon-stage", "--"])
                     self.assertEqual(env["CARGO_TARGET_DIR"], str(tools))
                     # Another platform's name is not this platform's tool.
-                    other = tools / "release" / ("majestic-stage" if name.endswith(".exe") else "majestic-stage.exe")
+                    other = tools / "release" / ("horizon-stage" if name.endswith(".exe") else "horizon-stage.exe")
                     other.parent.mkdir(parents=True, exist_ok=True)
                     other.write_bytes(b"")
                     self.assertEqual(prebuilt_game.surface_tool()[0][0], "cargo")
@@ -492,7 +529,7 @@ class SdkAssetTests(unittest.TestCase):
             self.assertFalse((root / "dist").exists())
 
     def test_the_rust_reader_fixture_is_what_pack_writes(self):
-        # crates/majestic-mod-package/src/sdk/fixture.tar.xz is unpacked by the Rust reader's test: the two agree,
+        # crates/horizon-mod-package/src/sdk/fixture.tar.xz is unpacked by the Rust reader's test: the two agree,
         # whatever the umask (0002, 0022 and 0027 give these modes).
         for folder_mode, file_mode in ((0o775, 0o664), (0o755, 0o644), (0o750, 0o640)):
             with self.subTest(folder=oct(folder_mode)), tempfile.TemporaryDirectory() as directory:
@@ -504,7 +541,7 @@ class SdkAssetTests(unittest.TestCase):
                 for path in (root / "deps", root / "deps/a.rmeta"):
                     os.utime(path, (0, 0))
                 prebuilt_game.tar_xz(root, prebuilt_game.tree(root), root / "fixture.tar.xz")
-                fixture = prebuilt_game.ROOT / "crates/majestic-mod-package/src/sdk/fixture.tar.xz"
+                fixture = prebuilt_game.ROOT / "crates/horizon-mod-package/src/sdk/fixture.tar.xz"
                 written = (root / "fixture.tar.xz").read_bytes()
                 if os.name == "nt":
                     # Windows has no POSIX modes (a folder stats as 0o777, a file as 0o666) and the archive keeps the
@@ -533,7 +570,7 @@ class AllocatorSelectionTests(unittest.TestCase):
     def test_package_format_comes_from_its_one_place(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            number = root / "crates/majestic-mod-package/src/sdk/package-format"
+            number = root / "crates/horizon-mod-package/src/sdk/package-format"
             number.parent.mkdir(parents=True)
             for good in ("7\n", "7\r\n", "7"):
                 number.write_bytes(good.encode())
@@ -545,11 +582,13 @@ class AllocatorSelectionTests(unittest.TestCase):
         # The repository's own number is the one the archive gate compares against.
         self.assertEqual(prebuilt_game.package_format(prebuilt_game.ROOT), 6)
 
-    def test_windows_and_macos_archives_use_the_system_allocator(self):
-        for platform in ("win32", "darwin"):
-            self.assertEqual(prebuilt_game.cargo_features(False, platform), ["--features", "system-allocator"])
-            self.assertEqual(prebuilt_game.cargo_features(True, platform),
-                             ["--no-default-features", "--features", "system-allocator"])
+    def test_only_windows_splits_render_exports_with_the_system_allocator(self):
+        allocator = ["--features", "horizon-mod-host/system-allocator"]
+        windows = [*allocator, "--features", "horizon-mod-wasm/sdk-render"]
+        for platform, features in (("win32", windows), ("darwin", allocator)):
+            with self.subTest(platform=platform):
+                self.assertEqual(prebuilt_game.cargo_features(False, platform), features)
+                self.assertEqual(prebuilt_game.cargo_features(True, platform), ["--no-default-features", *features])
 
     def test_linux_keeps_mimalloc(self):
         self.assertEqual(prebuilt_game.cargo_features(False, "linux"), [])
@@ -563,7 +602,7 @@ class AllocatorSelectionTests(unittest.TestCase):
             if command[:2] == ["cargo", "metadata"]:
                 return json.dumps({"packages": [], "resolve": {"nodes": []}})
             self.assertEqual(command[command.index("--target") + 1], "fixture-host")
-            self.assertEqual(kwargs["env"]["MAJESTIC_GAME_BUILD_ID"], "fixture-commit")
+            self.assertEqual(kwargs["env"]["HORIZON_GAME_BUILD_ID"], "fixture-commit")
             self.assertIn("-C prefer-dynamic", kwargs["env"]["RUSTFLAGS"])
             # Single keys only: a failure must never print the caller's whole environment.
             self.assertFalse("CARGO_ENCODED_RUSTFLAGS" in kwargs["env"], "encoded flags would override RUSTFLAGS")
@@ -579,11 +618,11 @@ class AllocatorSelectionTests(unittest.TestCase):
                  patch.object(prebuilt_game, "rustc_host", return_value="fixture-host"), \
                  patch.object(prebuilt_game, "run", side_effect=capture), \
                  patch.object(prebuilt_game.sys, "platform", "win32"), \
-                 patch.dict(prebuilt_game.os.environ, {"CARGO_ENCODED_RUSTFLAGS": "-Cprefer-dynamic=no",
-                                                       "CARGO_PROFILE_RELEASE_LTO": "fat-sentinel"}):
-                prebuilt_game.os.environ.pop("MAJESTIC_SDK_TIMINGS", None)
+                 sdk_environment(CARGO_ENCODED_RUSTFLAGS="-Cprefer-dynamic=no",
+                                 CARGO_PROFILE_RELEASE_LTO="fat-sentinel"):
+                prebuilt_game.os.environ.pop("HORIZON_SDK_TIMINGS", None)
                 if timings:
-                    prebuilt_game.os.environ["MAJESTIC_SDK_TIMINGS"] = timings
+                    prebuilt_game.os.environ["HORIZON_SDK_TIMINGS"] = timings
                 with self.assertRaises(Captured):
                     prebuilt_game.build(Path("unused-sdk"), server)
         self.assertEqual(["--timings" in command for command in commands], [False, True, False])
@@ -594,6 +633,8 @@ class AllocatorSelectionTests(unittest.TestCase):
         self.assertEqual(client[client.index("--features") + 1], f"{prebuilt_game.GAME}/system-allocator")
         self.assertEqual(server[:2], ["cargo", "rustc"])
         self.assertNotIn(prebuilt_game.OFFICIAL, server)
+        for command in (client, server):
+            self.assertIn("horizon-mod-wasm/sdk-render", command)
         # An rlib root would make the parts' own crates bitcode only (`-C linker-plugin-lto`), which rustc refuses with
         # prefer-dynamic on Windows; the server's dylib-only build keeps the profile as it is.
         self.assertEqual(lto, ["false", "false", "fat-sentinel"])
@@ -604,18 +645,18 @@ class AllocatorSelectionTests(unittest.TestCase):
             target = root / "target" / "host"
             deps = target / "release/deps"
             deps.mkdir(parents=True)
-            for name in ("libmajestic_official-1.rlib", "libmajestic_official-1.rmeta", "libserde-2.rlib", "libserde-2.rmeta"):
+            for name in ("libhorizon_official-1.rlib", "libhorizon_official-1.rmeta", "libserde-2.rlib", "libserde-2.rmeta"):
                 (deps / name).write_bytes(name.encode())
             # Cargo lists only the metadata when RUSTFLAGS carries --emit=metadata; a dylib has no rlib beside it.
             artifacts = [
-                {"reason": "compiler-artifact", "filenames": [str(deps / "libmajestic_official-1.rmeta")]},
+                {"reason": "compiler-artifact", "filenames": [str(deps / "libhorizon_official-1.rmeta")]},
                 {"reason": "compiler-artifact", "filenames": [str(deps / "libserde-2.rlib"), str(deps / "libserde-2.rmeta")]},
-                {"reason": "compiler-artifact", "filenames": [str(deps / "majestic_mod_host.dll")]},
+                {"reason": "compiler-artifact", "filenames": [str(deps / "horizon_mod_host.dll")]},
                 {"reason": "build-script-executed"},
             ]
             folder = prebuilt_game.official_link(artifacts, target, root / "official-link")
             self.assertEqual(sorted(path.name for path in folder.iterdir()),
-                             ["libmajestic_official-1.rlib", "libserde-2.rlib"])
+                             ["libhorizon_official-1.rlib", "libserde-2.rlib"])
 
     def test_a_crate_shared_with_the_official_parts_compiled_twice_stops_the_build(self):
         target = Path("target-dir")
@@ -630,7 +671,7 @@ class AllocatorSelectionTests(unittest.TestCase):
             with self.subTest(crate), self.assertRaisesRegex(SystemExit, crate):
                 prebuilt_game.compiled_once([*once, artifact(crate, "b")], target)
         # A host build of the same crate (a build script's) is not a second copy in the game.
-        host = {**artifact("majestic_hooks", "h"), "filenames": [str(Path("elsewhere/libmajestic_hooks-h.rlib"))]}
+        host = {**artifact("horizon_hooks", "h"), "filenames": [str(Path("elsewhere/libhorizon_hooks-h.rlib"))]}
         prebuilt_game.compiled_once([*once, host], target)
 
     def test_a_client_executable_registers_the_official_parts_and_a_server_one_does_not(self):
@@ -643,22 +684,63 @@ class AllocatorSelectionTests(unittest.TestCase):
                 target = root / "target" / "host"
                 deps = target / "release/deps"
                 deps.mkdir(parents=True)
-                for name in ("libmajestic_official-0123.rlib", "libmajestic_official-0123.rmeta"):
+                for name in ("libhorizon_official-0123.rlib", "libhorizon_official-0123.rmeta"):
                     (deps / name).write_bytes(b"")
-                record = {"reason": "compiler-artifact", "filenames": [str(deps / "libmajestic_official-0123.rmeta")]}
+                record = {"reason": "compiler-artifact", "filenames": [str(deps / "libhorizon_official-0123.rmeta")]}
                 link = prebuilt_game.official_link([record], target, root / "official-link")
                 commands = []
                 with patch.object(prebuilt_game, "extern_args", side_effect=lambda _, crate: ["--extern", crate]), \
                      patch.object(prebuilt_game, "dylib", return_value=Path("host.dll")), \
+                     patch.object(prebuilt_game, "icon_object", return_value=Path("icon.o")), \
+                     patch.object(prebuilt_game, "icon_count", return_value=1), \
                      patch.object(prebuilt_game, "run", side_effect=lambda command, **_: commands.append(command)):
                     prebuilt_game.api_route(out, [], link if official else None)
                 [command] = commands
                 self.assertEqual("--cfg" in command, official)
-                self.assertEqual(any(arg.startswith("majestic_official=") for arg in command), official)
+                self.assertEqual(any(arg.startswith("horizon_official=") for arg in command), official)
                 if official:
-                    self.assertEqual(command[command.index("--cfg") + 1], "majestic_official")
-                    self.assertIn(f"majestic_official={link / 'libmajestic_official-0123.rlib'}", command)
+                    self.assertEqual(command[command.index("--cfg") + 1], "horizon_official")
+                    self.assertIn(f"horizon_official={link / 'libhorizon_official-0123.rlib'}", command)
                     self.assertIn(f"dependency={link}", command)
+
+
+class ExecutableIconTests(unittest.TestCase):
+    """#24932: Windows' task bar shows the icon in the executable, which no build script gives this one."""
+
+    def link(self, platform: str, icons: int) -> list[str]:
+        out = Path(self.enterContext(tempfile.TemporaryDirectory())) / "out"
+        (out / "deps").mkdir(parents=True)
+        commands = []
+        with patch.object(prebuilt_game.sys, "platform", platform), \
+             patch.object(prebuilt_game, "extern_args", return_value=[]), \
+             patch.object(prebuilt_game, "dylib", return_value=Path("host.dll")), \
+             patch.object(prebuilt_game, "icon_object", return_value=Path("icon.o")), \
+             patch.object(prebuilt_game, "icon_count", return_value=icons), \
+             patch.object(prebuilt_game, "run", side_effect=lambda command, **_: commands.append(command)):
+            prebuilt_game.api_route(out, ["-Wl,--stack,1"])
+        [command] = commands
+        return command
+
+    def test_only_the_windows_executable_links_the_icon(self):
+        command = self.link("win32", icons=1)
+        self.assertIn("link-arg=icon.o", command)
+        self.assertIn("link-arg=-Wl,--stack,1", command)
+        for platform in ("linux", "darwin"):
+            with self.subTest(platform):
+                self.assertNotIn("link-arg=icon.o", self.link(platform, icons=0))
+
+    def test_a_windows_executable_without_the_icon_fails_the_build(self):
+        with self.assertRaisesRegex(SystemExit, "without Horizon's icon"):
+            self.link("win32", icons=0)
+
+    @unittest.skipUnless(sys.platform == "win32" and shutil.which("windres") and shutil.which("gcc"),
+                         "requires Windows and MinGW")
+    def test_the_compiled_icon_is_found_in_an_executable(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="with space ")))
+        (root / "main.c").write_text("int main(void) { return 0; }\n")
+        for name, icon in (("plain.exe", []), ("icon.exe", [str(prebuilt_game.icon_object(root))])):
+            subprocess.run(["gcc", str(root / "main.c"), *icon, "-o", str(root / name)], check=True)
+            self.assertEqual(prebuilt_game.icon_count(root / name), len(icon))
 
 
 class ExecutableLinkPolicyTests(unittest.TestCase):
@@ -673,10 +755,10 @@ class ExecutableLinkPolicyTests(unittest.TestCase):
             # Isolate unrelated code generation/resource compilation, but execute the actual
             # engine build script and its real shared link policy, as the SDK build does.
             stubs = {
-                "majestic_game_discovery": 'pub fn declarations(_: &std::path::Path, _: &[&str]) '
+                "horizon_game_discovery": 'pub fn declarations(_: &std::path::Path, _: &[&str]) '
                     '-> std::io::Result<String> { Ok(String::new()) } '
                     'pub fn folder_modules(_: &std::path::Path)->Result<String,String>{Ok(String::new())}',
-                "majestic_mod_api_gen": 'pub enum Target { Client } '
+                "horizon_mod_api_gen": 'pub enum Target { Client } '
                     'pub fn generate(_: &std::path::Path, _: &std::path::Path, _: Target) '
                     '-> std::io::Result<()> { Ok(()) } '
                     'pub fn mob_turn(_: &std::path::Path) -> Option<&\'static str> { None }',
@@ -695,7 +777,7 @@ class ExecutableLinkPolicyTests(unittest.TestCase):
                 externs.extend(["--extern", f"{name}={library}"])
             binary = root / ("producer.exe" if sys.platform == "win32" else "producer")
             subprocess.run([compiler, "--edition=2024",
-                            str(prebuilt_game.ROOT / "crates/majestic-client/build.rs"),
+                            str(prebuilt_game.ROOT / "crates/horizon-client/build.rs"),
                             *externs, "-o", str(binary)], check=True)
             for target_os, env, expected in [("windows", "msvc", ["/STACK:142606336"]),
                                       ("windows", "gnu", ["-Wl,--stack,142606336"]),
@@ -704,8 +786,8 @@ class ExecutableLinkPolicyTests(unittest.TestCase):
                     output = root / "output"
                     output.write_text(subprocess.check_output([str(binary)], text=True, env={
                         **os.environ,
-                        "CARGO_MANIFEST_DIR": str(prebuilt_game.ROOT / "crates/majestic-client"),
-                        "OUT_DIR": str(root), "CARGO_PKG_NAME": "majestic-client",
+                        "CARGO_MANIFEST_DIR": str(prebuilt_game.ROOT / "crates/horizon-client"),
+                        "OUT_DIR": str(root), "CARGO_PKG_NAME": "horizon-client",
                         "CARGO_CFG_TARGET_OS": target_os, "CARGO_CFG_TARGET_ENV": env,
                     }))
                     identity = {"link_args": prebuilt_game.executable_link_args(output)}
@@ -727,7 +809,7 @@ class PrebuiltContentsTests(unittest.TestCase):
             "cache/host/release/deps/libshared-target.rmeta",
             "cache/host/release/deps/libshared-second-version.rmeta",
             "cache/host/release/deps/libshared-target.rlib",
-            "cache/host/release/deps/libmajestic_client.so",
+            "cache/host/release/deps/libhorizon_client.so",
         )
         output, macros = root / "sdk/deps", root / "sdk/host"
         output.mkdir(parents=True)
@@ -741,18 +823,18 @@ class PrebuiltContentsTests(unittest.TestCase):
             artifact("cache/host/release/deps/libshared-target.rmeta", "lib"),
             artifact("cache/host/release/deps/libshared-second-version.rmeta", "lib"),
             artifact("cache/host/release/deps/libshared-target.rlib", "lib"),
-            artifact("cache/host/release/deps/libmajestic_client.so", "dylib"),
+            artifact("cache/host/release/deps/libhorizon_client.so", "dylib"),
             {"reason": "build-finished", "success": True},
         ], output, macros, root / "cache/host")
         self.assertEqual({path.name for path in output.iterdir()}, {
-            "libshared-target.rmeta", "libshared-second-version.rmeta", "libmajestic_client.so",
+            "libshared-target.rmeta", "libshared-second-version.rmeta", "libhorizon_client.so",
         })
         self.assertEqual({path.name for path in macros.iterdir()}, {"libderive.so"})
         # Each copied file is recorded under its package, as the slices read them.
         self.assertEqual(copied, {"libderive.so": ["host/libderive.so"],
                                   "libshared-target.rmeta": ["deps/libshared-target.rmeta"],
                                   "libshared-second-version.rmeta": ["deps/libshared-second-version.rmeta"],
-                                  "libmajestic_client.so": ["deps/libmajestic_client.so"]})
+                                  "libhorizon_client.so": ["deps/libhorizon_client.so"]})
         # Multiple legitimate target versions remain available to rustc's transitive lookup.
         # Only explicit extern/facade lookup must reject ambiguous names.
         with self.assertRaises(ValueError):
@@ -782,30 +864,30 @@ class PrebuiltContentsTests(unittest.TestCase):
             ]}
 
         metadata = {
-            "packages": [package("majestic-mod-host", "dylib"), package("majestic-client"),
-                         package("majestic-mod-wasm", "rlib"), package("point_shape"), package("majestic_core"),
+            "packages": [package("horizon-mod-host", "dylib"), package("horizon-client"),
+                         package("horizon-mod-wasm", "rlib"), package("point_shape"), package("horizon_core"),
                          package("build_tool"), package("derive", "proc-macro"), package("macro_helper")],
             "resolve": {"nodes": [
-                node("majestic-mod-host", ("majestic-client", None), ("majestic-mod-wasm", None),
-                     ("build_tool", "build")), node("majestic-mod-wasm"),
-                node("majestic-client", ("point_shape", None), ("majestic_core", None), ("derive", None)),
-                node("point_shape"), node("majestic_core"), node("build_tool"),
+                node("horizon-mod-host", ("horizon-client", None), ("horizon-mod-wasm", None),
+                     ("build_tool", "build")), node("horizon-mod-wasm"),
+                node("horizon-client", ("point_shape", None), ("horizon_core", None), ("derive", None)),
+                node("point_shape"), node("horizon_core"), node("build_tool"),
                 node("derive", ("macro_helper", None)), node("macro_helper"),
             ]},
         }
-        runtime = prebuilt_game.runtime_crates(metadata, "majestic-mod-host")
-        self.assertEqual(runtime, {"majestic_mod_host", "majestic_mod_wasm", "majestic_client", "point_shape", "majestic_core"})
+        runtime = prebuilt_game.runtime_crates(metadata, "horizon-mod-host")
+        self.assertEqual(runtime, {"horizon_mod_host", "horizon_mod_wasm", "horizon_client", "point_shape", "horizon_core"})
         deps = self.folder("libpoint_shape-host.rmeta", "libpoint_shape-target.rmeta",
-                           "libmajestic_core-one.rmeta", "libbuild_tool-one.rmeta", "libmacro_helper-one.rmeta",
-                           "libmajestic_mod_host.so", "libmajestic_mod_wasm-one.rmeta", "libmajestic_client-one.rmeta")
+                           "libhorizon_core-one.rmeta", "libbuild_tool-one.rmeta", "libmacro_helper-one.rmeta",
+                           "libhorizon_mod_host.so", "libhorizon_mod_wasm-one.rmeta", "libhorizon_client-one.rmeta")
         eligible = prebuilt_game.facade_crates(deps, runtime)
-        self.assertEqual(eligible, ["majestic_client", "majestic_core", "majestic_mod_host", "majestic_mod_wasm"])
+        self.assertEqual(eligible, ["horizon_client", "horizon_core", "horizon_mod_host", "horizon_mod_wasm"])
 
     def test_native_link_inventory_uses_package_identity_not_a_same_named_host_variant(self):
         def package(package_id, version, library=None):
-            return {"id": package_id, "name": "native-sys" if library else "majestic-mod-host",
+            return {"id": package_id, "name": "native-sys" if library else "horizon-mod-host",
                     "version": version, "links": library,
-                    "targets": [{"name": "native_sys" if library else "majestic_client", "kind": ["lib"]}]}
+                    "targets": [{"name": "native_sys" if library else "horizon_client", "kind": ["lib"]}]}
         metadata = {
             "packages": [package("game", "1.0.0"), package("target", "1.0.0", "native"),
                          package("host", "2.0.0", "native")],
@@ -815,29 +897,29 @@ class PrebuiltContentsTests(unittest.TestCase):
                 {"id": "target", "deps": []}, {"id": "host", "deps": []},
             ]},
         }
-        self.assertEqual(prebuilt_game.native_links(metadata, "majestic-mod-host"), [
+        self.assertEqual(prebuilt_game.native_links(metadata, "horizon-mod-host"), [
             {"name": "native-sys", "version": "1.0.0", "library": "native"},
         ])
 
     def test_sdk_assertion_refuses_a_duplicate_eligible_facade_on_every_os(self):
-        root = self.folder("deps/libmajestic_core-one.rmeta", "deps/libmod_api-one.rmeta",
-                           "deps/libmajestic_mod_package-one.rmeta")
-        prebuilt_game.assert_externs(root, ["majestic_core"])
-        (root / "deps/libmajestic_core-two.rmeta").write_bytes(b"")
-        with self.assertRaisesRegex(ValueError, "expected exactly one SDK metadata for majestic_core"):
-            prebuilt_game.assert_externs(root, ["majestic_core"])
+        root = self.folder("deps/libhorizon_core-one.rmeta", "deps/libmod_api-one.rmeta",
+                           "deps/libhorizon_mod_package-one.rmeta")
+        prebuilt_game.assert_externs(root, ["horizon_core"])
+        (root / "deps/libhorizon_core-two.rmeta").write_bytes(b"")
+        with self.assertRaisesRegex(ValueError, "expected exactly one SDK metadata for horizon_core"):
+            prebuilt_game.assert_externs(root, ["horizon_core"])
 
     def test_native_extern_lookup_refuses_a_second_package_variant(self):
-        root = self.folder("libmajestic_mod_package-runtime.rmeta")
-        self.assertEqual(prebuilt_game.extern_args(root, "majestic_mod_package"), [
-            "--extern", f"majestic_mod_package={root / 'libmajestic_mod_package-runtime.rmeta'}",
+        root = self.folder("libhorizon_mod_package-runtime.rmeta")
+        self.assertEqual(prebuilt_game.extern_args(root, "horizon_mod_package"), [
+            "--extern", f"horizon_mod_package={root / 'libhorizon_mod_package-runtime.rmeta'}",
         ])
-        (root / "libmajestic_mod_package-build.rmeta").write_bytes(b"")
-        with self.assertRaisesRegex(ValueError, "expected exactly one SDK metadata for majestic_mod_package"):
-            prebuilt_game.extern_args(root, "majestic_mod_package")
+        (root / "libhorizon_mod_package-build.rmeta").write_bytes(b"")
+        with self.assertRaisesRegex(ValueError, "expected exactly one SDK metadata for horizon_mod_package"):
+            prebuilt_game.extern_args(root, "horizon_mod_package")
 
     def test_host_macros_pass_but_host_dependency_metadata_is_refused(self):
-        root = self.folder("deps/libmajestic_client.so", "deps/libmajestic_mod_wasm.so", "deps/libmajestic_mod_host.so",
+        root = self.folder("deps/libhorizon_client.so", "deps/libhorizon_mod_wasm.so", "deps/libhorizon_mod_host.so",
                            "host/libderive.so", "host/derive.dll", "host/libderive.dylib")
         write_build_data(root)
         prebuilt_game.check(root)
@@ -846,23 +928,23 @@ class PrebuiltContentsTests(unittest.TestCase):
             prebuilt_game.check(root)
 
     def test_unrelated_multiversion_dependencies_do_not_break_named_externs(self):
-        root = self.folder("deps/libmod_api-one.rmeta", "deps/libmajestic_mod_package-one.rmeta",
+        root = self.folder("deps/libmod_api-one.rmeta", "deps/libhorizon_mod_package-one.rmeta",
                            "deps/libshared-v1.rmeta", "deps/libshared-v2.rmeta",
                            "host/libmod_api-host.so")
         prebuilt_game.assert_externs(root, [])
 
     def test_compiler_outputs_pass(self):
         root = self.folder(
-            "majestic-prebuilt.json", "Cargo.lock", "native_main.rs.template", "deps/libmajestic_client.so", "deps/libmod_api-1.rmeta",
+            "horizon-prebuilt.json", "Cargo.lock", "native_main.rs.template", "deps/libhorizon_client.so", "deps/libmod_api-1.rmeta",
             "native/libwindows.0.52.0.a",
-            "deps/libserde_derive-2.so", "deps/libmajestic_client.dll.a", "deps/libmajestic_mod_wasm.so",
-            "deps/majestic_mod_wasm.dll", "deps/libmajestic_mod_wasm.dylib", "deps/libmajestic_mod_host.so",
+            "deps/libserde_derive-2.so", "deps/libhorizon_client.dll.a", "deps/libhorizon_mod_wasm.so",
+            "deps/horizon_mod_wasm.dll", "deps/libhorizon_mod_wasm.dylib", "deps/libhorizon_mod_host.so",
         )
         write_build_data(root)
         prebuilt_game.check(root)
 
     def test_build_data_without_its_header_for_this_commit_is_refused(self):
-        root = self.folder("deps/libmajestic_mod_host.so", "deps/libmajestic_mod_wasm.so")
+        root = self.folder("deps/libhorizon_mod_host.so", "deps/libhorizon_mod_wasm.so")
         for name in prebuilt_game.BUILD_DATA:
             for broken in ('{"build": {"commit": "%s"}}' % COMMIT, '{"schema": 2, "build": {"commit": "%s"}}' % COMMIT,
                            '{"schema": 1, "build": {"commit": "%s"}}' % ("d" * 40), '{"schema": 1}', "[]", None):
@@ -878,21 +960,21 @@ class PrebuiltContentsTests(unittest.TestCase):
     def test_anything_else_is_refused(self):
         for stray in ("assets/minecraft/lang/en_us.json", "deps/Cargo.lock", "deps/client.jar", "deps/libmod_api-3.rlib", "native/libfoo.so", "deps/internals.json", "notes.txt"):
             with self.subTest(stray), self.assertRaises(SystemExit):
-                prebuilt_game.check(self.folder("deps/libmajestic_client.so", "deps/libmajestic_mod_wasm.so", stray))
+                prebuilt_game.check(self.folder("deps/libhorizon_client.so", "deps/libhorizon_mod_wasm.so", stray))
 
     def test_a_folder_without_either_runtime_is_refused(self):
-        for present, missing in (("majestic_mod_host", "majestic-mod-wasm"), ("majestic_mod_wasm", "majestic-mod-host")):
+        for present, missing in (("horizon_mod_host", "horizon-mod-wasm"), ("horizon_mod_wasm", "horizon-mod-host")):
             with self.subTest(present), self.assertRaisesRegex(SystemExit, missing):
                 prebuilt_game.check(self.folder(f"deps/lib{present}.so"))
 
     def test_host_carries_engine_code_with_engine_metadata_for_mods(self):
-        root = self.folder("deps/libmajestic_mod_host.so", "deps/libmajestic_mod_wasm.so", "deps/libmajestic_client-123.rmeta")
+        root = self.folder("deps/libhorizon_mod_host.so", "deps/libhorizon_mod_wasm.so", "deps/libhorizon_client-123.rmeta")
         write_build_data(root)
         prebuilt_game.check(root)
 
     def test_engine_and_wasm_without_host_are_refused(self):
-        with self.assertRaisesRegex(SystemExit, "majestic-mod-host"):
-            prebuilt_game.check(self.folder("deps/libmajestic_client.so", "deps/libmajestic_mod_wasm.so"))
+        with self.assertRaisesRegex(SystemExit, "horizon-mod-host"):
+            prebuilt_game.check(self.folder("deps/libhorizon_client.so", "deps/libhorizon_mod_wasm.so"))
 
     def dll(self, root: Path, name: str, count: int, pe64: bool = True) -> None:
         # One PE section: RVA 0x1000 maps to raw offset 0x200, holding the export directory.
@@ -904,26 +986,53 @@ class PrebuiltContentsTests(unittest.TestCase):
         optional_size = 240 if pe64 else 224
         struct.pack_into("<H", data, 0x94, optional_size)
         struct.pack_into("<H", data, 0x98, 0x20B if pe64 else 0x10B)
-        struct.pack_into("<II", data, 0x98 + (112 if pe64 else 96), 0x1000, 40)
+        directories = 0x98 + (112 if pe64 else 96)
+        struct.pack_into("<I", data, directories - 4, 16)  # NumberOfRvaAndSizes
+        struct.pack_into("<II", data, directories, 0x1000, 40)
         struct.pack_into("<III", data, 0x98 + optional_size + 12, 0x1000, 0x200, 0x200)
         struct.pack_into("<I", data, 0x200 + 24, count)  # NumberOfNames
         (root / "deps" / name).write_bytes(data)
 
     def test_exports_reports_every_dll(self):
-        root = self.folder("deps/libmajestic_client.so")
-        self.dll(root, "majestic_client.dll", 45000)
-        self.dll(root, "majestic_mod_wasm.dll", 12000)
+        root = self.folder("deps/libhorizon_client.so")
+        self.dll(root, "horizon_client.dll", 45000)
+        self.dll(root, "horizon_mod_wasm.dll", 12000)
         self.dll(root, "serde_derive.dll", 1, pe64=False)
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
             prebuilt_game.exports(root)
-        for name, count in (("majestic_client", 45000), ("majestic_mod_wasm", 12000), ("serde_derive", 1)):
+        for name, count in (("horizon_client", 45000), ("horizon_mod_wasm", 12000), ("serde_derive", 1)):
             self.assertIn(f"{name}.dll: {count} exported names", output.getvalue())
 
+    def test_exports_requires_a_complete_export_directory_even_for_zero_names(self):
+        root = self.folder("deps/fixture.dll")
+        dll = root / "deps/fixture.dll"
+        for pe64 in (True, False):
+            self.dll(root, dll.name, 0, pe64)
+            data = dll.read_bytes()
+            # A complete directory with no named exports is valid, including at the end of the file.
+            dll.write_bytes(data[:0x200 + 40])
+            self.assertEqual(prebuilt_game.export_count(dll), 0)
+            directories = 0x98 + (112 if pe64 else 96)
+            section = 0x98 + (240 if pe64 else 224)
+            for field, offset, size in (("directory count", directories - 4, 0),
+                                        ("export size", directories + 4, 39),
+                                        ("section size", section + 16, 39),
+                                        ("section offset", section + 20, 0)):
+                changed = bytearray(data)
+                struct.pack_into("<I", changed, offset, size)
+                dll.write_bytes(changed)
+                with self.subTest(pe64=pe64, field=field), self.assertRaisesRegex(SystemExit, r"fixture\.dll"):
+                    prebuilt_game.exports(root)
+            for length in (0x98, section + 39, 0x200 + 24, 0x200 + 26, 0x200 + 39):
+                dll.write_bytes(data[:length])
+                with self.subTest(pe64=pe64, length=length), self.assertRaisesRegex(SystemExit, r"fixture\.dll"):
+                    prebuilt_game.exports(root)
+
     def test_exports_warns_past_80_percent_without_failing(self):
-        for large in ("majestic_client", "majestic_mod_wasm"):
-            root = self.folder("deps/libmajestic_client.so")
-            for name in ("majestic_client", "majestic_mod_wasm"):
+        for large in ("horizon_client", "horizon_mod_wasm"):
+            root = self.folder("deps/libhorizon_client.so")
+            for name in ("horizon_client", "horizon_mod_wasm"):
                 self.dll(root, f"{name}.dll", 52429 if name == large else 52428)
             output = io.StringIO()
             with self.subTest(large), contextlib.redirect_stdout(output):
@@ -934,28 +1043,27 @@ class PrebuiltContentsTests(unittest.TestCase):
             self.assertEqual(output.getvalue().count("exported names (Windows' limit"), 2)
 
     def test_exports_fails_past_90_percent_after_reporting_every_dll(self):
-        root = self.folder("deps/libmajestic_client.so")
-        self.dll(root, "majestic_client.dll", 58982)
-        self.dll(root, "majestic_mod_wasm.dll", 58981)
+        root = self.folder("deps/libhorizon_client.so")
+        self.dll(root, "horizon_client.dll", 58982)
+        self.dll(root, "horizon_mod_wasm.dll", 58981)
         self.dll(root, "mod_api.dll", 171)
         output = io.StringIO()
         with contextlib.redirect_stdout(output), self.assertRaises(SystemExit) as failed:
             prebuilt_game.exports(root)
-        self.assertIn("majestic_client.dll (58,982)", str(failed.exception.code))
-        self.assertNotIn("majestic_mod_wasm", str(failed.exception.code))
+        self.assertIn("horizon_client.dll (58,982)", str(failed.exception.code))
+        self.assertNotIn("horizon_mod_wasm", str(failed.exception.code))
         self.assertEqual(output.getvalue().count("exported names (Windows' limit"), 3)
 
     def test_exports_is_silent_without_dlls(self):
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
-            prebuilt_game.exports(self.folder("deps/libmajestic_client.so", "deps/libmajestic_mod_wasm.so"))
+            prebuilt_game.exports(self.folder("deps/libhorizon_client.so", "deps/libhorizon_mod_wasm.so"))
         self.assertEqual(output.getvalue(), "")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
+# `start` bundles the installation into a Horizon.app and probes it on macOS, which the stubbed `subprocess.run`
+# these tests give it cannot answer; every other platform takes the plain executable's path.
+@unittest.skipIf(sys.platform == "darwin", "start bundles and probes a Horizon.app on macOS")
 class SmokeStartTests(unittest.TestCase):
     def test_only_expected_missing_resources_exit_is_accepted_and_homes_are_scratch(self):
         from types import SimpleNamespace
@@ -966,7 +1074,7 @@ class SmokeStartTests(unittest.TestCase):
                 (root / "out" / prebuilt_game.IDENTITY).write_text(json.dumps({"side": "client"}))
                 result = subprocess.CompletedProcess(
                     [], code, stdout=f"{prebuilt_game.NO_RESOURCES}\n{prebuilt_game.OFFICIAL_PARTS}: download it")
-                with patch.dict(sys.modules, {"lab": SimpleNamespace(game_env=lambda **_: {"MAJESTIC_HOME": "/inherited"})}), \
+                with patch.dict(sys.modules, {"lab": SimpleNamespace(game_env=lambda **_: {"HORIZON_HOME": "/inherited"})}), \
                      patch.object(prebuilt_game.subprocess, "run", return_value=result) as run, \
                      contextlib.redirect_stdout(io.StringIO()):
                     if code == 1:
@@ -975,13 +1083,13 @@ class SmokeStartTests(unittest.TestCase):
                         with self.assertRaises(SystemExit):
                             prebuilt_game.start(root / "out")
                 environment = run.call_args.kwargs["env"]
-                for key in ("MAJESTIC_HOME", "MAJESTIC_LAUNCHER_HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME"):
+                for key in ("HORIZON_HOME", "HORIZON_LAUNCHER_HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME"):
                     self.assertTrue(Path(environment[key]).is_relative_to(root))
 
     def test_a_client_without_the_official_parts_or_a_server_with_them_fails(self):
         from types import SimpleNamespace
         # Only the official parts' hooks point the missing-files error at the launcher (#19384).
-        missing = f"{prebuilt_game.NO_RESOURCES}: no majestic-resources.json in /x\n"
+        missing = f"{prebuilt_game.NO_RESOURCES}: no horizon-resources.json in /x\n"
         official = missing + f"{prebuilt_game.OFFICIAL_PARTS}: download it at https://example.org (Download)."
         for side, stdout, passes in (("client", official, True), ("client", missing, False),
                                      ("server", missing, True), ("server", official, False)):
@@ -1007,7 +1115,7 @@ class PublicationGateTests(unittest.TestCase):
                 patch.object(prebuilt_game, "run") as git, \
                 patch.object(train, "passed_on", return_value=True) as passed, \
                 patch.object(train, "open_blockers", return_value=[]), \
-                patch.dict(os.environ, {"RELEASES_PAUSED": ""}):
+                sdk_environment(RELEASES_PAUSED=""):
             prebuilt_game.authorize(COMMIT)
             self.assertEqual([call.args for call in passed.call_args_list],
                              [("checks", COMMIT), ("parity-main", COMMIT)])
@@ -1020,7 +1128,7 @@ class PublicationGateTests(unittest.TestCase):
                 with patch.object(train, "passed_on", side_effect=lambda workflow, _: workflow != denied), \
                         self.assertRaisesRegex(SystemExit, denied):
                     prebuilt_game.authorize(COMMIT)
-            with patch.dict(os.environ, {"RELEASES_PAUSED": "1"}), \
+            with sdk_environment(RELEASES_PAUSED="1"), \
                     self.assertRaisesRegex(SystemExit, "PAUSED"):
                 prebuilt_game.authorize(COMMIT)
             with patch.object(train, "open_blockers", return_value=[42]), \
@@ -1041,7 +1149,7 @@ class PublicationInventoryTests(unittest.TestCase):
                     "third_party/fix/Cargo.toml": "[package]\nname='fix'\nversion='0.1.0'\n",
                     "third_party/fix/src/lib.rs": "pub fn fixed() {}\n",
                     "tools/ci/rust-version": "1.99.1\n",
-                    "crates/majestic-mod-package/src/sdk/package-format": "6\n"}.items():
+                    "crates/horizon-mod-package/src/sdk/package-format": "6\n"}.items():
                 path = source / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 # LF as the commit keeps it: Windows' text mode would write CRLF, which the patch copy carries and
@@ -1082,7 +1190,7 @@ class PublicationInventoryTests(unittest.TestCase):
                     prebuilt_game.tar_xz(out, names, dist / f"{kind}-{target}{suffix}.tar.xz")
             for target, suffix in SDK_LEGS:
                 repack(target, suffix)
-            for name in ("api-source.tar.xz", "build-data.tar.xz", "surface.json"):
+            for name in ("api-source.tar.xz", "build-data.tar.xz", "surface.json", "calls.json"):
                 (dist / name).write_bytes(name.encode())
             def reindex():
                 index = {"build": {"commit": commit}, "package_format": 6, "toolchain": {"rust": "1.99.1"},
@@ -1130,3 +1238,27 @@ class PublicationInventoryTests(unittest.TestCase):
                 reindex()
                 with self.assertRaisesRegex(SystemExit, "patch bytes"):
                     prebuilt_game.validate_release(dist, commit)
+
+
+class SdkModuleTests(unittest.TestCase):
+    def test_direct_run_includes_smoke_and_publication_with_an_empty_git_setting(self):
+        # The gate patches the environment before the inventory test starts Git. On
+        # Windows, restoring the process environment could drop an empty config value.
+        env = os.environ.copy()
+        index = int(env.get("GIT_CONFIG_COUNT", "0"))
+        env["GIT_CONFIG_COUNT"] = str(index + 1)
+        env[f"GIT_CONFIG_KEY_{index}"] = "sdk.fixture"
+        env[f"GIT_CONFIG_VALUE_{index}"] = ""
+
+        cases = (SmokeStartTests, PublicationGateTests, PublicationInventoryTests)
+        filters = [arg for case in cases for arg in ("-k", case.__name__)]
+        result = subprocess.run([sys.executable, "-m", "tests.test_prebuilt_game", "-v", *filters],
+                                cwd=prebuilt_game.ROOT, env=env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for case in cases:
+            for name in unittest.defaultTestLoader.getTestCaseNames(case):
+                self.assertIn(name, result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

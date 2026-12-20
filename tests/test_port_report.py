@@ -60,7 +60,7 @@ def diff():
                       "net/minecraft/elsewhere/Thing"],
             "removed": ["net/minecraft/network/protocol/game/Swing"], "moved": {},
             "changed": changed,
-            "majestic": {name: m["classes"][name] for name in changed if name in m["classes"]},
+            "horizon": {name: m["classes"][name] for name in changed if name in m["classes"]},
         },
     }
 
@@ -110,12 +110,12 @@ class PortReportTests(unittest.TestCase):
 
     def test_regen_results_replace_the_stale_tables(self):
         regen = {"new": "26.3", "candidate": "/ports/26.3", "commit": "0123456789abcdef", "generators": {
-            "version_consts": {"status": "unchanged", "outputs": ["crates/majestic-core/src/version.rs"], "stat": {}},
-            "packet_ids": {"status": "regenerated", "outputs": ["crates/majestic-protocol/src/ids.rs"],
-                           "stat": {"crates/majestic-protocol/src/ids.rs": [142, 134]}},
-            "entity_tracking": {"status": "unchanged", "outputs": ["crates/majestic-client/src/lan/tracking.rs"],
+            "version_consts": {"status": "unchanged", "outputs": ["crates/horizon-core/src/version.rs"], "stat": {}},
+            "packet_ids": {"status": "regenerated", "outputs": ["crates/horizon-protocol/src/ids.rs"],
+                           "stat": {"crates/horizon-protocol/src/ids.rs": [142, 134]}},
+            "entity_tracking": {"status": "unchanged", "outputs": ["crates/horizon-client/src/lan/tracking.rs"],
                                 "stat": {}},
-            "lan_command_order": {"status": "failed", "outputs": ["crates/majestic-client/src/lan/command_order.rs"],
+            "lan_command_order": {"status": "failed", "outputs": ["crates/horizon-client/src/lan/command_order.rs"],
                                   "error": "javac exited 1",
                                   "compile_errors": ["ParityData.java:45: cannot find symbol: variable WORLD"]}}}
         built = self.build(regen=regen)
@@ -128,21 +128,21 @@ class PortReportTests(unittest.TestCase):
                           "entity_tracking": "unchanged", "lan_command_order": "failed"})
         text = report.markdown(built)
         self.assertIn("regenerated 1, unchanged 2, failed 1", text)
-        self.assertIn("`crates/majestic-protocol/src/ids.rs` (+142 -134)", text)
+        self.assertIn("`crates/horizon-protocol/src/ids.rs` (+142 -134)", text)
         self.assertIn("- javac: `ParityData.java:45: cannot find symbol: variable WORLD`", text)
 
     def test_partial_regen_keeps_omitted_stale_tables(self):
         regen = {"new": "26.3", "candidate": "/ports/26.3", "commit": "0123456789abcdef", "generators": {
-            "packet_ids": {"status": "regenerated", "outputs": ["crates/majestic-protocol/src/ids.rs"],
-                           "stat": {"crates/majestic-protocol/src/ids.rs": [1, 1]}}}}
+            "packet_ids": {"status": "regenerated", "outputs": ["crates/horizon-protocol/src/ids.rs"],
+                           "stat": {"crates/horizon-protocol/src/ids.rs": [1, 1]}}}}
         built = self.build(regen=regen)
         stale_files = {i["files"][0] for i in built["items"] if i["kind"] == "regenerate"}
-        self.assertEqual(stale_files, {"crates/majestic-core/src/version.rs",
-                                       "crates/majestic-client/src/lan/tracking.rs"})
-        self.assertEqual(built["summary"]["generators"]["crates/majestic-core/src/version.rs"], "stale")
+        self.assertEqual(stale_files, {"crates/horizon-core/src/version.rs",
+                                       "crates/horizon-client/src/lan/tracking.rs"})
+        self.assertEqual(built["summary"]["generators"]["crates/horizon-core/src/version.rs"], "stale")
         self.assertEqual(built["summary"]["generators"]["packet_ids"], "regenerated")
         text = report.markdown(built)
-        self.assertIn("Regenerate crates/majestic-core/src/version.rs", text)
+        self.assertIn("Regenerate crates/horizon-core/src/version.rs", text)
 
     def test_ranks_and_kinds(self):
         built = self.build()
@@ -153,8 +153,8 @@ class PortReportTests(unittest.TestCase):
         self.assertEqual([i["id"] for i in built["items"]], list(range(1, len(kinds) + 1)))
         self.assertEqual(kinds, sorted(kinds, key=lambda k: k[0]))
         regenerated = {i["files"][0] for i in built["items"] if i["kind"] == "regenerate"}
-        self.assertEqual(regenerated, {"crates/majestic-core/src/version.rs", "crates/majestic-protocol/src/ids.rs",
-                                       "crates/majestic-client/src/lan/tracking.rs"})
+        self.assertEqual(regenerated, {"crates/horizon-core/src/version.rs", "crates/horizon-protocol/src/ids.rs",
+                                       "crates/horizon-client/src/lan/tracking.rs"})
 
     def test_save_format_lists_new_schemas_and_fixes(self):
         save = next(i for i in self.build()["items"] if i["kind"] == "save-format")
@@ -203,6 +203,54 @@ class PortReportTests(unittest.TestCase):
         self.assertEqual(report.primary_file(entry, {"other"}, "n/LivingEntity"), "a/living_entity.rs")
         self.assertEqual(report.primary_file(entry, set(), "n/Other"), "a/living_entity.rs")
         self.assertIsNone(report.primary_file({"rust": {f"{i}.rs": [] for i in range(4)}}, set(), "n/Other"))
+
+    def _empty_diff(self):
+        return {
+            "facts": {}, "packets": {}, "commands": {"added": [], "removed": [], "changed": {}},
+            "registries": {"added": {}, "removed": [], "changed": {}},
+            "blocks": {"added": [], "removed": [], "changed": {}, "format": [],
+                       "state_count": [4, 4], "state_ids_shifted": 0, "first_shifted": None},
+            "items": {"added": [], "removed": [], "changed": {}, "components": {}},
+            "classes": {"added": [], "removed": [], "moved": {}, "changed": {}, "horizon": {}},
+        }
+
+    def test_block_state_id_shift_produces_item_and_not_clean(self):
+        d = self._empty_diff()
+        d["blocks"]["state_ids_shifted"] = 2
+        d["blocks"]["first_shifted"] = "stone"
+        with mock.patch.object(report, "files_containing", return_value=["crates/w/src/blocks.rs"]):
+            built = report.build(d, {"classes": {}, "harnesses": {}}, "26.3", "26.4",
+                                 {"id": "26.3", "protocol_version": 777, "world_version": 1234})
+        self.assertNotIn("blocks", built["clean"])
+        [item] = [i for i in built["items"] if i["kind"] == "block-ids"]
+        self.assertIn("stone", item["title"])
+        self.assertIn("stone", report.markdown(built))
+
+    def test_block_state_count_change_alone_produces_item_and_not_clean(self):
+        d = self._empty_diff()
+        d["blocks"]["state_count"] = [4, 5]
+        with mock.patch.object(report, "files_containing", return_value=["crates/w/src/blocks.rs"]):
+            built = report.build(d, {"classes": {}, "harnesses": {}}, "26.3", "26.4",
+                                 {"id": "26.3", "protocol_version": 777, "world_version": 1234})
+        self.assertNotIn("blocks", built["clean"])
+        [item] = [i for i in built["items"] if i["kind"] == "block-ids"]
+        self.assertIn("4 -> 5", item["title"])
+
+    def test_changed_item_default_component_produces_item(self):
+        d = self._empty_diff()
+        d["items"]["changed"] = {"stone": {"added": [], "removed": [],
+                                           "changed": {"name": [("/text", "Stone", "Rock")]}}}
+        d["items"]["components"] = {"name": {"added": 0, "removed": 0, "changed": 1}}
+        with mock.patch.object(report, "files_naming", return_value=["crates/i/src/components.rs"]):
+            built = report.build(d, {"classes": {}, "harnesses": {}}, "26.3", "26.4",
+                                 {"id": "26.3", "protocol_version": 777, "world_version": 1234})
+        self.assertNotIn("items", built["clean"])
+        [item] = [i for i in built["items"] if i["kind"] == "item-components"]
+        self.assertIn("stone", item["title"])
+        self.assertIn("name", item["title"])
+        text = report.markdown(built)
+        self.assertIn("stone", text)
+        self.assertIn("name", text)
 
 
 class VersionPortReportTests(unittest.TestCase):

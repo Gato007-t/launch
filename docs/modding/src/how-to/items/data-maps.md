@@ -61,19 +61,38 @@ load conditions (`WithConditions`): it counts only when they hold.
 ```
 
 Read an entry with its key's `data` (`item.data(host, &Emc)`, `entity_type.data(host, &map)`),
-from any hook with a host. A registry without a typed key is read by name:
+from any hook with a host. To walk every entry of a typed map in id order without hand-decoding
+raw tags, call `data_map_decoded_entries(host, &Emc)`: each item is `Ok((entry_id, value))` or
+`Err(DataMapEntryDecodeError { entry })`, so one malformed entry is reported without stopping the
+walk (while `project_data_map` still fails whole on any malformed entry). A registry without a
+typed key is read by name:
 `data_map_value(host, "minecraft:worldgen/biome", "minecraft:plains", "mymod:heat")` gives the
 raw `Tag`, and `data_map_entries(host, registry, map)` the whole map, every entry with a value in
 id order (`IRegistryExtension.getDataMap`). The answers are:
 
-- `Ok(Some(value))`: the merged value. The newest file wins, a `#tag` gives every entry in it the
-  value, `replace` drops what earlier files set and `remove` takes entries away.
+- `Ok(Some(value))`: the merged value. Layered files combine through the type's `DataMapMerger`
+  (`Replace` by default, or `ListAppend`, `ListUnique`, `ObjectMerge`, `ObjectDeepMerge`, `Sum`,
+  `Min`, `Max`); a `#tag` gives every entry in it the value; file-level `replace` drops what
+  earlier files set; per-entry `{"value": ..., "replace": true}` overrides the merger for that
+  entry; and `remove` drops whole entries or applies partial removals (`DataMapRemover::ListItems`
+  or `ObjectKeys` via `{"key": ..., "remover": ...}`).
 - `Ok(None)`: the map gives this entry no value.
 - `Err(DataMapError::UnknownType)`: neither the engine nor a mod registered the map for that registry in this load.
 - `Err(DataMapError::Undecodable)`: the value is not one `decode` takes.
-- `Err(DataMapError::Unavailable)`: no maps are loaded here. Data maps live on the server (the
-  single player server thread included) and are not synced to clients, so a client returns
-  this error, as does a server before its world's data first loads.
+- `Err(DataMapError::Unavailable)`: no maps are loaded here (a client that received no synced maps,
+  or a server before its world's data first loads).
+
+By default a map is `DataMapSync::ServerOnly`. Override `DataMap::sync` (or call
+`DataMapType::sync`) with `DataMapSync::Optional` or `DataMapSync::Required` to sync the merged
+map to Horizon clients during join and after every `/reload`. Synced clients store the received
+maps, fire `data_maps_updated` with `DataMapsUpdateCause::ClientSync`, and serve reads from that
+store. Override `DataMap::entry_key` with `DataMapEntryKey::UncheckedId` or `Literal` when a map's
+files use keys outside the registry's static id list.
+
+`ClientSync` also fires for registries removed by a reload, so listeners can clear stale
+caches. Synced keys are limited to 32,767 UTF-16 units. Values must fit network NBT
+(including the 65,535-byte modified UTF-8 limit per string) and the whole snapshot must
+fit in 64 MiB. A load that exceeds these limits fails before publishing the new tables.
 
 The server merges every map when its data loads: a world's first open and every `/reload`. A
 read sees the last load whole, never part of one, and a value a reload drops is gone at once.
@@ -114,7 +133,7 @@ loot tables are resource identifiers. Compostability is boolean.
 Builtin reads return canonical NBT compounds with the field above, rather than the
 input's shorthand: distances are `Float`, frequencies `Int`, compostability `Byte`, and
 identifiers `String`. Infinity remains an NBT Float, never JSON null. Biome values
-are queryable through `BiomeKey`; typed game-event coverage remains in arismoko/majestic#4199.
+are queryable through `BiomeKey`; typed game-event coverage remains in arismoko/horizon#4199.
 Registering these stores and firing `data_maps_updated` does not sync them to clients.
 
 The gameplay readers and structure generation use immutable world-owned snapshots.
@@ -145,7 +164,7 @@ files on every server data load, merged as your own maps are, and each load repl
 The axe reads the inverse maps before its own transform table: the oxidation inverse scrapes one
 stage back, the waxing inverse takes the wax off. They are derived from the forward maps on every
 load, never declared. Where several blocks share a next stage or a waxed twin, the one with the
-lowest block registry id is the one given back. That is a Majestic choice: NeoForge keeps whichever
+lowest block registry id is the one given back. That is a Horizon choice: NeoForge keeps whichever
 its map iteration met last.
 
 Random-tick oxidation, honeycomb, dispenser waxing and the axe each move exactly one step, so a
@@ -157,7 +176,7 @@ back to a block it already passed. Lightning's waxed check, the carved pumpkin a
 keep vanilla's own lists. A block the maps don't name keeps vanilla's behaviour.
 
 `generate_block_transform`, `neoforge:transformables` and `block_transform_appenders` are not read
-yet ([arismoko/majestic#3359](https://github.com/arismoko/majestic/issues/3359)).
+yet ([arismoko/horizon#3359](https://github.com/arismoko/horizon/issues/3359)).
 
 `host.biome_key("minecraft:plains")` resolves a `BiomeKey` in the installed
 server world registry. Its `id(host)` returns `Ok(canonical_id)`, and

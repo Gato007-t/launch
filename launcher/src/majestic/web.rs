@@ -22,13 +22,15 @@ fn tls() -> Option<Arc<rustls::ClientConfig>> {
         {
             let _ = raices.add(cert);
         }
-        let config = rustls::ClientConfig::builder_with_provider(Arc::new(
-            rustls::crypto::ring::default_provider(),
-        ))
-        .with_safe_default_protocol_versions()
-        .ok()?
-        .with_root_certificates(raices)
-        .with_no_client_auth();
+        // El proveedor de ring, como el de ureq: solo cuando hay un SSL_CERT_FILE (un proxy que
+        // descifra, como el de las pruebas), así que sus algoritmos postcuánticos no hacen falta.
+        #[allow(deprecated)]
+        let proveedor = rustls::crypto::ring::default_provider();
+        let config = rustls::ClientConfig::builder_with_provider(Arc::new(proveedor))
+            .with_safe_default_protocol_versions()
+            .ok()?
+            .with_root_certificates(raices)
+            .with_no_client_auth();
         Some(Arc::new(config))
     })
     .clone()
@@ -42,7 +44,7 @@ fn pedir(url: &str) -> Result<ureq::Response, String> {
         agente = agente.tls_config(tls);
     }
     // El proxy del jugador, si puso uno (como las descargas del launcher).
-    majestic_launcher::proxy::agent(agente, url)
+    horizon_launcher::proxy::agent(agente, url)
         .build()
         .get(url)
         .call()

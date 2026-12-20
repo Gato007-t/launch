@@ -1,5 +1,5 @@
 {
-  description = "Majestic: Minecraft Java Edition 26.3 rewritten in Rust";
+  description = "Horizon: Minecraft Java Edition 26.3 rewritten in Rust";
 
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
@@ -12,24 +12,22 @@
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
       forLinuxSystems = f: nixpkgs.lib.genAttrs linuxSystems (system: f nixpkgs.legacyPackages.${system});
 
-      # The game's packages, built from this workspace (nix/, docs/nix.md). Releases are tagged by
-      # release.yml, which never uses this flake, so a build from it says which commit it is.
       version = "0-unstable-${builtins.substring 0 8 (self.lastModifiedDate or "19700101")}";
       gamePackages = pkgs:
         let
           call = pkgs.lib.callPackageWith (pkgs // packages // { inherit version; });
           packages = {
-            majestic-engine = call ./nix/majestic-engine.nix { };
-            majestic-server = call ./nix/majestic-server.nix { };
-            majestic-prepare = call ./nix/majestic-prepare.nix { };
-            majestic-client = call ./nix/majestic-client.nix { };
+            horizon-engine = call ./nix/horizon-engine.nix { };
+            horizon-server = call ./nix/horizon-server.nix { };
+            horizon-prepare = call ./nix/horizon-prepare.nix { };
+            horizon-client = call ./nix/horizon-client.nix { };
           };
         in packages;
     in {
       packages = forAllSystems (pkgs: gamePackages pkgs // nixpkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux (
         let
           version = "0.2.0";
-          pname = "majestic-launcher";
+          pname = "horizon-launcher";
 
           unwrapped = pkgs.rustPlatform.buildRustPackage {
             pname = "${pname}-unwrapped";
@@ -54,6 +52,7 @@
               fontconfig
               vulkan-loader
               alsa-lib
+              udev
             ];
 
             doCheck = false;
@@ -61,20 +60,19 @@
 
           desktopItem = pkgs.makeDesktopItem {
             name = pname;
-            desktopName = "Majestic";
+            desktopName = "Horizon";
             genericName = "Game launcher";
-            comment = "Install, prepare and play Majestic, Minecraft: Java Edition rewritten in Rust";
+            comment = "Install, prepare and play Horizon, Minecraft: Java Edition rewritten in Rust";
             exec = pname;
-            icon = "majestic";
+            icon = "horizon";
             categories = [ "Game" ];
-            startupWMClass = "majestic-launcher";
+            startupWMClass = "horizon-launcher";
           };
 
-          majesticLauncher = pkgs.buildFHSEnv {
+          horizonLauncher = pkgs.buildFHSEnv {
             inherit pname version;
 
             targetPkgs = pkgs: with pkgs; [
-              # Windowing, graphics, Vulkan, Wayland, X11
               vulkan-loader
               libglvnd
               wayland
@@ -88,37 +86,32 @@
               libxrender
               libxxf86vm
 
-              # Audio, udev & dev packages for native builds
               udev
               udev.dev
               alsa-lib
               alsa-lib.dev
 
-              # Desktop integration, fonts, keyring
               fontconfig
               freetype
               dbus
               xdg-utils
               procps
 
-              # Mojang Java runtime dependencies
               zlib
               libxtst
 
-              # Gamemode support
               gamemode
 
-              # Build environment for native mods
               gcc
               glibc.dev
               pkg-config
             ];
 
-            runScript = "${unwrapped}/bin/majestic-launcher";
+            runScript = "${unwrapped}/bin/horizon-launcher";
 
             profile = ''
-              export MAJESTIC_LAUNCHER_NO_SELF_UPDATE=1
-              export MAJESTIC_LAUNCHER_DESKTOP_EXEC="''${MAJESTIC_LAUNCHER_DESKTOP_EXEC:-${pname}}"
+              export HORIZON_LAUNCHER_NO_SELF_UPDATE=1
+              export HORIZON_LAUNCHER_DESKTOP_EXEC="''${HORIZON_LAUNCHER_DESKTOP_EXEC:-${pname}}"
               export PKG_CONFIG_PATH="/usr/lib/pkgconfig:/usr/share/pkgconfig:''${PKG_CONFIG_PATH:-}"
             '';
 
@@ -133,33 +126,31 @@
             passthru = { inherit unwrapped; };
 
             meta = with pkgs.lib; {
-              description = "Launcher for Majestic, Minecraft: Java Edition rewritten in Rust";
-              homepage = "https://github.com/Gato007-t/launch";
+              description = "Launcher for Horizon, Minecraft: Java Edition rewritten in Rust";
+              homepage = "https://playhorizon.dev";
               license = licenses.lgpl3Plus;
               platforms = [ "x86_64-linux" "aarch64-linux" ];
               mainProgram = pname;
             };
           };
         in {
-          majestic-launcher = majesticLauncher;
-          default = majesticLauncher;
+          horizon-launcher = horizonLauncher;
+          default = horizonLauncher;
         })
       );
 
       overlays.default = final: prev: {
-        majestic-launcher = self.packages.${final.stdenv.hostPlatform.system}.majestic-launcher;
+        horizon-launcher = self.packages.${final.stdenv.hostPlatform.system}.horizon-launcher;
       } // gamePackages final;
 
-      # services.majestic-server (docs/nix.md).
       nixosModules = {
-        majestic-server = import ./nix/module.nix { inherit self; };
-        default = self.nixosModules.majestic-server;
+        horizon-server = import ./nix/module.nix { inherit self; };
+        default = self.nixosModules.horizon-server;
       };
 
       checks = forAllSystems (pkgs: {
-        inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) majestic-server majestic-prepare;
+        inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) horizon-server horizon-prepare;
       } // nixpkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
-        # The module in a VM, without any of Mojang's files.
         nixos-module = pkgs.testers.runNixOSTest (import ./nix/tests/server.nix { inherit self; });
       });
 

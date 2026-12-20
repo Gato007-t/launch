@@ -1,4 +1,4 @@
-//! Game builds the player imports: a `majestic-client` they already have (one built on their
+//! Game builds the player imports: a `horizon-client` they already have (one built on their
 //! fork's Actions, to try a merged change before the next Nightly), installed as its own
 //! version beside the releases. The program alone can't start: it needs a version folder's
 //! game files. So an import copies an installed base's folder (a signed release/Nightly, or an
@@ -6,13 +6,16 @@
 //! research-lock.json, preparer sources and prepared resources) with the picked program in
 //! place of that version's own, as a native build is (`native_mods::install`).
 //!
-//! Nothing signed it: the Versions page says so. Its tag (`imported-<date>-<sha>`) is no
-//! release's, so no update replaces it, prunes it or moves the selection off it.
+//! Nothing signed it, so every import needs the player's explicit trust (`import`'s
+//! `trust_unsigned`): `import-build --trust-unsigned`, or the window's question before it imports
+//! a picked or dropped build. Agents get no tool for it, and the Versions page says it is
+//! unsigned. Its tag (`imported-<date>-<sha>`) is no release's, so no update replaces it, prunes
+//! it or moves the selection off it.
 
 use crate::backend::{self, CLIENT};
 use crate::i18n::{tr, trf};
 use crate::native_mods::{self, Target};
-use majestic_port_pack::zip_intake::{self, Archive};
+use horizon_port_pack::zip_intake::{self, Archive};
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::io::{Cursor, Read, Seek};
@@ -93,8 +96,31 @@ fn base_for(
 
 /// Installs the game program at `path` (or the one inside an archive there) as a new version on
 /// the game files of `requested` (default: [`base_for`]), prepared from another version where it
-/// can be, and selects it. Importing the same program again selects the version it made before.
-pub fn import(path: &Path, requested: Option<&str>) -> Result<String, String> {
+/// can be, and uses it for the selected Horizon instance. Importing the same program again uses
+/// the version it made before. Refused before anything is read unless the player said they trust
+/// the build (`trust_unsigned`), as a developer installation is (`developer_install::install`).
+pub fn import(
+    path: &Path,
+    requested: Option<&str>,
+    trust_unsigned: bool,
+) -> Result<String, String> {
+    import_for(
+        path,
+        requested,
+        &crate::instances::selected(),
+        trust_unsigned,
+    )
+}
+
+pub fn import_for(
+    path: &Path,
+    requested: Option<&str>,
+    instance: &crate::instances::Instance,
+    trust_unsigned: bool,
+) -> Result<String, String> {
+    if !trust_unsigned {
+        return Err(tr("An imported build is unsigned: Majestic can't check where it came from. If you trust it, pass --trust-unsigned.").into());
+    }
     let file = path.file_name().map_or_else(
         || path.display().to_string(),
         |n| n.to_string_lossy().into_owned(),
@@ -103,7 +129,10 @@ pub fn import(path: &Path, requested: Option<&str>) -> Result<String, String> {
     if !is_game(&program) {
         return Err(not_a_game(&file));
     }
-    let selected = backend::Settings::load().selected;
+    let selected = instance
+        .resolve_version(None)
+        .ok()
+        .filter(|tag| instance.version.is_some() || !crate::developer_install::is_developer(tag));
     let base = base_for(&backend::installed(), requested, selected.as_deref())?;
     let date = chrono::Local::now().format("%Y-%m-%d").to_string();
     let tag = install_in(&backend::version_dir(""), &base, &program, &file, &date)?;
@@ -115,10 +144,7 @@ pub fn import(path: &Path, requested: Option<&str>) -> Result<String, String> {
         ));
     }
     backend::reuse_prepared_for(&tag);
-    // Read again: the window may have saved other settings during the copy.
-    let mut settings = backend::Settings::load();
-    settings.pick(tag.clone());
-    settings.save()?;
+    crate::instances::use_version_for(&instance.id, &tag)?;
     Ok(tag)
 }
 
@@ -144,8 +170,8 @@ fn not_a_game(file: &str) -> String {
     )
 }
 
-/// The program at `path`: the file itself when it is named as the game is (`majestic-client`,
-/// "majestic-client (1).exe" as a browser saves a second copy), or from a zip or a .tar.gz, its
+/// The program at `path`: the file itself when it is named as the game is (`horizon-client`,
+/// "horizon-client (1).exe" as a browser saves a second copy), or from a zip or a .tar.gz, its
 /// entry named as the game is on this platform (`CLIENT`), in any folder. A GitHub Actions
 /// artifact is a zip around the release's own archive: one archive inside is looked into too.
 /// The name also prevents importing launcher and control-tool downloads.
@@ -159,7 +185,7 @@ fn read_program(path: &Path, file: &str) -> Result<Vec<u8>, String> {
         Ok(zip) => zip,
         // A download cut short, say.
         Err(e) if lower.ends_with(".zip") => return Err(format!("{file}: {e}")),
-        Err(_) if !lower.starts_with("majestic-client") => return Err(not_a_game(file)),
+        Err(_) if !lower.starts_with("horizon-client") => return Err(not_a_game(file)),
         Err(_) => return read_at_most(open()?, file),
     };
     from_zip(zip, file, true)
@@ -239,7 +265,7 @@ fn read_at_most(from: impl Read, file: &str) -> Result<Vec<u8>, String> {
     Ok(program)
 }
 
-/// Whether `program` is a Majestic game for this computer: it starts as this platform's programs
+/// Whether `program` is a Horizon game for this computer: it starts as this platform's programs
 /// do (PE on Windows, Mach-O on macOS, ELF elsewhere: a Linux build picked on Windows would
 /// only fail to start) and carries the exact game executable identity signature.
 fn is_game(program: &[u8]) -> bool {
@@ -253,14 +279,14 @@ fn is_game(program: &[u8]) -> bool {
     };
     magic.iter().any(|m| program.starts_with(m))
         && program
-            .windows(majestic_platform::mod_package::game_identity::MARK.len())
-            .any(|w| w == majestic_platform::mod_package::game_identity::MARK)
+            .windows(horizon_platform::mod_package::game_identity::MARK.len())
+            .any(|w| w == horizon_platform::mod_package::game_identity::MARK)
 }
 
 /// Installs `program` in `versions` as a copy of installed version `base` with it in place of
 /// `base`'s game, and returns its tag. Copied beside it and renamed when complete, as an
 /// install is: an interrupted import is never installed.
-fn install_in(
+pub(crate) fn install_in(
     versions: &Path,
     base: &str,
     program: &[u8],
@@ -302,6 +328,8 @@ fn install_in(
     let made = fs::create_dir_all(&partial)
         .map_err(|e| e.to_string())
         .and_then(|()| {
+            // The base whole: an install of the same tag meanwhile waits for the copy.
+            let _copying = crate::backend::version_lock_in(versions, base, false)?;
             native_mods::copy_base(&versions.join(base), &partial, Target::Client, false)
         })
         .and_then(|()| finish(&partial, &dir, program, &record).map_err(|e| e.to_string()));
@@ -344,7 +372,7 @@ fn finish(
 
 /// `step`, tried for a second: Windows refuses to rename or delete a folder while a scan still
 /// holds a file just written in it (`backend::remove` waits the same).
-fn retried(mut step: impl FnMut() -> std::io::Result<()>) -> std::io::Result<()> {
+pub(crate) fn retried(mut step: impl FnMut() -> std::io::Result<()>) -> std::io::Result<()> {
     let mut attempt = 1;
     loop {
         match step() {
@@ -369,7 +397,7 @@ mod tests {
     use super::*;
 
     fn dir(name: &str) -> std::path::PathBuf {
-        let d = std::env::temp_dir().join(format!("majestic-import-{name}-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("horizon-import-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         d
@@ -380,7 +408,7 @@ mod tests {
         fs::read_dir(dir)
             .unwrap()
             .flatten()
-            .filter(|e| e.file_name() != ".importing")
+            .filter(|e| e.file_name() != ".importing" && e.file_name() != ".locks")
             .count()
     }
 
@@ -396,7 +424,7 @@ mod tests {
         [
             magic,
             body,
-            &majestic_platform::mod_package::game_identity::MARK[..],
+            &horizon_platform::mod_package::game_identity::MARK[..],
         ]
         .concat()
     }
@@ -405,16 +433,16 @@ mod tests {
     fn an_import_is_its_own_version_on_its_bases_game_files() {
         let versions = dir("install");
         let base = versions.join("nightly-2026-11-01-c9d474d");
-        fs::create_dir_all(base.join(".local/majestic-client/26.3")).unwrap();
+        fs::create_dir_all(base.join(".local/horizon-client/26.3")).unwrap();
         fs::write(
-            base.join(".local/majestic-client/26.3/majestic-resources.json"),
+            base.join(".local/horizon-client/26.3/horizon-resources.json"),
             b"{}",
         )
         .unwrap();
         fs::write(base.join("research-lock.json"), b"lock").unwrap();
         fs::write(base.join(CLIENT), b"signed").unwrap();
         fs::write(base.join(".installed"), b"").unwrap();
-        fs::create_dir_all(base.join("Majestic.app")).unwrap();
+        fs::create_dir_all(base.join("Horizon.app")).unwrap();
         let built = program(b"fork build");
         let tag = install_in(
             &versions,
@@ -435,11 +463,11 @@ mod tests {
         assert_eq!(fs::read(base.join(CLIENT)).unwrap(), b"signed");
         assert!(dir.join(".installed").is_file());
         assert!(dir
-            .join(".local/majestic-client/26.3/majestic-resources.json")
+            .join(".local/horizon-client/26.3/horizon-resources.json")
             .is_file());
         assert_eq!(fs::read(dir.join("research-lock.json")).unwrap(), b"lock");
         // The macOS app is made again from the imported program (game_app.rs).
-        assert!(!dir.join("Majestic.app").exists());
+        assert!(!dir.join("Horizon.app").exists());
         let record: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(dir.join(RECORD)).unwrap()).unwrap();
         assert_eq!(record["base"], "nightly-2026-11-01-c9d474d");
@@ -484,23 +512,23 @@ mod tests {
     }
 
     #[test]
-    fn only_a_majestic_game_for_this_computer_is_imported() {
+    fn only_a_horizon_game_for_this_computer_is_imported() {
         assert!(is_game(&program(b"")));
         let marked = program(b"");
         let unmarked =
-            &marked[..marked.len() - majestic_platform::mod_package::game_identity::MARK.len()];
+            &marked[..marked.len() - horizon_platform::mod_package::game_identity::MARK.len()];
         assert!(!is_game(unmarked));
         // Retired WIT levels, partial signatures and mutated signatures aren't game identity.
         for mark in [
-            &b"majestic-mod-api-level:0007;"[..],
-            &majestic_platform::mod_package::game_identity::MARK
-                [..majestic_platform::mod_package::game_identity::MARK.len() - 1],
-            &b"majestic-game-executable:"[..],
+            &b"horizon-mod-api-level:0007;"[..],
+            &horizon_platform::mod_package::game_identity::MARK
+                [..horizon_platform::mod_package::game_identity::MARK.len() - 1],
+            &b"horizon-game-executable:"[..],
         ] {
             assert!(!is_game(&[unmarked, mark].concat()));
         }
         assert!(!is_game(
-            &majestic_platform::mod_package::game_identity::MARK
+            &horizon_platform::mod_package::game_identity::MARK
         ));
         let other = if cfg!(windows) {
             &b"\x7fELF"[..]
@@ -510,17 +538,17 @@ mod tests {
         assert!(!is_game(
             &[
                 other,
-                &majestic_platform::mod_package::game_identity::MARK[..]
+                &horizon_platform::mod_package::game_identity::MARK[..]
             ]
             .concat()
         ));
         let d = dir("zip");
-        let zip_path = d.join("majestic-client-windows-x86_64.zip");
+        let zip_path = d.join("horizon-client-windows-x86_64.zip");
         let mut zip = zip::ZipWriter::new(fs::File::create(&zip_path).unwrap());
         let options = zip::write::SimpleFileOptions::default();
         zip.start_file("README.md", options).unwrap();
         std::io::Write::write_all(&mut zip, b"notes").unwrap();
-        zip.start_file(format!("majestic/{CLIENT}"), options)
+        zip.start_file(format!("horizon/{CLIENT}"), options)
             .unwrap();
         std::io::Write::write_all(&mut zip, &program(b"zipped")).unwrap();
         zip.finish().unwrap();
@@ -528,14 +556,14 @@ mod tests {
             read_program(&zip_path, "a.zip").unwrap(),
             program(b"zipped")
         );
-        let name = "majestic-client (1)";
+        let name = "horizon-client (1)";
         let plain = d.join(name);
         fs::write(&plain, program(b"plain")).unwrap();
         assert_eq!(read_program(&plain, name).unwrap(), program(b"plain"));
         // Even a marked program under another executable's name is refused.
-        let launcher = d.join("majestic-launcher");
+        let launcher = d.join("horizon-launcher");
         fs::write(&launcher, program(b"launcher")).unwrap();
-        assert!(read_program(&launcher, "majestic-launcher").is_err());
+        assert!(read_program(&launcher, "horizon-launcher").is_err());
         let empty = d.join("empty.zip");
         let mut zip = zip::ZipWriter::new(fs::File::create(&empty).unwrap());
         zip.start_file("README.md", options).unwrap();
@@ -553,7 +581,7 @@ mod tests {
         let options = zip::write::SimpleFileOptions::default();
         let mut inner = zip::ZipWriter::new(Cursor::new(Vec::new()));
         inner
-            .start_file(format!("majestic-windows-x64/{CLIENT}"), options)
+            .start_file(format!("horizon-windows-x64/{CLIENT}"), options)
             .unwrap();
         inner.write_all(&program(b"inner zip")).unwrap();
         let inner = inner.finish().unwrap().into_inner();
@@ -568,15 +596,15 @@ mod tests {
         header.set_cksum();
         tar.append_data(
             &mut header,
-            format!("majestic-linux-x86_64/{CLIENT}"),
+            format!("horizon-linux-x86_64/{CLIENT}"),
             &game[..],
         )
         .unwrap();
         let tar = tar.into_inner().unwrap().finish().unwrap();
         for (archive, bytes, body) in [
-            ("majestic-windows-x64.zip", inner, &b"inner zip"[..]),
+            ("horizon-windows-x64.zip", inner, &b"inner zip"[..]),
             (
-                "majestic-linux-x86_64.tar.gz",
+                "horizon-linux-x86_64.tar.gz",
                 tar.clone(),
                 &b"inner tar"[..],
             ),
@@ -591,9 +619,9 @@ mod tests {
                 program(body)
             );
         }
-        let plain_tar = d.join("majestic-linux-x86_64.tar.gz");
+        let plain_tar = d.join("horizon-linux-x86_64.tar.gz");
         fs::write(&plain_tar, &tar).unwrap();
-        let name = "majestic-linux-x86_64.tar.gz";
+        let name = "horizon-linux-x86_64.tar.gz";
         assert_eq!(read_program(&plain_tar, name).unwrap(), game);
         let _ = fs::remove_dir_all(d);
     }

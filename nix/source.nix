@@ -17,7 +17,7 @@ let
   ];
 in
 lib.cleanSourceWith {
-  name = "majestic-source";
+  name = "horizon-source";
   src = lib.cleanSource root;
   filter =
     path: _type:

@@ -1,4 +1,4 @@
-//! The owner gate in the window (`majestic_launcher::account::launch`): the screen that asks for a
+//! The owner gate in the window (`horizon_launcher::account::launch`): the screen that asks for a
 //! Microsoft account that owns Minecraft: Java Edition. It covers the launcher once for players
 //! without one (those who played offline before the gate), and again whenever Play is refused.
 //! The sign-in runs on it, code and all.
@@ -8,11 +8,10 @@ impl Launcher {
     /// Whether the screen covers the window: no owner, and either Play was refused or the player
     /// hasn't read it yet. The data question comes first.
     pub(crate) fn asking_owner(&self) -> bool {
-        (!majestic_launcher::developer_offline::selected() || sign_in_preview())
+        (!horizon_launcher::developer_offline::selected() || sign_in_preview())
             && (self.owner == Some(false) || sign_in_preview())
             && (self.owner_screen_open || !self.settings.owner_notice_seen || sign_in_preview())
             && !self.asking_consent()
-            && self.opening.is_none()
     }
 
     /// Opens the screen and starts the sign-in on it; a sign-in already under way (its code on
@@ -154,6 +153,7 @@ impl Launcher {
                         .child(
                             div()
                                 .flex()
+                                .flex_wrap()
                                 .gap(px(8.))
                                 .child(if microsoft::has_private_window() {
                                     shell::action("owner-private", shell::Action::Quiet, &t)
@@ -243,7 +243,7 @@ impl Launcher {
         .flex_col()
         .gap(px(8.))
         // A set width: text measured at it wraps where it is drawn.
-        .w(px(520.))
+        .w(px(560.))
         .max_w_full()
         .p(px(32.))
         .child(body)
@@ -278,7 +278,7 @@ impl Launcher {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         use crate::glass_ui::{self as ui, white};
-        use majestic_theme::glass::{ink, radius};
+        use horizon_theme::glass::{ink, radius};
         let t = self.theme;
         let panel = || {
             div()
@@ -293,14 +293,14 @@ impl Launcher {
             .flex()
             .flex_col()
             // A set width: text measured at it wraps where it is drawn.
-            .w(px(520.))
+            .w(px(560.))
             .max_w_full()
             .p(px(32.))
             .child(ui::text(13., FontWeight::MEDIUM, ink::QUIET).child(tr("Microsoft account")))
             .child(
                 div()
                     .mt(px(8.))
-                    .font_family(majestic_theme::glass::DISPLAY_FONT)
+                    .font_family(horizon_theme::glass::DISPLAY_FONT)
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_size(px(28.))
                     .line_height(px(35.))
@@ -371,8 +371,11 @@ impl Launcher {
                             )))
                         })
                         .child(
+                            // Flush with the code's panel: the buttons share its width.
                             div()
+                                .w_full()
                                 .flex()
+                                .flex_wrap()
                                 .gap(px(8.))
                                 .child(if microsoft::has_private_window() {
                                     ui::quiet(
@@ -381,18 +384,19 @@ impl Launcher {
                                         32.,
                                         &t,
                                     )
+                                    .flex_grow_1()
                                     .on_click(
                                         move |_, _, cx| microsoft::open_private(&private_uri, cx),
                                     )
                                 } else {
-                                    ui::quiet("owner-copy-link", tr("Copy link"), 32., &t).on_click(
-                                        move |_, _, cx| {
+                                    ui::quiet("owner-copy-link", tr("Copy link"), 32., &t)
+                                        .flex_grow_1()
+                                        .on_click(move |_, _, cx| {
                                             copy_to_clipboard(
                                                 cx,
                                                 gpui::ClipboardItem::new_string(link_uri.clone()),
                                             )
-                                        },
-                                    )
+                                        })
                                 })
                                 .child(
                                     ui::quiet(
@@ -401,6 +405,7 @@ impl Launcher {
                                         32.,
                                         &t,
                                     )
+                                    .flex_grow_1()
                                     .on_click(
                                         move |_, _, cx| {
                                             microsoft::use_different_account(&other_uri, cx)
@@ -415,7 +420,7 @@ impl Launcher {
             Shown::Error(e) => card.child(
                 panel().child(
                     ui::text(14., FontWeight::NORMAL, ink::FULL)
-                        .text_color(ui::color(majestic_theme::glass::DANGER))
+                        .text_color(ui::color(horizon_theme::glass::DANGER))
                         .child(e.to_string()),
                 ),
             ),
@@ -453,10 +458,10 @@ impl Launcher {
                         .bg(gpui::white())
                         .cursor_pointer()
                         .hover(|s| s.opacity(0.9))
-                        .font_family(majestic_theme::glass::FONT)
+                        .font_family(horizon_theme::glass::FONT)
                         .text_size(px(15.))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(gpui::rgb(majestic_theme::glass::ON_LIGHT))
+                        .text_color(gpui::rgb(horizon_theme::glass::ON_LIGHT))
                         .child(microsoft::logo(18.))
                         .child(tr("Sign in with Microsoft")),
                     &t,
@@ -527,11 +532,11 @@ enum Shown<'a> {
     Error(&'a str),
 }
 
-/// `MAJESTIC_LAUNCHER_PAGE=sign-in` opens the sheet with a made-up code, for screenshots: nothing
+/// `HORIZON_LAUNCHER_PAGE=sign-in` opens the sheet with a made-up code, for screenshots: nothing
 /// asks Microsoft, and the gate itself is as it was (no account, no Play).
 pub(super) fn sign_in_preview() -> bool {
     static PREVIEW: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *PREVIEW.get_or_init(|| std::env::var("MAJESTIC_LAUNCHER_PAGE").as_deref() == Ok("sign-in"))
+    *PREVIEW.get_or_init(|| std::env::var("HORIZON_LAUNCHER_PAGE").as_deref() == Ok("sign-in"))
 }
 
 /// `https://www.microsoft.com/link` as `microsoft.com/link`.

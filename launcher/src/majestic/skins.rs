@@ -237,9 +237,7 @@ impl Launcher {
         cx.spawn(async move |this, cx| {
             let png = p.png.clone();
             let r = cx
-                .background_spawn(
-                    async move { majestic_launcher::account::upload_skin(&png, fino) },
-                )
+                .background_spawn(async move { horizon_launcher::account::upload_skin(&png, fino) })
                 .await;
             let _ = this.update(cx, |this, cx| {
                 this.majestic.aplicar = Some(match r {

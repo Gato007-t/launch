@@ -122,12 +122,15 @@ fn fetch_libraries(
                 .map_err(|e| format!("{url} {e}"))
                 .and_then(|body| write_file(file, &body));
                 if let Err(e) = got {
-                    failed.lock().unwrap().get_or_insert(e);
+                    failed
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .get_or_insert(e);
                 }
             });
         }
     });
-    match failed.into_inner().unwrap() {
+    match failed.into_inner().unwrap_or_else(|e| e.into_inner()) {
         Some(e) => Err(e),
         None => Ok(later),
     }
@@ -386,7 +389,7 @@ pub(super) fn install(
     ));
     let made = fetch_libraries(&libraries, dir, &mut installer, fetch)?;
     let scratch = dir
-        .join(".majestic-install")
+        .join(".horizon-install")
         .join(format!("{}-{version}", kind.id()));
     let _ = fs::remove_dir_all(&scratch);
     let ran = data(&profile, &mut installer, minecraft, dir, &scratch)

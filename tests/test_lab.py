@@ -13,6 +13,7 @@ from unittest import mock
 import zipfile
 
 from tools import agent_control_e2e, check_public_tree, lab
+from tests.environment import patched_environment
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -69,8 +70,8 @@ class ArtifactTests(unittest.TestCase):
                     "downloads": {"client": {"sha1": lock["minecraft"]["client_sha1"]},
                                   "server": {"sha1": lock["minecraft"]["server_sha1"]}}}
         with tempfile.TemporaryDirectory() as temp, mock.patch("urllib.request.urlopen") as request, \
-                mock.patch.dict("os.environ", {}, clear=False) as environment:
-            environment.pop("MAJESTIC_SERVER_JAR", None)
+                patched_environment({}, clear=False) as environment:
+            environment.pop("HORIZON_SERVER_JAR", None)
             launcher, cache = Path(temp) / "minecraft", Path(temp) / "cache"
             version = launcher / "versions" / "26.3"
             version.mkdir(parents=True)
@@ -176,13 +177,13 @@ class ArtifactTests(unittest.TestCase):
 class PublicationTests(unittest.TestCase):
     def test_private_paths_rejected(self):
         for path in [".local/minecraft/source.java", "decompiled/Foo.txt", "game.JAR", "capture.jfr", "source/Foo.java",
-                     "fixtures/26.3/majestic-data.bin"]:
+                     "fixtures/26.3/horizon-data.bin"]:
             self.assertTrue(check_public_tree.prohibited(path), path)
-        for path in ["tools/lab.py", "crates/majestic-core/src/lib.rs", "Cargo.lock", "docs/analysis.md",
-                     "mods/majestic/src/main/java/dev/majesticlab/MajesticLab.java",
-                     "mods/majestic-lab/src/main/java/dev/majesticlab/MajesticLab.java"]:
+        for path in ["tools/lab.py", "crates/horizon-core/src/lib.rs", "Cargo.lock", "docs/analysis.md",
+                     "mods/horizon/src/main/java/dev/horizonlab/HorizonLab.java",
+                     "mods/horizon-lab/src/main/java/dev/horizonlab/HorizonLab.java"]:
             self.assertFalse(check_public_tree.prohibited(path), path)
-        self.assertTrue(check_public_tree.prohibited("mods/majestic/src/main/java/net/minecraft/Client.java"))
+        self.assertTrue(check_public_tree.prohibited("mods/horizon/src/main/java/net/minecraft/Client.java"))
         for path in ["tools/JfrSummary.java", "tests/java/JfrFixture.java"]:
             self.assertFalse(check_public_tree.prohibited(path), path)
         for path in ["tools/Minecraft.java", "tests/java/Client.java", ".local/tools/JfrSummary.java"]:
@@ -211,7 +212,7 @@ class PublicationTests(unittest.TestCase):
             self.assertEqual(check().returncode, 0, check().stderr)
             for path, text in [("crates/a/src/items.rs", flattening), ("data/states.txt", states),
                                ("data/states.json", json.dumps(states.splitlines())),
-                               ("crates/majestic-world/src/datafix/block_state_data.txt", states + "# retired copy\n")]:
+                               ("crates/horizon-world/src/datafix/block_state_data.txt", states + "# retired copy\n")]:
                 with self.subTest(path=path):
                     commit(path, text)
                     result = check()
@@ -228,12 +229,16 @@ class PublicationTests(unittest.TestCase):
             self.assertEqual(history.returncode, 1)
             for path in ("crates/a/src/items.rs", "data/states.txt", "data/states.json"):
                 self.assertIn(path, history.stderr)
-            self.assertNotIn("crates/majestic-world/src/datafix/block_state_data.txt", history.stderr)
+            self.assertNotIn("crates/horizon-world/src/datafix/block_state_data.txt", history.stderr)
 
     def test_force_added_ignored_file_is_detected_in_index_and_history(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
             real_check_output = subprocess.check_output
+            real_popen = subprocess.Popen
+            def streamed_git(command, **kwargs):
+                kwargs["cwd"] = directory
+                return real_popen(command, **kwargs)
             def git(*args):
                 return real_check_output(["git", *args], cwd=directory, stderr=subprocess.DEVNULL)
             git("init", "-b", "main")
@@ -243,7 +248,8 @@ class PublicationTests(unittest.TestCase):
             git("add", ".gitignore")
             git("add", "-f", ".local/artifact.txt")
             with mock.patch("tools.check_public_tree.subprocess.check_output",
-                            side_effect=lambda command: git(*command[1:])):
+                            side_effect=lambda command: git(*command[1:])), \
+                    mock.patch("tools.check_public_tree.subprocess.Popen", side_effect=streamed_git):
                 self.assertIn(".local/artifact.txt", check_public_tree.paths_in_repository())
                 git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "fixture")
                 self.assertIn(".local/artifact.txt", check_public_tree.paths_in_repository(history=True))
@@ -255,7 +261,7 @@ class PublicationTests(unittest.TestCase):
                 (directory / "README.md").write_text("public\n")
                 git("add", "README.md")
                 git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "public")
-                self.assertEqual(check_public_tree.paths_in_repository(True, ["HEAD~1..HEAD"]), ["README.md", ""])
+                self.assertEqual(check_public_tree.paths_in_repository(True, ["HEAD~1..HEAD"]), {"README.md"})
 
 
 def library(name, os_name=None):
@@ -383,11 +389,11 @@ class LinkDirTests(unittest.TestCase):
 class GameEnvScreenTests(unittest.TestCase):
     def test_macos_and_windows_start_no_virtual_screen(self):
         for platform in ("darwin", "win32"):
-            with self.subTest(platform=platform), mock.patch.object(sys, "platform", platform),                     mock.patch.dict(os.environ, {}, clear=False),                     mock.patch.object(agent_control_e2e.subprocess, "run") as run,                     tempfile.TemporaryDirectory() as home:
+            with self.subTest(platform=platform), mock.patch.object(sys, "platform", platform),                     patched_environment({}, clear=False),                     mock.patch.object(agent_control_e2e.subprocess, "run") as run,                     tempfile.TemporaryDirectory() as home:
                 os.environ.pop("DISPLAY", None)
                 env = agent_control_e2e.game_env("e2e", home=home)
                 run.assert_not_called()
-                self.assertEqual(env["MAJESTIC_HOME"], home)
+                self.assertEqual(env["HORIZON_HOME"], home)
                 self.assertNotIn("VSCREEN", env)
 
 
@@ -398,7 +404,7 @@ class ScratchCleanupTests(unittest.TestCase):
         with mock.patch.object(lab.shutil, "rmtree", side_effect=PermissionError("locked")), \
                 mock.patch.object(lab.time, "sleep"), \
                 mock.patch("sys.stderr", new_callable=io.StringIO) as stderr:
-            with lab.temp_folder("majestic-test-") as path:
+            with lab.temp_folder("horizon-test-") as path:
                 pass
             self.assertIn(path, stderr.getvalue())
             self.assertIn("locked", stderr.getvalue())

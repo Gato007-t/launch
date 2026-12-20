@@ -61,7 +61,13 @@ impl Access {
             }
             Err(error) => return Err(error.into()),
         };
-        if !path.starts_with(&data) {
+        // Per-instance caches live in the game home, outside the data folder
+        // in every supported layout: they take the shared scan below instead
+        // of an outright refusal. Anything outside both roots stays closed.
+        let in_game_home = crate::backend::game_home()
+            .canonicalize()
+            .is_ok_and(|home| path.starts_with(&home));
+        if !path.starts_with(&data) && !in_game_home {
             return Ok(Self::UninstrumentedGame);
         }
         let build = match crate::backend::build_dir().canonicalize() {
@@ -84,7 +90,7 @@ impl Access {
             (&versions, crate::backend::CLIENT.to_owned()),
             (
                 &servers,
-                format!("majestic-engine{}", std::env::consts::EXE_SUFFIX),
+                format!("horizon-engine{}", std::env::consts::EXE_SUFFIX),
             ),
         ] {
             if let Ok(relative) = path.strip_prefix(root) {
@@ -125,7 +131,7 @@ impl Access {
                         let unit = entry.path();
                         for binary in [
                             crate::backend::CLIENT.to_owned(),
-                            format!("majestic-engine{}", std::env::consts::EXE_SUFFIX),
+                            format!("horizon-engine{}", std::env::consts::EXE_SUFFIX),
                         ] {
                             if unit.join(&binary).is_file() {
                                 images.push(unit.join(&binary));
@@ -148,7 +154,7 @@ impl Access {
         if path.is_dir() {
             for binary in [
                 crate::backend::CLIENT.to_owned(),
-                format!("majestic-engine{}", std::env::consts::EXE_SUFFIX),
+                format!("horizon-engine{}", std::env::consts::EXE_SUFFIX),
             ] {
                 if path.join(&binary).is_file() {
                     images.push(path.join(binary));
@@ -196,7 +202,7 @@ fn capable_image(image: &Path, data: &Path) -> Result<bool, Error> {
     if !image.starts_with(data) {
         return Ok(false);
     }
-    majestic_platform::mod_package::holder::capable(&image).map_err(Into::into)
+    horizon_platform::mod_package::holder::capable(&image).map_err(Into::into)
 }
 
 /// Operational locks are neither disposable outputs nor user reports/jar-cache entries.
@@ -451,17 +457,17 @@ fn delete_unit(
     veto: impl FnOnce() -> Result<(), Error>,
     after_classification: impl FnOnce(),
 ) -> Result<(), Error> {
-    use majestic_platform::mod_package::{locks::Release, runtime_leases::Registry};
+    use horizon_platform::mod_package::{locks::Release, runtime_leases::Registry};
     let data = crate::backend::data_dir();
     crate::native_cache::checked(&data, true)?;
     let real_data = data.canonicalize()?;
     // The configured root may have an aliased ancestor (macOS /var or /tmp).
     // Resolve only that root, leaving the managed suffix for remove_unit's no-follow walk.
-    let rebased = path
-        .strip_prefix(&data)
-        .ok()
-        .filter(|_| data != real_data)
-        .map(|relative| real_data.join(relative));
+    let rebased = rebase_managed_root(path, &data, &real_data).or_else(|| {
+        let game_home = crate::backend::game_home();
+        let real_game_home = game_home.canonicalize().ok()?;
+        rebase_managed_root(path, &game_home, &real_game_home)
+    });
     let path = rebased.as_deref().unwrap_or(path);
     let registry = Registry::with_release(&real_data, Release::Close)
         .map_err(|error| Error::from(error).on(&data))?;
@@ -474,6 +480,13 @@ fn delete_unit(
         }
         Ok(())
     })
+}
+
+fn rebase_managed_root(path: &Path, root: &Path, real_root: &Path) -> Option<PathBuf> {
+    (root != real_root)
+        .then(|| path.strip_prefix(root).ok())
+        .flatten()
+        .map(|relative| real_root.join(relative))
 }
 
 fn contains_operational_locks(directory: &Dir, links: Links) -> Result<bool, Error> {

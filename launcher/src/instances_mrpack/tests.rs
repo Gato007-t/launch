@@ -50,7 +50,7 @@ fn a_packs_index_names_its_game_and_loader() {
 
 #[test]
 fn a_modded_pack_fills_the_instance_it_is_imported_into() {
-    let root = std::env::temp_dir().join(format!("majestic-mrpack-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("horizon-mrpack-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     let home = root.join("instance");
     fs::create_dir_all(&root).unwrap();
@@ -78,7 +78,7 @@ fn a_modded_pack_fills_the_instance_it_is_imported_into() {
         zip.write_all(&body).unwrap();
     }
     zip.finish().unwrap();
-    // A Majestic instance takes no loader pack; a Java one does.
+    // A Horizon instance takes no loader pack; a Java one does.
     let make = |name: &str| -> Result<Instance, String> {
         fs::create_dir_all(&home).unwrap();
         Ok(Instance {
@@ -110,4 +110,32 @@ fn a_modded_pack_fills_the_instance_it_is_imported_into() {
     assert!(!root.join("escape.txt").exists());
     assert!(!home.join("mods/server-only.jar").exists());
     fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_loader_version_that_could_name_another_path_is_refused() {
+    for key in ["fabric-loader", "quilt-loader", "forge", "neoforge"] {
+        for bad in [
+            "../x",
+            "1/../../x",
+            "1?x=2",
+            "1#x",
+            "..",
+            "a b",
+            "",
+            &"1".repeat(65),
+        ] {
+            let index = json!({ "dependencies": { "minecraft": "1.21.4", key: bad } });
+            assert!(game_of(&index).is_err(), "{key} {bad:?}");
+        }
+        for good in [
+            "0.27.1-beta.1",
+            "0.26.0+build.1",
+            "1.12.2-14.23.5.2860",
+            "21.0.0-beta",
+        ] {
+            let index = json!({ "dependencies": { "minecraft": "1.21.4", key: good } });
+            assert!(game_of(&index).is_ok(), "{key} {good:?}");
+        }
+    }
 }

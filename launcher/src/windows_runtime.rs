@@ -5,7 +5,7 @@ use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
 use std::{fs, io, path::Path, process::Command};
 
 use crate::run_leases::SOURCE;
-pub(crate) const SLOT: &str = "MAJESTIC_WINDOWS_RUNTIME_SLOT";
+pub(crate) const SLOT: &str = "HORIZON_WINDOWS_RUNTIME_SLOT";
 
 pub(crate) struct Guard {
     _slot: fs::File,
@@ -25,7 +25,7 @@ fn redirect_in(cmd: Command, root: &Path) -> Command {
     if value(&cmd, SOURCE).is_none() || value(&cmd, SLOT).is_some() {
         return cmd;
     }
-    let home = value(&cmd, "MAJESTIC_HOME")
+    let home = value(&cmd, "HORIZON_HOME")
         .map(Path::new)
         .or(cmd.get_current_dir())
         .expect("the game command has a home");
@@ -127,10 +127,19 @@ fn stage(source: &Path, slot: &Path) -> io::Result<Guard> {
     // --resources still names the installed version's own resources.
     for entry in fs::read_dir(source)? {
         let entry = entry?;
-        if entry.file_name() == crate::backend::CLIENT || entry.file_name() == ".local" {
+        let name = entry.file_name();
+        // A lease registry stays in the launcher's data folder: the game reads the nearest one
+        // above it, and a copy in the slot would hide the one the launcher registered it in.
+        // Windows folder names ignore case, so `Run-Leases` is that folder too.
+        if name == crate::backend::CLIENT
+            || name == ".local"
+            || ["run-leases", "run-records"]
+                .iter()
+                .any(|lease| name.eq_ignore_ascii_case(lease))
+        {
             continue;
         }
-        let to = game.join(entry.file_name());
+        let to = game.join(&name);
         if entry.file_type()?.is_dir() {
             crate::backend::copy_dir(&entry.path(), &to)?;
         } else {
@@ -151,8 +160,8 @@ pub(crate) fn in_use(source: &Path) -> bool {
     in_use_in(source, &crate::backend::data_dir().join("run"))
 }
 
-/// Whether a program in the version's own folder is running: `majestic-ctl` under the launcher's
-/// MCP server, `majestic-server`, `majestic-prepare`. They start from there, not from a runtime
+/// Whether a program in the version's own folder is running: `horizon-ctl` under the launcher's
+/// MCP server, `horizon-server`, `horizon-prepare`. They start from there, not from a runtime
 /// slot, and Windows refuses both to open a running image for writing and to delete it.
 fn runs_program(dir: &Path) -> bool {
     const ERROR_SHARING_VIOLATION: i32 = 32;
@@ -211,12 +220,12 @@ mod tests {
 
     #[test]
     fn the_staged_game_finds_every_unit_it_leases_registered() {
-        use majestic_platform::mod_package::{
+        use horizon_platform::mod_package::{
             holder, locks::LockMode, runtime_leases::open_directory, runtime_leases::Registry,
             selection::LaunchArguments,
         };
         // A version, a runtime slot and lease files: the child gets a launcher home of its own.
-        const ACTOR: &str = "MAJESTIC_STAGED_LEASES_TEST_ACTOR";
+        const ACTOR: &str = "HORIZON_STAGED_LEASES_TEST_ACTOR";
         if std::env::var_os(ACTOR).is_none() {
             let launcher_home = tempfile::tempdir().unwrap();
             let output = Command::new(std::env::current_exe().unwrap())
@@ -227,7 +236,7 @@ mod tests {
                     "--nocapture",
                 ])
                 .env(ACTOR, "1")
-                .env("MAJESTIC_LAUNCHER_HOME", launcher_home.path())
+                .env("HORIZON_LAUNCHER_HOME", launcher_home.path())
                 .output()
                 .unwrap();
             let stdout = String::from_utf8_lossy(&output.stdout);
@@ -244,7 +253,7 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let version = format!("lease-slot-{}", std::process::id());
         let source = crate::backend::version_dir(&version);
-        let resources = source.join(".local/majestic-client/26.3");
+        let resources = source.join(".local/horizon-client/26.3");
         fs::create_dir_all(&resources).unwrap();
         fs::copy(
             Path::new(&std::env::var_os("SystemRoot").unwrap()).join("System32/cmd.exe"),
@@ -254,7 +263,7 @@ mod tests {
         fs::write(source.join(".installed"), b"").unwrap();
         let mut game = Command::new(source.join(crate::backend::CLIENT));
         game.current_dir(home.path())
-            .env("MAJESTIC_HOME", home.path())
+            .env("HORIZON_HOME", home.path())
             .arg("--resources")
             .arg(&resources);
         crate::run_leases::mark(&mut game, &source);
@@ -275,7 +284,7 @@ mod tests {
         assert!(units.iter().any(|(unit, _)| unit.ends_with("game")));
         assert!(units
             .iter()
-            .any(|(unit, _)| unit.ends_with(".local/majestic-client/26.3")));
+            .any(|(unit, _)| unit.ends_with(".local/horizon-client/26.3")));
         let registry = Registry::existing(&data).unwrap();
         let missing: Vec<_> = units
             .iter()
@@ -294,10 +303,10 @@ mod tests {
 
     #[test]
     fn a_program_running_from_the_version_folder_keeps_it_in_use() {
-        let root = std::env::temp_dir().join(format!("majestic-program-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("horizon-program-{}", std::process::id()));
         let version = root.join("version");
         fs::create_dir_all(&version).unwrap();
-        let ctl = version.join("majestic-ctl.exe");
+        let ctl = version.join("horizon-ctl.exe");
         fs::copy(
             Path::new(&std::env::var_os("SystemRoot").unwrap()).join("System32/cmd.exe"),
             &ctl,
@@ -325,7 +334,7 @@ mod tests {
 
     #[test]
     fn an_orphaned_process_keeps_its_runtime_and_source_version_protected() {
-        let root = std::env::temp_dir().join(format!("majestic-orphan-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("horizon-orphan-{}", std::process::id()));
         let source = root.join("version");
         fs::create_dir_all(&source).unwrap();
         fs::copy(
@@ -358,8 +367,57 @@ mod tests {
     }
 
     #[test]
+    fn a_version_folder_never_carries_a_lease_registry_into_the_slot() {
+        // The game reads leases from the nearest folder above it with a `run-leases`, its own
+        // first: a copied registry would hide the launcher's, which registered the slot (#21353).
+        // Windows folder names ignore case, so `Run-Leases` is that folder too.
+        for (leases, records) in [("run-leases", "run-records"), ("Run-Leases", "RUN-RECORDS")] {
+            let root = std::env::temp_dir().join(format!(
+                "horizon-slot-leases-{}-{leases}",
+                std::process::id()
+            ));
+            let source = root.join("version");
+            fs::create_dir_all(source.join(leases)).unwrap();
+            fs::create_dir_all(source.join(records).join("record")).unwrap();
+            fs::write(source.join(leases).join("gate"), "").unwrap();
+            // Only the exact names are lease folders: one sharing their prefix is the version's.
+            fs::create_dir_all(source.join("run-leases-extra")).unwrap();
+            fs::write(source.join("run-leases-extra/keep"), "keep").unwrap();
+            fs::write(source.join(crate::backend::CLIENT), "game").unwrap();
+            fs::write(source.join("runtime.dll"), "runtime").unwrap();
+            let home = root.join("home");
+            fs::create_dir_all(&home).unwrap();
+            let mut cmd = Command::new(source.join(crate::backend::CLIENT));
+            cmd.current_dir(&home).env("HORIZON_HOME", &home);
+            crate::run_leases::mark(&mut cmd, &source);
+            let cmd = redirect_in(cmd, &root.join("run"));
+            let guard = prepare_in(&cmd, &root.join("run")).unwrap().unwrap();
+            let game = Path::new(cmd.get_program()).parent().unwrap();
+            let names: Vec<_> = fs::read_dir(game)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name())
+                .collect();
+            let staged =
+                game.join("runtime.dll").is_file() && game.join("run-leases-extra/keep").is_file();
+            drop(guard);
+            fs::remove_dir_all(root).unwrap();
+            assert!(
+                staged,
+                "{leases}: the version's other files are staged: {names:?}"
+            );
+            assert!(
+                !names.iter().any(|name| {
+                    name.eq_ignore_ascii_case("run-leases")
+                        || name.eq_ignore_ascii_case("run-records")
+                }),
+                "{leases}: a lease folder was copied into the slot: {names:?}"
+            );
+        }
+    }
+
+    #[test]
     fn versions_reuse_a_slot_keep_native_files_and_cannot_replace_a_running_game() {
-        let root = std::env::temp_dir().join(format!("majestic-runtime-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("horizon-runtime-{}", std::process::id()));
         fs::create_dir_all(&root).unwrap();
         let home = root.join("home");
         fs::create_dir_all(&home).unwrap();
@@ -370,7 +428,7 @@ mod tests {
             fs::write(source.join("native-data/mod/table"), version).unwrap();
             let mut cmd = Command::new(source.join(crate::backend::CLIENT));
             cmd.current_dir(&home)
-                .env("MAJESTIC_HOME", &home)
+                .env("HORIZON_HOME", &home)
                 .arg("--offscreen");
             crate::run_leases::mark(&mut cmd, &source);
             redirect_in(cmd, &root.join("run"))

@@ -75,10 +75,18 @@ def fixture():
         extra += ',Size:0' if rider == 'slime' else ''
         child_nbt = (f'id:"minecraft:{rider}",UUID:{array(child)},Tags:["h299_{name}_rider"],'
                      f'PersistenceRequired:1b,Silent:1b,NoAI:{int(noai_r)}b{extra}')
+        # Gravity runs after the first move. With zero vertical motion that
+        # move clears OnGround, so the rider's first path request can fail
+        # and put its patrol goal on a 200-tick cooldown.
+        motion = ',Motion:[0.0d,-0.08d,0.0d]' if name == 'patrol' else ''
         cmd(f'summon {vehicle} 8.5 -60 {z} {{UUID:{array(parent)},Tags:["h299_{name}"],'
-            f'PersistenceRequired:1b,Silent:1b,OnGround:1b,NoAI:{int(noai_v)}b,Passengers:[{{{child_nbt}}}]}}', True)
+            f'PersistenceRequired:1b,Silent:1b,OnGround:1b{motion},NoAI:{int(noai_v)}b,Passengers:[{{{child_nbt}}}]}}', True)
     for step, ticks in enumerate([2, 400, 600]):
         cmd(f'tick step {ticks}', True)
+        if step == 0:
+            ops.append({'op': 'tick', 'n': 1})
+            cmd(f'execute as {identity(1)} if entity @s[nbt={{OnGround:1b}}]', True)
+            ticks -= 1
         ops.append({'op': 'tick', 'n': ticks})
         ops.append({'op': 'cmd', 'cmd': '/execute store result score #clock audit run time query gametime', 'record': False})
         cmd('scoreboard players operation #clock audit -= #start audit')
@@ -168,8 +176,8 @@ def main():
         if result.returncode:
             raise RuntimeError(f'{name}: {result.returncode}; see {out / (name+".log")}')
     if args.binary is None:
-        run(fast_bins.command('majestic-client'), 'build', cwd=lab.ROOT)
-        binary = lab.cargo_target()/'fast'/('majestic-client.exe' if os.name == 'nt' else 'majestic-client')
+        run(fast_bins.command('horizon-client'), 'build', cwd=lab.ROOT)
+        binary = lab.cargo_target()/'fast'/('horizon-client.exe' if os.name == 'nt' else 'horizon-client')
     else:
         binary = args.binary.resolve(strict=True)
     if args.reference:
@@ -182,12 +190,12 @@ def main():
         classes = out/'classes'
         classes.mkdir()
         cp = os.pathsep.join(map(str, [jars['server'], *libraries]))
-        oracle = lab.ROOT/'mods/majestic/src/test/java/dev/majesticlab/parity/VanillaCommandExecOracle.java'
+        oracle = lab.ROOT/'mods/horizon/src/test/java/dev/horizonlab/parity/VanillaCommandExecOracle.java'
         run(['javac', '--release', lock['minecraft']['java_major'], '-proc:none', '-cp', cp, '-d', classes, oracle], 'javac')
         vanilla = out/'vanilla'
         vanilla.mkdir()
-        run(['java', '-XX:ActiveProcessorCount=2', '-Xmx3G', '-Dmajestic.parity.flat=true', '-Duser.timezone=UTC', '-cp', str(classes)+os.pathsep+cp,
-             'dev.majesticlab.parity.VanillaCommandExecOracle', vanilla/'universe', script, out/'java.jsonl', 1], 'java', cwd=vanilla)
+        run(['java', '-XX:ActiveProcessorCount=2', '-Xmx3G', '-Dhorizon.parity.flat=true', '-Duser.timezone=UTC', '-cp', str(classes)+os.pathsep+cp,
+             'dev.horizonlab.parity.VanillaCommandExecOracle', vanilla/'universe', script, out/'java.jsonl', 1], 'java', cwd=vanilla)
         shutil.copyfile(vanilla/'universe/harness/data/minecraft/world_gen_settings.dat', out/'world_gen_settings.dat')
     java = [json.loads(line) for line in (out/'java.jsonl').read_text().splitlines()]
     java_gates, java_positions = evaluate(recorded, java)
@@ -198,8 +206,8 @@ def main():
     config.mkdir(parents=True)
     # Transfer only generator configuration, never chunks, actors, RNG or AI state.
     shutil.copyfile(out/'world_gen_settings.dat', config/'world_gen_settings.dat')
-    env = lab.game_env(MAJESTIC_PLAYER_NAME='Player', MAJESTIC_COMMAND_SCRIPT=script,
-                       MAJESTIC_COMMAND_OUTPUT=out/'rust.jsonl', MAJESTIC_HARNESS_TERRAIN_ONLY='1', MAJESTIC_API_DISCOVERY='http://127.0.0.1:9/')
+    env = lab.game_env(HORIZON_PLAYER_NAME='Player', HORIZON_COMMAND_SCRIPT=script,
+                       HORIZON_COMMAND_OUTPUT=out/'rust.jsonl', HORIZON_HARNESS_TERRAIN_ONLY='1', HORIZON_API_DISCOVERY='http://127.0.0.1:9/')
     run([binary, '--resources', lab.RESOURCES, '--world', 'harness', '--seed', 1, '--radius', 12],
         'rust', game=True, cwd=rust, env=env)
     native = [json.loads(line) for line in (out/'rust.jsonl').read_text().splitlines()]

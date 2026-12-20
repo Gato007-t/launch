@@ -1,9 +1,9 @@
-//! Majestic launcher: installs Majestic builds, prepares them from the player's own Minecraft,
+//! Horizon launcher: installs Horizon builds, prepares them from the player's own Minecraft,
 //! and starts the client or a dedicated server.
 
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
-use majestic_launcher_scenery::{art, glass, rain, scene, sky};
+use horizon_launcher_scenery::{art, glass, rain, scene, sky};
 mod blocks_chrome;
 mod blocks_play;
 mod blocks_settings;
@@ -28,6 +28,8 @@ mod developer_play;
 mod export_page;
 mod frame;
 mod game_tools;
+mod gamepad;
+mod gamescope;
 mod github_mods_page;
 mod glass_account;
 mod glass_home;
@@ -37,11 +39,13 @@ mod glass_home_packs;
 mod glass_home_tabs;
 mod glass_instance;
 mod glass_instance_java;
+mod glass_instance_versions;
 mod glass_mod_states;
 mod glass_palette;
 mod glass_settings;
 mod glass_sheet;
 mod glass_shot_blur;
+mod glass_smp;
 mod glass_storage;
 mod glass_toast;
 mod glass_ui;
@@ -78,6 +82,7 @@ mod new_instance;
 mod notes_cache;
 mod owner_page;
 mod packs_page;
+mod pad_nav;
 mod partner;
 mod perf;
 mod picture_cache;
@@ -109,15 +114,15 @@ use gpui::{
     KeyBinding, KeyDownEvent, Menu, MenuItem, MouseDownEvent, PathPromptOptions, Pixels, Point,
     SharedString, Stateful, Subscription, Window, WindowBounds, WindowOptions,
 };
-use majestic_launcher::account::{self, Accounts, SignIn, SignInState};
-use majestic_launcher::backend::{self, Job, Msg, Release, Running, Settings, Updates};
-use majestic_launcher::build_import;
-use majestic_launcher::i18n::{self, tr, trf};
-use majestic_launcher::instances;
-use majestic_launcher::native_mods;
-use majestic_launcher::native_status;
-use majestic_launcher::storage;
-use majestic_launcher::telemetry;
+use horizon_launcher::account::{self, Accounts, SignIn, SignInState};
+use horizon_launcher::backend::{self, Job, Msg, PlayFound, Release, Running, Settings, Updates};
+use horizon_launcher::build_import;
+use horizon_launcher::i18n::{self, tr, trf};
+use horizon_launcher::instances;
+use horizon_launcher::native_mods;
+use horizon_launcher::native_status;
+use horizon_launcher::storage;
+use horizon_launcher::telemetry;
 use native_consent::PendingConsent;
 use scrollbar::Scrollbar;
 use std::borrow::Cow;
@@ -144,26 +149,26 @@ enum Page {
 }
 
 impl Page {
-    /// `MAJESTIC_LAUNCHER_PAGE=mods` (or `modpacks`, `resourcepacks`, `shaders`, `servers`, `versions`,
+    /// `HORIZON_LAUNCHER_PAGE=mods` (or `modpacks`, `resourcepacks`, `shaders`, `servers`, `versions`,
     /// `settings`) opens on that page, for screenshots; Home otherwise (`getting-ready`: Home
     /// preparing, `home::getting_ready_preview`; `sign-in`: the owner gate's sheet with a
     /// made-up code, `owner_page::sign_in_preview`; `new-instance`: Home with the New instance
     /// dialog open on Modded; `edit-instance`: the selected one's Edit dialog; `worlds`, `packs`...: Home on that tab, `HomeTab::from_env`).
     fn from_env() -> Page {
-        let page = match std::env::var("MAJESTIC_LAUNCHER_PAGE").as_deref() {
+        let page = match std::env::var("HORIZON_LAUNCHER_PAGE").as_deref() {
             Ok("mods" | "modpacks" | "resourcepacks" | "shaders" | "datapacks") => Page::Mods,
             Ok("servers") => Page::Servers,
-            Ok("wardrobe") if majestic_cosmetics::forced() => Page::Wardrobe,
-            Ok("shop") if majestic_cosmetics::forced() => Page::Shop,
+            Ok("wardrobe") if horizon_cosmetics::forced() => Page::Wardrobe,
+            Ok("shop") if horizon_cosmetics::forced() => Page::Shop,
             Ok("versions") => Page::Versions,
             Ok("settings") => Page::Settings,
             _ => Page::Play,
         };
         // The data folder did not open: start on Settings, where the message and the two
-        // recoveries are (an explicit MAJESTIC_LAUNCHER_PAGE still wins, for screenshots).
+        // recoveries are (an explicit HORIZON_LAUNCHER_PAGE still wins, for screenshots).
         page_after_startup(
             page,
-            majestic_launcher::data_location::startup_error().is_some(),
+            horizon_launcher::data_location::startup_error().is_some(),
         )
     }
 
@@ -208,6 +213,8 @@ enum SelfUpdate {
 /// The last game the launcher started ended badly: what it left behind.
 #[derive(Clone)]
 struct Crash {
+    /// The game folder of the run that produced this crash.
+    home: std::path::PathBuf,
     /// The crash report the run wrote, if it wrote one.
     report: Option<std::path::PathBuf>,
     /// One line on what went wrong: the report's error, else how the process ended.
@@ -215,6 +222,9 @@ struct Crash {
     copied: bool,
     /// The game refused its folder leases before it started (exit 78): no game log exists.
     leases_refused: bool,
+    /// The game refused its prepared resources: the version to prepare again, and the instance
+    /// to start once that is done ("Prepare again").
+    prepare: Option<(String, Option<String>)>,
 }
 
 /// What the Prepare error's notice offers to do about it.
@@ -226,24 +236,6 @@ enum PrepareFix {
     Mojang(String),
 }
 
-/// The opening: the wordmark holds at least `OPENING_HOLD` (until the release
-/// list is in, at most `OPENING_MAX`), then the launcher appears over `OPENING_REVEAL`.
-const OPENING_HOLD: Duration = majestic_theme::OPENING_HOLD;
-const OPENING_MAX: Duration = majestic_theme::OPENING_MAX;
-const OPENING_REVEAL: Duration = majestic_theme::OPENING_REVEAL;
-
-/// The phase of the opening at one moment: how far the reveal has gone, 0 to 1.
-struct Opening {
-    /// Set on the first frame, so a slow start does not eat into the hold.
-    started: Option<Instant>,
-    reveal: Option<Instant>,
-    focus: FocusHandle,
-}
-
-fn ease_out_cubic(x: f32) -> f32 {
-    majestic_theme::ease_out_cubic(x)
-}
-
 enum Load<T> {
     Loading,
     Ready(T),
@@ -251,6 +243,30 @@ enum Load<T> {
 }
 
 const LOG_LINES: usize = 2000;
+/// A game folder and the graphics API notice it is due.
+type ApiNoticeOf = (std::path::PathBuf, Option<backend::api_fallback::Notice>);
+
+enum InstallSource {
+    Instance,
+    Manual(instances::ManualInstallTarget),
+    Update,
+}
+
+struct QueuedInstall {
+    release: Release,
+    source: InstallSource,
+}
+
+#[derive(Clone, Copy)]
+struct BuildImportRoute {
+    origin: Page,
+    dropped: bool,
+}
+
+struct PendingBuildImport {
+    path: std::path::PathBuf,
+    instance: instances::Instance,
+}
 
 struct Launcher {
     theme: Theme,
@@ -260,6 +276,8 @@ struct Launcher {
     /// How many times the page changed, for the page transition.
     switches: usize,
     content_scroll: Scrollbar,
+    /// The instance sheet's body.
+    sheet_scroll: Scrollbar,
     /// The top bar's page tabs, including their horizontal overflow controls.
     nav_strip: nav_strip::NavStrip,
     /// The glass Settings page's own scroll: its sections beside their list.
@@ -270,33 +288,44 @@ struct Launcher {
     settings_query_focused: bool,
     /// The tags whose "What's new" the glass Versions page shows open; None is the newest's.
     whats_new_open: Option<std::collections::HashSet<String>>,
+    /// Explicit open/closed choice per Minecraft version on the Versions page (#23669).
+    /// Absent entries use the default (current open, earlier closed unless an error is shown).
+    versions_open: HashMap<String, bool>,
     /// The section the glass Settings list marked when last drawn (`glass_settings`).
     settings_marked: usize,
+    /// Window-space top of the Blocky Settings "Updates" heading, for scrolling straight to it.
+    blocks_updates_top: std::rc::Rc<std::cell::Cell<Option<Pixels>>>,
     /// The Game version dropdown of the instance dialog and sheet is open.
     version_menu: bool,
+    /// The instance dialog's Minecraft version picker is open (#23669).
+    minecraft_menu: bool,
     /// The instance sheet's Storage: which instance was measured, and its size once known.
     sheet_size: Option<(String, Option<u64>)>,
     /// The Mods page's project card, kept in view beside its list.
     mods_sticky: sticky::Sticky,
     /// The rows of the page's long list (Versions) last drawn.
     long_list: cull::Cull,
-    opening: Option<Opening>,
     updates: Updates,
     checked: Option<Instant>,
+    /// An update check is in flight (its thread has not answered yet): the
+    /// Settings tiles say "Checking…" instead of the last check's outcome.
+    checking_updates: bool,
     update_error: Option<String>,
     self_update: SelfUpdate,
     self_update_hidden: bool,
     /// The restart for links.json's `min_launcher` was tried this start, or this launcher is
     /// what one started: it isn't tried (again) before the next start.
     min_restart_tried: bool,
-    /// The Majestic version being installed as an update: whether it becomes the selected one is
+    /// The Horizon version being installed as an update: whether it becomes the selected one is
     /// judged when it finishes.
     update_install: Option<String>,
-    /// The Majestic version being installed because an instance was made or saved to play it: it
+    /// The Horizon version being installed because an instance was made or saved to play it: it
     /// becomes the launcher's version only when the launcher has none.
     instance_install: Option<String>,
-    /// One for an instance waiting for the install running now to end.
-    install_next: Option<Release>,
+    /// The displayed instance when a manual install started.
+    manual_install_for: Option<instances::ManualInstallTarget>,
+    /// Pending downloads retain the reason and instance that requested them.
+    install_queue: VecDeque<QueuedInstall>,
     /// The Stable build Home's Update is installing (`nightly::install_stable`).
     stable_install: Option<Release>,
     /// A Stable build whose download failed: not offered again until the release list is read
@@ -305,7 +334,12 @@ struct Launcher {
     /// The install bar's previous and current fraction, so it moves rather than jumps.
     bar: (f32, f32),
     releases: Load<Vec<Release>>,
+    /// "Horizon's update list is N days old", when the releases list is (`dist::stale_notice`).
+    stale_list: Option<String>,
     installed: Vec<String>,
+    /// Cached `research-lock.json` Minecraft version per installed tag, refreshed alongside
+    /// `installed` so render never touches disk.
+    installed_minecraft: HashMap<String, String>,
     installing: Option<(String, f32)>,
     /// The versions being deleted on background threads. Each is already out of `installed`, so
     /// nothing can launch, select or prepare it, and its row can't install or remove it again.
@@ -345,6 +379,19 @@ struct Launcher {
     /// and why the last one failed.
     importing_build: bool,
     import_error: Option<String>,
+    /// A picked or dropped build waiting for the player to trust it (`build_import_consent`).
+    pending_build_import: Option<PendingBuildImport>,
+    /// A finished "Build and play" waiting for the unsigned-build consent dialog to close.
+    deferred_play_after_build: Option<(String, String)>,
+    /// Routing for the build import that is waiting for consent or running.
+    active_build_import_route: Option<BuildImportRoute>,
+    /// The page where a dropped build import started, so its progress and result stay there.
+    build_import_origin: Option<Page>,
+    build_import_dropped: bool,
+    /// The unsigned-build question owns focus while it is visible.
+    build_import_focus: FocusHandle,
+    build_import_cancel_focus: FocusHandle,
+    build_import_trust_focus: FocusHandle,
     /// Native mods (`native_mods`, on the Mods page): the build's step while it runs, why it
     /// failed, and the warning before a build while it is open, with the mods it names.
     native_step: Option<String>,
@@ -353,7 +400,7 @@ struct Launcher {
     native_stopping: bool,
     /// A build waiting for its base version's preparation, or for an install of it, kept as it
     /// was started (#18659).
-    native_prepare_first: Option<native_mods::prepare_first::Waiting>,
+    native_prepare_first: Option<native_build::Pending>,
     /// Where the build under way is, for the card's stages and bar.
     native_progress: Option<native_mods::Progress>,
     /// The first build's one-time download (the compiler), in bytes; `None` once it is there.
@@ -375,6 +422,14 @@ struct Launcher {
     consent_error: Option<String>,
     /// The instance (id) the build under way, or the last one's error, is for.
     native_for: Option<String>,
+    /// The last build asked for (its instance id, its base when one was given or resolved,
+    /// and its back-up choice): Install for missing build tools resumes that build, not
+    /// the instance and version now selected.
+    native_failed_request: Option<(String, Option<String>, bool)>,
+    /// The build-tools installation under way (`install_tools_button`): the build it resumes
+    /// when it ends. A build started meanwhile clears it, so its end then applies nothing
+    /// over that build.
+    native_tools_install: Option<(String, Option<String>, bool)>,
     /// The native mods the build under way (or the last one) was given (`native_build.rs`).
     native_built_mods: Vec<String>,
     /// Where truncating texts were laid out, for their full-text hover labels (`glass_ui::cut`).
@@ -412,8 +467,8 @@ struct Launcher {
     rail: frame::Rail,
     /// The instance sheet's open section (`glass_sheet.rs`).
     sheet_tab: glass_sheet::SheetTab,
-    /// The glass look's colours for the player's accent (`majestic_theme::glass`).
-    look: majestic_theme::glass::Glass,
+    /// The glass look's colours for the player's accent (`horizon_theme::glass`).
+    look: horizon_theme::glass::Glass,
     /// Where the mouse went down to close a menu by pressing outside it, so that the
     /// same press, ending on the menu's own button, doesn't open it again.
     menu_closed_at: Option<Point<Pixels>>,
@@ -427,16 +482,18 @@ struct Launcher {
     shop: wardrobe_page::Shop,
     /// The cosmetics service's last word on the founder set's window (`GET /v1/shop`): whether
     /// the top bar has the Wardrobe page with cosmetics off (`wardrobe_shown`).
-    shop_status: Option<majestic_launcher::wardrobe::Claim>,
+    shop_status: Option<horizon_launcher::wardrobe::Claim>,
     /// The selected account's own answer on it from its last Wardrobe visit, kept on disk (a
     /// preview the service grants it, its claim).
-    shop_kept: Option<majestic_launcher::wardrobe::Claim>,
+    shop_kept: Option<horizon_launcher::wardrobe::Claim>,
     /// Work the look out again on the next frame (a launcher theme put on or taken off).
     restyle: bool,
     /// Why the last picture for Home's background was refused.
     background_error: Option<String>,
     /// Settings' data relocation confirmation and the worker's last result.
     location_target: Option<std::path::PathBuf>,
+    /// A linked data target discovered at startup, reused while the Settings page redraws.
+    location_real_target: Option<std::path::PathBuf>,
     location_error: Option<String>,
     location_note: Option<String>,
     settings: Settings,
@@ -458,7 +515,15 @@ struct Launcher {
     client_started: Option<std::time::SystemTime>,
     /// The folder the running game keeps its settings in: the game home, or a modpack's.
     client_home: Option<std::path::PathBuf>,
+    /// The Horizon version the last game was started as, for the record of a graphics API
+    /// switched after its start crash (`backend::api_fallback`).
+    client_build: Option<String>,
+    /// A game folder's graphics API notice, read once (`Self::api_notice`); emptied when a game
+    /// ends or the player answers.
+    api_notice: std::cell::RefCell<Option<ApiNoticeOf>>,
     crash: Option<Crash>,
+    /// The player pressed Stop for the running game, so its killed exit does not auto-open logs.
+    client_stop_pressed: bool,
     /// The Servers page (`servers_page.rs`).
     servers: servers_page::Servers,
     /// Its Friends over the internet panel (`internet.rs`).
@@ -479,6 +544,9 @@ struct Launcher {
     sign_in_target: Option<account::Account>,
     auth_busy: HashMap<String, u64>,
     auth_next: u64,
+    /// An ownership recheck Play asked for while another account job for its account was
+    /// running: run when that job ends, so the check is not lost ([`Launcher::recheck_ownership`]).
+    pending_recheck: Option<String>,
     sign_in: Option<SignIn>,
     sign_in_state: Option<SignInState>,
     /// What to say when the keychain doesn't keep sign-ins ([`account::no_keychain`]).
@@ -498,6 +566,10 @@ struct Launcher {
     pre_launch_stop: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     /// Play was pressed on a version not prepared yet: it starts once this preparation ends well.
     play_when_prepared: Option<(String, String)>,
+    /// The version the launcher prepared again on its own after the game refused its resources.
+    /// Another such crash of it shows the crash notice with "Prepare again" instead, so a
+    /// preparation that can't help never loops.
+    auto_prepared: Option<String>,
     /// Join a friend: the code typed on the Play page, and the one the game
     /// starting now joins.
     friend_code: line_edit::LineEdit,
@@ -515,7 +587,7 @@ struct Launcher {
     /// The instance the running game plays and when it started: its play time grows on exit.
     client_run: Option<(String, Instant)>,
     /// The running game's instance variables, for its post-exit command.
-    client_vars: majestic_launcher::launch::Vars,
+    client_vars: horizon_launcher::launch::Vars,
     /// Settings' Game arguments field: the line, whether it has focus, and its focus handle.
     args_input: line_edit::LineEdit,
     args_focused: bool,
@@ -528,7 +600,7 @@ struct Launcher {
     collection: collection::Collection,
     /// Settings' "Connect an AI agent" (`agents_page`).
     agents: agents_page::AgentsUi,
-    /// How many play Majestic now, while the server answers ("N playing now" on the Play page).
+    /// How many play Horizon now, while the server answers ("N playing now" on the Play page).
     playing: Option<u64>,
     /// How many play on the official server now, while it answers ("M on the official SMP").
     official_players: Option<u64>,
@@ -542,7 +614,7 @@ struct Launcher {
     install_started: Option<Instant>,
     prepare_started: Option<Instant>,
     /// The version the preparation under way is for: its end checks that one is ready.
-    prepare_tag: Option<String>,
+    prepare_job: Option<backend::prepare_job::Preparation>,
     /// The download under way as first seen (when, files done), for the time left.
     download_seen: Option<(Instant, usize)>,
     /// The tab open under Home's hero (`home_tabs.rs`).
@@ -559,8 +631,6 @@ struct Launcher {
     /// The size of Home's tab strip, measured as it is laid out: the glass panel's plate cuts
     /// its corner around it.
     home_strip: std::rc::Rc<std::cell::Cell<Option<gpui::Size<Pixels>>>>,
-    /// When the running game was first seen running, for Home's "Playing for…".
-    client_since: Option<Instant>,
     /// The selected instance's mods, for Home's Mods tab (`instance_mods.rs`).
     instance_mods: instance_mods::InstanceMods,
     /// Debug-build previews of the native mod states (`glass_mod_states.rs`).
@@ -568,26 +638,34 @@ struct Launcher {
     /// Modrinth projects' icon URLs (`instance_mods.rs`).
     project_icons: instance_mods::ProjectIcons,
     play_pressed: Option<Instant>,
+    /// When the game's process was spawned, until its first frame (`launcher.play.spawn_to_frame_ms`).
+    play_spawned: Option<Instant>,
+    /// A Play stopped the registry update: it runs again once the game exits.
+    registry_after_exit: bool,
+    /// The wall clock at the last message drain: a jump says the computer slept.
+    drained_at: std::time::SystemTime,
+    /// The last check whether a token is due for its renewal ahead of time.
+    renew_checked: Option<Instant>,
     /// The step the start in progress said last (`play_step`).
     play_step: play_step::PlayStep,
-    /// `majestic-launcher benchmark` started this window to measure it.
+    /// `horizon-launcher benchmark` started this window to measure it.
     bench: Option<perf::Bench>,
     /// The Modpacks page: the imported packs (read when the page first opens), the one shown,
     /// the report's filter, and the pipeline step running now with its log.
-    packs: Vec<majestic_launcher::modpacks::Imported>,
-    /// Modpacks installed from Majestic's registry, each its own profile.
-    registry_packs: Vec<majestic_launcher::browser::majestic::pack::Installed>,
+    packs: Vec<horizon_launcher::modpacks::Imported>,
+    /// Modpacks installed from Horizon's registry, each its own profile.
+    registry_packs: Vec<horizon_launcher::browser::horizon::pack::Installed>,
     packs_loaded: Option<Instant>,
     /// The imported packs' read on a thread, and whether it may still apply (`load_packs`).
     packs_reading: modpacks_page::PackReads,
     pack_open: Option<String>,
-    pack_filter: Option<majestic_port_pack::report::Status>,
+    pack_filter: Option<horizon_port_pack::report::Status>,
     pack_busy: bool,
     pack_log: VecDeque<String>,
     pack_error: Option<String>,
     /// Other launchers' modpacks on this computer, offered above the imported ones, and whether
     /// the scan for them runs now.
-    found_packs: Vec<majestic_launcher::other_launchers::Found>,
+    found_packs: Vec<horizon_launcher::other_launchers::Found>,
     found_scanning: bool,
     /// The game starting now plays this pack's profile (its work folder).
     starting_pack: Option<std::path::PathBuf>,
@@ -624,7 +702,7 @@ struct Launcher {
     /// The selected instance's desktop shortcut (`shortcut_page.rs`).
     shortcuts: shortcut_page::Shortcuts,
     /// The player's servers, for the sidebar until the Servers page has read them.
-    side_servers: Vec<majestic_launcher::servers::Entry>,
+    side_servers: Vec<horizon_launcher::servers::Entry>,
     /// The pixel art made for this window (`art.rs`), and pictures downloaded by URL.
     sky: gpui::Entity<sky::SkyView>,
     /// The pixel sunset of the new design (dark appearance): its own view, so a frame of it
@@ -640,15 +718,16 @@ struct Launcher {
     scale: f32,
 }
 
-actions!(majestic_launcher, [Quit, CloseWindow]);
+actions!(horizon_launcher, [Quit, CloseWindow]);
 
 /// What closing the last window does: stop the servers this launcher started, send the telemetry,
 /// exit. A game that is running keeps running. Cmd+Q goes through here too.
 fn shut_down(cx: &mut App) {
+    backend::prepare_job::stop_on_quit();
     servers_page::stop_on_quit();
     telemetry::send_before_exit();
     // A downloaded launcher update goes in once this process has exited; the game keeps running.
-    majestic_launcher::update_handoff::on_close();
+    horizon_launcher::update_handoff::on_close();
     cx.quit()
 }
 
@@ -664,6 +743,63 @@ fn key_bindings() -> Vec<KeyBinding> {
 #[cfg(not(target_os = "macos"))]
 fn key_bindings() -> Vec<KeyBinding> {
     Vec::new()
+}
+
+impl Launcher {
+    /// Refreshes `self.installed` from disk, refreshes the cached `research-lock.json`
+    /// Minecraft versions for installed builds, and enriches any loaded release entries
+    /// missing Minecraft metadata.
+    pub(crate) fn refresh_installed(&mut self) {
+        self.installed = backend::installed();
+        self.installed_minecraft = self
+            .installed
+            .iter()
+            .filter_map(|tag| {
+                horizon_launcher::version_groups::installed_minecraft(&backend::version_dir(tag))
+                    .map(|mc| (tag.clone(), mc))
+            })
+            .collect();
+        if let Load::Ready(list) = &mut self.releases {
+            for release in list.iter_mut().filter(|r| r.minecraft.is_none()) {
+                if let Some(mc) = self.installed_minecraft.get(&release.tag) {
+                    release.minecraft = Some(mc.clone());
+                }
+            }
+        }
+    }
+
+    /// The validated Minecraft version `tag` plays, from signed release metadata or the
+    /// cached `research-lock.json` of an installed build.
+    pub(crate) fn minecraft_of_tag(&self, tag: &str) -> Option<&str> {
+        let from_releases = match &self.releases {
+            Load::Ready(list) => horizon_launcher::version_groups::minecraft_of(list, tag),
+            _ => None,
+        };
+        from_releases.or_else(|| self.installed_minecraft.get(tag).map(String::as_str))
+    }
+
+    /// Whether a build in an earlier Minecraft group or `Other builds` must remain visible on
+    /// the Versions page even when the outdated-versions opt-in is off.
+    pub(crate) fn keep_version_row(&self, tag: &str) -> bool {
+        self.installed.iter().any(|t| t == tag)
+            || self.removing.iter().any(|t| t == tag)
+            || self.installing.as_ref().is_some_and(|(t, _)| t == tag)
+            || self.install_error.as_ref().is_some_and(|(t, _)| t == tag)
+            || self
+                .instances
+                .list
+                .iter()
+                .any(|i| i.java.is_none() && i.version.as_deref() == Some(tag))
+    }
+
+    /// Records an actionable version error and clears any explicit fold choice on that
+    /// version's Minecraft group so the error is immediately surfaced.
+    pub(crate) fn record_install_error(&mut self, tag: String, error: String) {
+        if let Some(mc) = self.minecraft_of_tag(&tag).map(str::to_owned) {
+            self.versions_open.remove(&mc);
+        }
+        self.install_error = Some((tag, error));
+    }
 }
 
 /// A data folder that did not open starts on Settings, where the message, Retry and
@@ -816,6 +952,58 @@ mod tests {
         );
     }
 
+    #[test]
+    fn right_clicking_another_row_moves_the_open_menu_there() {
+        use gpui::{point, px};
+        // Horizon's menu was open; this press lands on Other's row, so the menu's
+        // mouse-down-out already closed Horizon's and recorded its owner there.
+        let at_other = point(px(10.), px(60.));
+        assert_eq!(
+            super::row_menu_after_press_closed(
+                None,
+                Some((at_other, "Majestic".to_string())),
+                Some(at_other),
+                "Other",
+            ),
+            Some(("Other".to_string(), false))
+        );
+    }
+
+    #[test]
+    fn right_clicking_the_row_whose_menu_just_closed_leaves_it_closed() {
+        use gpui::{point, px};
+        let at_horizon = point(px(10.), px(20.));
+        assert_eq!(
+            super::row_menu_after_press_closed(
+                None,
+                Some((at_horizon, "Majestic".to_string())),
+                Some(at_horizon),
+                "Majestic",
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn a_menu_closed_on_empty_space_stays_closed_until_the_next_press() {
+        use gpui::{point, px};
+        // The press on empty space only ran the menu's mouse-down-out: nothing is open,
+        // and its record sits at that empty position.
+        let at_empty = point(px(200.), px(20.));
+        let at_horizon = point(px(10.), px(20.));
+        let closed = Some((at_empty, "Majestic".to_string()));
+        // The next press, on Horizon's row at its own position, is new: it opens.
+        assert_eq!(
+            super::row_menu_after_press_closed(None, closed.clone(), Some(at_horizon), "Majestic",),
+            Some(("Majestic".to_string(), false))
+        );
+        // A keyboard click has no press position, so it toggles as before too.
+        assert_eq!(
+            super::row_menu_after_press_closed(None, closed, None, "Majestic"),
+            Some(("Majestic".to_string(), false))
+        );
+    }
+
     /// An owner's Play works on a version not prepared yet: it prepares it (downloading
     /// Minecraft from Mojang when this computer has no install), then plays. Without an owner
     /// it stays off: signing in comes first.
@@ -846,7 +1034,7 @@ mod tests {
     }
 
     /// A server's Join (and every other shortcut) waits like Play: not while the version's
-    /// first download and preparation run (#majestic-bugs, 0.2.23: a white window opened).
+    /// first download and preparation run (#horizon-bugs, 0.2.23: a white window opened).
     #[test]
     fn shortcuts_start_only_when_play_would() {
         use super::starts_now;
@@ -886,11 +1074,138 @@ mod tests {
         );
     }
 
+    /// Home's play-time line and Play/Stop controls scope running and starting state to the
+    /// started instance, never claiming another selected instance is being played (#20630).
+    #[test]
+    fn home_shows_running_and_starting_for_the_started_instance_only() {
+        use super::frame::RowPhase;
+        use super::{other_game_info, other_game_label, selected_game_state, SelectedGameState};
+        use horizon_launcher::instances::{Channel, Instance, Kind};
+        use std::path::PathBuf;
+        use std::time::{Duration, Instant};
+
+        let started = Instant::now();
+        let run = ("inst-1".to_string(), started);
+
+        // Idle when neither running nor starting (even with stale metadata).
+        assert_eq!(
+            selected_game_state(Some("inst-1"), false, Some(&run), false, Some("inst-1")),
+            SelectedGameState::Idle
+        );
+
+        // Running: only the started instance sees SelectedRunning (preserving spawn Instant).
+        assert_eq!(
+            selected_game_state(Some("inst-1"), true, Some(&run), false, None),
+            SelectedGameState::SelectedRunning { since: started }
+        );
+        assert_eq!(
+            selected_game_state(Some("inst-2"), true, Some(&run), false, None),
+            SelectedGameState::OtherRunning { id: Some("inst-1") }
+        );
+        assert_eq!(
+            selected_game_state(None, true, Some(&run), false, None),
+            SelectedGameState::OtherRunning { id: Some("inst-1") }
+        );
+        assert_eq!(
+            selected_game_state(Some("inst-1"), true, None, false, None),
+            SelectedGameState::OtherRunning { id: None }
+        );
+        // Running takes precedence over starting if both flags are set.
+        assert_eq!(
+            selected_game_state(Some("inst-2"), true, Some(&run), true, Some("inst-2")),
+            SelectedGameState::OtherRunning { id: Some("inst-1") }
+        );
+
+        // Starting: only the starting instance sees SelectedStarting.
+        assert_eq!(
+            selected_game_state(Some("inst-1"), false, None, true, Some("inst-1")),
+            SelectedGameState::SelectedStarting
+        );
+        assert_eq!(
+            selected_game_state(Some("inst-2"), false, None, true, Some("inst-1")),
+            SelectedGameState::OtherStarting { id: Some("inst-1") }
+        );
+        assert_eq!(
+            selected_game_state(Some("inst-1"), false, None, true, None),
+            SelectedGameState::OtherStarting { id: None }
+        );
+
+        let make = |id: &str, name: &str, kind: Kind| Instance {
+            id: id.into(),
+            name: name.into(),
+            kind,
+            work: PathBuf::new(),
+            home: PathBuf::new(),
+            icon: None,
+            group: None,
+            version: None,
+            channel: Channel::Nightly,
+            native_profile: Default::default(),
+            played: Duration::ZERO,
+            last_played: None,
+            launch: Default::default(),
+            java: None,
+        };
+        let instances = [
+            make("inst-1", "Majestic", Kind::Default),
+            make("inst-2", "Latest", Kind::Own),
+            make("blank", "   ", Kind::Own),
+            make("port:cool-pack", "Cool Pack", Kind::Port),
+            make("pack:reg-pack", "Registry Pack", Kind::Pack),
+        ];
+
+        assert_eq!(
+            other_game_info(&instances, Some("inst-1")),
+            (Some("Majestic"), true)
+        );
+        assert_eq!(
+            other_game_info(&instances, Some("inst-2")),
+            (Some("Latest"), true)
+        );
+        assert_eq!(
+            other_game_info(&instances, Some("blank")),
+            (None, true),
+            "blank names fall back to generic copy"
+        );
+        assert_eq!(
+            other_game_info(&instances, Some("port:cool-pack")),
+            (Some("Cool Pack"), false),
+            "ported modpacks have no Home page so Stop stays reachable"
+        );
+        assert_eq!(
+            other_game_info(&instances, Some("pack:reg-pack")),
+            (Some("Registry Pack"), false)
+        );
+        assert_eq!(other_game_info(&instances, Some("deleted")), (None, false));
+        assert_eq!(other_game_info(&instances, None), (None, false));
+
+        assert_eq!(
+            other_game_label(RowPhase::Running, Some("Majestic")),
+            "Majestic is running"
+        );
+        assert_eq!(
+            other_game_label(RowPhase::Running, Some("   ")),
+            "Another instance is running"
+        );
+        assert_eq!(
+            other_game_label(RowPhase::Running, None),
+            "Another instance is running"
+        );
+        assert_eq!(
+            other_game_label(RowPhase::Starting, Some("Majestic")),
+            "Majestic is starting"
+        );
+        assert_eq!(
+            other_game_label(RowPhase::Starting, None),
+            "Another instance is starting"
+        );
+    }
+
     #[test]
     fn a_completed_sign_in_is_handled_once_across_ui_polls() {
         use super::{sign_in_change, SignInState};
         let mut shown = None;
-        let completed = SignInState::Done(Ok(majestic_launcher::account::Account {
+        let completed = SignInState::Done(Ok(horizon_launcher::account::Account {
             uuid: "11111111111111111111111111111111".into(),
             name: "TestAccount".into(),
             skin: None,

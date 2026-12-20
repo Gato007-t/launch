@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Majestic's client joins vanilla's online-mode server and Majestic's, with no real account.
+"""Horizon's client joins vanilla's online-mode server and Horizon's, with no real account.
 
 A small mock of the Minecraft services (dev only: the discovery document and
 the session service's join and hasJoined endpoints) stands in for Mojang's.
 The pinned vanilla 26.3 dedicated server runs in online mode and finds the
 mock through authlib's own override, `-Dminecraft.api.discovery.host`;
-Majestic's client finds it through `MAJESTIC_API_DISCOVERY` and signs in with a
+Horizon's client finds it through `HORIZON_API_DISCOVERY` and signs in with a
 session file holding a mock token, as the launcher hands it over.
 
 The client must answer the server's encryption request: generate the shared
@@ -26,8 +26,8 @@ Also checked, with vanilla's messages:
   and let in; another name is looked up through the services' profile lookup,
   and one with no account is refused ("That player does not exist").
 
-Majestic's dedicated server then runs the same steps in online mode
-(`MAJESTIC_API_DISCOVERY` points it at the mock too): it must give the client
+Horizon's dedicated server then runs the same steps in online mode
+(`HORIZON_API_DISCOVERY` points it at the mock too): it must give the client
 the same answers and log the same lines about the player as vanilla's
 ("UUID of player ...", "Disconnecting ...", "... lost connection: ...").
 
@@ -186,7 +186,7 @@ def run_client(binary, build, port, label, token, discovery):
     shutil.rmtree(directory, ignore_errors=True)
     directory.mkdir()
     report = directory / 'report.json'
-    env = lab.game_env(MAJESTIC_NET_REPORT=report, MAJESTIC_API_DISCOVERY=discovery)
+    env = lab.game_env(HORIZON_NET_REPORT=report, HORIZON_API_DISCOVERY=discovery)
     command = [binary, '--resources', lab.RESOURCES, '--render-distance', 2,
                '--server', f'127.0.0.1:{port}', '--name', PLAYER]
     if token:
@@ -253,7 +253,7 @@ def run_side(label, command, binary, build, services, discovery):
     props = dict(PROPERTIES, **{'server-port': str(port)})
     (directory / 'server.properties').write_text(''.join(f'{k}={v}\n' for k, v in props.items()))
     (directory / 'eula.txt').write_text('eula=true\n')
-    os.environ.update(lab.game_env(MAJESTIC_API_DISCOVERY=discovery))
+    os.environ.update(lab.game_env(HORIZON_API_DISCOVERY=discovery))
     server = Server(command, directory, f'{label}-online')
     checks = []
     starts = []
@@ -314,7 +314,7 @@ def run_side(label, command, binary, build, services, discovery):
         # 4. No account: refused by the client before anything is sent to the services.
         got = login('no-account', None)
         check('no account: client message', got['error'] or '', 'disconnected: This server is in online mode. '
-              'Sign in with your Microsoft account in the Majestic launcher to join it.')
+              'Sign in with your Microsoft account in the Horizon launcher to join it.')
         check('no account: no service calls', services.take_log(), [])
         check('no player joined after the first', 'joined the game' in '\n'.join(server.lines[mark:]), False)
 
@@ -356,30 +356,30 @@ def main():
     build.mkdir(parents=True, exist_ok=True)
     report = build / 'report.json'
     report.unlink(missing_ok=True)
-    oh.run_logged(fast_bins.command('majestic-client'), build,
+    oh.run_logged(fast_bins.command('horizon-client'), build,
                   'compile-rust')
     metadata = json.loads(subprocess.check_output(['cargo', 'metadata', '--no-deps', '--format-version', '1'],
                                                   cwd=lab.ROOT, text=True))
-    binary = Path(metadata['target_directory']) / 'fast' / ('majestic-client.exe' if os.name == 'nt' else 'majestic-client')
+    binary = Path(metadata['target_directory']) / 'fast' / ('horizon-client.exe' if os.name == 'nt' else 'horizon-client')
     dependencies = os.pathsep.join(map(str, [jars['server'], *libraries]))
 
     services = Services()
     discovery = services.url + '/minecraft/client'
     vanilla = ['java', '-Xmx2g', '-Duser.timezone=UTC', f'-Dminecraft.api.discovery.host={discovery}',
                '-cp', dependencies, 'net.minecraft.server.Main', 'nogui']
-    majestic = [binary, '--resources', lab.RESOURCES, '--dedicated', '--nogui']
+    horizon = [binary, '--resources', lab.RESOURCES, '--dedicated', '--nogui']
     checks, transcripts = [], {}
     try:
-        for label, command in [('vanilla', vanilla), ('majestic', majestic)]:
+        for label, command in [('vanilla', vanilla), ('horizon', horizon)]:
             side_checks, transcripts[label] = run_side(label, command, binary, build, services, discovery)
             checks += [f'{label}: {c}' for c in side_checks]
     finally:
         services.stop()
     for label in transcripts:
         (build / f'{label}.txt').write_text('\n'.join(transcripts[label]) + '\n', encoding='utf-8')
-    if 'majestic' in transcripts:
+    if 'horizon' in transcripts:
         import difflib
-        diff = [l for l in difflib.unified_diff(transcripts['vanilla'], transcripts['majestic'], 'vanilla', 'majestic',
+        diff = [l for l in difflib.unified_diff(transcripts['vanilla'], transcripts['horizon'], 'vanilla', 'horizon',
                                                 n=0, lineterm='') if l[:1] in '+-' and l[:3] not in ('+++', '---')]
         checks.append('server log about the player: ' + ('ok' if not diff else 'differs:\n  ' + '\n  '.join(diff)))
 
@@ -391,7 +391,7 @@ def main():
     lab.write_json(report, dict(
         schema=1, minecraft=lock['minecraft']['version'], platform=platform.platform(),
         java=subprocess.check_output(['java', '--version'], text=True).splitlines()[0], checks=len(checks),
-        scope='Online-mode login against vanilla\'s dedicated server and Majestic\'s, with a mock session service: '
+        scope='Online-mode login against vanilla\'s dedicated server and Horizon\'s, with a mock session service: '
               'server hash, RSA key packet, AES/CFB8, session join and verify, play; rejected token, forgotten '
               'join, no account, whitelist, whitelist add by account name; the servers\' log lines about the player.'))
     print(f'online mode: {len(checks)} checks ok')

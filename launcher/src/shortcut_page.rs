@@ -1,7 +1,7 @@
-//! The Instance row's desktop shortcut (`majestic_launcher::shortcut`): make one that plays the
+//! The Instance row's desktop shortcut (`horizon_launcher::shortcut`): make one that plays the
 //! selected instance, or take it away.
 use super::*;
-use majestic_launcher::shortcut;
+use horizon_launcher::shortcut;
 
 #[derive(Default)]
 pub(super) struct Shortcuts {

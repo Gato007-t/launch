@@ -7,10 +7,10 @@ use super::*;
 use crate::glass_instance::{choice, choice_text, list_box, list_choice, section, tick};
 use crate::glass_ui::{self as ui, white};
 use gpui::{img, ImageFormat};
-use majestic_theme::glass::{fill, ink, radius};
+use horizon_theme::glass::{fill, ink, radius};
 use std::sync::{Arc, LazyLock};
 
-/// The mockup's pictures for each game mode (`COVERS`): Majestic screenshots from `docs/media`.
+/// The mockup's pictures for each game mode (`COVERS`): Horizon screenshots from `docs/media`.
 static COVERS: LazyLock<[Arc<gpui::Image>; 3]> = LazyLock::new(|| {
     let webp = |bytes: &[u8]| Arc::new(gpui::Image::from_bytes(ImageFormat::Webp, bytes.to_vec()));
     [
@@ -144,10 +144,7 @@ impl Launcher {
             (None, true) => tr("A new world with a random seed").to_string(),
         };
         // A copied world shows its own icon, else the mode's picture.
-        let cover = match copy
-            .map(|(_, p)| p.join("icon.png"))
-            .filter(|p| p.is_file())
-        {
+        let cover = match copy.and_then(|(_, p)| c.icons.get(p)).cloned() {
             Some(icon) => img(icon)
                 .size_full()
                 .object_fit(gpui::ObjectFit::Cover)
@@ -186,7 +183,7 @@ impl Launcher {
                 div()
                     .mt(px(20.))
                     .truncate()
-                    .font_family(majestic_theme::glass::DISPLAY_FONT)
+                    .font_family(horizon_theme::glass::DISPLAY_FONT)
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_size(px(30.))
                     .line_height(px(32.))
@@ -221,6 +218,7 @@ impl Launcher {
         };
         let (new_world, copy, worlds) = (c.new_world, c.copy.clone(), c.worlds.clone());
         let details = c.details.clone();
+        let icons = c.icons.clone();
         let (mode, difficulty, max) = (c.mode, c.difficulty, c.max_players);
         let (friends_only, check, friends) = (c.friends_only, c.check_accounts, c.friends.clone());
         let creating = self.servers.creating;
@@ -242,7 +240,7 @@ impl Launcher {
                     .min_w_0()
                     .child(
                         div()
-                            .font_family(majestic_theme::glass::DISPLAY_FONT)
+                            .font_family(horizon_theme::glass::DISPLAY_FONT)
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_size(px(size))
                             .line_height(px(size * 1.25))
@@ -328,7 +326,7 @@ impl Launcher {
             let mut list = list_box("create-worlds", 232.);
             for (i, (name, path)) in worlds.into_iter().enumerate() {
                 let on = copy.as_ref() == Some(&path);
-                let icon = path.join("icon.png");
+                let icon = icons.get(&path).cloned();
                 let thumb = div()
                     .flex_none()
                     .w(px(64.))
@@ -336,9 +334,9 @@ impl Launcher {
                     .overflow_hidden()
                     .rounded(px(8.))
                     .bg(white(fill::BUTTON))
-                    .when(icon.is_file(), |d| {
-                        d.child(img(icon).size_full().object_fit(gpui::ObjectFit::Cover))
-                    });
+                    .children(
+                        icon.map(|icon| img(icon).size_full().object_fit(gpui::ObjectFit::Cover)),
+                    );
                 list = list.child(
                     list_choice(SharedString::from(format!("create-copy-{i}")), on, &t)
                         .p(px(8.))
@@ -412,7 +410,7 @@ impl Launcher {
                     .px(px(16.))
                     .rounded(px(radius::CONTROL))
                     .cursor_pointer()
-                    .font_family(majestic_theme::glass::FONT)
+                    .font_family(horizon_theme::glass::FONT)
                     .text_size(px(14.))
                     .when(on, |d| {
                         d.bg(white(fill::BUTTON_HOVER))
@@ -517,7 +515,7 @@ impl Launcher {
             );
         }
 
-        // Account checks (not in the mockup's words: Majestic players sign in with Microsoft now).
+        // Account checks (not in the mockup's words: Horizon players sign in with Microsoft now).
         let accounts = div()
             .flex()
             .items_start()
@@ -657,7 +655,7 @@ impl Launcher {
                 .bg(white(fill::BUTTON))
                 .cursor_pointer()
                 .hover(|s| s.bg(white(fill::BUTTON_HOVER)))
-                .font_family(majestic_theme::glass::FONT)
+                .font_family(horizon_theme::glass::FONT)
                 .text_size(px(13.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(white(ink::FULL))
@@ -748,7 +746,7 @@ impl Launcher {
         }));
         let read = div()
             .id("create-eula-read")
-            .font_family(majestic_theme::glass::FONT)
+            .font_family(horizon_theme::glass::FONT)
             .text_size(px(14.))
             .font_weight(FontWeight::MEDIUM)
             .text_color(ui::color(look.accent_soft))
@@ -756,6 +754,7 @@ impl Launcher {
             .hover(|s| s.text_color(white(ink::FULL)))
             .child(tr("Read it"))
             .on_click(|_, _, cx| cx.open_url(servers::EULA_URL));
+        let read = keyboard(read, &self.theme);
         // What is happening, between the EULA and the buttons (not in the mockup).
         let status = if creating {
             let last = self.servers.job_log.back().cloned().unwrap_or_default();
@@ -783,7 +782,7 @@ impl Launcher {
                 .px(px(20.))
                 .rounded(px(radius::ROW))
                 .cursor_pointer()
-                .font_family(majestic_theme::glass::FONT)
+                .font_family(horizon_theme::glass::FONT)
                 .text_size(px(15.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(white(ink::BODY))
@@ -805,7 +804,7 @@ impl Launcher {
                 .bg(accent)
                 .cursor_pointer()
                 .hover(move |s| s.bg(lit))
-                .font_family(majestic_theme::glass::FONT)
+                .font_family(horizon_theme::glass::FONT)
                 .text_size(px(15.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(ui::color(look.on_accent))

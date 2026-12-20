@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 fn scratch(name: &str) -> PathBuf {
     let root = std::env::temp_dir().join(format!(
-        "majestic-launcher-servers-{name}-{}",
+        "horizon-launcher-servers-{name}-{}",
         std::process::id()
     ));
     let _ = fs::remove_dir_all(&root);
@@ -19,8 +19,7 @@ fn s(v: &str) -> Tag {
 /// A servers.dat as the game writes it: one shown server with a picture and the fields the
 /// launcher doesn't use, then one joined through Direct Connection.
 fn vanilla_file(home: &Path) -> Vec<u8> {
-    let png = [0x89, b'P', b'N', b'G', 1, 2, 3];
-    let icon = base64::engine::general_purpose::STANDARD.encode(png);
+    let icon = base64::engine::general_purpose::STANDARD.encode(crate::test_support::png(64, 64));
     let root = NamedTag {
         name: "".into(),
         tag: Tag::compound([(
@@ -61,24 +60,72 @@ fn entries(home: &Path) -> Vec<Tag> {
 }
 
 #[test]
+fn floating_hidden_flags_do_not_take_multiplayer_positions() {
+    let home = tempfile::tempdir().unwrap();
+    let make_server = |name: &str, hidden: Tag| {
+        let mut row = entry(name, "fixture.example.invalid");
+        row.insert(key("hidden"), hidden);
+        row
+    };
+    let original = [
+        make_server("Hidden float", Tag::Float((-0.25_f32).to_bits())),
+        make_server("Visible double", Tag::Double(256.5_f64.to_bits())),
+        make_server("Hidden double", Tag::Double(1.5_f64.to_bits())),
+    ];
+    fs::write(home.path().join(FILE), file(original.iter()).unwrap()).unwrap();
+
+    let mut list = List::load(home.path());
+    let shown = list.servers();
+    assert_eq!(shown.len(), 1);
+    assert_eq!(shown[0].name, "Visible double");
+    assert_eq!(list.remove(0).unwrap().name, "Visible double");
+    list.save(home.path()).unwrap();
+    assert_eq!(
+        entries(home.path()),
+        [
+            Tag::Compound(original[0].clone()),
+            Tag::Compound(original[2].clone())
+        ]
+    );
+}
+
+#[test]
 fn reads_the_shown_servers_with_their_pictures() {
     let home = scratch("reads");
     vanilla_file(home.as_path());
     let list = List::load(home.as_path());
-    assert_eq!(
-        list.servers(),
-        vec![Server {
-            name: "Friends".into(),
-            ip: "friends.example:25570".into(),
-            icon: Some(vec![0x89, b'P', b'N', b'G', 1, 2, 3]),
-        }]
-    );
+    let servers = list.servers();
+    let shown: Vec<(&str, &str)> = servers
+        .iter()
+        .map(|s| (s.name.as_str(), s.ip.as_str()))
+        .collect();
+    assert_eq!(shown, [("Friends", "friends.example:25570")]);
+    let icon = servers[0].icon.as_deref().unwrap();
+    assert_eq!(crate::test_support::dimensions(icon), (64, 64));
     // No file, or one that isn't NBT: an empty list, as in the game.
     assert!(List::load(&home.as_path().join("none"))
         .servers()
         .is_empty());
     fs::write(home.as_path().join(FILE), b"not nbt").unwrap();
     assert!(List::load(home.as_path()).servers().is_empty());
+}
+
+/// A servers.dat a modpack ships can hold any picture: one wider than any GPU's texture limit
+/// (20000 × 1, under a kilobyte) is left out, never handed to GPUI, and a big one comes small.
+#[test]
+fn a_server_picture_is_listed_small_or_not_at_all() {
+    let home = scratch("pictures");
+    vanilla_file(home.as_path());
+    let mut list = List::load(home.as_path());
+    let base64 = |png: Vec<u8>| base64::engine::general_purpose::STANDARD.encode(png);
+    let wide = base64(crate::test_support::png(20000, 1));
+    list.entries[0].insert(key("icon"), s(&wide));
+    assert_eq!(list.servers()[0].icon, None);
+    let big = base64(crate::test_support::png(512, 512));
+    list.entries[0].insert(key("icon"), s(&big));
+    let icon = list.servers()[0].icon.clone().unwrap();
+    assert_eq!(crate::test_support::dimensions(&icon), (128, 128));
+    fs::remove_dir_all(&home).unwrap();
 }
 
 #[test]
@@ -131,6 +178,20 @@ fn adding_and_removing_keeps_every_other_field_and_the_hidden_servers() {
 }
 
 #[test]
+fn a_confirmed_removal_never_removes_another_server() {
+    let mut list = List {
+        entries: vec![entry("A", "a.example"), entry("C", "c.example")],
+    };
+    // The row showed B second; B was removed since, and C is second now.
+    assert!(!list.remove_confirmed(1, "B", "b.example"));
+    let names = |l: &List| l.servers().into_iter().map(|s| s.name).collect::<Vec<_>>();
+    assert_eq!(names(&list), ["A", "C"]);
+    // C, confirmed third before a server above it went, is still removed.
+    assert!(list.remove_confirmed(2, "C", "c.example"));
+    assert_eq!(names(&list), ["A"]);
+}
+
+#[test]
 fn a_server_without_a_name_gets_the_games_default() {
     let home = scratch("default");
     let mut list = List::load(home.as_path());
@@ -143,14 +204,14 @@ fn a_server_without_a_name_gets_the_games_default() {
     );
 }
 
-/// The official server as the launcher knows it before links.json is read.
-/// The earlier address the tests move from.
-const PREVIOUS: &str = "majestic.bunchy7s.dev";
+/// The address these tests offer: Horizon's. Majestic has no official server (its links.json
+/// gives none and the built-in one is not a real host), so they test the feature with Horizon's.
+const OFFICIAL_ADDRESS: &str = "play.playhorizon.dev";
 
-/// The official server as a links.json that names one would offer it (Majestic's own names none
-/// yet: [`the_official_address_comes_from_links_json`]).
+/// The official server as a launcher with one knows it before links.json is read: the address
+/// above and Horizon's old one to move from.
 fn add_official_default(home: &Path) -> Result<(), String> {
-    add_official(home, OFFICIAL_ADDRESS, &[PREVIOUS.to_string()])
+    add_official(home, OFFICIAL_ADDRESS, &["horizon.bunchy7s.dev".to_owned()])
 }
 
 fn ips(home: &Path) -> Vec<String> {
@@ -202,10 +263,10 @@ fn the_official_server_is_put_on_top_once() {
     // Already there under the player's own name and spelling: not duplicated.
     let home = scratch("official-present");
     let mut list = List::load(&home);
-    list.add("SMP", "Play.Majestic.INVALID:25565").unwrap();
+    list.add("SMP", "Play.PlayHorizon.dev:25565").unwrap();
     list.save(&home).unwrap();
     add_official_default(&home).unwrap();
-    assert_eq!(ips(&home), ["Play.Majestic.INVALID:25565"]);
+    assert_eq!(ips(&home), ["Play.PlayHorizon.dev:25565"]);
     // A list that can't be read is left alone, and offered again once it can be.
     let home = scratch("official-broken");
     fs::write(home.join(FILE), b"not nbt").unwrap();
@@ -214,7 +275,7 @@ fn the_official_server_is_put_on_top_once() {
     assert!(!home.join(OFFICIAL_MARKER).exists());
     // No official server in links.json: nothing offered, nothing written.
     let home = scratch("official-none");
-    add_official(&home, " ", &["majestic.bunchy7s.dev".into()]).unwrap();
+    add_official(&home, " ", &["horizon.bunchy7s.dev".into()]).unwrap();
     assert!(!home.join(FILE).exists());
     assert!(!home.join(OFFICIAL_MARKER).exists());
 }
@@ -240,9 +301,9 @@ fn a_moved_official_server_moves_the_players_entry_once() {
         &home,
         &[
             ("Friends", "friends.example"),
-            ("Our SMP", "Majestic.Bunchy7s.DEV:25565"),
+            ("Our SMP", "Horizon.Bunchy7s.DEV:25565"),
         ],
-        "majestic.bunchy7s.dev",
+        "horizon.bunchy7s.dev",
     );
     let mut list = List::load(&home);
     list.entries[1].insert(key("icon"), s("AAAA"));
@@ -266,20 +327,20 @@ fn a_moved_official_server_moves_the_players_entry_once() {
     assert_eq!(fs::read(home.join(FILE)).unwrap(), file);
     // An old address the player adds back after the move is theirs.
     let mut list = List::load(&home);
-    list.add("Old", "majestic.bunchy7s.dev").unwrap();
+    list.add("Old", "horizon.bunchy7s.dev").unwrap();
     list.save(&home).unwrap();
     add_official_default(&home).unwrap();
-    assert_eq!(ips(&home)[2], "majestic.bunchy7s.dev");
+    assert_eq!(ips(&home)[2], "horizon.bunchy7s.dev");
 
     // The new address already in the list: the old entry goes instead of making a second one.
     let home = scratch("moved-present");
     offered_at(
         &home,
         &[
-            ("Old", "majestic.bunchy7s.dev"),
-            ("New", "play.majestic.invalid"),
+            ("Old", "horizon.bunchy7s.dev"),
+            ("New", "play.playhorizon.dev"),
         ],
-        "majestic.bunchy7s.dev",
+        "horizon.bunchy7s.dev",
     );
     add_official_default(&home).unwrap();
     assert_eq!(shown(&home), [("New".into(), new.into())]);
@@ -288,10 +349,10 @@ fn a_moved_official_server_moves_the_players_entry_once() {
     offered_at(
         &home,
         &[
-            ("A", "majestic.bunchy7s.dev"),
-            ("B", "majestic.bunchy7s.dev:25565"),
+            ("A", "horizon.bunchy7s.dev"),
+            ("B", "horizon.bunchy7s.dev:25565"),
         ],
-        "majestic.bunchy7s.dev",
+        "horizon.bunchy7s.dev",
     );
     add_official_default(&home).unwrap();
     assert_eq!(shown(&home), [("A".into(), new.into())]);
@@ -301,7 +362,7 @@ fn a_moved_official_server_moves_the_players_entry_once() {
     offered_at(
         &home,
         &[("Friends", "friends.example")],
-        "majestic.bunchy7s.dev",
+        "horizon.bunchy7s.dev",
     );
     add_official_default(&home).unwrap();
     assert_eq!(ips(&home), ["friends.example"]);
@@ -309,15 +370,15 @@ fn a_moved_official_server_moves_the_players_entry_once() {
     let home = scratch("moved-port");
     offered_at(
         &home,
-        &[("Test", "majestic.bunchy7s.dev:25570")],
-        "majestic.bunchy7s.dev",
+        &[("Test", "horizon.bunchy7s.dev:25570")],
+        "horizon.bunchy7s.dev",
     );
     add_official_default(&home).unwrap();
-    assert_eq!(ips(&home), ["majestic.bunchy7s.dev:25570"]);
+    assert_eq!(ips(&home), ["horizon.bunchy7s.dev:25570"]);
     // A list that was never offered it but has the old address: moved, nothing added.
     let home = scratch("moved-unoffered");
     let mut list = List::load(&home);
-    list.add("SMP", "majestic.bunchy7s.dev").unwrap();
+    list.add("SMP", "horizon.bunchy7s.dev").unwrap();
     list.save(&home).unwrap();
     add_official_default(&home).unwrap();
     assert_eq!(shown(&home), [("SMP".into(), new.into())]);
@@ -325,40 +386,31 @@ fn a_moved_official_server_moves_the_players_entry_once() {
 
 #[test]
 fn the_official_address_comes_from_links_json() {
-    // The defaults: Majestic has no official server yet, so a list gets none.
+    // The defaults: Majestic has no official server, so there is nothing to offer or move.
     let defaults = Links::default();
     assert_eq!(defaults.official_server, "");
     assert!(defaults.official_server_previous.is_empty());
     // The file on main says the same.
     let file = Links::parse(include_str!("../../links.json"));
     assert_eq!(file, defaults);
-    let home = scratch("links-none");
-    add_official(
-        &home,
-        &defaults.official_server,
-        &defaults.official_server_previous,
-    )
-    .unwrap();
-    assert!(shown(&home).is_empty());
-    assert!(!home.join(OFFICIAL_MARKER).exists());
     // A later move is a links.json edit: the list follows it, from either earlier address.
     let links = Links::parse(
         r#"{"official_server": " next.example ",
-            "official_server_previous": ["play.majestic.invalid", "majestic.bunchy7s.dev", ""]}"#,
+            "official_server_previous": ["play.playhorizon.dev", "horizon.bunchy7s.dev", ""]}"#,
     );
     assert_eq!(links.official_server, "next.example");
     assert_eq!(
         links.official_server_previous,
-        ["play.majestic.invalid", "majestic.bunchy7s.dev"]
+        ["play.playhorizon.dev", "horizon.bunchy7s.dev"]
     );
     let home = scratch("links-move");
     offered_at(
         &home,
         &[
-            ("SMP", "play.majestic.invalid"),
-            ("Old", "majestic.bunchy7s.dev"),
+            ("SMP", "play.playhorizon.dev"),
+            ("Old", "horizon.bunchy7s.dev"),
         ],
-        "play.majestic.invalid",
+        "play.playhorizon.dev",
     );
     add_official(
         &home,

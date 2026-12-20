@@ -1,5 +1,12 @@
 //! The launcher's generated executable for trait mods.
 use super::{internals, Bundle};
+use horizon_platform::mod_package::index::native::{
+    all_dependencies, check_sdk_dependency, dependency_tables, has_mod_api_dependency,
+};
+pub(super) use horizon_platform::mod_package::index::native::{
+    sdk_source_at, INTERNALS_PACKAGE, MOD_API_PACKAGE as API_PACKAGE, POINTS_PACKAGE,
+    SDK_PACKAGES as PACKAGES,
+};
 use std::fs;
 use std::path::Path;
 
@@ -13,15 +20,15 @@ fn write(path: &Path, value: &toml::Table) -> Result<(), String> {
     fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-pub(super) const PACKAGE: &str = "majestic-native-game";
-/// The official game's package and executable (docs/layers.md, "How a Majestic crate plugs in"):
-/// majestic-client's game with Majestic's own parts, the one the release ships as `majestic-client`.
-pub(super) const OFFICIAL: &str = "majestic-official";
+pub(super) const PACKAGE: &str = "horizon-native-game";
+/// The official game's package and executable (docs/layers.md, "How a Horizon crate plugs in"):
+/// horizon-client's game with Horizon's own parts, the one the release ships as `horizon-client`.
+pub(super) const OFFICIAL: &str = "horizon-official";
 
-/// Whether the staged revision has the official game. One from before it ships majestic-client's
+/// Whether the staged revision has the official game. One from before it ships horizon-client's
 /// executable, as the release did then.
 pub(super) fn has_official(stage: &Path) -> bool {
-    stage.join("crates/majestic-official/Cargo.toml").is_file()
+    stage.join("crates/horizon-official/Cargo.toml").is_file()
 }
 
 /// The official game, once built into `out`, under the game's name, as the release ships it.
@@ -32,7 +39,7 @@ fn path_dep(path: &str) -> toml::Table {
     toml::Table::from_iter([("path".into(), path.into())])
 }
 
-const MAIN_TEMPLATE: &str = "crates/majestic-client/src/native_main.rs.template";
+const MAIN_TEMPLATE: &str = "crates/horizon-client/src/native_main.rs.template";
 
 pub(super) fn template(path: &Path) -> Result<String, String> {
     fs::read_to_string(path).ok()
@@ -41,14 +48,11 @@ pub(super) fn template(path: &Path) -> Result<String, String> {
         .ok_or_else(|| crate::i18n::tr("This game source has no native inventory entry template. Update Majestic and rebuild the mods against this game.").to_string())
 }
 
-pub(super) fn main_rs(
-    template: &str,
-    mods: &[&majestic_platform::mod_package::Manifest],
-) -> String {
+pub(super) fn main_rs(template: &str, mods: &[&horizon_platform::mod_package::Manifest]) -> String {
     // Own the bytes even when the staged SDK template references a static in a dylib.
     let template = template.replace(
-        "std::hint::black_box(&majestic_mod_package::holder::CAPABILITY);",
-        "#[used] static HOLDER_CAPABILITY: [u8; majestic_mod_package::holder::CAPABILITY.len()] = majestic_mod_package::holder::CAPABILITY; std::hint::black_box(&HOLDER_CAPABILITY);",
+        "std::hint::black_box(&horizon_mod_package::holder::CAPABILITY);",
+        "#[used] static HOLDER_CAPABILITY: [u8; horizon_mod_package::holder::CAPABILITY.len()] = horizon_mod_package::holder::CAPABILITY; std::hint::black_box(&HOLDER_CAPABILITY);",
     );
     let entries = mods
         .iter()
@@ -85,62 +89,6 @@ pub(super) struct Project<'a> {
     pub(super) cargo: toml::Table,
     pub(super) package: String,
     api_deps: Vec<ApiDependency>,
-}
-
-/// The mod API's package, the one crate every mod depends on.
-pub(super) const POINTS_PACKAGE: &str = "majestic-mod-points";
-pub(super) const API_PACKAGE: &str = "majestic-mod-api";
-
-/// The per-mod facade's package, rewritten to its generated crate.
-pub(super) const INTERNALS_PACKAGE: &str = "majestic-internals";
-/// Each game package a mod may depend on, with its library's name.
-pub(super) const PACKAGES: [(&str, &str); 3] = [
-    (API_PACKAGE, "mod_api"),
-    (POINTS_PACKAGE, "mod_points"),
-    (INTERNALS_PACKAGE, "internals"),
-];
-
-/// Where a mod's `Cargo.toml` names the SDK package `package`: the copy of its pinned build that
-/// `cargo majestic-mod` fetches into the project (`.majestic/sdk/`).
-pub(super) fn sdk_path(package: &str) -> String {
-    format!(".majestic/sdk/api/crates/{package}")
-}
-
-/// Whether `value`, a mod's dependency `key` on the SDK package `package`, names the SDK the one
-/// way the launcher takes: by the path to the mod tool's copy of the pinned SDK ([`sdk_path`]).
-/// The launcher builds against its own copy of the same build. Every other form is refused under
-/// one code, each with its own reason: the git form the path form replaced, a version alone (which
-/// Cargo would resolve from crates.io), any other source selector, and a path elsewhere.
-pub(super) fn sdk_source(key: &str, package: &str, value: &toml::Value) -> Result<(), String> {
-    let path = sdk_path(package);
-    let why = if value.get("git").is_some() {
-        "the SDK is no longer named by git".to_owned()
-    } else if let Some(selector) = [
-        "registry",
-        "registry-index",
-        "branch",
-        "tag",
-        "rev",
-        "workspace",
-    ]
-    .into_iter()
-    .find(|selector| value.get(*selector).is_some())
-    {
-        format!("{selector} does not name the SDK")
-    } else {
-        match value.get("path") {
-            None => format!(
-                "a version names no source, so Cargo would take {package} from crates.io, where anyone can publish that name"
-            ),
-            Some(written) if written.as_str() != Some(path.as_str()) => {
-                format!("the path must be \"{path}\", the pinned SDK the mod tool fetches")
-            }
-            Some(_) => return Ok(()),
-        }
-    };
-    Err(format!(
-        "E_SDK_SOURCE: {key}: {why}; write {key} = {{ path = \"{path}\" }}, then any cargo majestic-mod command fetches the pinned SDK there"
-    ))
 }
 
 /// A dependency on one of [`PACKAGES`], under `[dependencies]` or a `[target.*]` table.
@@ -190,11 +138,11 @@ impl std::fmt::Display for ProjectError {
                 trf("{mod}: Cargo.toml has no package name.", &[("mod", mod_id)])
             }
             Self::ApiDependency { mod_id } => trf(
-                "{mod}: Cargo.toml has no majestic-mod-api dependency.",
+                "{mod}: Cargo.toml has no horizon-mod-api dependency.",
                 &[("mod", mod_id)],
             ),
             Self::GameDependency { mod_id, key } => trf(
-                "E_GAME_DEPENDENCY: {mod}: Cargo.toml depends on the game ({key}). Declare game internals through majestic-internals instead.",
+                "E_GAME_DEPENDENCY: {mod}: Cargo.toml depends on the game ({key}). Declare game internals through horizon-internals instead.",
                 &[("mod", mod_id), ("key", key)],
             ),
         };
@@ -243,63 +191,36 @@ impl<'a> Project<'a> {
             .and_then(toml::Value::as_str)
             .ok_or_else(|| ProjectError::PackageName { mod_id: mod_id() })?
             .to_owned();
-        for table in std::iter::once(&cargo).chain(
-            cargo
-                .get("target")
-                .and_then(toml::Value::as_table)
-                .into_iter()
-                .flat_map(|targets| targets.values())
-                .filter_map(toml::Value::as_table),
-        ) {
-            for kind in [
-                "dependencies",
-                "dev-dependencies",
-                "build-dependencies",
-                "dev_dependencies",
-                "build_dependencies",
-            ] {
-                for (key, value) in table
-                    .get(kind)
-                    .and_then(toml::Value::as_table)
-                    .into_iter()
-                    .flatten()
-                {
-                    let package = value
-                        .get("package")
-                        .and_then(toml::Value::as_str)
-                        .unwrap_or(key);
-                    if let Some(&(sdk, _)) = PACKAGES.iter().find(|(sdk, _)| *sdk == package) {
-                        sdk_source(key, sdk, value).map_err(|reason| ProjectError::Cargo {
-                            mod_id: mod_id(),
-                            reason,
-                        })?;
-                    } else {
-                        for selector in [
-                            "git",
-                            "registry",
-                            "registry-index",
-                            "branch",
-                            "rev",
-                            "tag",
-                            "workspace",
-                        ] {
-                            if value.get(selector).is_some() {
-                                return Err(ProjectError::Cargo { mod_id: mod_id(), reason: format!("{key}: {selector} source is refused; use crates.io with Cargo.lock") });
-                            }
-                        }
-                    }
-                    if value
-                        .get("package")
-                        .and_then(toml::Value::as_str)
-                        .unwrap_or(key)
-                        == "majestic-client"
-                    {
-                        return Err(ProjectError::GameDependency {
-                            mod_id: mod_id(),
-                            key: key.clone(),
-                        });
+        for (key, value) in all_dependencies(&cargo) {
+            let sdk = check_sdk_dependency(key, value).map_err(|reason| ProjectError::Cargo {
+                mod_id: mod_id(),
+                reason,
+            })?;
+            if !sdk {
+                for selector in [
+                    "git",
+                    "registry",
+                    "registry-index",
+                    "branch",
+                    "tag",
+                    "rev",
+                    "workspace",
+                ] {
+                    if value.get(selector).is_some() {
+                        return Err(ProjectError::Cargo { mod_id: mod_id(), reason: format!("{key}: {selector} source is refused; use crates.io with Cargo.lock") });
                     }
                 }
+            }
+            if value
+                .get("package")
+                .and_then(toml::Value::as_str)
+                .unwrap_or(key)
+                == "horizon-client"
+            {
+                return Err(ProjectError::GameDependency {
+                    mod_id: mod_id(),
+                    key: key.clone(),
+                });
             }
         }
         let mut api_deps = Vec::new();
@@ -322,10 +243,7 @@ impl<'a> Project<'a> {
                 }
             }
         }
-        if !api_deps
-            .iter()
-            .any(|api| api.target.is_none() && api.package == API_PACKAGE)
-        {
+        if !has_mod_api_dependency(&cargo) {
             return Err(ProjectError::ApiDependency { mod_id: mod_id() });
         }
         Ok(Self {
@@ -361,18 +279,6 @@ impl<'a> Project<'a> {
     }
 }
 
-fn dependency_tables(cargo: &toml::Table) -> impl Iterator<Item = (Option<&str>, &toml::Table)> {
-    let targets = cargo
-        .get("target")
-        .and_then(toml::Value::as_table)
-        .into_iter()
-        .flatten()
-        .map(|(target, config)| (Some(target.as_str()), config.get("dependencies")));
-    std::iter::once((None, cargo.get("dependencies")))
-        .chain(targets)
-        .filter_map(|(target, table)| Some((target, table?.as_table()?)))
-}
-
 // Add API packages and the generated executable to the fresh staged workspace.
 pub(super) fn stage(
     stage: &Path,
@@ -400,16 +306,16 @@ pub(super) fn stage(
     let mut deps = toml::Table::new();
     // The generated game's features own sound/controllers, including the server's
     // `--no-default-features`; its client dependency never enables them independently.
-    // `majestic-threads` stays for games pinned before the allocator moved into
-    // `majestic-client`'s library: their template still names `majestic_threads::ALLOCATOR`.
+    // `horizon-threads` stays for games pinned before the allocator moved into
+    // `horizon-client`'s library: their template still names `horizon_threads::ALLOCATOR`.
     for name in [
-        "majestic-client",
-        "majestic-mod-api",
-        "majestic-threads",
-        "majestic-mod-package",
+        "horizon-client",
+        "horizon-mod-api",
+        "horizon-threads",
+        "horizon-mod-package",
     ] {
         let mut dependency = path_dep(&format!("../{name}"));
-        if name == "majestic-client" {
+        if name == "horizon-client" {
             dependency.insert("default-features".into(), false.into());
         }
         deps.insert(name.into(), toml::Value::Table(dependency));
@@ -492,8 +398,8 @@ pub(super) fn stage(
         }
         members.push(relative);
     }
-    // Beside majestic-client, so its build script (the Windows stack size and icon, for the
-    // `majestic-client` binary this package owns now) finds `packaging/` where it looks.
+    // Beside horizon-client, so its build script (the Windows stack size and icon, for the
+    // `horizon-client` binary this package owns now) finds `packaging/` where it looks.
     let game = stage.join(GAME);
     fs::create_dir_all(game.join("src")).map_err(|e| e.to_string())?;
     let mut manifest = toml::Table::new();
@@ -504,12 +410,12 @@ pub(super) fn stage(
             ("version".into(), "0.1.0".into()),
             ("edition".into(), "2024".into()),
             ("publish".into(), false.into()),
-            ("build".into(), "../majestic-client/build.rs".into()),
+            ("build".into(), "../horizon-client/build.rs".into()),
         ])),
     );
     // This sibling package uses the client's build.rs, so its build dependencies apply too;
     // relative paths still point to the same crates from crates/native-game.
-    let client = read(&stage.join("crates/majestic-client/Cargo.toml"))?;
+    let client = read(&stage.join("crates/horizon-client/Cargo.toml"))?;
     if let Some(dependencies) = client.get("build-dependencies") {
         manifest.insert("build-dependencies".into(), dependencies.clone());
     }
@@ -530,22 +436,22 @@ pub(super) fn stage(
     manifest.insert(
         "bin".into(),
         toml::Value::Array(vec![toml::Value::Table(toml::Table::from_iter([
-            ("name".into(), "majestic-client".into()),
+            ("name".into(), "horizon-client".into()),
             ("path".into(), "src/main.rs".into()),
         ]))]),
     );
     let official = has_official(stage);
     if official {
         let mut dep = toml::Table::new();
-        dep.insert("path".into(), "../majestic-official".into());
+        dep.insert("path".into(), "../horizon-official".into());
         dep.insert("optional".into(), true.into());
         deps.insert(OFFICIAL.into(), toml::Value::Table(dep));
     }
-    if stage.join("crates/majestic-mod-host/Cargo.toml").is_file() {
+    if stage.join("crates/horizon-mod-host/Cargo.toml").is_file() {
         deps.insert(
-            "majestic-mod-host".into(),
+            "horizon-mod-host".into(),
             toml::Value::Table(toml::Table::from_iter([
-                ("path".into(), "../majestic-mod-host".into()),
+                ("path".into(), "../horizon-mod-host".into()),
                 ("default-features".into(), false.into()),
             ])),
         );
@@ -555,7 +461,7 @@ pub(super) fn stage(
         "features".into(),
         toml::Value::Table(toml::Table::from_iter([(
             "default".into(),
-            toml::Value::Array(vec!["majestic-client/default".into()]),
+            toml::Value::Array(vec!["horizon-client/default".into()]),
         )])),
     );
     if official {
@@ -572,7 +478,7 @@ pub(super) fn stage(
             .push("official".into());
         features.insert(
             "official".into(),
-            toml::Value::Array(vec!["dep:majestic-official".into()]),
+            toml::Value::Array(vec!["dep:horizon-official".into()]),
         );
     }
     write(&game.join("Cargo.toml"), &manifest)?;
@@ -584,7 +490,7 @@ pub(super) fn stage(
     if official {
         main = main.replace(
             "fn main() {",
-            "fn main() {\n    #[cfg(feature = \"official\")]\n    majestic_official::register();",
+            "fn main() {\n    #[cfg(feature = \"official\")]\n    horizon_official::register();",
         );
     }
     fs::write(game.join("src/main.rs"), main).map_err(|e| e.to_string())?;
@@ -609,7 +515,7 @@ mod tests {
         let name = std::thread::current().name().unwrap().replace(':', "-");
         let dir = super::super::tests::dir(&name);
         super::super::tests::write_bundle(&dir, "example", "");
-        fs::write(dir.join("Cargo.toml"), "[package]\nname='example-mod'\nversion='9.0.0'\nedition='2024'\n[dependencies]\nmajestic-mod-api={path='.majestic/sdk/api/crates/majestic-mod-api'}\n").unwrap();
+        fs::write(dir.join("Cargo.toml"), "[package]\nname='example-mod'\nversion='9.0.0'\nedition='2024'\n[dependencies]\nhorizon-mod-api={path='.horizon/sdk/api/crates/horizon-mod-api'}\n").unwrap();
         dir
     }
 
@@ -620,16 +526,16 @@ mod tests {
         let source = dir.join("main.rs");
         let output = dir.join(std::env::consts::EXE_SUFFIX.to_owned() + "wrapper");
         let library_source = dir.join("library.rs");
-        fs::write(&library_source, "pub mod holder { pub static CAPABILITY: [u8; 26] = *b\"majestic-private-holder-v2;\"; }").unwrap();
+        fs::write(&library_source, "pub mod holder { pub static CAPABILITY: [u8; 26] = *b\"horizon-private-holder-v2;\"; }").unwrap();
         let library = dir.join(format!(
-            "{}majestic_mod_package{}",
+            "{}horizon_mod_package{}",
             std::env::consts::DLL_PREFIX,
             std::env::consts::DLL_SUFFIX
         ));
         assert!(std::process::Command::new("rustc")
             .args([
                 "--crate-type=dylib",
-                "--crate-name=majestic_mod_package",
+                "--crate-name=horizon_mod_package",
                 "-Cprefer-dynamic"
             ])
             .arg(&library_source)
@@ -639,11 +545,11 @@ mod tests {
             .unwrap()
             .success());
         let template =
-            "fn main() { std::hint::black_box(&majestic_mod_package::holder::CAPABILITY); }";
+            "fn main() { std::hint::black_box(&horizon_mod_package::holder::CAPABILITY); }";
         fs::write(&source, main_rs(template, &[])).unwrap();
         assert!(std::process::Command::new("rustc")
             .args(["--edition=2021", "-O", "-Cprefer-dynamic", "--extern"])
-            .arg(format!("majestic_mod_package={}", library.display()))
+            .arg(format!("horizon_mod_package={}", library.display()))
             .arg(&source)
             .arg("-o")
             .arg(&output)
@@ -653,7 +559,7 @@ mod tests {
         assert!(fs::read(&output)
             .unwrap()
             .windows(26)
-            .any(|w| w == b"majestic-private-holder-v2;"));
+            .any(|w| w == b"horizon-private-holder-v2;"));
         fs::remove_dir_all(dir).unwrap();
     }
 
@@ -662,16 +568,16 @@ mod tests {
         let dir = fixture();
         for (dependencies, game) in [
             (
-                "[dependencies]\nmajestic-mod-api={path='.majestic/sdk/api/crates/majestic-mod-api'}\nmajestic-client='0.1'",
-                Some("majestic-client"),
+                "[dependencies]\nhorizon-mod-api={path='.horizon/sdk/api/crates/horizon-mod-api'}\nhorizon-client='0.1'",
+                Some("horizon-client"),
             ),
             (
-                "[dependencies.api]\npackage='majestic-mod-api'\npath='.majestic/sdk/api/crates/majestic-mod-api'\n[target.'cfg(unix)'.dependencies.game]\npackage='majestic-client'\nversion='0.1'",
+                "[dependencies.api]\npackage='horizon-mod-api'\npath='.horizon/sdk/api/crates/horizon-mod-api'\n[target.'cfg(unix)'.dependencies.game]\npackage='horizon-client'\nversion='0.1'",
                 Some("game"),
             ),
             ("[dependencies]\nserde='1'", None),
             (
-                "[target.'cfg(unix)'.dependencies]\nmajestic-mod-api={path='.majestic/sdk/api/crates/majestic-mod-api'}",
+                "[target.'cfg(unix)'.dependencies]\nhorizon-mod-api={path='.horizon/sdk/api/crates/horizon-mod-api'}",
                 None,
             ),
         ] {
@@ -697,34 +603,34 @@ mod tests {
     fn the_sdk_is_taken_only_by_its_path_form_and_every_other_form_is_refused_by_name() {
         let dir = fixture();
         for (form, refusal) in [
-            ("{ path = '.majestic/sdk/api/crates/majestic-mod-api' }", None),
+            ("{ path = '.horizon/sdk/api/crates/horizon-mod-api' }", None),
             (
-                "{ path = '.majestic/sdk/api/crates/majestic-mod-api', features = ['testing'] }",
+                "{ path = '.horizon/sdk/api/crates/horizon-mod-api', features = ['testing'] }",
                 None,
             ),
             (
-                "{ git = 'https://github.com/Gato007-t/launch', rev = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' }",
-                Some("example: E_SDK_SOURCE: majestic-mod-api: the SDK is no longer named by git; write majestic-mod-api = { path = \".majestic/sdk/api/crates/majestic-mod-api\" }"),
+                "{ git = 'https://github.com/horizon-rust/horizon', rev = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' }",
+                Some("example: E_SDK_SOURCE: horizon-mod-api: the SDK is no longer named by git; write horizon-mod-api = { path = \".horizon/sdk/api/crates/horizon-mod-api\" }"),
             ),
             (
                 "'0.1'",
-                Some("example: E_SDK_SOURCE: majestic-mod-api: a version names no source, so Cargo would take majestic-mod-api from crates.io"),
+                Some("example: E_SDK_SOURCE: horizon-mod-api: a version names no source, so Cargo would take horizon-mod-api from crates.io"),
             ),
             (
                 "{ version = '0.1', features = ['testing'] }",
-                Some("example: E_SDK_SOURCE: majestic-mod-api: a version names no source"),
+                Some("example: E_SDK_SOURCE: horizon-mod-api: a version names no source"),
             ),
             (
                 "{ workspace = true }",
-                Some("example: E_SDK_SOURCE: majestic-mod-api: workspace does not name the SDK"),
+                Some("example: E_SDK_SOURCE: horizon-mod-api: workspace does not name the SDK"),
             ),
             (
-                "{ path = '../majestic/crates/majestic-mod-api' }",
-                Some("example: E_SDK_SOURCE: majestic-mod-api: the path must be \".majestic/sdk/api/crates/majestic-mod-api\""),
+                "{ path = '../horizon/crates/horizon-mod-api' }",
+                Some("example: E_SDK_SOURCE: horizon-mod-api: the path must be \".horizon/sdk/api/crates/horizon-mod-api\""),
             ),
         ] {
             let text = format!(
-                "[package]\nname='example-mod'\nversion='1.0.0'\n[dependencies]\nmajestic-mod-api = {form}\n"
+                "[package]\nname='example-mod'\nversion='1.0.0'\n[dependencies]\nhorizon-mod-api = {form}\n"
             );
             fs::write(dir.join("Cargo.toml"), text).unwrap();
             let bundle = super::super::bundle_in(&dir).unwrap().unwrap();
@@ -742,9 +648,9 @@ mod tests {
     #[test]
     fn generates_only_tool_contract_tables_without_mutating_package() {
         let dir = fixture();
-        let path = dir.join(majestic_platform::mod_package::manifest::MANIFEST);
+        let path = dir.join(horizon_platform::mod_package::manifest::MANIFEST);
         let text = fs::read_to_string(&path).unwrap()
-            + "[[native.module]]\nid='test'\nfile='crates/majestic-client/src/game.rs'\nname='support'\nsource='src/lib.rs'\n";
+            + "[[native.module]]\nid='test'\nfile='crates/horizon-client/src/game.rs'\nname='support'\nsource='src/lib.rs'\n";
         fs::write(&path, &text).unwrap();
         let bundle = super::super::bundle_in(&dir).unwrap().unwrap();
         assert!(bundle.needs_mixins());
@@ -762,9 +668,9 @@ mod tests {
     #[test]
     fn generated_main_keeps_mod_order() {
         let template =
-            include_str!("../../../crates/majestic-client/src/native_mod_entry.rs.template");
+            include_str!("../../../crates/horizon-client/src/native_mod_entry.rs.template");
         let dir = fixture();
-        let mut base = majestic_platform::mod_package::Package::read(&dir)
+        let mut base = horizon_platform::mod_package::Package::read(&dir)
             .unwrap()
             .manifest;
         base.id = "base".into();
@@ -814,7 +720,7 @@ mod tests {
         let dir = fixture();
         let stage_dir = dir.with_extension("workspace");
         let _ = fs::remove_dir_all(&stage_dir);
-        let source = stage_dir.join("crates/majestic-client/src");
+        let source = stage_dir.join("crates/horizon-client/src");
         fs::create_dir_all(&source).unwrap();
         let resolution = super::super::dependencies::Resolution {
             order: vec![0],

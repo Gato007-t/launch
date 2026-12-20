@@ -1,7 +1,8 @@
-//! Mods de Majestic (los `.hmod`) de la instalación elegida: su interruptor, quitarlos y añadir uno
-//! desde un archivo. Es la misma lista que la pestaña Mods de la interfaz de Majestic
-//! (`instance_mods`: `majestic-mods/`, `majestic-native-mods/` y lo que instaló el navegador), y
-//! encender o apagar escribe `majestic-mods.txt`, como Opciones > Mods del juego.
+//! Mods de Majestic (los `.hmod`) de la instalación elegida: su interruptor, quitarlos, añadir uno
+//! desde un archivo y, debajo, el catálogo de la comunidad (`comunidad`). Es la misma lista que la
+//! pestaña Mods del launcher clásico (`instance_mods`: `horizon-mods/`, `horizon-native-mods/` y lo
+//! que instaló el navegador), y encender o apagar escribe `horizon-mods.txt`, como Opciones > Mods
+//! del juego.
 //!
 //! Los de contenido (bloques, objetos, texturas, recetas...) y los de WebAssembly funcionan: el
 //! juego los lee al arrancar. Los nativos (código Rust que se compila con el juego) necesitan el
@@ -10,8 +11,8 @@
 use super::*;
 use crate::build_mode::ModKind;
 use crate::instance_mods::ModRow;
-use majestic_launcher::browser::java;
-use majestic_platform::mod_package::manifest::Package;
+use horizon_launcher::browser::java;
+use horizon_platform::mod_package::manifest::Package;
 use std::path::Path;
 
 impl Launcher {
@@ -48,8 +49,8 @@ impl Launcher {
             .line_height(px(21.))
             .child(
                 "Los mods de Majestic son archivos .hmod. Los de contenido (bloques, objetos, \
-                 texturas, recetas) y los de WebAssembly se cargan al abrir el juego. El registro \
-                 de Majestic ya no existe: por ahora se añaden desde su archivo.",
+                 texturas, recetas) y los de WebAssembly se cargan al abrir el juego. Instálalos \
+                 del catálogo de la comunidad, aquí abajo, o añade uno desde su archivo.",
             );
 
         let mut pagina = div().flex().flex_col().gap(px(16.)).child(
@@ -68,28 +69,28 @@ impl Launcher {
             };
             pagina = pagina.child(texto(13.5, FontWeight::BOLD, c(color)).child(t));
         }
-        if !leido {
-            return pagina.child(
+        pagina = if !leido {
+            pagina.child(
                 texto(14., FontWeight::NORMAL, c(TENUE))
                     .child("Leyendo los mods de la instalación…"),
-            );
-        }
-        if filas.is_empty() {
-            return pagina.child(
+            )
+        } else if filas.is_empty() {
+            pagina.child(
                 plano().p(px(22.)).child(
                     texto(14., FontWeight::NORMAL, c(TENUE))
                         .child("Esta instalación no tiene mods de Majestic todavía."),
                 ),
-            );
-        }
-
-        let mut lista = tarjeta().flex().flex_col();
-        for (i, fila) in filas.into_iter().enumerate() {
-            lista = lista.child(self.majestic_fila_hmod(i, fila, cx));
-        }
-        pagina
-            .child(titulo("Instalados en esta instalación"))
-            .child(lista)
+            )
+        } else {
+            let mut lista = tarjeta().flex().flex_col();
+            for (i, fila) in filas.into_iter().enumerate() {
+                lista = lista.child(self.majestic_fila_hmod(i, fila, cx));
+            }
+            pagina
+                .child(titulo("Instalados en esta instalación"))
+                .child(lista)
+        };
+        pagina.child(self.majestic_comunidad(cx))
     }
 
     fn majestic_fila_hmod(&self, i: usize, fila: ModRow, cx: &mut Context<Self>) -> Div {
@@ -180,7 +181,7 @@ impl Launcher {
             .child(quitar)
     }
 
-    /// Enciende o apaga un mod: con el navegador si lo instaló él, si no en `majestic-mods.txt`.
+    /// Enciende o apaga un mod: con el navegador si lo instaló él, si no en `horizon-mods.txt`.
     fn majestic_cambiar_hmod(&mut self, fila: &ModRow) {
         let home = self.majestic_carpeta_juego();
         let resultado = match (&fila.entry, &fila.kind) {
@@ -201,7 +202,7 @@ impl Launcher {
         let resultado = match &fila.entry {
             Some(e) => self.mods_remove(&e.project).map(|_| ()),
             None => {
-                let quitado = majestic_launcher::desktop_seams::to_trash(&home.join(&fila.file));
+                let quitado = horizon_launcher::desktop_seams::to_trash(&home.join(&fila.file));
                 if let (Ok(()), Some((_, id))) = (&quitado, &fila.kind) {
                     let _ = java::set_enabled(&home, id, false);
                 }
@@ -249,8 +250,8 @@ impl Launcher {
     }
 }
 
-/// Copia el `.hmod` de `archivo` a `majestic-mods/<id>.hmod` de `home` (sustituye una versión
-/// anterior) y lo enciende en `majestic-mods.txt`; dice su nombre. Un mod nativo se rechaza.
+/// Copia el `.hmod` de `archivo` a `horizon-mods/<id>.hmod` de `home` (sustituye una versión
+/// anterior) y lo enciende en `horizon-mods.txt`; dice su nombre. Un mod nativo se rechaza.
 pub(super) fn anadir_mod(home: &Path, archivo: &Path) -> Result<String, String> {
     let nombre = archivo
         .file_name()
@@ -287,7 +288,7 @@ pub(super) fn anadir_mod(home: &Path, archivo: &Path) -> Result<String, String> 
 mod tests {
     use super::*;
 
-    /// A content mod as a flat `.hmod`: its manifest (cargo majestic-mod's content template), zipped.
+    /// A content mod as a flat `.hmod`: its manifest (cargo horizon-mod's content template), zipped.
     fn hmod(dir: &Path, id: &str) -> std::path::PathBuf {
         let path = dir.join(format!("{id}-1.0.hmod"));
         let mut zip = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
@@ -296,7 +297,7 @@ mod tests {
             "id = \"{id}\"\nname = \"Mod {id}\"\nversion = \"1.0.0\"\napi = \"0.2\"\n\
              side = \"both\"\ncapabilities = [\"registries\"]\n"
         );
-        zip.start_file("majestic-mod.toml", options).unwrap();
+        zip.start_file("horizon-mod.toml", options).unwrap();
         std::io::Write::write_all(&mut zip, manifest.as_bytes()).unwrap();
         zip.finish().unwrap();
         path
@@ -314,13 +315,13 @@ mod tests {
             Ok(p) => assert!(!p.is_native()),
         }
         assert_eq!(anadir_mod(&home, &file), Ok("Mod torres".to_string()));
-        assert!(home.join("majestic-mods/torres.hmod").is_file());
+        assert!(home.join(java::MODS_DIR).join("torres.hmod").is_file());
         assert!(java::is_enabled(&home, "torres"));
         // A folder or something that isn't a mod is refused, nothing copied.
         assert!(anadir_mod(&home, dir.path()).is_err());
         let not_a_mod = dir.path().join("skin.png");
         std::fs::write(&not_a_mod, b"png").unwrap();
         assert!(anadir_mod(&home, &not_a_mod).is_err());
-        assert!(!home.join("majestic-mods/skin.hmod").exists());
+        assert!(!home.join(java::MODS_DIR).join("skin.hmod").exists());
     }
 }

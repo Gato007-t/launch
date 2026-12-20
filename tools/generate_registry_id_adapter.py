@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Generate crates/majestic-protocol/src/adapter/v<OLD>_ids.rs: how an older release numbers the registry entries
+"""Generate crates/horizon-protocol/src/adapter/v<OLD>_ids.rs: how an older release numbers the registry entries
 the protocol sends by id (block states, items, entity types, ...) against the pinned one, from both versions'
 data generator reports (registries.json, blocks.json).
 
-    generate_registry_id_adapter.py --old ~/code/majestic-parity/versions/26.2
+    generate_registry_id_adapter.py --old ~/code/horizon-parity/versions/26.2
 
 `--old` (and `--new`, the pinned version in .local by default) is a directory `tools/version_port.py prepare
 VERSION --download` made. Entries are matched by name; block states by block name and properties. Each
@@ -23,7 +23,7 @@ that newer versions synchronize. `--item-names` additionally applies canonical i
 `--pinned-constants` instead emits the named pinned ids used by the translators, checked against
 the pinned registry report. Regenerate these together with the tables before a pinned-version bump.
 
-With `--substitutes` (a version a Majestic server lets join, docs/hosting.md) it also writes `<NAME>_SUBSTITUTES`: for
+With `--substitutes` (a version a Horizon server lets join, docs/hosting.md) it also writes `<NAME>_SUBSTITUTES`: for
 each pinned entry the older version lacks, the pinned entry shown in its place, picked by the rules in SUBSTITUTES
 (the first whose name the older version has) and, for a block state, the substitute block's state that keeps the
 most of its properties.
@@ -75,22 +75,22 @@ REGISTRIES = [
 # Only ids interpreted directly by translators; the remaining entries use generated remap tables.
 PINNED_NAMES = {
     "entity_type": """
-        acacia_boat acacia_chest_boat allay area_effect_cloud armadillo armor_stand axolotl
+        acacia_boat acacia_chest_boat allay area_effect_cloud armadillo armor_stand arrow axolotl
         bamboo_chest_raft bamboo_raft bat bee birch_boat birch_chest_boat blaze breeze camel camel_husk cat
         cave_spider cherry_boat cherry_chest_boat chest_minecart chicken cod command_block_minecart cow
-        creeper dark_oak_boat dark_oak_chest_boat dolphin donkey drowned elder_guardian ender_dragon
+        creaking creeper dark_oak_boat dark_oak_chest_boat dolphin donkey drowned elder_guardian ender_dragon
         enderman endermite evoker experience_orb falling_block fox frog furnace_minecart ghast giant
         glow_item_frame glow_squid goat guardian happy_ghast hoglin hopper_minecart horse husk illusioner
         iron_golem item_frame jungle_boat jungle_chest_boat llama magma_cube mangrove_boat
         mangrove_chest_boat mannequin minecart mooshroom mule nautilus oak_boat oak_chest_boat ocelot
         painting panda parrot phantom pig piglin piglin_brute pillager player polar_bear pufferfish rabbit
         ravager salmon sheep shulker silverfish skeleton skeleton_horse slime sniffer snow_golem
-        spawner_minecart spider spruce_boat spruce_chest_boat squid stray strider tadpole tnt_minecart
-        trader_llama tropical_fish turtle vex villager vindicator wandering_trader warden witch wither
+        spawner_minecart spectral_arrow spider spruce_boat spruce_chest_boat squid stray strider tadpole tnt_minecart
+        trader_llama trident tropical_fish turtle vex villager vindicator wandering_trader warden witch wither
         wither_skeleton wolf zoglin zombie zombie_horse zombie_nautilus zombie_villager zombified_piglin
     """.split(),
     "item": """
-        blast_furnace bolt_armor_trim_smithing_template campfire coast_armor_trim_smithing_template
+        barrier blast_furnace bolt_armor_trim_smithing_template campfire coast_armor_trim_smithing_template
         crafting_table dune_armor_trim_smithing_template eye_armor_trim_smithing_template
         flow_armor_trim_smithing_template furnace host_armor_trim_smithing_template
         raiser_armor_trim_smithing_template rib_armor_trim_smithing_template saddle
@@ -103,6 +103,9 @@ PINNED_NAMES = {
     "particle_type": """
         dragon_breath effect entity_effect explosion explosion_emitter flash instant_effect
     """.split(),
+    # None selects every entry of the registry, in id order: the whole data component table, so a
+    # version that registers more components needs no edit here.
+    "data_component_type": None,
 }
 
 # What stands in for a pinned entry an older client lacks: (registries, pattern, replacement), the pattern matched
@@ -282,17 +285,42 @@ def const_name(registry):
     return registry.split(":", 1)[1].upper()
 
 
+def rust_identifier(name):
+    """A registry path (e.g. `villager/variant`) as a Rust constant name (`VILLAGER_VARIANT`)."""
+    return re.sub(r"[^0-9A-Za-z_]", "_", name).upper()
+
+
 def pinned_constants(report, names):
-    """Named ids for the translators; a removed or renamed entry must stop regeneration."""
+    """Named ids for the translators; a removed or renamed entry must stop regeneration.
+
+    A registry selected with None emits every entry in id order, plus its NAMES table of the
+    full identifiers in the same order.
+    """
     lines = []
     for registry, selected in names.items():
         ids = entries(report, f"minecraft:{registry}")
+        whole = selected is None
+        if whole:
+            selected = [name.split(":", 1)[1] for name, _ in sorted(ids.items(), key=lambda kv: kv[1])]
         lines.append(f"pub mod {registry} {{")
+        seen = set()
         for name in selected:
             key = f"minecraft:{name}"
             if key not in ids:
                 raise ValueError(f"pinned registry entry is absent: minecraft:{registry} / {key}")
-            lines.append(f"    pub const {name.upper()}: i32 = {ids[key]};")
+            identifier = rust_identifier(name)
+            if identifier in seen:
+                raise ValueError(f"pinned registry names collide as constants: minecraft:{registry} / {key}")
+            seen.add(identifier)
+            lines.append(f"    pub const {identifier}: i32 = {ids[key]};")
+        if whole:
+            lines.append(f"    /// `minecraft:{registry}` identifiers, indexed by id.")
+            lines.append("    #[rustfmt::skip]")
+            lines.append("    pub const NAMES: &[&str] = &[")
+            ordered = [name for name, _ in sorted(ids.items(), key=lambda kv: kv[1])]
+            for i in range(0, len(ordered), 4):
+                lines.append("        " + ", ".join(json.dumps(name) for name in ordered[i:i + 4]) + ",")
+            lines.append("    ];")
         lines.append("}")
     return lines
 
@@ -328,7 +356,7 @@ def main():
     info = lab.version_info(args.new / "jars/client.jar") if args.new else lab.version_info()
     new_reg = json.loads((new_reports / "registries.json").read_text())
     if args.pinned_constants:
-        out = args.out or ROOT / "crates/majestic-protocol/src/adapter/pinned_ids.rs"
+        out = args.out or ROOT / "crates/horizon-protocol/src/adapter/pinned_ids.rs"
         lines = [f"//! Named registry ids of the pinned {info['name']}.",
                  "//! Generated by tools/generate_registry_id_adapter.py --pinned-constants; do not edit.", ""]
         lines.extend(pinned_constants(new_reg, PINNED_NAMES))
@@ -356,7 +384,7 @@ def main():
         inherited_states = states(json.loads((inherited_reports / "blocks.json").read_text()),
                                   renames.get("minecraft:block"))
     module = "v" + old_info["id"].replace(".", "_") + "_ids"
-    out = args.out or ROOT / f"crates/majestic-protocol/src/adapter/{module}.rs"
+    out = args.out or ROOT / f"crates/horizon-protocol/src/adapter/{module}.rs"
     lines = [
         f"//! Registry ids of {old_info['id']} against the pinned {info['name']}: block states and the registries",
         "//! the protocol sends by id. Generated by tools/generate_registry_id_adapter.py from both versions'",

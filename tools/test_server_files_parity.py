@@ -7,7 +7,7 @@ and the UTF-8/ISO-8859-1 fallback) and stored back; eula.txt through Eula;
 ops.json, whitelist.json, banned-players.json and banned-ips.json through
 StoredUserList (Gson, Java HashMap order, ban dates, expiry, scripted adds and
 removals). VanillaServerFilesOracle runs on the pinned server JAR, the
-`server_files_probe` example on Majestic's port; the outputs must be identical.
+`server_files_probe` example on Horizon's port; the outputs must be identical.
 Random defaults (the management secret, an empty level seed) and the stored
 timestamps are placeholders on both sides."""
 import os
@@ -63,6 +63,9 @@ def properties_cases():
     yield 'props-pack-bad', b'resource-pack=https://example.com/a.zip\nresource-pack-id=not-a-uuid\n'
     yield 'props-pack-noid', b'resource-pack=https://example.com/b.zip\nresource-pack-sha1=bad\nresource-pack-prompt=[1,\n'
     yield 'props-pack-prompt-string', b'resource-pack=x\nresource-pack-prompt="hi"\n'
+    yield 'props-pack-prompt-number', b'resource-pack=x\nresource-pack-prompt=42\n'
+    yield 'props-pack-prompt-bool', b'resource-pack=x\nresource-pack-prompt=true\n'
+    yield 'props-pack-prompt-mixed-array', b'resource-pack=x\nresource-pack-prompt=[1,"hi"]\n'
     yield 'props-seeds-number', b'level-seed=-12345\n'
     yield 'props-seeds-text', b'level-seed=  Minecraft  \n'
     yield 'props-seeds-blank', b'level-seed=   \n'
@@ -181,7 +184,7 @@ def explain(build):
             diffs = [(x, y) for x, y in zip(a, b) if x != y][:4]
             if len(a) != len(b):
                 diffs.append((f'<{len(a)} lines>', f'<{len(b)} lines>'))
-            text += f'\n  {name}: (vanilla, majestic) {diffs}'
+            text += f'\n  {name}: (vanilla, horizon) {diffs}'
     return text
 
 
@@ -191,23 +194,23 @@ def main():
     build.mkdir(parents=True, exist_ok=True)
     report = build / 'report.json'
     report.unlink(missing_ok=True)
-    oracle = lab.ROOT / 'mods/majestic/src/test/java/dev/majesticlab/parity/VanillaServerFilesOracle.java'
+    oracle = lab.ROOT / 'mods/horizon/src/test/java/dev/horizonlab/parity/VanillaServerFilesOracle.java'
     sources = [Path(__file__).resolve(), oracle, lab.ROOT / 'tools/oracle_harness.py', lab.ROOT / 'tools/lab.py',
                lab.ROOT / 'tools/test_rust_parity.py', lab.ROOT / 'Cargo.lock',
-               lab.ROOT / 'crates/majestic-client/examples/probe/server_files_probe.rs',
-               *sorted((lab.ROOT / 'crates/majestic-client/src/server').glob('*.rs'))]
+               lab.ROOT / 'crates/horizon-client/examples/probe/server_files_probe.rs',
+               *sorted((lab.ROOT / 'crates/horizon-client/src/server').glob('*.rs'))]
     tested = base.source_hashes(sources)
     cases, count = make_cases(build)
     classes = build / 'classes'
     classes.mkdir(exist_ok=True)
     dependencies = os.pathsep.join(map(str, [jars['server'], *libraries]))
     oh.run_logged(['javac', '--release', lock['minecraft']['java_major'], '-proc:none', '-sourcepath',
-                   lab.ROOT / 'mods/majestic/src/test/java', '-cp', dependencies, '-d', classes, oracle],
+                   lab.ROOT / 'mods/horizon/src/test/java', '-cp', dependencies, '-d', classes, oracle],
                   build, 'compile-java')
     command = oh.build_probe(build, 'server_files_probe')
     oh.run_logged([*command, cases, build / 'rust.txt'], build, 'rust')
     oh.run_logged(['java', '-Xmx1g', '-Duser.timezone=UTC', '-Djava.awt.headless=true', '-cp',
-                   str(classes) + os.pathsep + dependencies, 'dev.majesticlab.parity.VanillaServerFilesOracle',
+                   str(classes) + os.pathsep + dependencies, 'dev.horizonlab.parity.VanillaServerFilesOracle',
                    cases, build / 'server.txt'], build, 'server')
     try:
         matched = base.compare(build / 'server.txt', build / 'rust.txt')

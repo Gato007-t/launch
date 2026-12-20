@@ -9,13 +9,13 @@ This script reads source text only (no build) and fails on:
    that does not define the one item it is named after (its own impls and `use` lines may sit beside it); a name with
    a file in both folders; and a `shared.rs` that defines stand-ins in `mod stubs` (only `use` lines stay there) or
    has a `mod api` again.
-2. A type named in a hook's signature (`crates/majestic-mod-vocab/src/hooks/*.rs`) that no dispatch-test fixture
+2. A type named in a hook's signature (`crates/horizon-mod-vocab/src/hooks/*.rs`) that no dispatch-test fixture
    defines or re-exports.
 3. The wire loopback test (its root and `tests/wire_loopback/*.rs`): an `impl Trait for X` of a vocabulary trait
    that lacks a required (bodiless) method, associated type or const of that trait; and an `impl` of a generated
    union trait (`CapabilityProviders`, `Registrar`) for X without an `impl` of every member trait for X. The union's
-   members are the `pub trait *CapabilityProviders` / `*Registrar` in `crates/majestic-mod-vocab/src/parts/*.rs`,
-   as `majestic-mod-api-gen/src/parts.rs` bounds them. `#[host_area]` traits are skipped: their methods get generated
+   members are the `pub trait *CapabilityProviders` / `*Registrar` in `crates/horizon-mod-vocab/src/parts/*.rs`,
+   as `horizon-mod-api-gen/src/parts.rs` bounds them. `#[host_area]` traits are skipped: their methods get generated
    defaults (`impl_host_areas!`).
 
 Known false negatives (these still surface only in the rollup's build):
@@ -36,7 +36,7 @@ Every input path above must exist and yield at least one hook and one union memb
 path: a rename never turns a check off silently. To run it on a tree from before the loopback moved into its own
 crate, point --loopback at the old root:
 
-    python3 tools/hotspots/check_stand_ins.py [--root DIR] [--loopback crates/majestic-mod-wasm/tests/wire_loopback.rs]
+    python3 tools/hotspots/check_stand_ins.py [--root DIR] [--loopback crates/horizon-mod-wasm/tests/wire_loopback.rs]
 """
 
 import argparse
@@ -45,13 +45,13 @@ import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-FIXTURES = "crates/majestic-mod-api-gen/dispatch-tests/src/fixtures"
+FIXTURES = "crates/horizon-mod-api-gen/dispatch-tests/src/fixtures"
 FOLDERS = ("stubs", "api")
-HOOKS = "crates/majestic-mod-vocab/src/hooks"
-VOCAB = "crates/majestic-mod-vocab/src"
-PARTS = "crates/majestic-mod-vocab/src/parts"
+HOOKS = "crates/horizon-mod-vocab/src/hooks"
+VOCAB = "crates/horizon-mod-vocab/src"
+PARTS = "crates/horizon-mod-vocab/src/parts"
 UNIONS = ("CapabilityProviders", "Registrar")
-LOOPBACK = "crates/majestic-mod-wasm/wire-loopback/tests/wire_loopback.rs"
+LOOPBACK = "crates/horizon-mod-wasm/wire-loopback/tests/wire_loopback.rs"
 # Names a hook signature may use without a fixture: the prelude, std and generic placeholders the generator keeps.
 STD = {"Option", "Some", "None", "Vec", "String", "Box", "Result", "Ok", "Err", "Arc", "Rc", "Self", "HashMap",
        "BTreeMap", "HashSet", "BTreeSet", "Cow", "Duration", "PhantomData", "Fn", "FnMut", "FnOnce", "Send", "Sync"}
@@ -190,7 +190,7 @@ def check_fixture_files(root):
     fixtures = root / FIXTURES
     for folder in FOLDERS:
         for path in sorted((fixtures / folder).glob("*.rs")):
-            rel = path.relative_to(root)
+            rel = path.relative_to(root).as_posix()
             owners.setdefault(path.stem, []).append(rel)
             named = [n for n in map(item_name, top_level(strip(path.read_text()))) if n]
             if named != [path.stem]:
@@ -203,16 +203,17 @@ def check_fixture_files(root):
                             "different types to the generated dispatch. Keep one and re-export it with `use` "
                             "from the other scope.")
     shared = fixtures / "shared.rs"
+    shared_rel = shared.relative_to(root).as_posix()
     text = strip(shared.read_text())
     stubs = module_body(text, "stubs")
     if stubs is not None:
         for item in top_level(stubs):
             name = item_name(item)
             if name:
-                problems.append(f"{shared.relative_to(root)}: `mod stubs` defines `{name}`; only `use` lines "
+                problems.append(f"{shared_rel}: `mod stubs` defines `{name}`; only `use` lines "
                                 f"stay there. Move it to {FIXTURES}/stubs/{name}.rs.")
     if module_body(text, "api") is not None:
-        problems.append(f"{shared.relative_to(root)}: `mod api` is back; each API stand-in has its own file, "
+        problems.append(f"{shared_rel}: `mod api` is back; each API stand-in has its own file, "
                         f"{FIXTURES}/api/<Name>.rs.")
     return problems
 
@@ -251,7 +252,7 @@ def check_hook_types(root):
             generics = set(re.findall(r"\b([A-Z]\w*)", match.group(2) or ""))
             for name in re.findall(r"\b([A-Z]\w*)", signature(text, match.end())):
                 if name not in known and name not in generics:
-                    missing.setdefault(name, []).append((match.group(1), path.relative_to(root)))
+                    missing.setdefault(name, []).append((match.group(1), path.relative_to(root).as_posix()))
     return [f"{hooks[0][1]}: hook `{hooks[0][0]}` names type `{name}`, which has no dispatch-test stand-in"
             + (f" (also hooks {', '.join(f'`{h}`' for h, _ in hooks[1:])})" if len(hooks) > 1 else "")
             + f". Add {FIXTURES}/api/{name}.rs (a mod_api type; stubs/{name}.rs if the generated code names an "
@@ -280,7 +281,7 @@ def vocab_traits(root):
                 head = re.match(r"(?:unsafe\s+)?(fn|type|const)\s+([A-Za-z_]\w*)", item)
                 if head and item.endswith(";") and not (head.group(1) != "fn" and "=" in item):
                     required.add(head.group(2))
-            entry = (path.relative_to(root), required, "host_area" in attributes)
+            entry = (path.relative_to(root).as_posix(), required, "host_area" in attributes)
             traits[name] = None if name in traits else entry
     return traits
 
@@ -309,7 +310,7 @@ def check_loopback(root, loopback=LOOPBACK):
     problems, impls = [], []
     for path in files:
         text = strip(path.read_text())
-        rel = path.relative_to(root)
+        rel = path.relative_to(root).as_posix()
         local = {m.group(1) for m in re.finditer(r"\btrait\s+([A-Za-z_]\w*)", text)}
         for match in IMPL.finditer(text):
             prefix, name, target = match.groups()

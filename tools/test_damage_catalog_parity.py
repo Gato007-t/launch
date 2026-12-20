@@ -17,18 +17,28 @@ def snapshot_tests(build):
     """Run the prepared-resource hurt, landing, world lifetime and wire cases."""
     # Fresh-case tests read the prepared resources from the environment
     # (native_entity_refs.rs:980); without them the parent panics.
-    resources = os.environ.get("MAJESTIC_TEST_RESOURCES") or str(lab.RESOURCES)
-    run = subprocess.run(
-        ["cargo", "test", "--locked", "-p", "majestic-client", "-p", "majestic-client-lib",
-         "--lib", "datapack_damage_", "--", "--include-ignored"],
-        cwd=lab.ROOT, text=True, capture_output=True,
-        env={**os.environ, "MAJESTIC_TEST_RESOURCES": resources})
-    output = run.stdout + run.stderr
-    (build / "snapshot-tests.log").write_text(output)
-    if run.returncode:
-        print(output)
-    run.check_returncode()
-    passed = re.findall(r"^test (\S*datapack_damage_\S*) \.\.\. ok$", run.stdout, re.MULTILINE)
+    resources = os.environ.get("HORIZON_TEST_RESOURCES") or str(lab.RESOURCES)
+    env = {**os.environ, "HORIZON_TEST_RESOURCES": resources}
+    packages = ("horizon-client", "horizon-client-lib")
+    logs = []
+    passed = []
+    log_path = build / "snapshot-tests.log"
+    for package in packages:
+        command = [
+            "cargo", "test", "--locked", "-p", package,
+            "--lib", "datapack_damage_", "--", "--include-ignored",
+        ]
+        run = subprocess.run(command, cwd=lab.ROOT, text=True, capture_output=True, env=env)
+        section = f"=== {package} (exit {run.returncode}) ===\n{run.stdout}{run.stderr}"
+        logs.append(section)
+        log_path.write_text("\n".join(logs))
+        if run.returncode:
+            reason = f"signal {-run.returncode}" if run.returncode < 0 else f"exit code {run.returncode}"
+            print(f"snapshot_tests failed for {package} ({reason}); see {log_path}")
+            print(section)
+            run.check_returncode()
+        passed.extend(re.findall(r"^test (\S*datapack_damage_\S*) \.\.\. ok$", run.stdout, re.MULTILINE))
+    output = "\n".join(logs)
     expected = {
         "datapack_damage_new_world_drops_a_removed_resource_root_definition",
         "datapack_damage_initial_snapshot_uses_the_prepared_worlds_features",
@@ -73,15 +83,15 @@ def main():
     build = lab.LOCAL / "rust-damage-catalog-parity"
     build.mkdir(parents=True, exist_ok=True)
     (build / "report.json").unlink(missing_ok=True)
-    source = lab.ROOT / "mods/majestic/src/test/java/dev/majesticlab/parity/VanillaDamageCatalogOracle.java"
+    source = lab.ROOT / "mods/horizon/src/test/java/dev/horizonlab/parity/VanillaDamageCatalogOracle.java"
     sources = [source, Path(__file__).resolve(),
-               lab.ROOT / "crates/majestic-world/examples/damage_catalog_probe.rs",
-               lab.ROOT / "crates/majestic-world/src/damage_source.rs",
-               lab.ROOT / "crates/majestic-world/src/damage_source/resources.rs",
-               lab.ROOT / "crates/majestic-client/src/health/datapack_tests.rs",
-               lab.ROOT / "crates/majestic-client/src/landing.rs",
-               lab.ROOT / "crates/majestic-client/src/lan/data.rs",
-               lab.ROOT / "crates/majestic-client/src/game/network/lan/mod.rs"]
+               lab.ROOT / "crates/horizon-world/examples/damage_catalog_probe.rs",
+               lab.ROOT / "crates/horizon-world/src/damage_source.rs",
+               lab.ROOT / "crates/horizon-world/src/damage_source/resources.rs",
+               lab.ROOT / "crates/horizon-client/src/health/datapack_tests.rs",
+               lab.ROOT / "crates/horizon-client/src/landing.rs",
+               lab.ROOT / "crates/horizon-client/src/lan/data.rs",
+               lab.ROOT / "crates/horizon-client/src/game/network/lan/mod.rs"]
     hashes = {str(p.relative_to(lab.ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in sources}
     libraries = sorted((args.game_dir / "libraries/server").rglob("*.jar"))
     jar = args.game_dir / "jars/server-game.jar"
@@ -110,10 +120,10 @@ def main():
     inputs += "".join(value + "\n" for value in raw)
     (build / "inputs.jsonl").write_text(inputs)
     java = subprocess.run(["java", "-cp", str(build) + os.pathsep + cp,
-                           "dev.majesticlab.parity.VanillaDamageCatalogOracle"], input=inputs, text=True,
+                           "dev.horizonlab.parity.VanillaDamageCatalogOracle"], input=inputs, text=True,
                           capture_output=True, check=True)
     (build / "java.log").write_text(java.stdout + java.stderr)
-    subprocess.run(["cargo", "build", "--offline", "-p", "majestic-world", "--example", "damage_catalog_probe"], cwd=lab.ROOT, check=True)
+    subprocess.run(["cargo", "build", "--offline", "-p", "horizon-world", "--example", "damage_catalog_probe"], cwd=lab.ROOT, check=True)
     probe = lab.cargo_target() / "debug/examples/damage_catalog_probe"
     rust = subprocess.run([str(probe)], input=inputs, text=True, capture_output=True, check=True)
     (build / "rust.jsonl").write_text(rust.stdout)

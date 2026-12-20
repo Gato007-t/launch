@@ -124,7 +124,7 @@ impl Launcher {
         // renovar su sesión, que dura 24 horas: se dice, en vez de «En línea».
         let cuenta = self.majestic_cuenta();
         let jugando = self.client.is_some();
-        let sin_app = majestic_launcher::account::client_id().is_none();
+        let sin_app = horizon_launcher::account::client_id().is_none();
         let (nombre, estado, color) = match (&cuenta, jugando) {
             (Some((n, _)), true) => (n.clone(), "Jugando ahora", VERDE),
             (Some((n, _)), false) if sin_app => (n.clone(), "Sesión sin renovar", AMBAR),

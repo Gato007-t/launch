@@ -4,6 +4,21 @@
     "category": "dispatch table",
     "reason": "Temporary points exception pending #2697: open injection-listener routing and seal state remain in the unchanged points module."
   },
+  "__private/render_registrations.rs::BLOCK_TINT_SOURCES": {
+    "type": "OnceLock<BTreeMap<String,Arc<[TintLayer]>>>",
+    "category": "installed render lookup",
+    "reason": "Frozen block tint registrations shared between the native patch and the renderer host; no live authoring requests."
+  },
+  "__private/render_registrations.rs::COLOR_RESOLVERS": {
+    "type": "OnceLock<Box<[RegisteredResolver]>>",
+    "category": "installed render lookup",
+    "reason": "Frozen biome color resolvers and their per-callback panic gates share one native process owner across resource reloads."
+  },
+  "__private/render_registrations.rs::SECTION_GEOMETRY": {
+    "type": "OnceLock<Arc<[SectionRenderer]>>",
+    "category": "installed render lookup",
+    "reason": "Frozen section renderers and their per-callback guards share one native process owner across resource reloads."
+  },
   "block/part_state.rs::EDITING": {
     "type": "RefCell<Vec<(AttachmentHolder,&'staticstr,&'staticstr)>>",
     "category": "reentrancy guard",
@@ -40,27 +55,27 @@
     "reason": "The one addition to #2587: call and frame ownership stay local to avoid indirect callbacks on every subscribed dispatch."
   },
   "content/registry_keys.rs::ENCHANTMENTS": {
-    "type": "std::sync::LazyLock<std::sync::RwLock<Option<majestic_mod_runtime::registry_keys::Names>>,>",
+    "type": "std::sync::LazyLock<std::sync::RwLock<Option<horizon_mod_runtime::registry_keys::Names>>,>",
     "category": "Parts lookup table",
     "reason": "Resolved engine registry identity lookup, replaced on registry reload; it stores installed slot mappings, not authoring requests."
   },
   "content/registry_keys.rs::MENUS": {
-    "type": "std::sync::LazyLock<std::sync::RwLock<Option<majestic_mod_runtime::registry_keys::Names>>,>",
+    "type": "std::sync::LazyLock<std::sync::RwLock<Option<horizon_mod_runtime::registry_keys::Names>>,>",
     "category": "Parts lookup table",
     "reason": "Resolved engine registry identity lookup, replaced on registry reload; it stores installed slot mappings, not authoring requests."
   },
   "content/registry_keys.rs::resolved_block_keys::EMPTY": {
-    "type": "std::sync::OnceLock<majestic_mod_runtime::block_definitions::Blocks>",
+    "type": "std::sync::OnceLock<horizon_mod_runtime::block_definitions::Blocks>",
     "category": "immutable cache",
     "reason": "Empty or set-once resolved registry lookup returned when no installed Parts inventory supplies one."
   },
   "content/registry_keys.rs::resolved_entity_types::EMPTY": {
-    "type": "std::sync::OnceLock<majestic_mod_runtime::registry_keys::Names>",
+    "type": "std::sync::OnceLock<horizon_mod_runtime::registry_keys::Names>",
     "category": "immutable cache",
     "reason": "Empty or set-once resolved registry lookup returned when no installed Parts inventory supplies one."
   },
   "content/registry_keys.rs::resolved_items::EMPTY": {
-    "type": "std::sync::OnceLock<majestic_mod_runtime::registry_keys::Names>",
+    "type": "std::sync::OnceLock<horizon_mod_runtime::registry_keys::Names>",
     "category": "immutable cache",
     "reason": "Empty or set-once resolved registry lookup returned when no installed Parts inventory supplies one."
   },
@@ -70,17 +85,17 @@
     "reason": "Set-once platform callback registration; mutable platform storage lives above the engine."
   },
   "parts/block_entities.rs::resolved_block_entity_types::EMPTY": {
-    "type": "OnceLock<majestic_mod_runtime::registry_keys::Names>",
+    "type": "OnceLock<horizon_mod_runtime::registry_keys::Names>",
     "category": "immutable cache",
     "reason": "Empty or set-once resolved registry lookup returned when no installed Parts inventory supplies one."
   },
   "parts/effects.rs::resolved_effects::EMPTY": {
-    "type": "OnceLock<majestic_mod_runtime::registry_keys::Effects>",
+    "type": "OnceLock<horizon_mod_runtime::registry_keys::Effects>",
     "category": "immutable cache",
     "reason": "Empty or set-once resolved registry lookup returned when no installed Parts inventory supplies one."
   },
   "parts/fluids.rs::resolved_fluids::EMPTY": {
-    "type": "OnceLock<majestic_mod_runtime::registry_keys::Names>",
+    "type": "OnceLock<horizon_mod_runtime::registry_keys::Names>",
     "category": "immutable cache",
     "reason": "Empty or set-once resolved registry lookup returned when no installed Parts inventory supplies one."
   },
@@ -125,7 +140,7 @@
     "reason": "Per-thread flag keeping a running feature's worldgen Part table stable."
   },
   "parts/shared.rs::requested_keys::EMPTY": {
-    "type": "LazyLock<majestic_mod_runtime::registry_keys::Requests>",
+    "type": "LazyLock<horizon_mod_runtime::registry_keys::Requests>",
     "category": "immutable cache",
     "reason": "Empty or set-once resolved registry lookup returned when no installed Parts inventory supplies one."
   },

@@ -2,7 +2,7 @@
 use super::*;
 
 fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("majestic-java-{name}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("horizon-java-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     dir
 }
@@ -89,6 +89,24 @@ fn mojangs_runtimes_are_found_in_their_layout() {
     let homes: Vec<_> = found.iter().map(|r| (r.home.clone(), r.major)).collect();
     assert_eq!(homes, [(delta, 21), (legacy, 8)]);
     assert!(found.iter().all(|r| r.source == Source::Mojang));
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn installer_folder_homes_come_newest_name_first() {
+    let dir = scratch("parents-order");
+    let parent = dir.join("Java");
+    for name in ["jdk-21.0.3", "jdk-21.0.9", "jdk-17.0.12"] {
+        fs::create_dir_all(parent.join(name)).unwrap();
+    }
+    assert_eq!(
+        parent_homes(std::slice::from_ref(&parent)),
+        [
+            parent.join("jdk-21.0.9"),
+            parent.join("jdk-21.0.3"),
+            parent.join("jdk-17.0.12"),
+        ]
+    );
     fs::remove_dir_all(&dir).unwrap();
 }
 

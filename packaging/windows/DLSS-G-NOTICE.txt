@@ -5,7 +5,7 @@ https://github.com/NVIDIA-RTX/Streamline/releases/tag/v2.14.16 (streamline-sdk-v
 bin/x64). Majestic Edition loads them only when Frame Generation is set to DLSS x2, x3 or x4 when
 the game starts, on a GeForce RTX graphics card with Vulkan.
 
-They are not part of Majestic Edition or Majestic and not covered by their licences. Streamline is
+They are not part of Majestic Edition or Horizon and not covered by their licences. Streamline is
 distributed under the MIT licence in NVIDIA-STREAMLINE-LICENSE.txt (its third-party notices in
 NVIDIA-STREAMLINE-THIRD-PARTY-LICENSES.md); nvngx_dlssg.dll under NVIDIA's licence in
 NVIDIA-DLSS-G-LICENSE.txt; NvLowLatencyVk.dll and Reflex under NVIDIA's licence in

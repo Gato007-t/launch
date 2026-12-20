@@ -9,9 +9,9 @@
 use super::line_edit::{self, Key, LineEdit};
 use super::*;
 use crate::glass_ui::{self as ui, white};
-use majestic_launcher::browser::Project;
-use majestic_launcher::instances::Kind as InstanceKind;
-use majestic_theme::glass::ink;
+use horizon_launcher::browser::Project;
+use horizon_launcher::instances::Kind as InstanceKind;
+use horizon_theme::glass::ink;
 use std::path::PathBuf;
 
 /// Commands listed at most (`slice(0, 8)`).
@@ -212,13 +212,14 @@ impl Launcher {
         let field = div()
             .id("palette-search")
             .track_focus(&focus)
+            .child(crate::pad_nav::field(&focus))
             .flex()
             .items_center()
             .gap(px(12.))
             .h(px(48.))
             .px(px(12.))
             .cursor_text()
-            .font_family(majestic_theme::glass::FONT)
+            .font_family(horizon_theme::glass::FONT)
             .text_size(px(15.))
             .text_color(white(ink::FULL))
             .child(ui::icon("search-01", 20., white(0.55)))

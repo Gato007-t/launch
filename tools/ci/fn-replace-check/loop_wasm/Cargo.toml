@@ -5,4 +5,4 @@ edition = "2024"
 publish = false
 
 [dependencies]
-majestic-mod-api = { path = ".majestic/sdk/api/crates/majestic-mod-api" }
+horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api" }

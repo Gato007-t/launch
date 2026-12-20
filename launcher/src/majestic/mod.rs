@@ -11,6 +11,7 @@ mod acceso;
 mod ajustes;
 mod avisos;
 mod barra;
+mod comunidad;
 mod consola;
 pub(crate) mod estilo;
 mod fondo;
@@ -134,6 +135,12 @@ pub(crate) struct Estado {
     pub aviso_mods: Option<Result<String, String>>,
     /// Lo que pasó con el último mod de Majestic añadido, cambiado o quitado.
     pub aviso_hmod: Option<Result<String, String>>,
+    /// El catálogo de la comunidad (`comunidad`): lo leído, el filtro elegido, el mod que se está
+    /// instalando y lo que pasó con el último.
+    pub comunidad: Pedido<Vec<comunidad::Comunidad>>,
+    pub comunidad_filtro: usize,
+    pub comunidad_instalando: Option<String>,
+    pub aviso_comunidad: Option<Result<String, String>>,
     /// No se pudo dejar de fijar la versión vieja de la instalación: no se vuelve a probar.
     pub sin_seguir: bool,
     /// Tus skins (las que subiste, guardadas en la carpeta del launcher) y lo que pasó al aplicar
@@ -170,7 +177,7 @@ impl Launcher {
                 cx,
             )
         });
-        if self.opening.is_none() && window.focused(cx).is_none() {
+        if window.focused(cx).is_none() {
             window.focus(&self.root_focus, cx);
         }
         let raiz = div()

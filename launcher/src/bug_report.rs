@@ -3,8 +3,8 @@
 //! the file and attaches it to the issue by hand (docs/telemetry.md).
 use crate::account::Accounts;
 use crate::backend;
-use majestic_platform::system::Machine;
-use majestic_telemetry::scrub::Scrubber;
+use horizon_platform::system::Machine;
+use horizon_telemetry::scrub::Scrubber;
 use std::path::PathBuf;
 
 /// The newest log lines kept in a report.
@@ -33,7 +33,7 @@ pub fn write(text: &str, with_log: bool) -> Result<PathBuf, String> {
     let scrubber = scrubber();
     let machine = Machine::detect_in(Some(&home));
     let mut report = format!(
-        "{}\n\nMajestic launcher {}\n{} {} on {}, {} ({} cores, {} threads, {} GB)\n",
+        "{}\n\nHorizon launcher {}\n{} {} on {}, {} ({} cores, {} threads, {} GB)\n",
         scrubber.scrub(text.trim()),
         backend::VERSION,
         machine.os,
@@ -46,9 +46,8 @@ pub fn write(text: &str, with_log: bool) -> Result<PathBuf, String> {
     );
     if with_log {
         let (_, log) = backend::read_logs(LOG_LINES, false)?;
-        let kept: Vec<&str> = log.lines().filter(|l| !l.contains("[CHAT]")).collect();
         report.push_str("\n--- end of the game's log ---\n");
-        report.push_str(&scrubber.scrub(&kept.join("\n")));
+        report.push_str(&crate::telemetry::report_log(&log, &scrubber));
         report.push('\n');
     }
     let dir = home.join("bug-reports");

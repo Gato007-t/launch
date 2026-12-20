@@ -19,9 +19,12 @@
 ## Qué es
 
 - **Majestic Launcher** (`launcher/`): inicia sesión con Microsoft, instala y actualiza el juego, instalaciones con
-  sus propios mundos, shaders y paquetes de recursos de Modrinth, mods de Majestic, skins y la consola del juego.
+  sus propios mundos, shaders y paquetes de recursos de Modrinth, los mods del catálogo de la comunidad (se
+  actualiza solo), skins y la consola del juego.
 - **Majestic Edition** (`crates/`): el juego. Minecraft: Java Edition 26.3 en Rust: supervivencia, creativo y
   extremo en todas las dimensiones, multijugador con servidores vanilla y LAN, shaders, mods y servidor dedicado.
+  Con lo nuestro encima: NVIDIA DLSS, DLSS Frame Generation (x2, x3, x4), los arreglos de shaders y el rótulo
+  MAJESTIC EDITION. Se mantiene al día con Horizon (`tools/majestic/LEEME.md`).
 
 Majestic no trae archivos de Minecraft: los prepara desde el juego que compraste.
 
@@ -30,9 +33,10 @@ Majestic no trae archivos de Minecraft: los prepara desde el juego que compraste
 | Qué | Enlace fijo (siempre la última) |
 |---|---|
 | El launcher (Windows x64) | `https://github.com/Gato007-t/launch/releases/download/majestic-launcher/MajesticLauncher.exe` |
-| El juego (Windows x64) | `https://github.com/Gato007-t/launch/releases/download/nightly/majestic-windows-x64.zip` |
+| El juego (Windows x64) | `https://github.com/Gato007-t/launch/releases/download/nightly/horizon-windows-x64.zip` |
 
-El launcher descarga el juego solo; el zip es para instalarlo a mano.
+El launcher descarga el juego solo; el zip (Majestic Edition, con el nombre interno de Horizon para que los mods y el
+launcher lo reconozcan) es para instalarlo a mano.
 
 ## Cómo se compila y se publica
 

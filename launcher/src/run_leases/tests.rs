@@ -29,7 +29,7 @@ fn failed_launch_log_keeps_paths_but_not_argument_or_environment_secrets() {
     command
         .args(["--token", "private-argument", "--token=private-inline"])
         .current_dir(root.path())
-        .env("MAJESTIC_ACCOUNT_SESSIONS", "private-environment")
+        .env("HORIZON_ACCOUNT_SESSIONS", "private-environment")
         .env("TMPDIR", root.path());
     let error = std::io::Error::new(
         std::io::ErrorKind::NotFound,
@@ -89,20 +89,21 @@ fn killed_holder_releases_production_home_source_and_parent_leases() {
     let mut actor = Actor(
         Command::new(std::env::current_exe().unwrap())
             .args([
+                "--include-ignored",
                 "--exact",
                 "run_leases::tests::lease_holder_actor",
                 "--nocapture",
             ])
-            .env("MAJESTIC_LEASE_ACTOR_ROOT", root.path())
-            .env("MAJESTIC_LAUNCHER_HOME", &data)
-            .env("MAJESTIC_HOME", &home)
+            .env("HORIZON_LEASE_ACTOR_ROOT", root.path())
+            .env("HORIZON_LAUNCHER_HOME", &data)
+            .env("HORIZON_HOME", &home)
             .env("XDG_DATA_HOME", root.path().join("xdg-data"))
             .env("XDG_CONFIG_HOME", root.path().join("xdg-config"))
-            .env("MAJESTIC_LAUNCHER_TRASH", root.path().join("trash"))
-            .env("MAJESTIC_LAUNCHER_CLIPBOARD", root.path().join("clipboard"))
-            .env("MAJESTIC_LAUNCHER_DESKTOP", root.path().join("desktop"))
-            .env("MAJESTIC_LAUNCHER_NO_SELF_UPDATE", "1")
-            .env("MAJESTIC_NO_AUDIO", "1")
+            .env("HORIZON_LAUNCHER_TRASH", root.path().join("trash"))
+            .env("HORIZON_LAUNCHER_CLIPBOARD", root.path().join("clipboard"))
+            .env("HORIZON_LAUNCHER_DESKTOP", root.path().join("desktop"))
+            .env("HORIZON_LAUNCHER_NO_SELF_UPDATE", "1")
+            .env("HORIZON_NO_AUDIO", "1")
             .current_dir(root.path())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -139,14 +140,14 @@ fn killed_holder_releases_production_home_source_and_parent_leases() {
 
 #[test]
 fn lease_holder_actor() {
-    let Some(root) = std::env::var_os("MAJESTIC_LEASE_ACTOR_ROOT") else {
+    let Some(root) = std::env::var_os("HORIZON_LEASE_ACTOR_ROOT") else {
         return;
     };
     let root = std::path::PathBuf::from(root);
     let mut command = Command::new(std::env::current_exe().unwrap());
     command
         .current_dir(root.join("game"))
-        .env("MAJESTIC_HOME", root.join("home"))
+        .env("HORIZON_HOME", root.join("home"))
         .arg("--resources")
         .arg(root.join("base/resources"));
     mark(&mut command, &root.join("versions/native-fixture"));
@@ -188,21 +189,26 @@ fn routed_lifetime(stop: bool) {
         .success());
     let mut supervisor = Actor(
         Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "run_leases::tests::routing_actor", "--nocapture"])
+            .args([
+                "--include-ignored",
+                "--exact",
+                "run_leases::tests::routing_actor",
+                "--nocapture",
+            ])
             .env("ROUTING_ROOT", &data)
             .env("ROUTING_MODE", "launcher")
             .env("ROUTING_STOP", if stop { "1" } else { "0" })
             // Keep actor failures visible in CI rather than only timing out on its marker.
             .env("RUST_BACKTRACE", "1")
-            .env("MAJESTIC_LAUNCHER_HOME", &data)
-            .env("MAJESTIC_HOME", &home)
+            .env("HORIZON_LAUNCHER_HOME", &data)
+            .env("HORIZON_HOME", &home)
             .env("XDG_DATA_HOME", data.join("xdg-data"))
             .env("XDG_CONFIG_HOME", data.join("xdg-config"))
-            .env("MAJESTIC_LAUNCHER_TRASH", data.join("trash"))
-            .env("MAJESTIC_LAUNCHER_CLIPBOARD", data.join("clipboard"))
-            .env("MAJESTIC_LAUNCHER_DESKTOP", data.join("desktop"))
-            .env("MAJESTIC_LAUNCHER_NO_SELF_UPDATE", "1")
-            .env("MAJESTIC_NO_AUDIO", "1")
+            .env("HORIZON_LAUNCHER_TRASH", data.join("trash"))
+            .env("HORIZON_LAUNCHER_CLIPBOARD", data.join("clipboard"))
+            .env("HORIZON_LAUNCHER_DESKTOP", data.join("desktop"))
+            .env("HORIZON_LAUNCHER_NO_SELF_UPDATE", "1")
+            .env("HORIZON_NO_AUDIO", "1")
             .stdin(Stdio::piped())
             .stdout(Stdio::inherit())
             .spawn()
@@ -270,7 +276,7 @@ fn routed_lifetime(stop: bool) {
 #[cfg(unix)]
 #[test]
 fn routing_actor() {
-    majestic_platform::mod_package::holder::enter();
+    horizon_platform::mod_package::holder::enter();
     let Some(root) = std::env::var_os("ROUTING_ROOT") else {
         return;
     };
@@ -312,13 +318,13 @@ fn routing_actor() {
             let _ = child.wait();
         }
     } else {
-        majestic_platform::mod_package::holder::enter();
+        horizon_platform::mod_package::holder::enter();
         let mut command = std::process::Command::new(std::env::current_exe().unwrap());
         command.args(std::env::args_os().skip(1));
         let selection =
-            majestic_platform::mod_package::selection::LaunchArguments::for_command(&command)
+            horizon_platform::mod_package::selection::LaunchArguments::for_command(&command)
                 .unwrap();
-        let _capture = majestic_platform::mod_package::holder::acquire(&selection);
+        let _capture = horizon_platform::mod_package::holder::acquire(&selection);
         assert!(_capture.is_some(), "game did not enter through the holder");
         // The parent may stop the game as soon as the readiness file exists.
         let pending = root.join("routed-ready.tmp");
@@ -341,34 +347,35 @@ fn data_directory_leaf_never_leases_ancestors_outside_data() {
         // Registry entry consumes an authoritative path; shared() resolves the same root.
         let data = data.canonicalize().unwrap();
         let mut command = Command::new(std::env::current_exe().unwrap());
-        command.current_dir(&data).env("MAJESTIC_HOME", &data);
+        command.current_dir(&data).env("HORIZON_HOME", &data);
         let _claims = shared(&command).unwrap();
         let registry =
-            majestic_platform::mod_package::runtime_leases::Registry::existing(&data).unwrap();
+            horizon_platform::mod_package::runtime_leases::Registry::existing(&data).unwrap();
         let parent = directory(data.parent().unwrap());
         assert!(
-            matches!(registry.lock(&parent, LockMode::Exclusive), Err(majestic_platform::mod_package::runtime_leases::Error::Io(error)) if error.kind() == std::io::ErrorKind::NotFound)
+            matches!(registry.lock(&parent, LockMode::Exclusive), Err(horizon_platform::mod_package::runtime_leases::Error::Io(error)) if error.kind() == std::io::ErrorKind::NotFound)
         );
         return;
     }
     let root = tempfile::tempdir().unwrap();
     assert!(Command::new(std::env::current_exe().unwrap())
         .args([
+            "--include-ignored",
             "--exact",
             "run_leases::tests::data_directory_leaf_never_leases_ancestors_outside_data"
         ])
         .env(ENV, root.path())
-        .env("MAJESTIC_LAUNCHER_HOME", root.path().join("data"))
-        .env("MAJESTIC_LAUNCHER_NO_SELF_UPDATE", "1")
-        .env("MAJESTIC_NO_AUDIO", "1")
+        .env("HORIZON_LAUNCHER_HOME", root.path().join("data"))
+        .env("HORIZON_LAUNCHER_NO_SELF_UPDATE", "1")
+        .env("HORIZON_NO_AUDIO", "1")
         .status()
         .unwrap()
         .success());
 }
 
 #[test]
-fn a_java_editions_command_is_not_read_as_majestics() {
-    // Minecraft: Java Edition's command, as `backend::java_game` gives it (#17950): Majestic's
+fn a_java_editions_command_is_not_read_as_horizons() {
+    // Minecraft: Java Edition's command, as `backend::java_game` gives it (#17950): Horizon's
     // option grammar pairs it up and finds `release` with no value.
     let root = tempfile::tempdir().unwrap();
     let mut java = Command::new("java");
@@ -384,14 +391,14 @@ fn a_java_editions_command_is_not_read_as_majestics() {
         "release",
     ])
     .current_dir(root.path())
-    .env("MAJESTIC_HOME", root.path().join("logs"));
+    .env("HORIZON_HOME", root.path().join("logs"));
     let java = crate::launch::wrap(java, &crate::launch::Launch::default()).unwrap();
     shared(&java)
         .map_err(crate::native_mods::cache_error)
         .unwrap();
     assert!(override_value(&java, GAME).is_none());
-    // Majestic's own game keeps the command its leases are read from.
-    let mut game = Command::new(root.path().join("majestic-client"));
+    // Horizon's own game keeps the command its leases are read from.
+    let mut game = Command::new(root.path().join("horizon-client"));
     game.current_dir(root.path());
     mark(&mut game, root.path());
     let game = crate::launch::wrap(game, &crate::launch::Launch::default()).unwrap();
@@ -404,7 +411,7 @@ fn java_edition(java: &Path, home: &Path, logs: &Path) -> Command {
     command
         .args(["-cp", "client.jar", "net.minecraft.client.main.Main"])
         .current_dir(home)
-        .env("MAJESTIC_HOME", logs);
+        .env("HORIZON_HOME", logs);
     crate::launch::wrap(command, &crate::launch::Launch::default()).unwrap()
 }
 
@@ -447,11 +454,11 @@ fn a_java_edition_launch_starts_when_its_folders_cannot_be_marked() {
         .to_string();
     let warning = guard.warning.as_deref().unwrap();
     assert!(warning.contains(&shown), "{warning}");
-    // Majestic's own game still stops on it, and the message names the folder.
+    // Horizon's own game still stops on it, and the message names the folder.
     let source = root.path().join("game");
     fs::create_dir_all(&source).unwrap();
-    let mut game = Command::new(source.join("majestic-client"));
-    game.current_dir(&home).env("MAJESTIC_HOME", &logs);
+    let mut game = Command::new(source.join("horizon-client"));
+    game.current_dir(&home).env("HORIZON_HOME", &logs);
     mark(&mut game, &source);
     let Err(error) = shared(&game).map_err(crate::native_mods::cache_error) else {
         panic!("Majestic's game started with its folder unmarked");
@@ -459,8 +466,8 @@ fn a_java_edition_launch_starts_when_its_folders_cannot_be_marked() {
     assert!(error.contains(&shown), "{error}");
 }
 
-/// Majestic's game command as the launcher builds it: `--resources` and the session file last.
-fn majestic_game(root: &Path) -> Command {
+/// Horizon's game command as the launcher builds it: `--resources` and the session file last.
+fn horizon_game(root: &Path) -> Command {
     let mut game = Command::new(root.join("game"));
     game.arg("--resources")
         .arg(root.join("resources"))
@@ -489,7 +496,7 @@ fn wrapped(mut game: Command, wrapper: &[&str]) -> Command {
 fn wrapped_game_holds_its_resources_with_any_number_of_wrapper_words() {
     let root = tempfile::tempdir().unwrap();
     for wrapper in [&["gamemoderun"][..], &["env", "A=1"], &["nice", "-n", "5"]] {
-        let paths = argument_paths(&wrapped(majestic_game(root.path()), wrapper))
+        let paths = argument_paths(&wrapped(horizon_game(root.path()), wrapper))
             .unwrap_or_else(|error| panic!("{wrapper:?}: {error}"));
         assert!(
             paths.contains(&root.path().join("resources")),
@@ -501,7 +508,7 @@ fn wrapped_game_holds_its_resources_with_any_number_of_wrapper_words() {
 #[test]
 fn unwrapped_game_holds_its_resources() {
     let root = tempfile::tempdir().unwrap();
-    let mut game = majestic_game(root.path());
+    let mut game = horizon_game(root.path());
     snapshot(&mut game);
     let paths = argument_paths(&game).unwrap();
     assert!(paths.contains(&root.path().join("resources")));
@@ -525,6 +532,50 @@ fn command_without_snapshot_reads_resources_from_its_own_words() {
     assert!(argument_paths(&tool).unwrap().is_empty());
 }
 
+/// A Java instance's command with an odd number of words, as `backend::java_game` builds it:
+/// under the engine's grammar `--versionType` takes `release` and the extra JVM argument is left
+/// without a value (#19719).
+fn java_game_with_odd_words(home: &Path, logs: &Path) -> Command {
+    let mut java = Command::new("java");
+    java.args([
+        "-Da=1",
+        "-Xmx4G",
+        "-cp",
+        "client.jar",
+        "net.minecraft.client.main.Main",
+        "--username",
+        "Steve",
+        "--versionType",
+        "release",
+    ])
+    .current_dir(home)
+    .env("HORIZON_HOME", logs);
+    java
+}
+
+#[test]
+fn a_java_instances_recorded_command_is_not_read_as_horizons() {
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path().join("instance");
+    let logs = root.path().join("logs");
+    fs::create_dir_all(&home).unwrap();
+    let mut java = java_game_with_odd_words(&home, &logs);
+    // A launch records the game's command before wrappers (`snapshot`); a Java instance's words
+    // are not the engine's grammar, so they are not parsed for folders.
+    let words: Vec<_> = std::iter::once(java.get_program().to_owned())
+        .chain(java.get_args().map(std::ffi::OsStr::to_owned))
+        .collect();
+    java.env(super::GAME, serde_json::to_string(&words).unwrap());
+    assert!(argument_paths(&java).unwrap().is_empty());
+    shared(&java).unwrap();
+    // Horizon's own game's words still name its folders as before.
+    let mut game = horizon_game(root.path());
+    snapshot(&mut game);
+    let paths = argument_paths(&game).unwrap();
+    assert!(paths.contains(&root.path().join("resources")));
+    assert!(paths.contains(&std::path::absolute(root.path()).unwrap()));
+}
+
 #[test]
 fn wrapped_game_starts_and_holds_the_wrappers_resources() {
     let root = tempfile::tempdir().unwrap();
@@ -540,9 +591,9 @@ fn wrapped_game_starts_and_holds_the_wrappers_resources() {
         fs::create_dir_all(folder).unwrap();
     }
     let game = || {
-        let mut game = majestic_game(root.path());
+        let mut game = horizon_game(root.path());
         game.current_dir(&home)
-            .env("MAJESTIC_HOME", root.path().join("logs"));
+            .env("HORIZON_HOME", root.path().join("logs"));
         mark(&mut game, &source);
         game
     };
@@ -562,4 +613,166 @@ fn wrapped_game_starts_and_holds_the_wrappers_resources() {
         Err(Error::Busy)
     ));
     drop(claims);
+}
+
+fn spawn_without_horizon_home(env_key: &str, test_name: &str) {
+    let root = tempfile::tempdir().unwrap();
+    let launcher = root.path().join("launcher");
+    fs::create_dir_all(&launcher).unwrap();
+    assert!(Command::new(std::env::current_exe().unwrap())
+        .args(["--include-ignored", "--exact", test_name])
+        .env(env_key, root.path())
+        .env_remove("HORIZON_HOME")
+        .env("HORIZON_LAUNCHER_HOME", &launcher)
+        .env(
+            "HORIZON_LAUNCHER_LOCATION_FILE",
+            root.path().join("location.json"),
+        )
+        .env("XDG_DATA_HOME", root.path().join("platform"))
+        .env("XDG_CONFIG_HOME", root.path().join("config"))
+        .env("HOME", root.path().join("user"))
+        .env("USERPROFILE", root.path().join("user"))
+        .env("APPDATA", root.path().join("platform"))
+        .env("HORIZON_LAUNCHER_TRASH", root.path().join("trash"))
+        .env("HORIZON_LAUNCHER_CLIPBOARD", root.path().join("clipboard"))
+        .env("HORIZON_LAUNCHER_DESKTOP", root.path().join("desktop"))
+        .env("HORIZON_LAUNCHER_NO_SELF_UPDATE", "1")
+        .env("HORIZON_NO_AUDIO", "1")
+        .status()
+        .unwrap()
+        .success());
+}
+
+fn assert_default_homes_absent(root: &Path) {
+    let game = horizon_platform::mod_package::selection::GAME_FOLDER;
+    for default_home in [
+        root.join("platform").join(game),
+        root.join("user/.local/share").join(game),
+        root.join("user/Library/Application Support").join(game),
+    ] {
+        assert!(!default_home.exists(), "created {}", default_home.display());
+    }
+}
+
+#[test]
+fn a_java_edition_launch_without_horizon_home_starts_when_default_home_is_missing() {
+    const ENV: &str = "JAVA_NO_DEFAULT_HOME_ROOT";
+    if let Some(root) = std::env::var_os(ENV) {
+        let root = Path::new(&root);
+        let instance = root.join("instance");
+        fs::create_dir_all(&instance).unwrap();
+        let mut java = Command::new("java");
+        java.args([
+            "-cp",
+            "client.jar",
+            "net.minecraft.client.main.Main",
+            "--gameDir",
+            instance.to_str().unwrap(),
+        ])
+        .current_dir(&instance);
+        let java = crate::launch::wrap(java, &crate::launch::Launch::default()).unwrap();
+        let _claims = shared(&java)
+            .map_err(crate::native_mods::cache_error)
+            .unwrap();
+        let (_command, guard) = crate::backend::prepare_command(java).unwrap();
+        assert!(guard.warning.is_none(), "{:?}", guard.warning);
+        assert_default_homes_absent(root);
+        return;
+    }
+    spawn_without_horizon_home(
+        ENV,
+        "run_leases::tests::a_java_edition_launch_without_horizon_home_starts_when_default_home_is_missing",
+    );
+}
+
+#[test]
+fn a_horizon_launch_without_horizon_home_skips_missing_default_home() {
+    const ENV: &str = "HORIZON_NO_DEFAULT_HOME_ROOT";
+    if let Some(root) = std::env::var_os(ENV) {
+        let root = Path::new(&root);
+        let home = root.join("home");
+        let source = root.join("versions/native-fixture");
+        let resources = root.join("resources");
+        for folder in [&home, &source, &resources] {
+            fs::create_dir_all(folder).unwrap();
+        }
+        let mut game = horizon_game(root);
+        game.current_dir(&home);
+        snapshot(&mut game);
+        let claims = shared(&game).unwrap();
+        let registry = Registry::open().unwrap();
+        assert!(matches!(
+            registry.lock(&directory(&resources), LockMode::Exclusive),
+            Err(Error::Busy)
+        ));
+        drop(claims);
+        assert_default_homes_absent(root);
+        // An explicit `--home` is not the default fallback: a missing one still
+        // fails, naming the folder.
+        let missing_home = root.join("missing-explicit-home");
+        let mut explicit = horizon_game(root);
+        explicit.arg("--home").arg(&missing_home).current_dir(&home);
+        snapshot(&mut explicit);
+        let Err(error) = shared(&explicit).map_err(crate::native_mods::cache_error) else {
+            panic!("a missing explicit --home started");
+        };
+        let shown_home = crate::backend::plain(missing_home).display().to_string();
+        assert!(error.contains(&shown_home), "{error}");
+        let server = crate::backend::server_command("nightly", &home).unwrap();
+        assert_eq!(
+            override_value(&server, "HORIZON_HOME"),
+            Some(Some(home.as_os_str()))
+        );
+        let relative_server =
+            crate::backend::server_command("nightly", Path::new("relative-server")).unwrap();
+        let expected_relative = std::path::absolute(Path::new("relative-server")).unwrap();
+        assert_eq!(
+            override_value(&relative_server, "HORIZON_HOME"),
+            Some(Some(expected_relative.as_os_str()))
+        );
+        // An inherited `HORIZON_HOME` relocates the server too: no override is set,
+        // so the child inherits the launcher's own.
+        std::env::set_var("HORIZON_HOME", root.join("elsewhere"));
+        let inherited = crate::backend::server_command("nightly", &home).unwrap();
+        assert_eq!(override_value(&inherited, "HORIZON_HOME"), None);
+        std::env::remove_var("HORIZON_HOME");
+        return;
+    }
+    spawn_without_horizon_home(
+        ENV,
+        "run_leases::tests::a_horizon_launch_without_horizon_home_skips_missing_default_home",
+    );
+}
+
+#[test]
+fn shared_canonicalize_errors_name_the_missing_folder() {
+    let root = tempfile::tempdir().unwrap();
+    let missing_home = root.path().join("missing-instance");
+    let mut cmd = Command::new("game");
+    cmd.current_dir(&missing_home);
+    let Err(error) = shared(&cmd).map_err(crate::native_mods::cache_error) else {
+        panic!("missing working directory succeeded");
+    };
+    let shown_home = crate::backend::plain(missing_home).display().to_string();
+    assert!(error.contains(&shown_home), "{error}");
+
+    let home = root.path().join("instance");
+    let source = root.path().join("versions/native-fixture");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&source).unwrap();
+    let missing_resources = root.path().join("missing-resources");
+    let mut game = Command::new(root.path().join("game"));
+    game.arg("--resources")
+        .arg(&missing_resources)
+        .current_dir(&home)
+        .env("HORIZON_HOME", &home);
+    mark(&mut game, &source);
+    snapshot(&mut game);
+    let Err(error) = shared(&game).map_err(crate::native_mods::cache_error) else {
+        panic!("missing resources succeeded");
+    };
+    let shown_resources = crate::backend::plain(missing_resources)
+        .display()
+        .to_string();
+    assert!(error.contains(&shown_resources), "{error}");
 }

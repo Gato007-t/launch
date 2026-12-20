@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Vanilla's server management protocol (JSON-RPC over a WebSocket), Majestic's against vanilla's.
+"""Vanilla's server management protocol (JSON-RPC over a WebSocket), Horizon's against vanilla's.
 
-The pinned vanilla server (`net.minecraft.server.Main nogui`) and Majestic's (`majestic-server run`, which
+The pinned vanilla server (`net.minecraft.server.Main nogui`) and Horizon's (`horizon-server run`, which
 serves the protocol beside the game it supervises) start in folders with the same lists (ops.json,
 whitelist.json, banned-players.json, banned-ips.json) and the same `management-server-*` settings (a fixed
 secret, one allowed origin, and TLS, vanilla's default, with a PKCS12 keystore `keytool` makes). Each is then
@@ -31,16 +31,22 @@ sent the same things over TLS, and every answer is compared exactly:
   properties and restart), the live entity broadcast range read and changed (including invalid input,
   saved properties and restart), and `server/stop`, after which each process ends as vanilla's does (how long
   it took is recorded);
+- `players/kick` for an online player: each case joins the game port as a real (offline-mode) client, is
+  kicked over the management socket and the disconnect component that client receives is compared — a
+  literal holding a selector, an empty literal, a translatable with parameters (addressed by UUID, so the
+  whole request path is exercised), and no message at all (vanilla's default);
 - the TLS version each server agrees on.
 
-A parse error's `data` is Gson's message in vanilla and serde's in Majestic: left out. The notifications the
+A parse error's `data` is Gson's message in vanilla and serde's in Horizon: left out. The notifications the
 servers send meanwhile (`server/stopping`...) are set aside, and their names are kept in each side's report
-(`notifications`); Majestic sends `server/started` and `server/stopping` so far, not yet the rest.
+(`notifications`); Horizon sends `server/started` and `server/stopping` so far, not yet the rest.
 """
 import base64
+import hashlib
 import json
 import os
 from pathlib import Path
+import queue
 import shutil
 import socket
 import ssl
@@ -48,7 +54,9 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
+from uuid import UUID
 
 try:
     from . import fast_bins, lab, oracle_harness as oh, test_rust_parity as base
@@ -79,6 +87,22 @@ KEYSTORE_PASSWORD = 'harness-keystore-password'
 # Nothing listens there: neither server finds a profile service, so names resolve to offline players on both,
 # whatever the network answers.
 NO_SERVICES = 'http://127.0.0.1:9'
+# The online player kicked below: `UUIDUtil.createOfflinePlayerUUID` as both servers compute it for an
+# offline-mode login (a name-based UUID over "OfflinePlayer:<name>").
+KICK_NAME = 'Kick0'
+KICK_UUID = str(UUID(bytes=hashlib.md5(f'OfflinePlayer:{KICK_NAME}'.encode()).digest(), version=3))
+# (label, the kick entry's JSON) for `players/kick`: a selector stays literal text, an empty literal is
+# still a component, and the translatable case is addressed by UUID (dashed, as a client sends it).
+# No message at all is vanilla's default kicked component.
+KICK_CASES = [
+    ('literal', '{"player":{"name":"Kick0"},"message":{"literal":"@a ruled"}}'),
+    ('translatable-by-uuid', '{"player":{"id":"' + KICK_UUID + '"},"message":'
+     '{"translatable":"pack.kicked","translatableParams":["again","@a"]}}'),
+    ('empty', '{"player":{"name":"Kick0"},"message":{"literal":""}}'),
+    ('default', '{"player":{"name":"Kick0"}}'),
+]
+# An operator on both servers, so the client's round trip (`time query gametime`) is answered.
+LISTS['ops.json'].append({'uuid': KICK_UUID, 'name': KICK_NAME, 'level': 4, 'bypassesPlayerLimit': False})
 # What both servers are sent over the socket, in order; None marks what must get no answer.
 MESSAGES = [
     '{nope',
@@ -329,7 +353,7 @@ MESSAGES = [
     '{"jsonrpc":"2.0","id":117,"method":"minecraft:serversettings/pause_when_empty_seconds/set","params":[30]}',
     '{"jsonrpc":"2.0","id":118,"method":"minecraft:serversettings/pause_when_empty_seconds"}',
 ]
-# The notifications Majestic sends so far, which both servers must send for the same messages the same number of
+# The notifications Horizon sends so far, which both servers must send for the same messages the same number of
 # times (the others, `server/saving`... depend on timing, or aren't sent yet).
 COMPARED_NOTIFICATIONS = {
     f'minecraft:notification/{name}' for name in (
@@ -488,7 +512,143 @@ def normal(text):
     return value
 
 
-def session(port, context, log):
+class KickClient:
+    """A LocatorBarClient (vanilla's protocol code) joined to the game port, driven by script lines on its
+    stdin; only the `synced`/`dumped` answers it prints are read here, on a thread so a wait can time out
+    instead of blocking forever on a client that died."""
+
+    def __init__(self, command, game_port, out, log_path):
+        self.out = out
+        self.log = open(log_path, 'w')
+        self.recent = []
+        self.lines = queue.Queue()
+        self.process = subprocess.Popen([*map(str, command), '127.0.0.1', str(game_port), str(out)],
+                                        cwd=lab.ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                        stderr=subprocess.STDOUT, text=True, bufsize=1)
+        threading.Thread(target=self._read, daemon=True).start()
+
+    def _read(self):
+        for line in self.process.stdout:
+            self.lines.put(line)
+        self.lines.put(None)
+
+    def tell(self, line):
+        self.process.stdin.write(line + '\n')
+        self.process.stdin.flush()
+
+    def expect(self, wanted, timeout=180):
+        deadline = time.time() + timeout
+        while True:
+            left = deadline - time.time()
+            if left <= 0:
+                raise AssertionError(f'the kick client never said {wanted!r} (last lines: {self.recent[-10:]!r})')
+            try:
+                line = self.lines.get(timeout=min(left, 5))
+            except queue.Empty:
+                if self.process.poll() is not None:
+                    raise AssertionError(f'the kick client exited waiting for {wanted!r} (last lines: {self.recent!r})')
+                continue
+            if line is None:
+                raise AssertionError(f'the kick client exited waiting for {wanted!r} (last lines: {self.recent!r})')
+            self.log.write(line)
+            self.log.flush()
+            self.recent.append(line.rstrip())
+            self.recent = self.recent[-50:]
+            if line.strip() == wanted:
+                return
+
+    def dump(self, label):
+        self.tell(f'dump {label}')
+        self.expect(f'dumped {label}')
+
+    def transcript(self):
+        return self.out.read_text() if self.out.exists() else ''
+
+    def end(self):
+        try:
+            self.tell('end')
+            deadline = time.time() + 60
+            while time.time() < deadline:
+                try:
+                    line = self.lines.get(timeout=5)
+                except queue.Empty:
+                    if self.process.poll() is not None:
+                        break
+                    continue
+                if line is None:
+                    break
+                self.log.write(line)
+            self.process.wait(timeout=10)
+        finally:
+            self.log.close()
+
+    def kill(self):
+        if self.process.poll() is None:
+            self.process.kill()
+
+
+def kick_phase(answer, game_port, client_command, kick_out, log_path, side):
+    """`players/kick` for an online player, case by case: join, kick over the management socket, and read
+    back the disconnect component the joined client received, as JSON. Returns (the kick answers, the
+    components by case label)."""
+    client = KickClient(client_command, game_port, kick_out, log_path)
+    answers, disconnects = [], {}
+
+    def online(present, label):
+        deadline = time.time() + 120
+        while True:
+            reply = answer('{"jsonrpc":"2.0","id":420,"method":"minecraft:players"}')
+            result = reply.get('result') if isinstance(reply, dict) else None
+            found = isinstance(result, list) and any(
+                isinstance(p, dict) and (p.get('name') == KICK_NAME
+                                         or str(p.get('id', '')).lower() == KICK_UUID) for p in result)
+            if found == present:
+                return
+            if time.time() >= deadline:
+                raise AssertionError(f'{side} kick {label}: {KICK_NAME} {"never appeared in" if present else "never left"} '
+                                     f'players (last answer {reply!r}; client transcript '
+                                     f'{client.transcript().splitlines()[-10:]!r}, client output {client.recent[-10:]!r})')
+            time.sleep(0.25)
+
+    try:
+        client.tell('disconnects on')
+        for index, (label, entry) in enumerate(KICK_CASES):
+            client.tell(f'step kick-{label}')
+            client.tell(f'join {KICK_NAME}')
+            client.tell(f'sync {KICK_NAME}')
+            client.expect(f'synced {KICK_NAME}')
+            # A failed join or a sync the server never answered still prints `synced`, so fail here with
+            # the client's own record instead of polling `players` for a player who never arrived.
+            client.dump(label)
+            errors = [line for line in client.transcript().splitlines()
+                      if f'step=kick-{label}' in line and (' error join ' in line or 'error no reply' in line)]
+            if errors:
+                raise AssertionError(f'{side} kick {label}: the client could not join ({errors!r}; '
+                                     f'client output {client.recent[-10:]!r})')
+            online(True, label)
+            answers.append(answer('{"jsonrpc":"2.0","id":%d,"method":"minecraft:players/kick",'
+                                  '"params":{"kick":[%s]}}' % (410 + index, entry)))
+            deadline = time.time() + 120
+            while label not in disconnects:
+                client.dump(label)
+                for line in client.transcript().splitlines():
+                    if f'step=kick-{label} disconnected-json ' in line:
+                        disconnects[label] = json.loads(line.split('disconnected-json ', 1)[1])
+                if time.time() >= deadline:
+                    raise AssertionError(f'{side} kick {label}: no disconnect the client recorded '
+                                         f'(transcript: {client.transcript().splitlines()[-10:]!r})')
+                time.sleep(0.2)
+            online(False, label)
+    finally:
+        try:
+            client.end()
+        except Exception:
+            client.kill()
+            raise
+    return answers, disconnects
+
+
+def session(port, context, log, game_port, client_command, kick_out, kick_log, side):
     """Everything one server answers."""
     seen = {}
     for label, headers in [('no secret', []), ('wrong secret', ['Authorization: Bearer nope']),
@@ -516,6 +676,20 @@ def session(port, context, log):
                 continue
             return value
 
+    # Horizon's supervisor prints the game's `Done` line before its phase flips to running, so a query
+    # sent at once can be refused as pre-initialization; wait (on a read-only method) until it answers.
+    deadline = time.time() + 180
+    while True:
+        reply = answer('{"jsonrpc":"2.0","id":430,"method":"minecraft:serversettings/force_game_mode"}')
+        if isinstance(reply, dict) and 'result' in reply:
+            break
+        if time.time() >= deadline:
+            raise AssertionError(f'{side}: still not answering after Done (last reply {reply!r})')
+        time.sleep(0.25)
+    # Before the lists are touched below (when the allowlist turns on), an online player is kicked four
+    # ways and the disconnect component it receives is compared with vanilla's.
+    seen['kick_answers'], seen['kick_disconnects'] = kick_phase(
+        answer, game_port, client_command, kick_out, kick_log, side)
     seen['answers'] = [answer(message) for message in MESSAGES]
     seen['stop'] = answer('{"jsonrpc":"2.0","id":99,"method":"minecraft:server/stop"}')
     seen['notifications'] = notifications
@@ -544,19 +718,32 @@ def main():
     build = lab.LOCAL / NAME
     shutil.rmtree(build, ignore_errors=True)
     build.mkdir(parents=True)
-    oh.run_logged(fast_bins.command('majestic-client', 'majestic-server'), build, 'compile-rust')
+    oh.run_logged(fast_bins.command('horizon-client', 'horizon-server'), build, 'compile-rust')
+    # The client that joins each server for the online-player kicks: vanilla's own protocol code.
+    kick_classes = build / 'kick-client-classes'
+    kick_classes.mkdir()
+    classpath = os.pathsep.join(map(str, [jars['server'], *libraries]))
+    subprocess.run(['javac', '--release', str(lock['minecraft']['java_major']), '-proc:none', '-nowarn',
+                    '-sourcepath', str(lab.ROOT / 'mods/horizon/src/test/java'), '-cp', classpath,
+                    '-d', str(kick_classes),
+                    str(lab.ROOT / 'mods/horizon/src/test/java/dev/horizonlab/parity/LocatorBarClient.java')],
+                   cwd=lab.ROOT, check=True, capture_output=True)
+    kick_client = ['java', '-Xmx1g', '-cp', os.pathsep.join([str(kick_classes), classpath]),
+                   'dev.horizonlab.parity.LocatorBarClient']
     target = lab.cargo_target() / 'fast'
     work = Path(tempfile.mkdtemp(prefix='hz-management-'))
-    os.environ['MAJESTIC_API_DISCOVERY'] = NO_SERVICES
+    os.environ['HORIZON_API_DISCOVERY'] = NO_SERVICES
     try:
         keystore, context = make_keystore(work)
         sides = {}
-        for side in ('vanilla', 'majestic'):
+        for side in ('vanilla', 'horizon'):
             folder = work / side
             folder.mkdir()
             write_lists(folder)
             port, management = lab.free_port(), lab.free_port()
-            props = {'server-port': str(port), 'online-mode': 'false', 'level-type': 'minecraft:flat',
+            # white-list off and an empty server never paused, so the kick client can join at once.
+            props = {'server-port': str(port), 'online-mode': 'false', 'white-list': 'false',
+                     'pause-when-empty-seconds': '-1', 'level-type': 'minecraft:flat',
                      'generate-structures': 'false', 'view-distance': '3', 'simulation-distance': '3',
                      **management_properties(management, keystore)}
             if side == 'vanilla':
@@ -567,20 +754,23 @@ def main():
                            os.pathsep.join(map(str, [jars['server'], *libraries])), 'net.minecraft.server.Main',
                            'nogui']
             else:
-                typed = ('server-port', 'online-mode', 'view-distance', 'simulation-distance')
+                typed = ('server-port', 'online-mode', 'view-distance', 'simulation-distance', 'white-list')
                 toml = ''.join(f'"{k}" = {json.dumps(v)}\n' for k, v in props.items() if k not in typed)
                 (folder / 'server.toml').write_text(
-                    f'[server]\nport = {port}\nonline_mode = false\nview_distance = 3\nsimulation_distance = 3\n\n'
+                    f'[server]\nport = {port}\nonline_mode = false\nwhitelist = false\n'
+                    f'view_distance = 3\nsimulation_distance = 3\n\n'
                     f'[properties]\n{toml}\n'
-                    f'[engine]\npath = {json.dumps(str(target / f"majestic-client{EXE}"))}\n'
+                    f'[engine]\npath = {json.dumps(str(target / f"horizon-client{EXE}"))}\n'
                     f'resources = {json.dumps(str(lab.RESOURCES.resolve()))}\nrestart_on_crash = false\n\n'
                     '[backups]\nevery = "0"\n\n[panel]\nbind = ""\n')
-                command = [target / f'majestic-server{EXE}', '--dir', folder, 'run']
+                command = [target / f'horizon-server{EXE}', '--dir', folder, 'run']
             server = Server(command, folder, build / f'{side}.log')
             try:
                 server.wait_for(DONE, 600)
                 with (build / f'{side}-session.log').open('w') as log:
-                    sides[side] = session(management, context, log)
+                    sides[side] = session(management, context, log, port, kick_client,
+                                          build / f'{side}-kick-client.txt', build / f'{side}-kick-client.log',
+                                          side)
                 sides[side]['stop_seconds'] = wait_for_exit(server, side, 180)
                 properties = (folder / 'server.properties').read_text()
                 sides[side]['saved_difficulty'] = next(
@@ -637,7 +827,7 @@ def main():
                 sides[side]['saved_status_replies'] = next(
                     (line.partition('=')[2] for line in properties.splitlines()
                      if line.startswith('enable-status=')), None)
-                if side == 'majestic':
+                if side == 'horizon':
                     world = (folder / 'server.toml').read_text().partition('[world]')[2].split('\n[', 1)[0]
                     sides[side]['saved_config_difficulty'] = 'difficulty = "peaceful"' in world
                     sides[side]['saved_config_game_mode'] = 'game_mode = "spectator"' in world
@@ -678,6 +868,21 @@ def main():
                 restarted.wait_for(DONE, 600)
                 ws = Socket(management, context, [f'Authorization: Bearer {SECRET}'])
                 try:
+                    # As at the first start: the supervisor's `Done` line precedes its running phase,
+                    # so wait on a read-only method until the restarted server answers it.
+                    ready_deadline = time.time() + 180
+                    while True:
+                        ws.send('{"jsonrpc":"2.0","id":64,"method":"minecraft:serversettings/force_game_mode"}')
+                        while True:
+                            ready = normal(ws.receive(timeout=60))
+                            if not isinstance(ready, dict) or 'method' not in ready or 'id' in ready:
+                                break
+                        if isinstance(ready, dict) and 'result' in ready:
+                            break
+                        if time.time() >= ready_deadline:
+                            raise AssertionError(f'{side}: restarted server still not answering after Done '
+                                                 f'(last reply {ready!r})')
+                        time.sleep(0.25)
                     ws.send('{"jsonrpc":"2.0","id":64,"method":"minecraft:serversettings/force_game_mode"}')
                     while True:
                         reply = normal(ws.receive(timeout=60))
@@ -784,160 +989,178 @@ def main():
                     ws.sock.close()
             finally:
                 restarted.stop()
-        vanilla, majestic = sides['vanilla'], sides['majestic']
+        vanilla, horizon = sides['vanilla'], sides['horizon']
         failures = []
         for key in ('no secret', 'wrong secret', 'origin not allowed', 'subprotocol', 'tls', 'stop'):
-            if vanilla[key] != majestic[key]:
-                failures.append(f'{key}: vanilla {vanilla[key]!r}, Majestic {majestic[key]!r}')
-        for message, v, h in zip(MESSAGES, vanilla['answers'], majestic['answers']):
+            if vanilla[key] != horizon[key]:
+                failures.append(f'{key}: vanilla {vanilla[key]!r}, Horizon {horizon[key]!r}')
+        for message, v, h in zip(MESSAGES, vanilla['answers'], horizon['answers']):
             if v != h:
-                failures.append(f'{message}\n  vanilla {json.dumps(v)[:400]}\n  Majestic {json.dumps(h)[:400]}')
+                failures.append(f'{message}\n  vanilla {json.dumps(v)[:400]}\n  Horizon {json.dumps(h)[:400]}')
+        if vanilla['kick_answers'] != horizon['kick_answers']:
+            failures.append(f"online-player kicks: vanilla {vanilla['kick_answers']!r}\n  Horizon {horizon['kick_answers']!r}")
+        if vanilla['kick_disconnects'] != horizon['kick_disconnects']:
+            failures.append(f"kick disconnect components: vanilla {vanilla['kick_disconnects']!r}\n"
+                            f"  Horizon {horizon['kick_disconnects']!r}")
+        # Vanilla's own answers must show the cases (a selector unexpanded, an empty literal kept, a
+        # translatable's parameters kept, and the default), or matching Horizon proves nothing.
+        shown = vanilla['kick_disconnects']
+        translatable = shown.get('translatable-by-uuid')
+        params = ([a.get('text') if isinstance(a, dict) else a for a in translatable.get('with', [])]
+                  if isinstance(translatable, dict) else None)
+        default = shown.get('default')
+        if shown.get('literal') != '@a ruled' or shown.get('empty') != '' or \
+                not isinstance(translatable, dict) or translatable.get('translate') != 'pack.kicked' or \
+                params != ['again', '@a'] or \
+                not isinstance(default, dict) or default.get('translate') != 'multiplayer.disconnect.kicked':
+            failures.append(f"vanilla's kick disconnects do not show the four cases: {shown!r}")
         told = {side: sorted(n for n in sides[side]['notifications'] if n in COMPARED_NOTIFICATIONS)
-                for side in ('vanilla', 'majestic')}
-        if told['vanilla'] != told['majestic']:
-            failures.append(f"notifications: vanilla {told['vanilla']}\n  Majestic {told['majestic']}")
-        if vanilla['saved_difficulty'] != majestic['saved_difficulty'] or vanilla['saved_difficulty'] != 'peaceful':
-            failures.append(f"saved difficulty: vanilla {vanilla['saved_difficulty']!r}, Majestic {majestic['saved_difficulty']!r}")
-        if not majestic['saved_config_difficulty']:
-            failures.append('Majestic did not save peaceful difficulty in server.toml')
-        if vanilla['saved_game_mode'] != majestic['saved_game_mode'] or vanilla['saved_game_mode'] != 'spectator':
-            failures.append(f"saved game mode: vanilla {vanilla['saved_game_mode']!r}, Majestic {majestic['saved_game_mode']!r}")
-        if not majestic['saved_config_game_mode']:
-            failures.append('Majestic did not save spectator game mode in server.toml')
-        if vanilla['saved_force_game_mode'] != majestic['saved_force_game_mode'] or vanilla['saved_force_game_mode'] != 'true':
-            failures.append(f"saved forced game mode: vanilla {vanilla['saved_force_game_mode']!r}, Majestic {majestic['saved_force_game_mode']!r}")
-        if not majestic['saved_config_force_game_mode']:
-            failures.append('Majestic did not save forced game mode in server.toml')
-        if vanilla['saved_use_allowlist'] != majestic['saved_use_allowlist'] or vanilla['saved_use_allowlist'] != 'true':
-            failures.append(f"saved allowlist use: vanilla {vanilla['saved_use_allowlist']!r}, Majestic {majestic['saved_use_allowlist']!r}")
-        if vanilla['saved_enforce_allowlist'] != majestic['saved_enforce_allowlist'] or vanilla['saved_enforce_allowlist'] != 'true':
-            failures.append(f"saved allowlist enforcement: vanilla {vanilla['saved_enforce_allowlist']!r}, Majestic {majestic['saved_enforce_allowlist']!r}")
-        if not majestic['saved_config_use_allowlist']:
-            failures.append('Majestic did not save allowlist use in server.toml')
-        if not majestic['saved_config_enforce_allowlist']:
-            failures.append('Majestic did not save allowlist enforcement in server.toml')
-        if vanilla['saved_pause_when_empty_seconds'] != majestic['saved_pause_when_empty_seconds'] or \
+                for side in ('vanilla', 'horizon')}
+        if told['vanilla'] != told['horizon']:
+            failures.append(f"notifications: vanilla {told['vanilla']}\n  Horizon {told['horizon']}")
+        if vanilla['saved_difficulty'] != horizon['saved_difficulty'] or vanilla['saved_difficulty'] != 'peaceful':
+            failures.append(f"saved difficulty: vanilla {vanilla['saved_difficulty']!r}, Horizon {horizon['saved_difficulty']!r}")
+        if not horizon['saved_config_difficulty']:
+            failures.append('Horizon did not save peaceful difficulty in server.toml')
+        if vanilla['saved_game_mode'] != horizon['saved_game_mode'] or vanilla['saved_game_mode'] != 'spectator':
+            failures.append(f"saved game mode: vanilla {vanilla['saved_game_mode']!r}, Horizon {horizon['saved_game_mode']!r}")
+        if not horizon['saved_config_game_mode']:
+            failures.append('Horizon did not save spectator game mode in server.toml')
+        if vanilla['saved_force_game_mode'] != horizon['saved_force_game_mode'] or vanilla['saved_force_game_mode'] != 'true':
+            failures.append(f"saved forced game mode: vanilla {vanilla['saved_force_game_mode']!r}, Horizon {horizon['saved_force_game_mode']!r}")
+        if not horizon['saved_config_force_game_mode']:
+            failures.append('Horizon did not save forced game mode in server.toml')
+        if vanilla['saved_use_allowlist'] != horizon['saved_use_allowlist'] or vanilla['saved_use_allowlist'] != 'true':
+            failures.append(f"saved allowlist use: vanilla {vanilla['saved_use_allowlist']!r}, Horizon {horizon['saved_use_allowlist']!r}")
+        if vanilla['saved_enforce_allowlist'] != horizon['saved_enforce_allowlist'] or vanilla['saved_enforce_allowlist'] != 'true':
+            failures.append(f"saved allowlist enforcement: vanilla {vanilla['saved_enforce_allowlist']!r}, Horizon {horizon['saved_enforce_allowlist']!r}")
+        if not horizon['saved_config_use_allowlist']:
+            failures.append('Horizon did not save allowlist use in server.toml')
+        if not horizon['saved_config_enforce_allowlist']:
+            failures.append('Horizon did not save allowlist enforcement in server.toml')
+        if vanilla['saved_pause_when_empty_seconds'] != horizon['saved_pause_when_empty_seconds'] or \
                 vanilla['saved_pause_when_empty_seconds'] != '30':
-            failures.append(f"saved pause-when-empty seconds: vanilla {vanilla['saved_pause_when_empty_seconds']!r}, Majestic {majestic['saved_pause_when_empty_seconds']!r}")
-        if not majestic['saved_config_pause_when_empty_seconds']:
-            failures.append('Majestic did not save pause-when-empty seconds in server.toml')
-        if vanilla['restarted_force_game_mode'] != majestic['restarted_force_game_mode'] or \
+            failures.append(f"saved pause-when-empty seconds: vanilla {vanilla['saved_pause_when_empty_seconds']!r}, Horizon {horizon['saved_pause_when_empty_seconds']!r}")
+        if not horizon['saved_config_pause_when_empty_seconds']:
+            failures.append('Horizon did not save pause-when-empty seconds in server.toml')
+        if vanilla['restarted_force_game_mode'] != horizon['restarted_force_game_mode'] or \
                 vanilla['restarted_force_game_mode'] != {'jsonrpc': '2.0', 'id': 64, 'result': True}:
-            failures.append(f"restarted forced game mode: vanilla {vanilla['restarted_force_game_mode']!r}, Majestic {majestic['restarted_force_game_mode']!r}")
-        if vanilla['restarted_autosave'] != majestic['restarted_autosave'] or \
+            failures.append(f"restarted forced game mode: vanilla {vanilla['restarted_force_game_mode']!r}, Horizon {horizon['restarted_force_game_mode']!r}")
+        if vanilla['restarted_autosave'] != horizon['restarted_autosave'] or \
                 vanilla['restarted_autosave'] != {'jsonrpc': '2.0', 'id': 74, 'result': True}:
-            failures.append(f"restarted autosave: vanilla {vanilla['restarted_autosave']!r}, Majestic {majestic['restarted_autosave']!r}")
-        if vanilla['restarted_pause_when_empty_seconds'] != majestic['restarted_pause_when_empty_seconds'] or \
+            failures.append(f"restarted autosave: vanilla {vanilla['restarted_autosave']!r}, Horizon {horizon['restarted_autosave']!r}")
+        if vanilla['restarted_pause_when_empty_seconds'] != horizon['restarted_pause_when_empty_seconds'] or \
                 vanilla['restarted_pause_when_empty_seconds'] != {'jsonrpc': '2.0', 'id': 119, 'result': 30}:
-            failures.append(f"restarted pause-when-empty seconds: vanilla {vanilla['restarted_pause_when_empty_seconds']!r}, Majestic {majestic['restarted_pause_when_empty_seconds']!r}")
-        if vanilla['restarted_use_allowlist'] != majestic['restarted_use_allowlist'] or \
+            failures.append(f"restarted pause-when-empty seconds: vanilla {vanilla['restarted_pause_when_empty_seconds']!r}, Horizon {horizon['restarted_pause_when_empty_seconds']!r}")
+        if vanilla['restarted_use_allowlist'] != horizon['restarted_use_allowlist'] or \
                 vanilla['restarted_use_allowlist'] != {'jsonrpc': '2.0', 'id': 93, 'result': True}:
-            failures.append(f"restarted allowlist use: vanilla {vanilla['restarted_use_allowlist']!r}, Majestic {majestic['restarted_use_allowlist']!r}")
-        if vanilla['restarted_enforce_allowlist'] != majestic['restarted_enforce_allowlist'] or \
+            failures.append(f"restarted allowlist use: vanilla {vanilla['restarted_use_allowlist']!r}, Horizon {horizon['restarted_use_allowlist']!r}")
+        if vanilla['restarted_enforce_allowlist'] != horizon['restarted_enforce_allowlist'] or \
                 vanilla['restarted_enforce_allowlist'] != {'jsonrpc': '2.0', 'id': 94, 'result': True}:
-            failures.append(f"restarted allowlist enforcement: vanilla {vanilla['restarted_enforce_allowlist']!r}, Majestic {majestic['restarted_enforce_allowlist']!r}")
-        if vanilla['saved_max_players'] != majestic['saved_max_players'] or vanilla['saved_max_players'] != '30':
-            failures.append(f"saved max players: vanilla {vanilla['saved_max_players']!r}, Majestic {majestic['saved_max_players']!r}")
-        if not majestic['saved_config_max_players']:
-            failures.append('Majestic did not save max players in server.toml')
-        if vanilla['restarted_max_players'] != majestic['restarted_max_players'] or \
+            failures.append(f"restarted allowlist enforcement: vanilla {vanilla['restarted_enforce_allowlist']!r}, Horizon {horizon['restarted_enforce_allowlist']!r}")
+        if vanilla['saved_max_players'] != horizon['saved_max_players'] or vanilla['saved_max_players'] != '30':
+            failures.append(f"saved max players: vanilla {vanilla['saved_max_players']!r}, Horizon {horizon['saved_max_players']!r}")
+        if not horizon['saved_config_max_players']:
+            failures.append('Horizon did not save max players in server.toml')
+        if vanilla['restarted_max_players'] != horizon['restarted_max_players'] or \
                 vanilla['restarted_max_players'] != {'jsonrpc': '2.0', 'id': 109, 'result': 30}:
-            failures.append(f"restarted max players: vanilla {vanilla['restarted_max_players']!r}, Majestic {majestic['restarted_max_players']!r}")
-        if vanilla['saved_status_heartbeat_interval'] != majestic['saved_status_heartbeat_interval'] or \
+            failures.append(f"restarted max players: vanilla {vanilla['restarted_max_players']!r}, Horizon {horizon['restarted_max_players']!r}")
+        if vanilla['saved_status_heartbeat_interval'] != horizon['saved_status_heartbeat_interval'] or \
                 vanilla['saved_status_heartbeat_interval'] != '-5':
-            failures.append(f"saved status heartbeat interval: vanilla {vanilla['saved_status_heartbeat_interval']!r}, Majestic {majestic['saved_status_heartbeat_interval']!r}")
-        if vanilla['restarted_status_heartbeat_interval'] != majestic['restarted_status_heartbeat_interval'] or \
+            failures.append(f"saved status heartbeat interval: vanilla {vanilla['saved_status_heartbeat_interval']!r}, Horizon {horizon['saved_status_heartbeat_interval']!r}")
+        if vanilla['restarted_status_heartbeat_interval'] != horizon['restarted_status_heartbeat_interval'] or \
                 vanilla['restarted_status_heartbeat_interval'] != {'jsonrpc': '2.0', 'id': 408, 'result': -5}:
-            failures.append(f"restarted status heartbeat interval: vanilla {vanilla['restarted_status_heartbeat_interval']!r}, Majestic {majestic['restarted_status_heartbeat_interval']!r}")
-        if vanilla['saved_player_idle_timeout'] != majestic['saved_player_idle_timeout'] or \
+            failures.append(f"restarted status heartbeat interval: vanilla {vanilla['restarted_status_heartbeat_interval']!r}, Horizon {horizon['restarted_status_heartbeat_interval']!r}")
+        if vanilla['saved_player_idle_timeout'] != horizon['saved_player_idle_timeout'] or \
                 vanilla['saved_player_idle_timeout'] != '30':
-            failures.append(f"saved player idle timeout: vanilla {vanilla['saved_player_idle_timeout']!r}, Majestic {majestic['saved_player_idle_timeout']!r}")
-        if not majestic['saved_config_player_idle_timeout']:
-            failures.append('Majestic did not save player idle timeout in server.toml')
-        if vanilla['restarted_player_idle_timeout'] != majestic['restarted_player_idle_timeout'] or \
+            failures.append(f"saved player idle timeout: vanilla {vanilla['saved_player_idle_timeout']!r}, Horizon {horizon['saved_player_idle_timeout']!r}")
+        if not horizon['saved_config_player_idle_timeout']:
+            failures.append('Horizon did not save player idle timeout in server.toml')
+        if vanilla['restarted_player_idle_timeout'] != horizon['restarted_player_idle_timeout'] or \
                 vanilla['restarted_player_idle_timeout'] != {'jsonrpc': '2.0', 'id': 133, 'result': 30}:
-            failures.append(f"restarted player idle timeout: vanilla {vanilla['restarted_player_idle_timeout']!r}, Majestic {majestic['restarted_player_idle_timeout']!r}")
-        if vanilla['saved_entity_broadcast_range'] != majestic['saved_entity_broadcast_range'] or \
+            failures.append(f"restarted player idle timeout: vanilla {vanilla['restarted_player_idle_timeout']!r}, Horizon {horizon['restarted_player_idle_timeout']!r}")
+        if vanilla['saved_entity_broadcast_range'] != horizon['saved_entity_broadcast_range'] or \
                 vanilla['saved_entity_broadcast_range'] != '80':
-            failures.append(f"saved entity broadcast range: vanilla {vanilla['saved_entity_broadcast_range']!r}, Majestic {majestic['saved_entity_broadcast_range']!r}")
-        if not majestic['saved_config_entity_broadcast_range']:
-            failures.append('Majestic did not save entity broadcast range in server.toml')
-        if vanilla['restarted_entity_broadcast_range'] != majestic['restarted_entity_broadcast_range'] or \
+            failures.append(f"saved entity broadcast range: vanilla {vanilla['saved_entity_broadcast_range']!r}, Horizon {horizon['saved_entity_broadcast_range']!r}")
+        if not horizon['saved_config_entity_broadcast_range']:
+            failures.append('Horizon did not save entity broadcast range in server.toml')
+        if vanilla['restarted_entity_broadcast_range'] != horizon['restarted_entity_broadcast_range'] or \
                 vanilla['restarted_entity_broadcast_range'] != {'jsonrpc': '2.0', 'id': 189, 'result': 80}:
-            failures.append(f"restarted entity broadcast range: vanilla {vanilla['restarted_entity_broadcast_range']!r}, Majestic {majestic['restarted_entity_broadcast_range']!r}")
-        if vanilla['saved_simulation_distance'] != majestic['saved_simulation_distance'] or \
+            failures.append(f"restarted entity broadcast range: vanilla {vanilla['restarted_entity_broadcast_range']!r}, Horizon {horizon['restarted_entity_broadcast_range']!r}")
+        if vanilla['saved_simulation_distance'] != horizon['saved_simulation_distance'] or \
                 vanilla['saved_simulation_distance'] != '8':
-            failures.append(f"saved simulation distance: vanilla {vanilla['saved_simulation_distance']!r}, Majestic {majestic['saved_simulation_distance']!r}")
-        if not majestic['saved_config_simulation_distance']:
-            failures.append('Majestic did not save simulation distance in server.toml')
-        if vanilla['restarted_simulation_distance'] != majestic['restarted_simulation_distance'] or \
+            failures.append(f"saved simulation distance: vanilla {vanilla['saved_simulation_distance']!r}, Horizon {horizon['saved_simulation_distance']!r}")
+        if not horizon['saved_config_simulation_distance']:
+            failures.append('Horizon did not save simulation distance in server.toml')
+        if vanilla['restarted_simulation_distance'] != horizon['restarted_simulation_distance'] or \
                 vanilla['restarted_simulation_distance'] != {'jsonrpc': '2.0', 'id': 179, 'result': 8}:
-            failures.append(f"restarted simulation distance: vanilla {vanilla['restarted_simulation_distance']!r}, Majestic {majestic['restarted_simulation_distance']!r}")
-        if vanilla['saved_view_distance'] != majestic['saved_view_distance'] or vanilla['saved_view_distance'] != '8':
-            failures.append(f"saved view distance: vanilla {vanilla['saved_view_distance']!r}, Majestic {majestic['saved_view_distance']!r}")
-        if not majestic['saved_config_view_distance']:
-            failures.append('Majestic did not save view distance in server.toml')
-        if vanilla['restarted_view_distance'] != majestic['restarted_view_distance'] or \
+            failures.append(f"restarted simulation distance: vanilla {vanilla['restarted_simulation_distance']!r}, Horizon {horizon['restarted_simulation_distance']!r}")
+        if vanilla['saved_view_distance'] != horizon['saved_view_distance'] or vanilla['saved_view_distance'] != '8':
+            failures.append(f"saved view distance: vanilla {vanilla['saved_view_distance']!r}, Horizon {horizon['saved_view_distance']!r}")
+        if not horizon['saved_config_view_distance']:
+            failures.append('Horizon did not save view distance in server.toml')
+        if vanilla['restarted_view_distance'] != horizon['restarted_view_distance'] or \
                 vanilla['restarted_view_distance'] != {'jsonrpc': '2.0', 'id': 169, 'result': 8}:
-            failures.append(f"restarted view distance: vanilla {vanilla['restarted_view_distance']!r}, Majestic {majestic['restarted_view_distance']!r}")
-        if vanilla['saved_spawn_protection'] != majestic['saved_spawn_protection'] or vanilla['saved_spawn_protection'] != '8':
-            failures.append(f"saved spawn protection: vanilla {vanilla['saved_spawn_protection']!r}, Majestic {majestic['saved_spawn_protection']!r}")
-        if not majestic['saved_config_spawn_protection']:
-            failures.append('Majestic did not save spawn protection in server.toml')
-        if vanilla['restarted_spawn_protection'] != majestic['restarted_spawn_protection'] or \
+            failures.append(f"restarted view distance: vanilla {vanilla['restarted_view_distance']!r}, Horizon {horizon['restarted_view_distance']!r}")
+        if vanilla['saved_spawn_protection'] != horizon['saved_spawn_protection'] or vanilla['saved_spawn_protection'] != '8':
+            failures.append(f"saved spawn protection: vanilla {vanilla['saved_spawn_protection']!r}, Horizon {horizon['saved_spawn_protection']!r}")
+        if not horizon['saved_config_spawn_protection']:
+            failures.append('Horizon did not save spawn protection in server.toml')
+        if vanilla['restarted_spawn_protection'] != horizon['restarted_spawn_protection'] or \
                 vanilla['restarted_spawn_protection'] != {'jsonrpc': '2.0', 'id': 159, 'result': 8}:
-            failures.append(f"restarted spawn protection: vanilla {vanilla['restarted_spawn_protection']!r}, Majestic {majestic['restarted_spawn_protection']!r}")
-        if vanilla['saved_operator_user_permission_level'] != majestic['saved_operator_user_permission_level'] or \
+            failures.append(f"restarted spawn protection: vanilla {vanilla['restarted_spawn_protection']!r}, Horizon {horizon['restarted_spawn_protection']!r}")
+        if vanilla['saved_operator_user_permission_level'] != horizon['saved_operator_user_permission_level'] or \
                 vanilla['saved_operator_user_permission_level'] != '2':
-            failures.append(f"saved operator permission level: vanilla {vanilla['saved_operator_user_permission_level']!r}, Majestic {majestic['saved_operator_user_permission_level']!r}")
-        if not majestic['saved_config_operator_user_permission_level']:
-            failures.append('Majestic did not save operator permission level in server.toml')
-        if vanilla['restarted_operator_user_permission_level'] != majestic['restarted_operator_user_permission_level'] or \
+            failures.append(f"saved operator permission level: vanilla {vanilla['saved_operator_user_permission_level']!r}, Horizon {horizon['saved_operator_user_permission_level']!r}")
+        if not horizon['saved_config_operator_user_permission_level']:
+            failures.append('Horizon did not save operator permission level in server.toml')
+        if vanilla['restarted_operator_user_permission_level'] != horizon['restarted_operator_user_permission_level'] or \
                 vanilla['restarted_operator_user_permission_level'] != {'jsonrpc': '2.0', 'id': 229, 'result': 2}:
-            failures.append(f"restarted operator permission level: vanilla {vanilla['restarted_operator_user_permission_level']!r}, Majestic {majestic['restarted_operator_user_permission_level']!r}")
-        if vanilla['saved_allow_flight'] != majestic['saved_allow_flight'] or vanilla['saved_allow_flight'] != 'true':
-            failures.append(f"saved allow-flight: vanilla {vanilla['saved_allow_flight']!r}, Majestic {majestic['saved_allow_flight']!r}")
-        if not majestic['saved_config_allow_flight']:
-            failures.append('Majestic did not save allow-flight in server.toml')
-        if vanilla['restarted_allow_flight'] != majestic['restarted_allow_flight'] or \
+            failures.append(f"restarted operator permission level: vanilla {vanilla['restarted_operator_user_permission_level']!r}, Horizon {horizon['restarted_operator_user_permission_level']!r}")
+        if vanilla['saved_allow_flight'] != horizon['saved_allow_flight'] or vanilla['saved_allow_flight'] != 'true':
+            failures.append(f"saved allow-flight: vanilla {vanilla['saved_allow_flight']!r}, Horizon {horizon['saved_allow_flight']!r}")
+        if not horizon['saved_config_allow_flight']:
+            failures.append('Horizon did not save allow-flight in server.toml')
+        if vanilla['restarted_allow_flight'] != horizon['restarted_allow_flight'] or \
                 vanilla['restarted_allow_flight'] != {'jsonrpc': '2.0', 'id': 149, 'result': True}:
-            failures.append(f"restarted allow-flight: vanilla {vanilla['restarted_allow_flight']!r}, Majestic {majestic['restarted_allow_flight']!r}")
-        if vanilla['saved_accepts_transfers'] != majestic['saved_accepts_transfers'] or \
+            failures.append(f"restarted allow-flight: vanilla {vanilla['restarted_allow_flight']!r}, Horizon {horizon['restarted_allow_flight']!r}")
+        if vanilla['saved_accepts_transfers'] != horizon['saved_accepts_transfers'] or \
                 vanilla['saved_accepts_transfers'] != 'true':
-            failures.append(f"saved accepts-transfers: vanilla {vanilla['saved_accepts_transfers']!r}, Majestic {majestic['saved_accepts_transfers']!r}")
-        if not majestic['saved_config_accepts_transfers']:
-            failures.append('Majestic did not save accepts-transfers in server.toml')
-        if vanilla['restarted_accepts_transfers'] != majestic['restarted_accepts_transfers'] or \
+            failures.append(f"saved accepts-transfers: vanilla {vanilla['saved_accepts_transfers']!r}, Horizon {horizon['saved_accepts_transfers']!r}")
+        if not horizon['saved_config_accepts_transfers']:
+            failures.append('Horizon did not save accepts-transfers in server.toml')
+        if vanilla['restarted_accepts_transfers'] != horizon['restarted_accepts_transfers'] or \
                 vanilla['restarted_accepts_transfers'] != {'jsonrpc': '2.0', 'id': 308, 'result': True}:
-            failures.append(f"restarted accepts-transfers: vanilla {vanilla['restarted_accepts_transfers']!r}, Majestic {majestic['restarted_accepts_transfers']!r}")
-        if vanilla['saved_hide_online_players'] != majestic['saved_hide_online_players'] or \
+            failures.append(f"restarted accepts-transfers: vanilla {vanilla['restarted_accepts_transfers']!r}, Horizon {horizon['restarted_accepts_transfers']!r}")
+        if vanilla['saved_hide_online_players'] != horizon['saved_hide_online_players'] or \
                 vanilla['saved_hide_online_players'] != 'true':
-            failures.append(f"saved hide-online-players: vanilla {vanilla['saved_hide_online_players']!r}, Majestic {majestic['saved_hide_online_players']!r}")
-        if not majestic['saved_config_hide_online_players']:
-            failures.append('Majestic did not save hide-online-players in server.toml')
-        if vanilla['restarted_hide_online_players'] != majestic['restarted_hide_online_players'] or \
+            failures.append(f"saved hide-online-players: vanilla {vanilla['saved_hide_online_players']!r}, Horizon {horizon['saved_hide_online_players']!r}")
+        if not horizon['saved_config_hide_online_players']:
+            failures.append('Horizon did not save hide-online-players in server.toml')
+        if vanilla['restarted_hide_online_players'] != horizon['restarted_hide_online_players'] or \
                 vanilla['restarted_hide_online_players'] != {'jsonrpc': '2.0', 'id': 199, 'result': True}:
-            failures.append(f"restarted hide-online-players: vanilla {vanilla['restarted_hide_online_players']!r}, Majestic {majestic['restarted_hide_online_players']!r}")
-        if vanilla['saved_status_replies'] != majestic['saved_status_replies'] or vanilla['saved_status_replies'] != 'false':
-            failures.append(f"saved status replies: vanilla {vanilla['saved_status_replies']!r}, Majestic {majestic['saved_status_replies']!r}")
-        if not majestic['saved_config_status_replies']:
-            failures.append('Majestic did not save status replies in server.toml')
-        if vanilla['restarted_status_replies'] != majestic['restarted_status_replies'] or \
+            failures.append(f"restarted hide-online-players: vanilla {vanilla['restarted_hide_online_players']!r}, Horizon {horizon['restarted_hide_online_players']!r}")
+        if vanilla['saved_status_replies'] != horizon['saved_status_replies'] or vanilla['saved_status_replies'] != 'false':
+            failures.append(f"saved status replies: vanilla {vanilla['saved_status_replies']!r}, Horizon {horizon['saved_status_replies']!r}")
+        if not horizon['saved_config_status_replies']:
+            failures.append('Horizon did not save status replies in server.toml')
+        if vanilla['restarted_status_replies'] != horizon['restarted_status_replies'] or \
                 vanilla['restarted_status_replies'] != {'jsonrpc': '2.0', 'id': 219, 'result': False}:
-            failures.append(f"restarted status replies: vanilla {vanilla['restarted_status_replies']!r}, Majestic {majestic['restarted_status_replies']!r}")
+            failures.append(f"restarted status replies: vanilla {vanilla['restarted_status_replies']!r}, Horizon {horizon['restarted_status_replies']!r}")
         (build / 'report.json').write_text(json.dumps(sides, indent=1))
         if failures:
             sys.exit(f'{NAME}: {len(failures)} differences (logs in {build}):\n' + '\n'.join(failures))
         report = lab.LOCAL / 'datagen/out/reports/json-rpc-api-schema.json'
-        discovered = majestic['answers'][MESSAGES.index('{"jsonrpc":"2.0","id":12,"method":"rpc.discover"}')]
+        discovered = horizon['answers'][MESSAGES.index('{"jsonrpc":"2.0","id":12,"method":"rpc.discover"}')]
         if json.loads(report.read_text()) != discovered.get('result'):
             failures.append(f'rpc.discover differs from {report}')
         if failures:
             sys.exit(f'{NAME}: {len(failures)} differences (logs in {build}):\n' + '\n'.join(failures))
     finally:
         shutil.rmtree(work, ignore_errors=True)
-    print(f'{NAME}: {len(MESSAGES) + 6} exchanges over TLS answered as vanilla answers them; rpc.discover matches '
-          'the report')
+    print(f'{NAME}: {len(MESSAGES) + 6} exchanges over TLS answered as vanilla answers them, '
+          f'{len(KICK_CASES)} online-player kicks disconnecting with the component vanilla sends; '
+          'rpc.discover matches the report')
 
 
 if __name__ == '__main__':

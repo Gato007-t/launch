@@ -2,19 +2,18 @@
 
 Majestic Launcher es el launcher propio del dueño, y Majestic Edition su juego (Minecraft: Java Edition 26.3 en
 Rust). Este repositorio (`Gato007-t/launch`) tiene los dos. Lo de antes del 19 de diciembre de 2026 (shaders, DLSS,
-cómo se compila el juego) está en [`docs/majestic-historial.md`](docs/majestic-historial.md).
+cómo se compila el juego) está en [`docs/majestic-historial.md`](docs/majestic-historial.md); cómo se mantiene al
+día con Horizon, en [`tools/majestic/LEEME.md`](tools/majestic/LEEME.md).
 
 ## De dónde sale y qué hay que cumplir
 
 El código de partida es **[Horizon](https://github.com/horizon-rust/horizon)** (Ludovic Marie y los colaboradores de
 Horizon), con licencia **LGPL-3.0-or-later**; lo que Horizon fusionó antes de cambiar de licencia sigue también bajo
-MIT. Su repositorio original (`horizon-rust/horizon`) desapareció de GitHub hacia el 22–23 de noviembre de 2026; esta
-copia viene del fork público `Fnux8890/horizon` (commit `f14920533d8f`). Los enlaces a issues y pull requests de
-Horizon en los documentos se dejan como cita, aunque ya no abran. Para cumplir la licencia:
+MIT. Su repositorio (`horizon-rust/horizon`) desapareció de GitHub en noviembre de 2026 y volvió; desde el 20 de
+diciembre Majestic está al día con él (commit `aa3b2806e9b0`, del 19 de diciembre). Para cumplir la licencia:
 
-- No se tocan `LICENSE` ni `LICENSES/`. En `THIRD_PARTY_NOTICES.md` solo cambian las rutas (`crates/horizon-*` son
-  ahora `crates/majestic-*`) y, arriba, una nota que dice que Majestic está basado en Horizon; los créditos siguen
-  igual. Los avisos de copyright de los archivos siguen diciendo «the Horizon contributors» (es el nombre de quien
+- No se tocan `LICENSE` ni `LICENSES/`. En `THIRD_PARTY_NOTICES.md` solo se añade, arriba, una nota que dice que
+  Majestic está basado en Horizon (y las versiones de DLSS); los créditos siguen igual. Los avisos de copyright de los archivos siguen diciendo «the Horizon contributors» (es el nombre de quien
   tiene el copyright, no una marca).
 - El README y las notas de cada Release dicen «basado en Horizon» con su enlace. Fuera de eso, Horizon solo aparece
   en créditos, comentarios de historia y citas.
@@ -29,13 +28,15 @@ tierras estafadoras […] la paleta de colores del logo todo debes cambiar toood
 
 Lo hecho:
 
-- **Todo el repo se llama Majestic**: carpetas, crates (`crates/majestic-*`), binarios (`majestic-client.exe`,
-  `majestic-launcher.exe`), variables (`MAJESTIC_*`), textos y traducciones. El renombrado respeta palabras que no
-  eran la marca (horizontal, Distant Horizons, el horizonte del cielo).
+- **Todo lo que ve el jugador se llama Majestic**: textos y traducciones del juego y del launcher, iconos, el
+  nombre de los programas en Windows. El 19 de diciembre se renombró también lo interno (`crates/majestic-*`); el
+  20 volvió a los nombres de Horizon (`crates/horizon-*`, `horizon-client.exe`, `HORIZON_*`) para que los mods de
+  la comunidad funcionen y para poder traer lo nuevo de Horizon con una fusión normal: «Al día con Horizon», abajo.
 - **Fuera Tierras Fantásticas**: su servidor, su tienda, la web, el WhatsApp, sus skins y su arte.
 - **Los servicios de Horizon, apagados**: el servidor oficial, cosméticos, telemetría, rendimiento y tienda apuntan a
-  hosts `.invalid` (`crates/majestic-addresses`): nunca se resuelven, así que nada sale hacia dominios que no son
-  nuestros. Cuando haya servidor propio, se pone su dirección ahí y `HAS_OFFICIAL_SERVER = true`.
+  hosts `.invalid` (`crates/horizon-addresses`): nunca se resuelven, así que nada sale hacia dominios que no son
+  nuestros, y la telemetría está apagada (`HAS_TELEMETRY = false`). Cuando haya servidor propio, se pone su
+  dirección ahí y `HAS_OFFICIAL_SERVER = true`.
 - **La interfaz nueva desde cero** (`launcher/src/majestic/`), con la paleta del logo:
 
   | Color | Hex | Dónde va |
@@ -52,6 +53,25 @@ Lo hecho:
   comprueba que cada icono que se usa está dentro).
 - **El juego**: el rótulo del menú dice «MAJESTIC EDITION» en blanco y violeta (`title_edition.rs`, con la M y la J
   nuevas), y el icono de la ventana y la marca junto al nombre son la M.
+
+## Al día con Horizon (20 dic 2026)
+
+Lo que pidió el dueño, literal: «pues si entonces ponlo al dia, sin perder nuestras mejoras, recuerda que siempre
+nosotros seguiremos mejorando tambien nuestro juego, pero haz que este al dia con lo de horizon tambien y que todo
+este en orden para los mods.»
+
+- **El código es el de Horizon de hoy** (`aa3b2806e9b0`) con lo nuestro encima: DLSS, DLSS Frame Generation
+  (x2, x3, x4), los arreglos de shaders, las macros de Iris, Pack Safety Checks, MAJESTIC EDITION y la interfaz del
+  launcher. Las próximas veces: `tools/majestic/sincronizar.sh` (lo explica `tools/majestic/LEEME.md`).
+- **Catálogo de la comunidad** en Mods y shaders → Mods de Majestic: los mods que la comunidad sube al catálogo de
+  Horizon, con su icono, autor y descargas, y las marcas Oficial, Nuevo (últimos 14 días) y Nativo. Se vuelve a leer
+  solo cada 10 minutos (`launcher/src/majestic/comunidad.rs`). «Instalar» lo baja, comprueba su SHA-256 contra el
+  catálogo firmado y lo enciende en la instalación elegida.
+- **Los mods nativos** (289 de los 405 del catálogo) se ven pero aún no se instalan: necesitan el SDK de nuestra
+  versión del juego, que aún no publicamos (`tools/majestic/LEEME.md`, al final). Los de contenido y wasm, los
+  shaders y los paquetes funcionan ya.
+- **Las versiones del juego** salen de nuestra Release `nightly` (`launcher/src/dist/majestic.rs`); la lista firmada
+  de Horizon solo aporta el catálogo de mods y sus SDK.
 
 ## Iniciar sesión con Microsoft
 
@@ -75,31 +95,37 @@ Siempre con GitHub Actions: se fusiona en `main` y los workflows publican solos.
 | Workflow | Release | Archivo |
 |---|---|---|
 | `launcher-windows.yml` | `majestic-launcher` | `MajesticLauncher.exe` |
-| `juego-windows.yml` | `nightly` | `majestic-windows-x64.zip` |
+| `juego-windows.yml` | `nightly` | `horizon-windows-x64.zip` (Majestic Edition, con el nombre interno) |
 
 Enlace fijo del launcher: `https://github.com/Gato007-t/launch/releases/download/majestic-launcher/MajesticLauncher.exe`.
 
 La firma de las Nightly es opcional: con el secreto `MAJESTIC_RELEASE_KEY` y su clave pública en
-`crates/majestic-release-sign/majestic-release-keys.txt` se firman; sin ellas, el launcher comprueba el SHA-256
+`crates/horizon-release-sign/majestic-release-keys.txt` se firman; sin ellas, el launcher comprueba el SHA-256
 contra el `SHA256SUMS` de la Release.
 
 ## Lo que hay que saber
 
-- **La carpeta de datos es nueva**: `%APPDATA%/majestic-launcher` (antes `horizon-launcher`). La cuenta, las
-  versiones y las instalaciones de antes no se ven: se inicia sesión otra vez y el juego se baja otra vez. Los
-  mundos viejos siguen en la carpeta vieja y se pueden copiar a mano.
+- **La carpeta de datos** es `%APPDATA%/majestic-launcher` (y la del juego, `majestic`), igual que el 19 de
+  diciembre. Lo de antes del 19 (la carpeta `horizon-launcher`) no se ve: se inicia sesión otra vez y el juego se
+  baja otra vez; los mundos viejos se pueden copiar a mano.
+- **El launcher del 19 de diciembre no se actualiza solo**: hay que bajar `MajesticLauncher.exe` otra vez una vez.
+  Desde este, sí.
+- **Mundos guardados con la versión del 19 de diciembre**: lo de Minecraft (bloques, inventario, jugadores) sigue
+  igual. Lo poco que Horizon guarda aparte (la lista de mods del mundo, `data/horizon/`) vuelve a su nombre de
+  Horizon; en un mundo sin mods no cambia nada. Los mods de contenido de una instalación van en `horizon-mods`.
 - **Las versiones del juego de antes del 19 de diciembre** salen como «Versión vieja» y solo se pueden borrar
   (`versiones.rs`, `PRIMERA`).
 - **Pruebas en el contenedor** (sin compilar para publicar): `cd launcher && cargo test --release --locked`. Para ver
   la interfaz: `MAJESTIC_PAGINA=inicio|instalaciones|mods|skins|consola|ajustes` y `MAJESTIC_SIN_CUENTA=1`, con
-  carpetas temporales en `MAJESTIC_HOME` y `MAJESTIC_LAUNCHER_HOME`, bajo Xvfb.
+  carpetas temporales en `HORIZON_HOME` y `HORIZON_LAUNCHER_HOME`, bajo Xvfb.
 
 ## Lo que falta
 
 1. La app de Azure y la aprobación de Mojang (arriba).
-2. Un servidor 26.3 propio, si se quiere (`crates/majestic-addresses`).
+2. Un servidor 26.3 propio, si se quiere (`crates/horizon-addresses`).
 3. La presencia de Discord («Jugando Majestic» en el perfil): está apagada hasta registrar una aplicación «Majestic»
    en el portal de desarrolladores de Discord (la de Horizon diría «Jugando Horizon»). Su ID va en la variable
-   `MAJESTIC_DISCORD_APP_ID` del repositorio y `juego-windows.yml` la pasa al compilar (`crates/majestic-discord`).
+   `MAJESTIC_DISCORD_APP_ID` del repositorio y `juego-windows.yml` la pasa al compilar (`crates/horizon-discord`).
 4. La Release vieja `fantastic-launcher` sigue en GitHub; se puede borrar cuando el dueño quiera.
-5. Lo que el dueño diga de la interfaz nueva al probarla.
+5. El SDK de nuestra versión, para los mods nativos de la comunidad (`tools/majestic/LEEME.md`).
+6. Lo que el dueño diga de la interfaz nueva al probarla.

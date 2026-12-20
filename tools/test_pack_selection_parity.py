@@ -8,10 +8,11 @@ entries take on a click or key press: select (an incompatible pack only when
 its confirmation is accepted), unselect, move up, move down. The Java oracle
 (VanillaPackSelectionOracle) runs vanilla's PackRepository and
 PackSelectionModel; examples/probe/pack_selection_fixture runs
-majestic_client::packs::SelectionModel, which the game's pack screen uses.
+horizon_client::packs::SelectionModel, which the game's pack screen uses.
 After every action both lists, in order, with each entry's canSelect,
 canUnselect, canMoveUp and canMoveDown, and the selection committed at the
-end must agree.
+end must agree, including `incompatibleResourcePacks` (the selected non-fixed
+packs that are not compatible, as `Options.updateResourcePacks` writes it).
 
   test_pack_selection_parity.py [--count N] [--detail N]
 """
@@ -29,7 +30,7 @@ except ImportError:
     import test_rust_parity as base
     import test_model_baking_parity as baking
 
-PARITY = lab.ROOT / 'mods/majestic/src/test/java/dev/majesticlab/parity'
+PARITY = lab.ROOT / 'mods/horizon/src/test/java/dev/horizonlab/parity'
 IDS = ['vanilla', 'programmer_art', 'file/Faithful.zip', 'file/alpha', 'file/Zeta pack', 'file/zeta', 'file/é',
        'file/0', 'server', 'world', 'fabric', 'file/a.zip', 'file/A.zip', 'file/b']
 
@@ -69,9 +70,9 @@ def main():
             print((build / (name + '.log')).read_text()[-4000:]); sys.exit(f'{name} failed')
     run(['javac', '--release', lock['minecraft']['java_major'], '-proc:none', '-nowarn', '-cp', dependencies, '-d', classes,
          *(PARITY / f'{n}.java' for n in ('ParityData', 'VanillaPackSelectionOracle'))], 'compile-java')
-    run(['java', '-Xmx1G', '-cp', str(classes) + os.pathsep + dependencies, 'dev.majesticlab.parity.VanillaPackSelectionOracle',
+    run(['java', '-Xmx1G', '-cp', str(classes) + os.pathsep + dependencies, 'dev.horizonlab.parity.VanillaPackSelectionOracle',
          inputs, build / 'vanilla.jsonl'], 'vanilla')
-    run(['cargo', 'run', '--quiet', '--profile', 'fast', '-p', 'majestic-client-lib', '--example', 'client_probe', '--',
+    run(['cargo', 'run', '--quiet', '--profile', 'fast', '-p', 'horizon-client-lib', '--example', 'client_probe', '--',
          'pack_selection_fixture', inputs, build / 'rust.jsonl'], 'rust')
     vanilla = [json.loads(l) for l in (build / 'vanilla.jsonl').read_text().splitlines()]
     rust = [json.loads(l) for l in (build / 'rust.jsonl').read_text().splitlines()]
@@ -84,9 +85,9 @@ def main():
         print('MISMATCH', json.dumps(c))
         step = next((i for i, (a, b) in enumerate(zip(v['steps'], r['steps'])) if a != b), None)
         if step is None:
-            print(f'   committed: vanilla {v["committed"]} | majestic {r["committed"]}')
+            print(f'   committed: vanilla {v["committed"]} | horizon {r["committed"]}')
         else:
-            print(f'   after action {step}: vanilla {v["steps"][step]}\n   majestic {r["steps"][step]}')
+            print(f'   after action {step}: vanilla {v["steps"][step]}\n   horizon {r["steps"][step]}')
     steps = sum(len(v.get('steps', [])) for v in vanilla)
     print(f'{len(chosen) - len(bad) - len(errors)}/{len(chosen)} pack selections match ({steps} states); {len(errors)} oracle errors')
     if bad or errors:

@@ -112,7 +112,7 @@ def expected_shards():
     """The `shards` leg's matrix jobs the daily run must have, from the matrix's own source
     (tools/ci/ignored_shards.py --matrix --all): every package shard and every daily-rows leg."""
     return [f"shards / ignored-tests-shards ({shard})"
-            for shard in [*ignored_shards.expand(ignored_shards.SHARDS), *ignored_shards.DAILY_ROWS_LEGS.values()]]
+            for shard in [*ignored_shards.expand(ignored_shards.SHARDS), *(leg for workspace in ignored_shards.WORKSPACES for leg in ignored_shards.daily_rows_leg_names(workspace))]]
 
 
 def job_green(job):
@@ -165,7 +165,7 @@ def gib(size):
 
 def stopped_text(entry):
     """Why one run of a shard did not complete (ignored_tests.py's report: names and numbers only), as one sentence:
-    "`majestic-client#1of2` killed by signal 9 (SIGKILL), out of memory (1 kill); memory peak 32.0 GiB of 32.0 GiB;
+    "`horizon-client#1of2` killed by signal 9 (SIGKILL), out of memory (1 kill); memory peak 32.0 GiB of 32.0 GiB;
     after 70 min; still running: `a::b`". Unknown fields are left out, never guessed."""
     shard = entry.get("shard")
     name = f"`{shard}`" if isinstance(shard, str) and SHARD_NAME.fullmatch(shard) else "a run"

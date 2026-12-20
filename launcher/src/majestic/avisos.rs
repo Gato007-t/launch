@@ -25,14 +25,14 @@ fn es(texto: &str, ingles: &str) -> bool {
 pub(super) fn del_juego(e: &str) -> (Tipo, String) {
     // `developer_play`: el juego se abre igual, sin la sesión.
     if let Some(por_que) = e.strip_prefix("Playing offline: ") {
-        let por_que = if es(por_que, majestic_launcher::account::NOT_CONFIGURED) {
+        let por_que = if es(por_que, horizon_launcher::account::NOT_CONFIGURED) {
             SIN_APP
         } else {
             por_que
         };
         return (Tipo::Aviso, format!("Juegas sin conexión. {por_que}"));
     }
-    if es(e, majestic_launcher::developer_offline::NOTICE) {
+    if es(e, horizon_launcher::developer_offline::NOTICE) {
         return (
             Tipo::Aviso,
             "Juegas sin cuenta: solo un jugador, sin servidores.".into(),
@@ -247,7 +247,7 @@ mod tests {
     fn jugar_sin_la_app_de_microsoft_es_un_aviso_y_lo_demas_un_error() {
         let sin_app = format!(
             "Playing offline: {}",
-            majestic_launcher::account::NOT_CONFIGURED
+            horizon_launcher::account::NOT_CONFIGURED
         );
         assert_eq!(
             del_juego(&sin_app),

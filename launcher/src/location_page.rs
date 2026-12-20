@@ -8,7 +8,7 @@ fn env_value(key: &str) -> Option<String> {
 }
 
 pub(super) fn startup_error() -> Option<String> {
-    majestic_launcher::data_location::startup_error()
+    horizon_launcher::data_location::startup_error()
         .map(|error| {
             trf(
                 "Could not open the data folder: {error}",
@@ -16,7 +16,7 @@ pub(super) fn startup_error() -> Option<String> {
             )
         })
         .or_else(|| {
-            env_value("MAJESTIC_RELOCATION_ERROR")
+            env_value("HORIZON_RELOCATION_ERROR")
                 .map(|error| trf("Data move failed: {error}", &[("error", &error)]))
         })
 }
@@ -29,12 +29,12 @@ fn open_error(error: &str) -> String {
 }
 
 pub(super) fn startup_note() -> Option<String> {
-    env_value("MAJESTIC_RELOCATION_BACKUP").map(|paths| {
+    env_value("HORIZON_RELOCATION_BACKUP").map(|paths| {
         let note = trf(
             "Data moved. Old folders still use disk space: {paths}. Verify your worlds and instances before removing them yourself.",
             &[("paths", &paths)],
         );
-        match env_value("MAJESTIC_RELOCATION_KEPT") {
+        match env_value("HORIZON_RELOCATION_KEPT") {
             Some(kept) => format!("{note} {kept}."),
             None => note,
         }
@@ -42,9 +42,28 @@ pub(super) fn startup_note() -> Option<String> {
 }
 
 fn environment_blocked() -> bool {
-    ["MAJESTIC_LAUNCHER_HOME", "MAJESTIC_HOME"]
+    ["HORIZON_LAUNCHER_HOME", "HORIZON_HOME"]
         .iter()
         .any(|key| std::env::var_os(key).is_some_and(|value| !value.is_empty()))
+}
+
+pub(super) fn move_hint() -> Option<&'static str> {
+    (!environment_blocked()).then(|| tr("To move these files, see Settings > Data folder."))
+}
+
+pub(super) fn data_path(label: &'static str, path: &std::path::Path) -> Div {
+    div()
+        .flex()
+        .flex_wrap()
+        .items_baseline()
+        .gap(px(6.))
+        .child(label)
+        .child(
+            div()
+                .min_w_0()
+                .font_family(theme::MONO)
+                .child(path.display().to_string()),
+        )
 }
 
 impl Launcher {
@@ -73,7 +92,7 @@ impl Launcher {
 
     fn location_blocked(&self) -> Option<String> {
         if environment_blocked() {
-            Some(tr("Data folders are set by MAJESTIC_LAUNCHER_HOME or MAJESTIC_HOME. Remove these environment overrides and restart the launcher before moving data here.").into())
+            Some(tr("Data folders are set by HORIZON_LAUNCHER_HOME or HORIZON_HOME. Remove these environment overrides and restart the launcher before moving data here.").into())
         } else if self.location_busy() {
             Some(tr("Close the game and servers, and wait for downloads, builds, imports and sign-in to finish before moving data.").into())
         } else {
@@ -105,7 +124,7 @@ impl Launcher {
                 if this.location_error.is_none() {
                     match result {
                         Ok(Some(path)) => {
-                            match majestic_launcher::data_location::reusable_destination(&path) {
+                            match horizon_launcher::data_location::reusable_destination(&path) {
                                 Ok(true) => this.location_target = Some(path),
                                 Ok(false) => {
                                     this.location_error = Some(
@@ -129,7 +148,7 @@ impl Launcher {
     /// Try the configured folder again. A success restarts the launcher, because paths already
     /// resolved to the fallback folders cannot be swapped under a running window.
     fn retry_location(&mut self, cx: &mut Context<Self>) {
-        match majestic_launcher::data_location::retry() {
+        match horizon_launcher::data_location::retry() {
             Ok(()) => {
                 self.location_error = Some(backend::restart());
             }
@@ -141,11 +160,22 @@ impl Launcher {
     /// Keep the default folders: the pointer is kept beside the old one as `location.json.old`,
     /// and nothing in the moved folders is deleted.
     fn use_default_location(&mut self, cx: &mut Context<Self>) {
-        match majestic_launcher::data_location::use_default_folder() {
+        match horizon_launcher::data_location::use_default_folder() {
             Ok(()) => {
                 self.location_error = Some(backend::restart());
             }
             Err(error) => self.location_error = Some(open_error(&error)),
+        }
+        cx.notify();
+    }
+
+    fn use_real_location(&mut self, cx: &mut Context<Self>) {
+        self.location_error = self.location_blocked();
+        if self.location_error.is_none() {
+            match horizon_launcher::data_location::use_real_data_folder() {
+                Ok(()) => self.location_error = Some(backend::restart()),
+                Err(error) => self.location_error = Some(open_error(&error)),
+            }
         }
         cx.notify();
     }
@@ -171,7 +201,7 @@ impl Launcher {
             return;
         };
         let result = std::env::current_exe().and_then(|exe| {
-            majestic_launcher::process::command(exe)
+            horizon_launcher::process::command(exe)
                 .arg("--relocate-data")
                 .arg(target)
                 .arg("--restart")
@@ -180,7 +210,7 @@ impl Launcher {
         match result {
             Ok(_) => {
                 // No installer while the worker copies the data folder its stage is in.
-                majestic_launcher::update_handoff::forget();
+                horizon_launcher::update_handoff::forget();
                 cx.quit()
             }
             Err(error) => {
@@ -196,6 +226,7 @@ impl Launcher {
     pub(super) fn location_row(&self, n: usize, cx: &mut Context<Self>) -> Div {
         let t = self.theme;
         let blocked = self.location_blocked();
+        let real_target = self.location_real_target.as_ref();
         let move_button = button("move-data", "Move…", Kind::Secondary, &t);
         let move_button = if blocked.is_some() {
             disabled(move_button)
@@ -204,6 +235,20 @@ impl Launcher {
                 this.choose_location(cx);
             }))
         };
+        let real_button = button(
+            "use-real-data-folder",
+            "Use real folder",
+            Kind::Secondary,
+            &t,
+        );
+        let real_button = if blocked.is_some() {
+            disabled(real_button)
+        } else {
+            real_button.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                this.use_real_location(cx);
+            }))
+        };
+        let real_action = real_target.as_ref().map(|_| real_button.into_any_element());
         let mut body = div()
             .flex()
             .flex_col()
@@ -222,10 +267,20 @@ impl Launcher {
                             ),
                         )
                         .child(move_button)
+                        .children(real_action)
                         .into_any_element(),
                 ),
                 &t,
             ))
+            .children(real_target.as_ref().map(|target| {
+                text(theme::CAPTION)
+                    .px(px(if t.glass { 14. } else { 0. }))
+                    .text_color(t.muted)
+                    .child(trf(
+                        "This data folder links to {path}. Use the real folder to keep files in place; nothing is copied.",
+                        &[("path", &target.display().to_string())],
+                    ))
+            }))
             .child(text(theme::CAPTION).px(px(if t.glass { 14. } else { 0. })).text_color(t.muted).child(tr(
                 "Moves all launcher, game and build data, including settings, worlds, instances and installed versions. Choose an empty folder with enough free space.",
             ).to_string()))
@@ -253,7 +308,7 @@ impl Launcher {
                     &[("path", &backend::build_dir().display().to_string())],
                 )),
         );
-        if majestic_launcher::data_location::startup_error().is_some() {
+        if horizon_launcher::data_location::startup_error().is_some() {
             body = body.child(
                 div()
                     .flex()

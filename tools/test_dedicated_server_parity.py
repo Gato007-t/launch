@@ -2,8 +2,8 @@
 """The dedicated server against vanilla's, seen from a vanilla client.
 
 The pinned server JAR first generates a world (offline mode, a fixed seed,
-respawn_radius 0) and stops; a vanilla dedicated server and Majestic's
-(`majestic-client --dedicated --nogui`) then serve copies of it with the same
+respawn_radius 0) and stops; a vanilla dedicated server and Horizon's
+(`horizon-client --dedicated --nogui`) then serve copies of it with the same
 server.properties, server-icon.png and lists. VanillaProtocolClient, a
 headless client made of vanilla's own codecs (any byte vanilla would not
 read is an error), pings each server, joins it in offline mode through
@@ -13,7 +13,8 @@ does: the server checks then which entities it sees), receives the
 chunks around the spawn (their bytes are compared: the world is loaded from
 the same files), chats, runs /list and commands that fail (`/random value
 7..7`, `/random value x`, `/trigger nope`), trades, is made an operator by
-the console, runs /kill, runs a command while dead, respawns (as vanilla's
+the console (after it set the player's game mode to creative and back),
+runs /kill, runs a command while dead, respawns (as vanilla's
 LevelLoadTracker waits: until the "level chunks load start" event and the
 chunk under the player), sets a furnace
 beside itself, gives itself raw iron and coal, sets and asks its own score
@@ -27,19 +28,23 @@ exactly:
 - the status response (MOTD, players, version, favicon) and the ping;
 - the legacy (pre-1.7, 0xFE) ping reply;
 - the login and configuration packets in order (compression, profile,
-  brand (Majestic's server says "majestic", vanilla's "vanilla"), features,
-  known packs, every registry, tags);
+  brand (Horizon's server says "horizon", vanilla's "vanilla"), features,
+  known packs, every registry, tags), allowing only the ordered Horizon
+  build and payload advertisements between enabled features and known packs;
 - the play packets up to the first chunk batch, in order, with entity ids,
   keep-alive ids and times and the anticheat's pings left out (the recipe property sets and
   advancements, which vanilla keeps in hash maps, sorted); the command tree
   node by node; the chunks sent and their bytes; the replies to the chat
   message, /list and the failing commands, as text components;
+- the fresh player's recipe book: an empty replacement at join, then one
+  crafting table unlock after inventory initialization and before the first
+  advancement snapshot; no second unlock in the rest of this fixture;
 - the reply to the command run while dead (ServerGamePacketListenerImpl
   runs a dead player's commands, #973);
 - after /kill, the packets from the death screen to the respawned
   inventory (PlayerList.respawn; chat, chunk data, light and keep-alives
   left out, runs of a packet counted), then that the level loads where the
-  player respawned (guests' death messages aren't Majestic's yet: left out);
+  player respawned (guests' death messages aren't Horizon's yet: left out);
 - the furnace menu: its type and title, its contents, the slots each
   shift-click changes and its lit and cooking totals;
 - the snowballs each right click throws: one, though the client sends the
@@ -91,10 +96,12 @@ PROPERTIES = {
     'white-list': 'false',
     'level-seed': str(SEED),
     'view-distance': '4',
-    'simulation-distance': '4',
+    # Below the view distance's floor of 2: vanilla takes the simulation distance as written and the
+    # Login packet carries it (PlayerList.getSimulationDistance).
+    'simulation-distance': '1',
     'spawn-protection': '0',
     'max-players': '5',
-    'motd': '\\u00a7aMajestic \\u00a7rparity \\u00e9t\\u00e9',
+    'motd': '\\u00a7aHorizon \\u00a7rparity \\u00e9t\\u00e9',
     'pause-when-empty-seconds': '-1',
 }
 
@@ -245,7 +252,7 @@ PLAY_PING = re.compile(r'play-\S* minecraft:ping\b')
 KEPT = re.compile(r'Tester|\[Server\]|\[Not Secure\]|There are|Stopping|Saving|ThreadedAnvilChunkStorage|All dimensions|Unknown or incomplete')
 
 
-# Guests' death messages and advancement announcements aren't Majestic's yet (the client's
+# Guests' death messages and advancement announcements aren't Horizon's yet (the client's
 # own transcript leaves the death message out as well).
 NOT_YET = re.compile(r'Tester was killed|Tester has made the advancement')
 
@@ -361,6 +368,10 @@ def run_side(label, command, directory, client):
                 break
             time.sleep(0.2)
         if joined.is_alive():
+            # Creative and back first: the Respawn after /kill then carries a previous game mode
+            # (ServerPlayer.createCommonSpawnInfo), creative where none would be empty.
+            server.console(f'gamemode creative {PLAYER}')
+            server.console(f'gamemode survival {PLAYER}')
             server.console(f'op {PLAYER}')
         joined.join()
         if failure:
@@ -374,35 +385,57 @@ def run_side(label, command, directory, client):
     finally:
         server.stop()
     transcript = (directory.parent / f'{label}-client.txt').read_text(encoding='utf-8').splitlines()
-    # Majestic's anticheat, on by default, ends each server tick with a play ping for its movement
+    # Horizon's anticheat, on by default, ends each server tick with a play ping for its movement
     # prediction (docs/anticheat.md); vanilla's server sends none, and a client only answers them.
     transcript = [l for l in transcript if not PLAY_PING.match(l)]
     return (['legacy-ping ' + legacy] + transcript + ['console ' + l for l in console_lines(server.lines)]
             + ['file ' + l for l in server_files(directory)])
 
 
+def comparable_horizon(lines):
+    """Keep the raw transcript intact; allow only the dedicated join's config advertisements."""
+    brand = 'config minecraft:custom_payload BrandPayload[brand={}]'
+    if brand.format('horizon') not in lines:
+        return lines, ['error: Horizon\'s server did not send the brand "horizon"']
+    out = [brand.format('vanilla') if line == brand.format('horizon') else line for line in lines]
+    # A vanilla client discards these. The server advertises its build before the payload
+    # query, immediately after enabled features and before the known-packs barrier.
+    extensions = [
+        'config minecraft:custom_payload DiscardedPayload[id=horizon:build]',
+        'config minecraft:custom_payload DiscardedPayload[id=horizon:payloads]',
+    ]
+    for i in range(1, len(out) - 2):
+        if (out[i - 1].startswith('config minecraft:update_enabled_features ')
+                and out[i:i + 2] == extensions
+                and out[i + 2].startswith('config minecraft:select_known_packs ')):
+            del out[i:i + 2]
+            break
+    return out, []
+
+
 PROPERTIES_PORTS = {}
 
 
-def majestic_client_joins(vanilla_server, binary, world, build, reference):
-    """Majestic's client joins a vanilla dedicated server headless: it must
+def horizon_client_joins(vanilla_server, binary, world, build, reference):
+    """Horizon's client joins a vanilla dedicated server headless: it must
     land where the vanilla client did, receive as many chunks, see its chat
     and /list reply, and leave as a vanilla client does (the server's log)."""
-    label = 'vanilla-for-majestic-client'
+    label = 'vanilla-for-horizon-client'
     PROPERTIES_PORTS[label] = port = free_port()
     directory = build / label
     write_server_dir(directory, port, world)
-    client_dir = build / 'majestic-client'
+    client_dir = build / 'horizon-client'
     shutil.rmtree(client_dir, ignore_errors=True)
     client_dir.mkdir()
-    report = build / 'majestic-client-report.json'
+    report = build / 'horizon-client-report.json'
     report.unlink(missing_ok=True)
     server = Server(vanilla_server, directory, label)
     try:
         server.wait_for(r'Done \(')
-        env = lab.game_env(MAJESTIC_NET_REPORT=report)
-        with (build / 'majestic-client-run.log').open('w') as log:
+        env = lab.game_env(HORIZON_NET_REPORT=report)
+        with (build / 'horizon-client-run.log').open('w') as log:
             run_game([str(c) for c in [binary, '--resources', lab.RESOURCES, '--render-distance', 2,
+                                             '--game-dir', client_dir,
                                              '--server', f'127.0.0.1:{port}', '--name', PLAYER]],
                            cwd=client_dir, env=env, stdout=log, stderr=subprocess.STDOUT, timeout=300, check=True)
         server.wait_for(r'left the game', timeout=30)
@@ -430,7 +463,7 @@ def majestic_client_joins(vanilla_server, binary, world, build, reference):
         '/list reply shown': any('There are 1 of a max of 5 players online: Tester' in c for c in got['chat']),
         'server log': [k for k in expected['server log'] if k in log],
     }
-    return [f'majestic-client {k}: {"ok" if actual[k] == v else f"expected {v!r}, got {actual[k]!r}"}'
+    return [f'horizon-client {k}: {"ok" if actual[k] == v else f"expected {v!r}, got {actual[k]!r}"}'
             for k, v in expected.items()]
 
 
@@ -440,21 +473,21 @@ def main():
     build.mkdir(parents=True, exist_ok=True)
     report = build / 'report.json'
     report.unlink(missing_ok=True)
-    oracle = lab.ROOT / 'mods/majestic/src/test/java/dev/majesticlab/parity/VanillaProtocolClient.java'
+    oracle = lab.ROOT / 'mods/horizon/src/test/java/dev/horizonlab/parity/VanillaProtocolClient.java'
     classes = build / 'classes'
     shutil.rmtree(classes, ignore_errors=True)
     classes.mkdir()
     dependencies = os.pathsep.join(map(str, [jars['server'], *libraries]))
     oh.run_logged(['javac', '--release', lock['minecraft']['java_major'], '-proc:none', '-nowarn', '-sourcepath',
-                   lab.ROOT / 'mods/majestic/src/test/java', '-cp', dependencies, '-d', classes, oracle],
+                   lab.ROOT / 'mods/horizon/src/test/java', '-cp', dependencies, '-d', classes, oracle],
                   build, 'compile-java')
-    oh.run_logged(fast_bins.command('majestic-client'), build,
+    oh.run_logged(fast_bins.command('horizon-client'), build,
                   'compile-rust')
     metadata = json.loads(subprocess.check_output(['cargo', 'metadata', '--no-deps', '--format-version', '1'],
                                                   cwd=lab.ROOT, text=True))
-    binary = Path(metadata['target_directory']) / 'fast' / ('majestic-client.exe' if os.name == 'nt' else 'majestic-client')
+    binary = Path(metadata['target_directory']) / 'fast' / ('horizon-client.exe' if os.name == 'nt' else 'horizon-client')
     vanilla_server = ['java', '-Xmx2g', '-Duser.timezone=UTC', '-cp', dependencies, 'net.minecraft.server.Main', 'nogui']
-    majestic_server = [binary, '--resources', lab.RESOURCES, '--dedicated', '--nogui']
+    horizon_server = [binary, '--resources', lab.RESOURCES]
 
     # The world, generated once by vanilla.
     generate = build / 'generate'
@@ -486,49 +519,48 @@ def main():
     def client(port, out):
         try:
             oh.run_logged(['java', '-Xmx1g', '-Duser.timezone=UTC', '-cp', str(classes) + os.pathsep + dependencies,
-                           'dev.majesticlab.parity.VanillaProtocolClient', '127.0.0.1', port, PLAYER, out], build,
-                          out.stem, timeout=300)
+                           'dev.horizonlab.parity.VanillaProtocolClient', '127.0.0.1', port, PLAYER, out, 'dedicated'],
+                          build, out.stem, timeout=300)
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
             log = (build / f'{out.stem}.log').read_text(encoding='utf-8', errors='replace').splitlines()
             raise AssertionError(f'{out.stem}: {error}:\n' + '\n'.join(log[-30:])) from None
 
     results = {}
-    for label, command in [('vanilla', vanilla_server), ('majestic', majestic_server)]:
+    for label, command in [('vanilla', vanilla_server), ('horizon', horizon_server)]:
         PROPERTIES_PORTS[label] = free_port()
         directory = build / label
         write_server_dir(directory, PROPERTIES_PORTS[label], world)
+        if label == 'horizon':
+            # After --dedicated the game accepts only vanilla server arguments.
+            command = [*command, '--game-dir', directory, '--dedicated', '--nogui']
         results[label] = run_side(label, command, directory, client)
         (build / f'{label}.txt').write_text('\n'.join(results[label]) + '\n', encoding='utf-8')
-    client_checks = majestic_client_joins(vanilla_server, binary, world, build, results['vanilla'])
-    vanilla, majestic = results['vanilla'], results['majestic']
-    # The one intended difference: MinecraftServer.getServerModName is "vanilla" there, and Majestic's server names
-    # itself "majestic" as a modded server does (#3756). Check that, then compare the rest as vanilla's.
-    brand = 'config minecraft:custom_payload BrandPayload[brand={}]'
-    errors_brand = [] if brand.format('majestic') in majestic else ['error: Majestic\'s server did not send the brand "majestic"']
-    majestic = [brand.format('vanilla') if l == brand.format('majestic') else l for l in majestic]
-    errors = [l for l in vanilla + majestic if l.startswith('error')] + [l for l in client_checks if not l.endswith(': ok')] + errors_brand
+    client_checks = horizon_client_joins(vanilla_server, binary, world, build, results['vanilla'])
+    vanilla = results['vanilla']
+    horizon, errors_brand = comparable_horizon(results['horizon'])
+    errors = [l for l in vanilla + horizon if l.startswith('error')] + [l for l in client_checks if not l.endswith(': ok')] + errors_brand
     for line in client_checks:
         print(line)
     differences = []
     import difflib
-    for line in difflib.unified_diff(vanilla, majestic, 'vanilla', 'majestic', n=0, lineterm=''):
+    for line in difflib.unified_diff(vanilla, horizon, 'vanilla', 'horizon', n=0, lineterm=''):
         differences.append(line[:400])
     # Name the chunks that differ instead of the whole line.
     chunk_lines = [dict(re.findall(r'(-?\d+,-?\d+)=(\w+)', next((l for l in side if l.startswith('play-chunks')), '')))
-                   for side in (vanilla, majestic)]
+                   for side in (vanilla, horizon)]
     for key in sorted(set(chunk_lines[0]) | set(chunk_lines[1])):
         a, b = chunk_lines[0].get(key), chunk_lines[1].get(key)
         if a != b:
-            differences.append(f'chunk {key}: vanilla {a} majestic {b}')
+            differences.append(f'chunk {key}: vanilla {a} horizon {b}')
     if differences or errors:
-        notes = [line for name in ('vanilla', 'vanilla-client', 'majestic', 'majestic-client')
+        notes = [line for name in ('vanilla', 'vanilla-client', 'horizon', 'horizon-client')
                  for line in notable_lines(build / f'{name}.log')]
         raise AssertionError(f'{len([d for d in differences if d[:1] in "+-" and d[:3] not in ("+++", "---")])} differing lines '
-                             f'(see {build}/vanilla.txt and majestic.txt):\n' + '\n'.join(differences[:80] + notes))
+                             f'(see {build}/vanilla.txt and horizon.txt):\n' + '\n'.join(errors + differences[:80] + notes))
     lab.write_json(report, dict(
         schema=1, minecraft=lock['minecraft']['version'], platform=platform.platform(),
         java=subprocess.check_output(['java', '--version'], text=True).splitlines()[0],
-        lines=len(vanilla), output_sha256=lab.digest(build / 'majestic.txt', 'sha256'),
+        lines=len(vanilla), output_sha256=lab.digest(build / 'horizon.txt', 'sha256'),
         scope='Dedicated server seen by a vanilla-codec client: status, legacy ping, login, configuration, play '
               'start (recipes, advancements, command tree), chunks, chat, /list, failing commands\' replies, '
               'console list/say/stop, files written. Offline mode.'))

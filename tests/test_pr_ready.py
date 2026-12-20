@@ -7,7 +7,9 @@ import json
 import os
 from pathlib import Path
 import shutil
+import shlex
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -15,11 +17,12 @@ import unittest
 from unittest import mock
 
 from tools import lab, pr_ready
+from tests.environment import patched_environment
 
-PACKAGES = {"majestic-core": "crates/majestic-core", "majestic-client": "crates/majestic-client",
-            "majestic-theme": "crates/majestic-theme", "xtask": "xtask"}
+PACKAGES = {"horizon-core": "crates/horizon-core", "horizon-client": "crates/horizon-client",
+            "horizon-theme": "crates/horizon-theme", "xtask": "xtask"}
 LIBRARIES = set(PACKAGES) - {"xtask"}
-DEPENDENCIES = {"majestic-client": {"majestic-core"}}
+DEPENDENCIES = {"horizon-client": {"horizon-core"}}
 MODS = ""
 CLIPPY = f'status=0\n{pr_ready.CI_CLIPPY} || status=$?\n{pr_ready.CI_CLIPPY_SERVER} || status=$?\nexit "$status"'
 # The bash on PATH: Windows' CreateProcess looks in System32 before PATH, so a bare "bash" there is WSL's
@@ -30,8 +33,9 @@ POSIX_BASH = BASH is not None and not (
     os.name == "nt" and os.path.basename(os.path.dirname(os.path.normcase(BASH))) in ("system32", "windowsapps"))
 
 
-def args(host="local", quick=False, harnesses=False):
-    return argparse.Namespace(host=host, quick=quick, harnesses=harnesses)
+def args(host="local", quick=False, harnesses=False, serial_python_tests=False, timings=False):
+    return argparse.Namespace(host=host, quick=quick, harnesses=harnesses,
+                              serial_python_tests=serial_python_tests, timings=timings)
 
 
 # The fake cargo: `cargo metadata` answers an empty workspace, anything else prints its arguments.
@@ -64,6 +68,27 @@ class GitChangedPathsTests(unittest.TestCase):
     def commit(self):
         self.git("add", ".")
         self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "base")
+
+    def test_review_step_runs_checker_and_rejects_uncommitted_then_invalid_records(self):
+        self.write("source.rs", "fn fixture() {}\n")
+        checker = pr_ready.__file__.replace("pr_ready.py", "check_security_review.py")
+        self.write("tools/check_security_review.py", Path(checker).read_text(encoding="utf-8"))
+        self.commit()
+        base = self.git("rev-parse", "HEAD").strip()
+        self.write("docs/security-reviews/invalid.json", "{}\n")
+        steps = pr_ready.plan(args(quick=True), "unrelated-moving-ref", {"docs/security-reviews/invalid.json"},
+                              {}, set(), {}, review_base=base)
+        step = next(step for step in steps if step.name == "Scoped review records")
+        self.assertEqual(step.where, "here")
+        self.assertIsNone(step.skip)
+        for committed, message in ((False, "uncommitted review records"), (True, "expected fields")):
+            with self.subTest(committed=committed):
+                if committed:
+                    self.commit()
+                command = [sys.executable, *shlex.split(step.command)[1:]]
+                result = subprocess.run(command, cwd=self.root, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(message, result.stderr)
 
     @unittest.skipUnless(os.name == "posix", "requires POSIX symlinks and FIFO")
     def test_revision_snapshot_never_reads_symlink_targets_or_nonregular_files(self):
@@ -111,8 +136,8 @@ class GitChangedPathsTests(unittest.TestCase):
         self.assertIn(" dirty", header())
 
     def test_unicode_paths_select_checks_and_keep_line_counts(self):
-        tracked = "crates/majestic-core/src/caf\u00e9 edit.rs"
-        untracked = "crates/majestic-core/src/\u65b0 file.rs"
+        tracked = "crates/horizon-core/src/caf\u00e9 edit.rs"
+        untracked = "crates/horizon-core/src/\u65b0 file.rs"
         self.write(tracked, "first\n")
         self.commit()
         self.write(tracked, "first\nsecond\n")
@@ -121,10 +146,10 @@ class GitChangedPathsTests(unittest.TestCase):
         self.assertEqual(changed, {tracked, untracked})
         self.assertEqual(pr_ready.line_counts("HEAD", changed), {tracked: (1, 0), untracked: (2, 0)})
         self.assertTrue(all(pr_ready.workspace_rust(path) for path in changed))
-        self.assertEqual(pr_ready.touched_crates(changed, PACKAGES), ["majestic-core"])
+        self.assertEqual(pr_ready.touched_crates(changed, PACKAGES), ["horizon-core"])
 
     def test_renamed_rust_source_keeps_both_paths_and_counts(self):
-        before, after = "crates/majestic-core/src/moved.rs", "docs/moved.md"
+        before, after = "crates/horizon-core/src/moved.rs", "docs/moved.md"
         self.write(before, "fn moved() {\n}\n")
         self.commit()
         (self.root / "docs").mkdir()
@@ -132,12 +157,12 @@ class GitChangedPathsTests(unittest.TestCase):
         changed = pr_ready.parity.changed_files("HEAD")
         self.assertEqual(changed, {before, after})
         self.assertEqual(pr_ready.line_counts("HEAD", changed), {before: (0, 2), after: (2, 0)})
-        self.assertEqual(pr_ready.touched_crates(changed, PACKAGES), ["majestic-core"])
+        self.assertEqual(pr_ready.touched_crates(changed, PACKAGES), ["horizon-core"])
 
     @unittest.skipIf(os.name == "nt", "Windows filenames cannot contain tabs or newlines")
     def test_tabs_and_newlines_remain_in_paths(self):
-        tracked = "crates/majestic-core/src/tab\tfile.rs"
-        untracked = "crates/majestic-core/src/line\r\nfile.rs"
+        tracked = "crates/horizon-core/src/tab\tfile.rs"
+        untracked = "crates/horizon-core/src/line\r\nfile.rs"
         self.write(tracked, "first\n")
         self.commit()
         self.write(tracked, "first\nsecond\n")
@@ -158,7 +183,7 @@ class PrReadyTests(unittest.TestCase):
                     env["RUSTC_WRAPPER"] = wrapper
                 steps = [pr_ready.Step(name, "printf 'ran\\n'")
                          for name in ("clippy", "registry clippy", "launcher clippy")]
-                with mock.patch.dict(os.environ, env, clear=True), contextlib.redirect_stderr(io.StringIO()) as log:
+                with patched_environment(env, clear=True), contextlib.redirect_stderr(io.StringIO()) as log:
                     pr_ready.run_script(steps, "local", verbose=False)
                 self.assertEqual([(step.status, step.output.strip()) for step in steps], [("pass", "ran")] * 3)
                 expected = wrapper in (None, "", "other-wrapper")
@@ -166,16 +191,27 @@ class PrReadyTests(unittest.TestCase):
                 if expected:
                     self.assertLess(log.getvalue().index(pr_ready.CLIPPY_CACHE_HINT), log.getvalue().index("  clippy..."))
         step = pr_ready.Step("tests", "printf 'ran\\n'")
-        with mock.patch.dict(os.environ, {"RUSTC_WRAPPER": ""}), contextlib.redirect_stderr(io.StringIO()) as log:
+        with patched_environment({"RUSTC_WRAPPER": ""}), contextlib.redirect_stderr(io.StringIO()) as log:
             pr_ready.run_script([step], "local", verbose=False)
         self.assertNotIn(pr_ready.CLIPPY_CACHE_HINT, log.getvalue())
+
+    @unittest.skipUnless(POSIX_BASH and os.name != "nt" and hasattr(os, "waitid"), "POSIX with os.waitid")
+    def test_a_check_that_leaves_a_child_holding_its_output_does_not_block(self):
+        """#17707: a background child keeps the shell's stdout open after the shell exits; its group ends instead."""
+        step = pr_ready.Step("tests", "sleep 60 & printf 'ran\\n'")
+        runner = threading.Thread(target=pr_ready.run_script, args=([step], "local", False), daemon=True)
+        with contextlib.redirect_stderr(io.StringIO()):
+            runner.start()
+            runner.join(30)
+        self.assertFalse(runner.is_alive(), "run_script waited for the check's leftover child")
+        self.assertEqual((step.status, step.output.strip()), ("pass", "ran"))
 
     def test_data_backed_summary_with_and_without_prepared_data(self):
         with tempfile.TemporaryDirectory() as directory, \
                 mock.patch.object(pr_ready, "ROOT", Path(directory) / "checkout/repo"), \
                 mock.patch.object(pr_ready, "git", side_effect=lambda *args: "a" * 40 if args[0] == "rev-parse" else ""), \
-                mock.patch.dict(os.environ):
-            os.environ.pop("MAJESTIC_TEST_RESOURCES", None)
+                patched_environment():
+            os.environ.pop("HORIZON_TEST_RESOURCES", None)
             step = pr_ready.Step("content root tests", summary=pr_ready.tests_passed)
             step.output = "test result: ok. 3 passed; 0 failed; 0 ignored"
             step.status = "pass"
@@ -188,14 +224,14 @@ class PrReadyTests(unittest.TestCase):
             prepared.mkdir(parents=True)
             self.assertIn("data-backed tests not run: no prepared data here", render())
             (prepared / "gameplay-facts.json").write_text("{}")
-            self.assertIn("data-backed tests: majestic-client-lib mod_content::tests:: (--ignored): 3 passed", render())
+            self.assertIn("data-backed tests: horizon-client-lib mod_content::tests:: (--ignored): 3 passed", render())
             override = Path(directory) / "override"
             override.mkdir()
-            os.environ["MAJESTIC_TEST_RESOURCES"] = str(override)
+            os.environ["HORIZON_TEST_RESOURCES"] = str(override)
             self.assertIn("data-backed tests not run: no prepared data here", render())
             (override / "gameplay-facts.json").write_text("{}")
             (prepared / "gameplay-facts.json").unlink()
-            self.assertIn("data-backed tests: majestic-client-lib mod_content::tests:: (--ignored): 3 passed", render())
+            self.assertIn("data-backed tests: horizon-client-lib mod_content::tests:: (--ignored): 3 passed", render())
             step.status, step.detail = "skip", "content root untouched"
             self.assertIn("data-backed tests not run: content root untouched", render())
 
@@ -205,7 +241,7 @@ class PrReadyTests(unittest.TestCase):
             "CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-4} cargo test --manifest-path a/Cargo.toml --locked",
         )
         with mock.patch.object(pr_ready.process_tree, "popen") as popen, \
-                mock.patch.object(pr_ready, "finish"), mock.patch.dict(os.environ):
+                mock.patch.object(pr_ready, "finish"), patched_environment():
             os.environ.pop("CARGO_BUILD_JOBS", None)
             process = popen.return_value.__enter__.return_value
             process.stdout = []
@@ -219,53 +255,53 @@ class PrReadyTests(unittest.TestCase):
         self.assertEqual(step.status, "pass")
 
     def test_paths_map_to_the_crates_that_own_them(self):
-        self.assertEqual(pr_ready.touched_crates({"crates/majestic-core/src/jmath.rs", "crates/majestic-client/build.rs",
+        self.assertEqual(pr_ready.touched_crates({"crates/horizon-core/src/jmath.rs", "crates/horizon-client/build.rs",
                                                   "xtask/src/main.rs", "tools/parity.py"}, PACKAGES),
-                         ["majestic-client", "majestic-core", "xtask"])
-        self.assertEqual(pr_ready.touched_crates({"crates/majestic-core/README.md"}, PACKAGES), [])
-        # The generated stylesheet is checked by majestic-theme's tests.
-        self.assertEqual(pr_ready.touched_crates({"crates/majestic-theme/tokens.css"}, PACKAGES), ["majestic-theme"])
+                         ["horizon-client", "horizon-core", "xtask"])
+        self.assertEqual(pr_ready.touched_crates({"crates/horizon-core/README.md"}, PACKAGES), [])
+        # The generated stylesheet is checked by horizon-theme's tests.
+        self.assertEqual(pr_ready.touched_crates({"crates/horizon-theme/tokens.css"}, PACKAGES), ["horizon-theme"])
         # A crate whose name prefixes another's directory doesn't own it.
-        self.assertEqual(pr_ready.touched_crates({"crates/majestic-core-extra/x.rs"}, PACKAGES), [])
+        self.assertEqual(pr_ready.touched_crates({"crates/horizon-core-extra/x.rs"}, PACKAGES), [])
         # The workspace manifest and lock touch every crate.
-        self.assertIsNone(pr_ready.touched_crates({"Cargo.lock", "crates/majestic-core/src/lib.rs"}, PACKAGES))
+        self.assertIsNone(pr_ready.touched_crates({"Cargo.lock", "crates/horizon-core/src/lib.rs"}, PACKAGES))
 
     def test_shared_client_sources_select_the_library_without_gameplay(self):
-        packages = {**PACKAGES, "majestic-client-lib": "crates/majestic-client-lib"}
-        for path in ["src/client_lib.rs", "src/health.rs", "src/lan/hub.rs", "src/bin/majestic-ctl/main.rs",
+        packages = {**PACKAGES, "horizon-client-lib": "crates/horizon-client-lib"}
+        for path in ["src/client_lib.rs", "src/health.rs", "src/lan/hub.rs", "src/bin/horizon-ctl/main.rs",
                      "examples/probe/main.rs", "tests/lan_bot.rs"]:
-            self.assertEqual(pr_ready.touched_crates({f"crates/majestic-client/{path}"}, packages),
-                             ["majestic-client-lib"])
+            self.assertEqual(pr_ready.touched_crates({f"crates/horizon-client/{path}"}, packages),
+                             ["horizon-client-lib"])
         for path in ["src/lib.rs", "src/main.rs", "src/entry.rs", "src/game.rs", "src/game/items/combat.rs",
                      "tests/it/mod_api_hooks.rs", "Cargo.toml", "build.rs"]:
-            self.assertEqual(pr_ready.touched_crates({f"crates/majestic-client/{path}"}, packages),
-                             ["majestic-client"])
+            self.assertEqual(pr_ready.touched_crates({f"crates/horizon-client/{path}"}, packages),
+                             ["horizon-client"])
 
     def test_which_workspace_builds_a_path(self):
-        self.assertTrue(pr_ready.workspace_rust("crates/majestic-theme/fonts/x.ttf"))
+        self.assertTrue(pr_ready.workspace_rust("crates/horizon-theme/fonts/x.ttf"))
         self.assertTrue(pr_ready.workspace_rust("Cargo.toml"))
-        self.assertFalse(pr_ready.workspace_rust("crates/majestic-client/README.md"))
+        self.assertFalse(pr_ready.workspace_rust("crates/horizon-client/README.md"))
         self.assertFalse(pr_ready.workspace_rust("launcher/src/main.rs"))
         self.assertTrue(pr_ready.launcher_rust("launcher/src/main.rs"))
         # CI's launcher job also runs for the root workspace's manifests and for its own check.
         self.assertTrue(pr_ready.launcher_rust("Cargo.lock"))
         self.assertTrue(pr_ready.launcher_rust("tools/ci/rust_changes.py"))
-        self.assertTrue(pr_ready.launcher_rust("crates/majestic-prepare/src/lib.rs"))
-        self.assertTrue(pr_ready.launcher_rust("crates/majestic-theme/src/lib.rs"))
-        self.assertTrue(pr_ready.launcher_rust("crates/majestic-system/src/lib.rs"))
-        self.assertTrue(pr_ready.launcher_rust("crates/majestic-mod-api-gen/src/injection.rs"))
+        self.assertTrue(pr_ready.launcher_rust("crates/horizon-prepare/src/lib.rs"))
+        self.assertTrue(pr_ready.launcher_rust("crates/horizon-theme/src/lib.rs"))
+        self.assertTrue(pr_ready.launcher_rust("crates/horizon-system/src/lib.rs"))
+        self.assertTrue(pr_ready.launcher_rust("crates/horizon-mod-api-gen/src/injection.rs"))
         self.assertFalse(pr_ready.launcher_rust("launcher/links.json"))
         self.assertFalse(pr_ready.launcher_rust("launcher/README.md"))
-        self.assertFalse(pr_ready.launcher_rust("crates/majestic-client/src/game.rs"))
+        self.assertFalse(pr_ready.launcher_rust("crates/horizon-client/src/game.rs"))
 
     def test_crate_checks_do_not_link_unrelated_examples(self):
         with mock.patch.object(pr_ready, "affected_here", return_value=[]):
-            steps = pr_ready.plan(args(quick=True), "origin/main", {"crates/majestic-client/src/game.rs"}, PACKAGES, LIBRARIES, DEPENDENCIES)
+            steps = pr_ready.plan(args(quick=True), "origin/main", {"crates/horizon-client/src/game.rs"}, PACKAGES, LIBRARIES, DEPENDENCIES)
         by_name = {step.name: step for step in steps}
         self.assertEqual(by_name["clippy"].command, CLIPPY)
-        self.assertEqual(by_name["tests: majestic-client"].command,
-                         "cargo test --locked -p majestic-client --tests")
-        self.assertEqual(by_name["doc tests"].command, "cargo test --locked -p majestic-client --doc")
+        self.assertEqual(by_name["tests: horizon-client"].command,
+                         "cargo test --locked -p horizon-client --tests")
+        self.assertEqual(by_name["doc tests"].command, "cargo test --locked -p horizon-client --doc")
         self.assertIsNone(by_name["doc tests"].status)
 
     def test_content_root_tests_run_only_when_what_they_load_changes(self):
@@ -273,9 +309,9 @@ class PrReadyTests(unittest.TestCase):
             with mock.patch.object(pr_ready, "affected_here", return_value=[]):
                 steps = pr_ready.plan(args(quick=True), "origin/main", {path}, PACKAGES, LIBRARIES, DEPENDENCIES)
             return {step.name: step for step in steps}["content root tests"]
-        self.assertEqual(content_step("crates/majestic-client/src/game.rs").skip, "content root untouched")
-        for path in ["crates/majestic-client/src/mod_content.rs", "crates/majestic-client/src/mod_content_tests.rs",
-                     "crates/majestic-mod-package/src/content.rs", "crates/majestic-assets/src/lib.rs", "Cargo.lock"]:
+        self.assertEqual(content_step("crates/horizon-client/src/game.rs").skip, "content root untouched")
+        for path in ["crates/horizon-client/src/mod_content.rs", "crates/horizon-client/src/mod_content_tests.rs",
+                     "crates/horizon-mod-package/src/content.rs", "crates/horizon-assets/src/lib.rs", "Cargo.lock"]:
             with self.subTest(path=path):
                 step = content_step(path)
                 self.assertIsNone(step.skip)
@@ -286,27 +322,27 @@ class PrReadyTests(unittest.TestCase):
             with mock.patch.object(pr_ready, "affected_here", return_value=[]):
                 steps = pr_ready.plan(args(quick=True), "origin/main", {path}, PACKAGES, LIBRARIES, DEPENDENCIES)
             return {step.name: step for step in steps}
-        for path in ["crates/majestic-mod-api-gen/src/lib.rs",
-                     "crates/majestic-mod-api-gen/dispatch-tests/src/lib.rs",
-                     "crates/majestic-mod-api-macros/src/lib.rs",
-                     "crates/majestic-mod-vocab/src/lib.rs",
-                     "crates/majestic-mod-vocab/src/parts/mod.rs",
-                     "crates/majestic-mod-vocab/src/hooks/block.rs"]:
+        for path in ["crates/horizon-mod-api-gen/src/lib.rs",
+                     "crates/horizon-mod-api-gen/dispatch-tests/src/lib.rs",
+                     "crates/horizon-mod-api-macros/src/lib.rs",
+                     "crates/horizon-mod-vocab/src/lib.rs",
+                     "crates/horizon-mod-vocab/src/parts/mod.rs",
+                     "crates/horizon-mod-vocab/src/hooks/block.rs"]:
             with self.subTest(path=path):
                 by_name = suite_steps(path)
                 for name in ("dispatch tests clippy", "dispatch tests tests"):
                     self.assertIsNone(by_name[name].skip)
-                self.assertIn("crates/majestic-mod-api-gen/dispatch-tests/Cargo.toml",
+                self.assertIn("crates/horizon-mod-api-gen/dispatch-tests/Cargo.toml",
                               by_name["dispatch tests clippy"].command)
                 self.assertIn("--test-threads=4", by_name["dispatch tests tests"].command)
                 self.assertEqual(by_name["mod registry tests clippy"].skip, "mod registry untouched")
-        for path in ["crates/majestic-mod-registry/src/main.rs", "crates/majestic-mod-registry/Cargo.toml"]:
+        for path in ["crates/horizon-mod-registry/src/main.rs", "crates/horizon-mod-registry/Cargo.toml"]:
             with self.subTest(path=path):
                 by_name = suite_steps(path)
                 for name in ("mod registry tests clippy", "mod registry tests tests"):
                     self.assertIsNone(by_name[name].skip)
                 self.assertEqual(by_name["dispatch tests clippy"].skip, "dispatch surface untouched")
-        by_name = suite_steps("crates/majestic-core/src/lib.rs")
+        by_name = suite_steps("crates/horizon-core/src/lib.rs")
         self.assertEqual(by_name["dispatch tests clippy"].skip, "dispatch surface untouched")
         self.assertEqual(by_name["mod registry tests tests"].skip, "mod registry untouched")
 
@@ -321,23 +357,23 @@ class PrReadyTests(unittest.TestCase):
                 self.assertEqual(by_name["doc tests"].command, "cargo test --locked --workspace --doc")
 
     def test_holder_actor_is_built_before_applicable_tests(self):
-        packages = {**PACKAGES, "majestic-mod-package": "crates/majestic-mod-package"}
+        packages = {**PACKAGES, "horizon-mod-package": "crates/horizon-mod-package"}
         for path in ("Cargo.lock", "crates/unknown/src/lib.rs",
-                     "crates/majestic-mod-package/src/holder.rs", "launcher/src/main.rs"):
+                     "crates/horizon-mod-package/src/holder.rs", "launcher/src/main.rs"):
             with self.subTest(path=path), mock.patch.object(pr_ready, "affected_here", return_value=[]):
                 steps = pr_ready.plan(args(quick=True), "origin/main", {path}, packages,
                                       LIBRARIES, DEPENDENCIES)
                 by_name = {step.name: step for step in steps}
                 actor = by_name["holder actor"]
                 self.assertIsNone(actor.skip)
-                self.assertEqual(actor.command, "cargo build --locked -p majestic-mod-package "
+                self.assertEqual(actor.command, "cargo build --locked -p horizon-mod-package "
                                  "--features runtime-process --example holder_actor")
                 # No cd, target-dir or profile override: actor() finds the sibling
                 # examples directory in the root test target, including CARGO_TARGET_DIR.
                 self.assertLess(steps.index(actor), next(i for i, step in enumerate(steps)
                                 if step.name.startswith("tests")))
                 self.assertLess(steps.index(actor), steps.index(by_name["launcher tests"]))
-        for path in ("README.md", "crates/majestic-client/src/lib.rs"):
+        for path in ("README.md", "crates/horizon-client/src/lib.rs"):
             with self.subTest(path=path), mock.patch.object(pr_ready, "affected_here", return_value=[]):
                 steps = pr_ready.plan(args(quick=True), "origin/main", {path}, packages,
                                       LIBRARIES, DEPENDENCIES)
@@ -345,34 +381,34 @@ class PrReadyTests(unittest.TestCase):
                                  "holder tests untouched")
 
     def test_tests_get_the_features_ci_s_workspace_run_gives_them(self):
-        self.assertEqual(pr_ready.mod_features(["majestic-world"]), "")
-        self.assertEqual(pr_ready.mod_features(["majestic-client"]), "")
-        self.assertEqual(pr_ready.mod_features(["majestic-mod-package"]),
-                         " --features majestic-mod-package/index")
+        self.assertEqual(pr_ready.mod_features(["horizon-world"]), "")
+        self.assertEqual(pr_ready.mod_features(["horizon-client"]), "")
+        self.assertEqual(pr_ready.mod_features(["horizon-mod-package"]),
+                         " --features horizon-mod-package/index")
         self.assertEqual(pr_ready.mod_features(None), MODS)
 
     def test_mod_api_data_inputs_build_and_test_the_consuming_crates(self):
-        packages = {**PACKAGES, "majestic-client-render": "crates/majestic-client-render",
-                    "majestic-mod-api-gen": "crates/majestic-mod-api-gen"}
-        for path in ("crates/majestic-mod-vocab/src/hooks/player.rs",):
+        packages = {**PACKAGES, "horizon-client-render": "crates/horizon-client-render",
+                    "horizon-mod-api-gen": "crates/horizon-mod-api-gen"}
+        for path in ("crates/horizon-mod-vocab/src/hooks/player.rs",):
             with self.subTest(path=path), mock.patch.object(pr_ready, "affected_here", return_value=[]):
                 steps = pr_ready.plan(args(quick=True), "origin/main", {path}, packages,
-                                      LIBRARIES | {"majestic-client-render", "majestic-mod-api-gen"}, DEPENDENCIES)
+                                      LIBRARIES | {"horizon-client-render", "horizon-mod-api-gen"}, DEPENDENCIES)
                 by_name = {step.name: step for step in steps}
                 self.assertIsNone(by_name["clippy"].skip)
                 self.assertIsNone(by_name["rustfmt"].skip)
                 self.assertEqual(by_name["rustfmt"].command, "python3 tools/ci/format_scan.py")
                 tests = next(step for step in steps if step.name.startswith("tests:"))
                 self.assertIsNone(tests.skip)
-                self.assertEqual(tests.command, "cargo test --locked -p majestic-client -p majestic-client-render "
-                                               "-p majestic-mod-api-gen --tests")
+                self.assertEqual(tests.command, "cargo test --locked -p horizon-client -p horizon-client-render "
+                                               "-p horizon-mod-api-gen --tests")
 
     def test_shared_generator_edits_run_launcher_checks(self):
         with mock.patch.object(pr_ready, "affected_here", return_value=[]):
             steps = pr_ready.plan(args(quick=True), "origin/main",
-                                  {"crates/majestic-mod-api-gen/src/injection.rs"},
-                                  {**PACKAGES, "majestic-mod-api-gen": "crates/majestic-mod-api-gen"},
-                                  LIBRARIES | {"majestic-mod-api-gen"}, DEPENDENCIES)
+                                  {"crates/horizon-mod-api-gen/src/injection.rs"},
+                                  {**PACKAGES, "horizon-mod-api-gen": "crates/horizon-mod-api-gen"},
+                                  LIBRARIES | {"horizon-mod-api-gen"}, DEPENDENCIES)
         by_name = {step.name: step for step in steps}
         for name in ("launcher rustfmt", "launcher clippy", "launcher tests"):
             self.assertIsNone(by_name[name].skip)
@@ -400,7 +436,7 @@ class PrReadyTests(unittest.TestCase):
             (launcher / "src/main.rs").write_text(
                 'fn main() {}\n#[test]\nfn binary_fails() { panic!("launcher binary test ran"); }\n')
             with mock.patch.object(pr_ready, "ROOT", root), \
-                    mock.patch.dict(os.environ, {"CARGO_TARGET_DIR": str(root / "target")}):
+                    patched_environment({"CARGO_TARGET_DIR": str(root / "target")}):
                 subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=launcher, check=True,
                                capture_output=True)
                 step = pr_ready.Step("launcher tests", "cargo test --locked --lib --bins")
@@ -424,7 +460,7 @@ class PrReadyTests(unittest.TestCase):
                 '        println!("{name}={}", std::env::var(name).unwrap_or_default());\n'
                 '    }\n    panic!("printed");\n}\n')
             with mock.patch.object(pr_ready, "ROOT", root), \
-                    mock.patch.dict(os.environ, {"CARGO_TARGET_DIR": str(root / "target")}):
+                    patched_environment({"CARGO_TARGET_DIR": str(root / "target")}):
                 subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=launcher, check=True,
                                capture_output=True)
                 step = pr_ready.Step("launcher tests", "cargo test --locked --lib --bins")
@@ -437,10 +473,11 @@ class PrReadyTests(unittest.TestCase):
         homes = {Path(printed.get(name, "")).parent for name in names}
         self.assertEqual(len(homes), 1, step.output)
         home = homes.pop()
-        self.assertTrue(home.name.startswith("majestic-launcher-tests-"), printed)
+        self.assertTrue(home.name.startswith("horizon-launcher-tests-"), printed)
         self.assertFalse(home.exists(), "the scratch home is removed afterwards")
 
     @unittest.skipUnless(POSIX_BASH, "needs a bash that is not WSL's")
+    @unittest.skipUnless(os.name == "posix", "the fake cargo is a shebang script Windows cannot exec")
     def test_the_launcher_fallback_asks_for_a_feature_the_launcher_has(self):
         """The macOS fallback must name gpui_platform/runtime_shaders: gpui_platform is launcher/Cargo.toml's
         rename of gpui-fast-platform, whose runtime_shaders reaches gpui_macos; the gpui rename (gpui-fast)
@@ -493,7 +530,7 @@ class PrReadyTests(unittest.TestCase):
                            (os.path.abspath(os.sep + "pr-ready John Doe"), public),
                            (os.path.abspath(os.sep + "pr-ready-Кирилл"), public)):
             with self.subTest(temp=temp), mock.patch.object(pr_ready.tempfile, "gettempdir", return_value=temp), \
-                    mock.patch.dict(os.environ, {"ProgramData": public}):
+                    patched_environment({"ProgramData": public}):
                 self.assertEqual(pr_ready.launcher_test_base(), base or temp)
 
     def launcher_step_arguments(self, command, uname, metal, cargo=FAKE_CARGO, fakes=None):
@@ -505,6 +542,16 @@ class PrReadyTests(unittest.TestCase):
                        # xkbcommon found: Linux never looks for nix-shell (a NixOS host would have it).
                        "pkg-config": "#!/bin/sh\nexit 0\n",
                        "cargo": cargo, **(fakes or {})}
+            if os.name == "nt":
+                # Windows may only have python.exe, and its subprocess cannot run the shell
+                # script named cargo. Give the real warning checker Git Bash and our fake.
+                scripts["python3"] = (
+                    '#!/bin/sh\n'
+                    'test "$2" = cargo || exit 1\n'
+                    'checker=$1\n'
+                    'shift 2\n'
+                    'exec "$TEST_PYTHON" "$checker" "$TEST_BASH" "$FAKE_BIN/cargo" "$@"\n'
+                )
             for name, script in scripts.items():
                 path = os.path.join(fake_bin, name)
                 # LF on every host: text mode makes the shebang "#!/bin/sh\r" on
@@ -517,7 +564,9 @@ class PrReadyTests(unittest.TestCase):
                 # Git Bash puts /usr/bin ahead of every Windows PATH entry, so a fake
                 # named uname can only win when the shell itself puts its folder first.
                 command = 'export PATH="$(cygpath -u "$FAKE_BIN"):$PATH"\n' + command
-                env["FAKE_BIN"] = fake_bin
+                env["FAKE_BIN"] = Path(fake_bin).as_posix()
+                env["TEST_PYTHON"] = Path(sys.executable).as_posix()
+                env["TEST_BASH"] = BASH
             else:
                 env["PATH"] = fake_bin + os.pathsep + os.environ["PATH"]
             return subprocess.run([BASH, "-c", command], capture_output=True, text=True,
@@ -525,7 +574,7 @@ class PrReadyTests(unittest.TestCase):
 
     def test_python_tests_always_run(self):
         with mock.patch.object(pr_ready, "affected_here", return_value=[]):
-            steps = pr_ready.plan(args(quick=True), "origin/main", {"crates/majestic-core/src/lib.rs"},
+            steps = pr_ready.plan(args(quick=True), "origin/main", {"crates/horizon-core/src/lib.rs"},
                                   PACKAGES, LIBRARIES, DEPENDENCIES)
         self.assertIsNone({step.name: step for step in steps}["Python tests"].status)
 
@@ -540,10 +589,10 @@ class PrReadyTests(unittest.TestCase):
     def test_multiple_touched_crates_share_the_same_check_scope(self):
         with mock.patch.object(pr_ready, "affected_here", return_value=[]):
             steps = pr_ready.plan(args(), "origin/main",
-                                  {"crates/majestic-core/src/lib.rs", "crates/majestic-client/examples/probe.rs"}, PACKAGES, LIBRARIES, DEPENDENCIES)
+                                  {"crates/horizon-core/src/lib.rs", "crates/horizon-client/examples/probe.rs"}, PACKAGES, LIBRARIES, DEPENDENCIES)
         for step in steps:
-            if step.name in ("tests: majestic-client, majestic-core", "doc tests"):
-                self.assertIn("-p majestic-client -p majestic-core", step.command)
+            if step.name in ("tests: horizon-client, horizon-core", "doc tests"):
+                self.assertIn("-p horizon-client -p horizon-core", step.command)
                 self.assertIsNone(step.status)
 
     def test_binary_only_crates_skip_doc_tests(self):
@@ -555,13 +604,13 @@ class PrReadyTests(unittest.TestCase):
         self.assertEqual(by_name["doc tests"].status, "skip")
         with mock.patch.object(pr_ready, "affected_here", return_value=[]):
             steps = pr_ready.plan(args(), "origin/main",
-                                  {"xtask/src/main.rs", "crates/majestic-core/src/lib.rs"}, PACKAGES, LIBRARIES, DEPENDENCIES)
+                                  {"xtask/src/main.rs", "crates/horizon-core/src/lib.rs"}, PACKAGES, LIBRARIES, DEPENDENCIES)
         by_name = {step.name: step for step in steps}
-        self.assertEqual(by_name["doc tests"].command, "cargo test --locked -p majestic-core --doc")
+        self.assertEqual(by_name["doc tests"].command, "cargo test --locked -p horizon-core --doc")
 
     def test_clippy_is_ci_s_and_the_server_build_when_the_game_is_affected(self):
-        packages = {name: f"crates/{name}" for name in ("core", "world", "majestic-client", "unrelated")}
-        dependencies = {"world": {"core"}, "majestic-client": {"world"}, "unrelated": set()}
+        packages = {name: f"crates/{name}" for name in ("core", "world", "horizon-client", "unrelated")}
+        dependencies = {"world": {"core"}, "horizon-client": {"world"}, "unrelated": set()}
         with mock.patch.object(pr_ready, "affected_here", return_value=[]):
             steps = pr_ready.plan(args(), "origin/main", {"crates/core/src/lib.rs"},
                                   packages, set(packages), dependencies)
@@ -604,11 +653,11 @@ class PrReadyTests(unittest.TestCase):
         self.assertEqual(pr_ready.dependent_crates(["core"], dependencies), ["build", "core", "dev", "optional"])
 
     def test_scope_warns_on_size_and_mixed_areas(self):
-        self.assertEqual(pr_ready.scope_warnings({"crates/majestic-client/src/game.rs", "tools/test_food_parity.py",
-                                                  "mods/majestic/src/test/java/dev/majesticlab/parity/X.java",
+        self.assertEqual(pr_ready.scope_warnings({"crates/horizon-client/src/game.rs", "tools/test_food_parity.py",
+                                                  "mods/horizon/src/test/java/dev/horizonlab/parity/X.java",
                                                   "docs/native-client.md"}, 120), [])
-        self.assertEqual(pr_ready.scope_warnings({"crates/majestic-theme/src/lib.rs", "launcher/src/theme.rs"}, 10), [])
-        warnings = pr_ready.scope_warnings({"crates/majestic-client/src/game.rs", "launcher/src/main.rs",
+        self.assertEqual(pr_ready.scope_warnings({"crates/horizon-theme/src/lib.rs", "launcher/src/theme.rs"}, 10), [])
+        warnings = pr_ready.scope_warnings({"crates/horizon-client/src/game.rs", "launcher/src/main.rs",
                                             ".github/workflows/ci.yml"}, 3200)
         self.assertEqual(len(warnings), 2)
         self.assertIn("3200 lines of code: over 3000", warnings[0])
@@ -616,11 +665,11 @@ class PrReadyTests(unittest.TestCase):
 
     def test_documentation_and_tests_are_not_counted_in_the_size(self):
         self.assertTrue(pr_ready.reviewed("tools/pr_ready.py"))
-        self.assertTrue(pr_ready.reviewed("crates/majestic-client/src/game.rs"))
+        self.assertTrue(pr_ready.reviewed("crates/horizon-client/src/game.rs"))
         self.assertFalse(pr_ready.reviewed("CONTRIBUTING.md"))
         self.assertFalse(pr_ready.reviewed("tests/test_pr_ready.py"))
         self.assertFalse(pr_ready.reviewed("tools/test_food_parity.py"))
-        self.assertFalse(pr_ready.reviewed("crates/majestic-core/tests/jmath.rs"))
+        self.assertFalse(pr_ready.reviewed("crates/horizon-core/tests/jmath.rs"))
 
     def size_skipped(self, before, after):
         """(moved, inline tests) for files given as {path: text} before and after, through a -U0 diff."""
@@ -674,15 +723,15 @@ class PrReadyTests(unittest.TestCase):
         self.assertEqual((moved, tests), (0, 5))
 
     def test_cargo_lock_changes_only_with_a_manifest(self):
-        self.assertIsNone(pr_ready.lock_problem({"crates/majestic-core/src/lib.rs"}))
-        self.assertIsNone(pr_ready.lock_problem({"Cargo.lock", "crates/majestic-client/Cargo.toml"}))
-        self.assertIsNone(pr_ready.lock_problem({"launcher/Cargo.lock", "crates/majestic-theme/Cargo.toml"}))
-        self.assertIn("Cargo.lock", pr_ready.lock_problem({"Cargo.lock", "crates/majestic-core/src/lib.rs"}))
+        self.assertIsNone(pr_ready.lock_problem({"crates/horizon-core/src/lib.rs"}))
+        self.assertIsNone(pr_ready.lock_problem({"Cargo.lock", "crates/horizon-client/Cargo.toml"}))
+        self.assertIsNone(pr_ready.lock_problem({"launcher/Cargo.lock", "crates/horizon-theme/Cargo.toml"}))
+        self.assertIn("Cargo.lock", pr_ready.lock_problem({"Cargo.lock", "crates/horizon-core/src/lib.rs"}))
 
     def test_label_follows_what_players_get(self):
         self.assertEqual(pr_ready.suggested_label({"tools/pr_ready.py", "CONTRIBUTING.md"}), "`skip-release`")
-        self.assertEqual(pr_ready.suggested_label({"crates/majestic-world/examples/probe.rs"}), "`skip-release`")
-        self.assertIn("feature", pr_ready.suggested_label({"crates/majestic-client/src/game.rs"}))
+        self.assertEqual(pr_ready.suggested_label({"crates/horizon-world/examples/probe.rs"}), "`skip-release`")
+        self.assertIn("feature", pr_ready.suggested_label({"crates/horizon-client/src/game.rs"}))
         self.assertIn("feature", pr_ready.suggested_label({"launcher/src/main.rs"}))
 
     def test_affected_harnesses_come_from_the_parity_runner(self):
@@ -692,24 +741,24 @@ class PrReadyTests(unittest.TestCase):
             root = Path(directory)
             # Exercise the real selector/SourceGraph on the records' tiny workspace, not
             # every crate in this checkout. All three selection cases share this input.
-            (root / "Cargo.toml").write_text('[workspace]\nmembers = ["crates/majestic-world"]\n')
-            crate = root / "crates/majestic-world"
+            (root / "Cargo.toml").write_text('[workspace]\nmembers = ["crates/horizon-world"]\n')
+            crate = root / "crates/horizon-world"
             (crate / "src").mkdir(parents=True)
             (crate / "Cargo.toml").write_text(
-                '[package]\nname = "majestic-world"\nversion = "0.0.0"\n')
+                '[package]\nname = "horizon-world"\nversion = "0.0.0"\n')
             (crate / "src/lib.rs").write_text('pub mod food;\npub mod datafix;\n')
             for module in ("food", "datafix"):
                 (crate / f"src/{module}.rs").write_text('pub fn run() {}\n')
             found = {name: str(root / script) for name, script in found.items()}
             with mock.patch.object(pr_ready.parity, "harnesses", return_value=found), \
                     mock.patch.object(pr_ready.parity, "load_state", return_value={"harnesses": {
-                        "food": {"dependencies": ["crates/majestic-world/src/food.rs"]},
-                        "datafix#1": {"dependencies": ["crates/majestic-world/src/datafix.rs"]},
-                        "datafix#2": {"dependencies": ["crates/majestic-world/src/datafix.rs"]}}}), \
+                        "food": {"dependencies": ["crates/horizon-world/src/food.rs"]},
+                        "datafix#1": {"dependencies": ["crates/horizon-world/src/datafix.rs"]},
+                        "datafix#2": {"dependencies": ["crates/horizon-world/src/datafix.rs"]}}}), \
                     mock.patch.object(pr_ready.parity, "ROOT", root), \
                     mock.patch.object(pr_ready.parity, "SHARED", root / "cache"), \
                     mock.patch.object(pr_ready.parity, "STATE_DIR", root / "cache"):
-                self.assertEqual(pr_ready.affected_here({"crates/majestic-world/src/datafix.rs"}), ["datafix"])
+                self.assertEqual(pr_ready.affected_here({"crates/horizon-world/src/datafix.rs"}), ["datafix"])
                 self.assertEqual(pr_ready.affected_here({"README.md"}), [])
                 self.assertEqual(pr_ready.affected_here({"Cargo.lock"}), ["food", "datafix"])
 
@@ -718,16 +767,16 @@ class PrReadyTests(unittest.TestCase):
         # not another synthetic Rust program. A narrow root avoids rebuilding the
         # whole-workspace graph whose cost this test-only change removes.
         parity = pr_ready.parity
-        probe = "crates/majestic-world/examples/probe/food_fixture.rs"
-        source = "crates/majestic-world/src/food.rs"
+        probe = "crates/horizon-world/examples/probe/food_fixture.rs"
+        source = "crates/horizon-world/src/food.rs"
         dependencies = {
-            "crates/majestic-world/examples/probe/main.rs", probe,
-            "crates/majestic-world/src/lib.rs", source,
+            "crates/horizon-world/examples/probe/main.rs", probe,
+            "crates/horizon-world/src/lib.rs", source,
         }
-        artifacts = [("example", "probe", None, ["-p", "majestic-world"])]
+        artifacts = [("example", "probe", None, ["-p", "horizon-world"])]
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            for path in dependencies | {"crates/majestic-world/Cargo.toml"}:
+            for path in dependencies | {"crates/horizon-world/Cargo.toml"}:
                 destination = root / path
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(pr_ready.ROOT / path, destination)
@@ -738,40 +787,41 @@ class PrReadyTests(unittest.TestCase):
                           "the actual food probe must reach its food implementation")
 
     def test_harnesses_are_listed_when_they_cannot_run(self):
-        changed = {"crates/majestic-world/src/food.rs"}
+        changed = {"crates/horizon-world/src/food.rs"}
         with mock.patch.object(pr_ready, "affected_here", return_value=["food", "light"]):
-            steps = pr_ready.plan(args(quick=True), "origin/main", changed, {"majestic-world": "crates/majestic-world"}, {"majestic-world"}, {})
+            steps = pr_ready.plan(args(quick=True), "origin/main", changed, {"horizon-world": "crates/horizon-world"}, {"horizon-world"}, {})
         harness = steps[-1]
         self.assertEqual(harness.status, "list")
         self.assertIn("2 affected, to run in CI (--quick): food, light", harness.detail)
         by_name = {step.name: step for step in steps}
-        self.assertIn("tests: majestic-world", by_name)
-        # majestic-world is built into the launcher (majestic-platform's world feature), so its checks run too.
+        self.assertIn("tests: horizon-world", by_name)
+        # horizon-world is built into the launcher (horizon-platform's world feature), so its checks run too.
         self.assertIsNone(by_name["launcher clippy"].status)
         self.assertIsNone(by_name["clippy"].status)
         with mock.patch.object(pr_ready, "affected_here", return_value=["food"]):
-            steps = pr_ready.plan(args(host="macmini", harnesses=True), "origin/main", changed, {"majestic-world": "crates/majestic-world"}, {"majestic-world"}, {})
+            steps = pr_ready.plan(args(host="macmini", harnesses=True), "origin/main", changed, {"horizon-world": "crates/horizon-world"}, {"horizon-world"}, {})
         self.assertIn("--changed-files", steps[-1].command)
-        self.assertIn("crates/majestic-world/src/food.rs", steps[-1].command)
+        self.assertIn("crates/horizon-world/src/food.rs", steps[-1].command)
 
     def test_harnesses_run_only_where_ci_s_parity_job_would(self):
-        packages = {"majestic-world": "crates/majestic-world"}
-        code = {"crates/majestic-world/src/food.rs"}
+        packages = {"horizon-world": "crates/horizon-world"}
+        code = {"crates/horizon-world/src/food.rs"}
         self.assertFalse(pr_ready.runs_parity(code))
         for path in ("tools/test_food_parity.py", "tools/parity.py", "tools/lab.py", "tools/parity_hosts.json",
-                     "mods/majestic/src/test/java/dev/majesticlab/parity/VanillaFoodOracle.java",
-                     "crates/majestic-world/examples/food_probe.rs", "crates/majestic-client/src/game/sculk_fixture.rs",
+                     "tools/parity_differences.py", "tools/differences/known-failing-crafter.json",
+                     "mods/horizon/src/test/java/dev/horizonlab/parity/VanillaFoodOracle.java",
+                     "crates/horizon-world/examples/food_probe.rs", "crates/horizon-client/src/game/sculk_fixture.rs",
                      ".github/workflows/parity-main.yml"):
             with self.subTest(path=path):
                 self.assertTrue(pr_ready.runs_parity(code | {path}))
         with mock.patch.object(pr_ready, "affected_here", return_value=["food", "light"]):
-            steps = pr_ready.plan(args(host="macmini"), "origin/main", code, packages, {"majestic-world"}, {})
+            steps = pr_ready.plan(args(host="macmini"), "origin/main", code, packages, {"horizon-world"}, {})
             self.assertEqual(steps[-1].status, "list")
             self.assertIsNone(steps[-1].command)
             self.assertIn("2 affected, left to parity-main on main", steps[-1].detail)
             self.assertIn("--harnesses runs them here", steps[-1].detail)
             steps = pr_ready.plan(args(host="macmini"), "origin/main", code | {"tools/test_food_parity.py"}, packages,
-                                  {"majestic-world"}, {})
+                                  {"horizon-world"}, {})
             self.assertIn("--changed-files", steps[-1].command)
 
     def test_ci_s_rust_follows_the_six_week_train(self):
@@ -787,7 +837,7 @@ class PrReadyTests(unittest.TestCase):
         warning = pr_ready.old_rust((1, 97, 0), today)
         self.assertIn("1.97.0 is older than CI's stable (1.99)", warning)
         self.assertIn("`rustup update`", warning)
-        steps = pr_ready.plan(args(quick=True), "origin/main", {"crates/majestic-core/src/jmath.rs"}, PACKAGES, LIBRARIES,
+        steps = pr_ready.plan(args(quick=True), "origin/main", {"crates/horizon-core/src/jmath.rs"}, PACKAGES, LIBRARIES,
                               DEPENDENCIES)
         by_name = {step.name: step for step in steps}
         by_name["clippy"].status, by_name["clippy"].detail = "fail", "failed"
@@ -835,7 +885,7 @@ class PrReadyTests(unittest.TestCase):
                          "3 run, OK (skipped=1, expected failures=1)")
 
     def test_python_checks_run_beside_cargo_and_harnesses_after_it(self):
-        steps = pr_ready.plan(args(), "origin/main", {"crates/majestic-core/src/lib.rs"}, PACKAGES, LIBRARIES,
+        steps = pr_ready.plan(args(), "origin/main", {"crates/horizon-core/src/lib.rs"}, PACKAGES, LIBRARIES,
                               DEPENDENCIES)
         steps[0].status = "pass"
         steps[-1].where, steps[-1].command, steps[-1].status = "here", "parity", None
@@ -863,6 +913,265 @@ class PrReadyTests(unittest.TestCase):
         with mock.patch.object(pr_ready, "run_script", run_script):
             pr_ready.run_checks(steps, "local", verbose=True)
         self.assertEqual(runs[0], ("python", False))
+
+    def test_unittest_passed_aggregates_multiple_worker_results(self):
+        multi = (
+            "Ran 3 tests in 0.1s\n\nOK (skipped=1)\n"
+            "Ran 4 tests in 0.2s\n\nFAILED (failures=1, expected failures=1)\n"
+        )
+        self.assertEqual(
+            pr_ready.unittest_passed(multi),
+            "7 run, FAILED (failures=1, skipped=1, expected failures=1)",
+        )
+        combined = (
+            "=== FAIL: tests/test_bad.py ===\n"
+            "Ran 2 tests in 0.1s\n\nFAILED (failures=1)\n\n"
+            "Ran 10 tests across 3 files in 0.4s\n\n"
+            "FAILED (failures=1, skipped=2)\n"
+            "Failed files: tests/test_bad.py\n"
+        )
+        self.assertEqual(
+            pr_ready.unittest_passed(combined),
+            "10 run, FAILED (failures=1, skipped=2); failed: tests/test_bad.py",
+        )
+
+    def test_parallel_python_tests_aggregates_counts_and_names_failing_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            tests_dir = Path(directory) / "tests"
+            tests_dir.mkdir()
+            (tests_dir / "test_alpha.py").write_text(
+                "import unittest\n"
+                "class Alpha(unittest.TestCase):\n"
+                "    def test_one(self): self.assertTrue(True)\n"
+                "    def test_two(self): self.assertTrue(True)\n"
+                "    @unittest.skip('n/a')\n"
+                "    def test_three(self): pass\n",
+                encoding="utf-8",
+            )
+            (tests_dir / "test_beta.py").write_text(
+                "import unittest\n"
+                "class Beta(unittest.TestCase):\n"
+                "    def test_ok(self): self.assertEqual(1, 1)\n",
+                encoding="utf-8",
+            )
+            (tests_dir / "test_empty.py").write_text("VALUE = 1\n", encoding="utf-8")
+
+            step = pr_ready.Step("Python tests", "python3 -m unittest discover -s tests",
+                                 where="here", summary=pr_ready.unittest_passed)
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr):
+                pr_ready.run_python_tests(step, verbose=False, tests_dir=tests_dir, max_workers=2)
+            self.assertEqual(step.status, "pass")
+            self.assertEqual(step.detail, "4 run, OK (skipped=1)")
+
+            (tests_dir / "test_gamma.py").write_text(
+                "import unittest\n"
+                "class Gamma(unittest.TestCase):\n"
+                "    def test_ok(self): self.assertTrue(True)\n"
+                "    def test_boom(self): self.fail('expected boom')\n",
+                encoding="utf-8",
+            )
+            failing = pr_ready.Step("Python tests", "python3 -m unittest discover -s tests",
+                                    where="here", summary=pr_ready.unittest_passed)
+            verbose_stderr = io.StringIO()
+            with contextlib.redirect_stderr(verbose_stderr):
+                pr_ready.run_python_tests(failing, verbose=True, tests_dir=tests_dir, max_workers=2)
+            self.assertEqual(failing.status, "fail")
+            self.assertIn("6 run, FAILED (failures=1, skipped=1)", failing.detail)
+            self.assertIn("tests/test_gamma.py", failing.detail)
+            self.assertIn("=== FAIL: tests/test_gamma.py ===", failing.output)
+            self.assertIn("=== tests/test_alpha.py ===", verbose_stderr.getvalue())
+            self.assertIn("Failed files: tests/test_gamma.py", verbose_stderr.getvalue())
+
+    def test_serial_python_tests_flag_uses_single_process_discovery(self):
+        with mock.patch.object(pr_ready, "affected_here", return_value=[]):
+            parallel_steps = pr_ready.plan(args(), "origin/main", {"README.md"}, PACKAGES, LIBRARIES, DEPENDENCIES)
+            serial_steps = pr_ready.plan(args(serial_python_tests=True), "origin/main", {"README.md"},
+                                         PACKAGES, LIBRARIES, DEPENDENCIES)
+        parallel_step = {step.name: step for step in parallel_steps}["Python tests"]
+        serial_step = {step.name: step for step in serial_steps}["Python tests"]
+        self.assertFalse(parallel_step.serial)
+        self.assertTrue(serial_step.serial)
+
+        parallel_calls = []
+        with mock.patch.object(pr_ready, "run_python_tests",
+                               side_effect=lambda step, verbose, env=None: parallel_calls.append(step.name)):
+            pr_ready.run_script([parallel_step], "local", verbose=False)
+        self.assertEqual(parallel_calls, ["Python tests"])
+
+        # Serial fallback on Windows dispatches to single-process unittest discover instead of parallel workers.
+        seen_commands = []
+
+        class FakeProcess:
+            returncode = 0
+            stdout = iter(["Ran 2 tests in 0.01s\n", "\n", "OK\n"])
+            def __enter__(self): return self
+            def __exit__(self, *exc): return False
+
+        def fake_popen(command, **kwargs):
+            seen_commands.append(command)
+            return FakeProcess()
+
+        with mock.patch.object(pr_ready, "run_python_tests",
+                               side_effect=AssertionError("serial fallback must not use parallel workers")), \
+                mock.patch.object(pr_ready.process_tree, "popen", side_effect=fake_popen), \
+                mock.patch.object(pr_ready.process_tree, "wait"), \
+                mock.patch.object(pr_ready.process_tree, "ended"), \
+                contextlib.redirect_stderr(io.StringIO()):
+            pr_ready.run_windows([serial_step], verbose=False)
+        self.assertEqual(seen_commands, [[pr_ready.sys.executable, "-m", "unittest", "discover", "-s", "tests"]])
+        self.assertEqual(serial_step.status, "pass")
+        self.assertEqual(serial_step.detail, "2 passed")
+
+    def test_timings_flag_marks_only_cargo_steps(self):
+        with mock.patch.object(pr_ready, "affected_here", return_value=[]):
+            off = pr_ready.plan(args(quick=True), "origin/main", {"crates/horizon-core/src/lib.rs"},
+                                PACKAGES, LIBRARIES, DEPENDENCIES)
+            on = pr_ready.plan(args(quick=True, timings=True), "origin/main", {"crates/horizon-core/src/lib.rs"},
+                               PACKAGES, LIBRARIES, DEPENDENCIES)
+        # Independently enumerated: every cargo test/build/clippy step plan() builds for a horizon-core change
+        # (skipped ones included: mark_timings still marks them, and the block reports them as not run).
+        expected_timings = {"clippy", "holder actor", "tests: horizon-core", "doc tests", "content root tests",
+                            "tokens.css up to date", "dispatch tests clippy", "dispatch tests tests",
+                            "mod registry tests clippy", "mod registry tests tests", "launcher clippy",
+                            "launcher tests"}
+        self.assertEqual({step.name for step in on if step.timings}, expected_timings)
+        for before, after in zip(off, on):
+            self.assertEqual(before.name, after.name)
+            if before.name in expected_timings:
+                self.assertTrue(after.timings, after.name)
+                self.assertTrue(before.command, after.name)
+                self.assertIn("--timings", after.command)
+            else:
+                self.assertFalse(after.timings, after.name)
+                self.assertEqual(before.command, after.command)
+        by_name = {step.name: step for step in on}
+        # horizon-client depends on horizon-core, so clippy runs both of CI's commands.
+        self.assertEqual(by_name["clippy"].command.count("--timings"), 2)
+        self.assertEqual(by_name["tests: horizon-core"].command,
+                         "cargo test --timings --locked -p horizon-core --tests")
+        self.assertEqual(by_name["doc tests"].command, "cargo test --timings --locked -p horizon-core --doc")
+        self.assertEqual(by_name["tests: horizon-core"].timings_dir, "target/cargo-timings")
+        with mock.patch.object(pr_ready, "affected_here", return_value=[]):
+            launcher = pr_ready.plan(args(quick=True, timings=True), "origin/main", {"launcher/src/main.rs"},
+                                     PACKAGES, LIBRARIES, DEPENDENCIES)
+        launcher_by_name = {step.name: step for step in launcher}
+        self.assertTrue(launcher_by_name["launcher clippy"].timings)
+        self.assertTrue(launcher_by_name["launcher tests"].timings)
+        self.assertFalse(launcher_by_name["launcher rustfmt"].timings)
+        self.assertEqual(launcher_by_name["launcher tests"].timings_dir, "launcher/target/cargo-timings")
+        # The root workspace is the repository root itself (""), not its target directory.
+        self.assertEqual(pr_ready.timings_workspace(by_name["tests: horizon-core"]), "")
+        self.assertEqual(pr_ready.timings_workspace(launcher_by_name["launcher tests"]), "launcher")
+        self.assertEqual(pr_ready.timings_workspace(by_name["mod registry tests tests"]),
+                         "crates/horizon-mod-registry")
+
+    def test_timings_section_keeps_the_table_rows_when_off(self):
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(pr_ready, "ROOT", Path(directory)):
+            step = pr_ready.Step("tests: horizon-core", "cargo test --timings --locked -p horizon-core --tests")
+            step.status, step.detail = "pass", "3 passed"
+            step.timings = True
+            step.timings_lines = ["units=1 wall=4.0s summed=4.0s", "     4.0s start=    0.0s horizon-core lib (build)"]
+            def render(timings):
+                return pr_ready.block(args(timings=timings), "origin/main", "abcdef123", [], {}, [step],
+                                      "skip-release", 0, ("a" * 40, "", ""))
+            off, on = render(False), render(True)
+            self.assertTrue(off.endswith("| Label | skip-release |"), off)
+            self.assertNotIn("Cargo timings", off)
+            self.assertIn("--timings", on.splitlines()[0])
+            table = "| Check | Result |"
+            self.assertEqual(on[on.index(table):on.index("| Label |")],
+                             off[off.index(table):off.index("| Label |")])
+            self.assertIn("Cargo timings (top 10 slowest units per cargo step", on)
+            self.assertIn("<summary>tests: horizon-core</summary>", on)
+            self.assertIn("units=1 wall=4.0s summed=4.0s", on)
+
+    @unittest.skipUnless(POSIX_BASH and os.name != "nt", "executes the POSIX self-check")
+    def test_a_timings_step_reports_its_slowest_units_and_keeps_the_report(self):
+        units = [{"name": "slow", "target": "lib", "mode": "build", "start": 0.0, "duration": 9.0},
+                 {"name": "fast", "target": "lib", "mode": "build", "start": 0.0, "duration": 1.0}]
+        with tempfile.TemporaryDirectory() as directory:
+            fake_bin = Path(directory) / "bin"
+            fake_bin.mkdir()
+            target = Path(directory) / "target"
+            report_dir = target / "cargo-timings"
+            report_dir.mkdir(parents=True)
+            # A stale report from an earlier run must not be summarised as this step's.
+            (report_dir / "cargo-timing.html").write_text("const UNIT_DATA = [];\n")
+            html = f"<script>\nconst UNIT_DATA = {json.dumps(units)};\n</script>\n"
+            cargo = Path(fake_bin / "cargo")
+            cargo.write_text("#!/bin/sh\n"
+                             "mkdir -p \"$CARGO_TARGET_DIR/cargo-timings\"\n"
+                             f"printf '%s' {shlex.quote(html)} > \"$CARGO_TARGET_DIR/cargo-timings/cargo-timing.html\"\n"
+                             "echo built\n")
+            cargo.chmod(0o755)
+            step = pr_ready.Step("tests: horizon-core", "cargo test --timings --locked")
+            step.timings, step.timings_slug = True, "tests-horizon-core"
+            env = {"PATH": str(fake_bin) + os.pathsep + os.environ["PATH"], "CARGO_TARGET_DIR": str(target)}
+            with patched_environment(env), contextlib.redirect_stderr(io.StringIO()):
+                pr_ready.run_script([step], "local", verbose=False)
+            self.assertEqual(step.status, "pass")
+            self.assertEqual(step.timings_lines[0], "units=2 wall=9.0s summed=10.0s")
+            self.assertIn("slow lib (build)", step.timings_lines[1])
+            self.assertTrue((report_dir / "cargo-timing-tests-horizon-core.html").is_file())
+            self.assertNotIn("@@pr_ready:timings", step.output)
+
+    @unittest.skipUnless(POSIX_BASH and os.name != "nt", "executes the POSIX self-check")
+    def test_a_timings_step_with_two_cargo_runs_combines_both_reports(self):
+        def report(name, duration):
+            units = [{"name": name, "target": "lib", "mode": "build", "start": 0.0, "duration": duration}]
+            return f"<script>\nconst UNIT_DATA = {json.dumps(units)};\n</script>\n"
+        with tempfile.TemporaryDirectory() as directory:
+            fake_bin = Path(directory) / "bin"
+            fake_bin.mkdir()
+            target = Path(directory) / "target"
+            report_dir = target / "cargo-timings"
+            report_dir.mkdir(parents=True)
+            cargo = Path(fake_bin / "cargo")
+            cargo.write_text("#!/bin/sh\n"
+                             'if [ "$1" = metadata ]; then echo built; exit 0; fi\n'
+                             'mkdir -p "$CARGO_TARGET_DIR/cargo-timings"\n'
+                             'counter="$CARGO_TARGET_DIR/count"\n'
+                             'n=0; [ -f "$counter" ] && n=$(cat "$counter"); n=$((n + 1)); '
+                             'printf \'%s\' "$n" > "$counter"\n'
+                             'if [ "$n" = 1 ]; then\n'
+                             f"printf '%s' {shlex.quote(report('first', 5.0))} "
+                             "> \"$CARGO_TARGET_DIR/cargo-timings/cargo-timing.html\"\n"
+                             "else\n"
+                             f"printf '%s' {shlex.quote(report('second', 3.0))} "
+                             "> \"$CARGO_TARGET_DIR/cargo-timings/cargo-timing.html\"\n"
+                             "fi\n"
+                             "echo built\n")
+            cargo.chmod(0o755)
+            step = pr_ready.Step("clippy", 'status=0\ncargo test --timings --locked || status=$?\n'
+                                           'cargo test --timings --locked || status=$?\nexit "$status"')
+            step.timings, step.timings_slug = True, "clippy"
+            env = {"PATH": str(fake_bin) + os.pathsep + os.environ["PATH"], "CARGO_TARGET_DIR": str(target)}
+            with patched_environment(env), contextlib.redirect_stderr(io.StringIO()):
+                pr_ready.run_script([step], "local", verbose=False)
+            self.assertEqual(step.status, "pass")
+            self.assertEqual(step.timings_lines[0], "units=2 wall=5.0s summed=8.0s")
+            self.assertIn("first lib (build)", step.timings_lines[1])
+            self.assertIn("second lib (build)", step.timings_lines[2])
+            self.assertTrue((report_dir / "cargo-timing-clippy-1.html").is_file())
+            self.assertTrue((report_dir / "cargo-timing-clippy.html").is_file())
+
+    def test_collect_timings_copies_and_summarises_a_report(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            report_dir = root / "target" / "cargo-timings"
+            report_dir.mkdir(parents=True)
+            (report_dir / "cargo-timing.html").write_text(
+                'const UNIT_DATA = [{"name": "slow", "target": "lib", "mode": "build", '
+                '"start": 0, "duration": 3}];\n')
+            step = pr_ready.Step("tests: horizon-core", "cargo test --timings")
+            step.timings, step.timings_slug = True, "tests-horizon-core"
+            with mock.patch.object(pr_ready, "ROOT", root):
+                self.assertEqual(pr_ready.collect_timings(step, {}),
+                                 ["units=1 wall=3.0s summed=3.0s", "     3.0s start=    0.0s slow lib (build)"])
+                self.assertTrue((report_dir / "cargo-timing-tests-horizon-core.html").is_file())
+                (report_dir / "cargo-timing.html").unlink()
+                self.assertEqual(pr_ready.collect_timings(step, {}), [])
 
 
 if __name__ == "__main__":

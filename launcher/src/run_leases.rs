@@ -3,14 +3,14 @@ use crate::native_cache::{Error, LockMode, Release};
 use cap_std::fs::Dir;
 use std::{fs, path::Path, process::Command, sync::Arc};
 
-pub(crate) const SOURCE: &str = "MAJESTIC_RUNTIME_SOURCE";
+pub(crate) const SOURCE: &str = "HORIZON_RUNTIME_SOURCE";
 
 pub(crate) fn mark(command: &mut Command, source: &Path) {
     command.env(SOURCE, source);
 }
 
-/// Whether `command` is Majestic's own game, [`mark`]ed with the folder it runs from.
-pub(crate) fn is_majestic(command: &Command) -> bool {
+/// Whether `command` is Horizon's own game, [`mark`]ed with the folder it runs from.
+pub(crate) fn is_horizon(command: &Command) -> bool {
     override_value(command, SOURCE).flatten().is_some()
 }
 
@@ -23,14 +23,14 @@ fn override_value<'a>(command: &'a Command, key: &str) -> Option<Option<&'a std:
 }
 
 // This adapter owns localized launcher errors; the kernel protocol lives below game/launcher.
-pub(crate) struct Registry(Arc<majestic_platform::mod_package::runtime_leases::Registry>);
-pub(crate) use majestic_platform::mod_package::runtime_leases::Claim;
+pub(crate) struct Registry(Arc<horizon_platform::mod_package::runtime_leases::Registry>);
+pub(crate) use horizon_platform::mod_package::runtime_leases::Claim;
 impl Registry {
     fn at(data: &Path) -> Result<Arc<Self>, Error> {
         Self::with_release(data, Release::Unlock)
     }
     pub(crate) fn with_release(data: &Path, release: Release) -> Result<Arc<Self>, Error> {
-        majestic_platform::mod_package::runtime_leases::Registry::with_release(data, release)
+        horizon_platform::mod_package::runtime_leases::Registry::with_release(data, release)
             .map(|registry| Arc::new(Self(registry)))
             .map_err(|error| Error::from(error).on(data))
     }
@@ -91,19 +91,19 @@ pub(crate) fn game_units_in(
     data: &Path,
 ) -> Result<Vec<Claim>, Error> {
     let snapshot = game_snapshot(command)?;
-    let selection = majestic_platform::mod_package::selection::LaunchArguments::for_command(
+    let selection = horizon_platform::mod_package::selection::LaunchArguments::for_command(
         snapshot.as_ref().unwrap_or(command),
     )?;
-    let data = data.canonicalize()?;
+    let data = canonical(data)?;
     let cwd = std::path::absolute(command.get_current_dir().unwrap_or(Path::new(".")))?;
-    majestic_platform::mod_package::runtime_leases::lease_units(executable, &selection, &data, &cwd)
+    horizon_platform::mod_package::runtime_leases::lease_units(executable, &selection, &data, &cwd)
         .map_err(Into::into)
 }
 
 /// Launcher-owned primitives-in-use; this is not a standalone cleanup safety guarantee.
 pub(crate) fn shared(command: &Command) -> Result<Vec<Claim>, Error> {
-    let logs = override_value(command, "MAJESTIC_HOME").map_or_else(
-        || std::env::var_os("MAJESTIC_HOME").map(std::path::PathBuf::from),
+    let logs = override_value(command, "HORIZON_HOME").map_or_else(
+        || std::env::var_os("HORIZON_HOME").map(std::path::PathBuf::from),
         |value| value.map(std::path::PathBuf::from),
     );
     let source = override_value(command, SOURCE)
@@ -124,7 +124,7 @@ pub(crate) fn shared(command: &Command) -> Result<Vec<Claim>, Error> {
     let registry = Registry::open()?;
     let mut claims = Vec::new();
     if let Some(home) = command.get_current_dir() {
-        let home = home.canonicalize()?;
+        let home = canonical(home)?;
         // Claimed before its caches are stamped: a cleanup deleting one of them holds this
         // folder (#18669), so the launch is refused as busy rather than meeting a folder
         // detached mid-stamp.
@@ -134,12 +134,12 @@ pub(crate) fn shared(command: &Command) -> Result<Vec<Claim>, Error> {
                 .and_then(|directory| registry.lock(&directory, LockMode::Shared))
                 .map_err(|error| naming(&home, error))?,
         );
-        for relative in [".majestic-cache", "wasm-cache", "cache"] {
+        for relative in [".horizon-cache", "wasm-cache", "cache"] {
             stamp(&home.join(relative))?;
         }
-        use majestic_platform::mod_package::{mod_list, Package};
+        use horizon_platform::mod_package::{mod_list, Package};
         for folder in [mod_list::DIR, mod_list::NATIVE_DIR] {
-            for path in majestic_platform::mod_package::find(&home.join(folder)) {
+            for path in horizon_platform::mod_package::find(&home.join(folder)) {
                 if let Ok(package) = Package::read(&path) {
                     if crate::browser::java::is_enabled(&home, &package.manifest.id) {
                         for jar in package.manifest.jar {
@@ -152,11 +152,11 @@ pub(crate) fn shared(command: &Command) -> Result<Vec<Claim>, Error> {
         paths.push(home);
     }
     if let Some(logs) = logs.filter(|path| !path.as_os_str().is_empty()) {
-        fs::create_dir_all(&logs)?;
-        paths.push(logs.canonicalize()?);
+        fs::create_dir_all(&logs).map_err(|error| naming(&logs, Error::from(error)))?;
+        paths.push(canonical(&logs)?);
     }
     if let Some(source) = source {
-        let source = source.canonicalize()?;
+        let source = canonical(source)?;
         if let Some(parent) = source.parent() {
             paths.push(parent.to_owned());
         }
@@ -164,9 +164,10 @@ pub(crate) fn shared(command: &Command) -> Result<Vec<Claim>, Error> {
     }
     paths = paths
         .into_iter()
-        .map(|path| path.canonicalize())
+        .map(|path| canonical(&path))
         .collect::<Result<_, _>>()?;
-    let data = crate::backend::data_dir().canonicalize()?;
+    let data_dir = crate::backend::data_dir();
+    let data = canonical(&data_dir)?;
     for leaf in paths.clone() {
         if leaf.starts_with(&data) && leaf != data {
             for parent in leaf.ancestors().skip(1).take_while(|p| *p != data) {
@@ -197,38 +198,68 @@ pub(crate) fn shared(command: &Command) -> Result<Vec<Claim>, Error> {
 /// folders and every `--resources`. Native clients read prepared data from a different installed
 /// version, so that tree is held as well as the executable's.
 fn argument_paths(command: &Command) -> std::io::Result<Vec<std::path::PathBuf>> {
-    use majestic_platform::mod_package::selection::{Argument, LaunchArguments};
+    use horizon_platform::mod_package::selection::{data_dir_with, Argument, LaunchArguments};
     let cwd = command.get_current_dir().unwrap_or(Path::new("."));
-    let (rest, mut paths) = match game_snapshot(command)? {
-        // The words before wrappers: a wrapper's own words shift the parser's option/value
-        // pairs, and the game's last argument then has no value (#18328).
-        Some(game) => {
-            let selection = LaunchArguments::for_command(&game)?;
-            let mut folders = vec![selection.context.game_dir, selection.context.home];
-            // A wrapper can read another version's data (`wrapper --resources <B> -- game…`):
-            // hold every folder its words name too. Only a scan, never fatal: an extra lease is
-            // safe, and a word that names no folder has nothing to hold.
-            let words: Vec<_> = command.get_args().collect();
-            folders.extend(
-                words
-                    .windows(2)
-                    .filter(|pair| pair[0] == "--resources")
-                    .map(|pair| cwd.join(pair[1]))
-                    .filter(|path| path.is_dir()),
-            );
-            (selection.rest, folders)
-        }
-        // prepare_command also runs non-game commands (including hooks and tools), whose
-        // arguments must not be interpreted by the game's parser.
-        None if command.get_args().any(|argument| argument == "--resources") => {
-            (LaunchArguments::for_command(command)?.rest, Vec::new())
-        }
-        None => return Ok(Vec::new()),
+    // Every folder a `--resources` pair names. Only a scan, never fatal: an extra lease is safe,
+    // and a word that names no folder has nothing to hold.
+    let resources = || -> Vec<_> {
+        command
+            .get_args()
+            .collect::<Vec<_>>()
+            .windows(2)
+            .filter(|pair| pair[0] == "--resources")
+            .map(|pair| cwd.join(pair[1]))
+            .collect()
     };
-    paths.extend(rest.into_iter().filter_map(|argument| match argument {
-        Argument::Value(flag, value) if flag == "--resources" => Some(cwd.join(value)),
-        _ => None,
-    }));
+    // Only Horizon's own game ([`mark`]ed) has the engine's argument grammar. A Java instance's
+    // command (`java … --versionType release`) doesn't pair up, and its instance already knows
+    // its game folder (#19719); prepare_command also runs non-game commands (including hooks and
+    // tools), whose arguments are not the game's either.
+    let Some(game) = game_snapshot(command)?.filter(|_| is_horizon(command)) else {
+        return Ok(resources());
+    };
+    // The words before wrappers: a wrapper's own words shift the parser's option/value pairs,
+    // and the game's last argument then has no value (#18328).
+    let selection = LaunchArguments::for_command(&game)?;
+    let mut paths = vec![selection.context.game_dir];
+    // When neither `--home` nor `HORIZON_HOME` is set, `LaunchArguments` falls back to
+    // the platform default (`~/.local/share/horizon`), which may not exist after moving
+    // the data folder (#19709). Hold that default only when it exists: nothing leases a
+    // folder that is not there yet, and the game creates it as it starts. An explicit
+    // home is always held instead — an explicit `HORIZON_HOME` is created and held in
+    // `shared`, and a missing explicit `--home` fails there naming the folder.
+    let env = |key: &str| {
+        override_value(&game, key).map_or_else(
+            || std::env::var_os(key),
+            |value| value.map(std::ffi::OsStr::to_owned),
+        )
+    };
+    let default_home = std::path::absolute(cwd)?
+        .join(data_dir_with(env).join(horizon_platform::mod_package::selection::GAME_FOLDER));
+    let home_exists = selection.context.home.try_exists().map_err(|error| {
+        std::io::Error::new(
+            error.kind(),
+            format!(
+                "{}: {error}",
+                crate::backend::plain(selection.context.home.clone()).display()
+            ),
+        )
+    })?;
+    if home_exists || selection.context.home != default_home {
+        paths.push(selection.context.home);
+    }
+    // A wrapper can read another version's data (`wrapper --resources <B> -- game…`): hold
+    // every folder its words name too.
+    paths.extend(resources().into_iter().filter(|path| path.is_dir()));
+    paths.extend(
+        selection
+            .rest
+            .into_iter()
+            .filter_map(|argument| match argument {
+                Argument::Value(flag, value) if flag == "--resources" => Some(cwd.join(value)),
+                _ => None,
+            }),
+    );
     Ok(paths)
 }
 
@@ -241,6 +272,12 @@ fn launcher_owned(path: &Path) -> bool {
         .into_iter()
         .filter_map(|root| root.canonicalize().ok())
         .any(|root| path.starts_with(root))
+}
+
+/// [`Path::canonicalize`], its error naming the folder.
+fn canonical(path: &Path) -> Result<std::path::PathBuf, Error> {
+    path.canonicalize()
+        .map_err(|error| naming(path, Error::from(error)))
 }
 
 /// [`crate::storage::mark_used`], its error naming the folder.
@@ -265,13 +302,13 @@ fn naming(path: &Path, error: Error) -> Error {
 #[cfg(test)]
 mod tests;
 
-pub(crate) const GAME: &str = "MAJESTIC_LAUNCHER_GAME_COMMAND";
+pub(crate) const GAME: &str = "HORIZON_LAUNCHER_GAME_COMMAND";
 
 /// Preserve the engine-owned argument grammar before wrappers obscure it.
 pub(crate) fn snapshot(command: &mut Command) {
-    // Only Majestic's game ([`mark`]ed) has that grammar: Minecraft: Java Edition's arguments
-    // read as Majestic's fail to pair up (#17950).
-    if !is_majestic(command) {
+    // Only Horizon's game ([`mark`]ed) has that grammar: Minecraft: Java Edition's arguments
+    // read as Horizon's fail to pair up (#17950).
+    if !is_horizon(command) {
         return;
     }
     let words: Vec<_> = std::iter::once(command.get_program().to_owned())
@@ -402,7 +439,7 @@ fn spawn_inner(command: &mut Command, piped: bool) -> std::io::Result<std::proce
     let _ = piped;
     #[cfg(unix)]
     {
-        use majestic_platform::mod_package::{holder, selection::LaunchArguments};
+        use horizon_platform::mod_package::{holder, selection::LaunchArguments};
         let encoded = override_value(command, GAME)
             .flatten()
             .map(std::ffi::OsStr::to_owned);
@@ -451,7 +488,7 @@ fn spawn_inner(command: &mut Command, piped: bool) -> std::io::Result<std::proce
                 };
                 let prepared =
                     holder::Prepared::new(data.clone(), trees, program, &selection.context)?;
-                let marker = majestic_platform::mod_package::local_control::Marker::runtime()?;
+                let marker = horizon_platform::mod_package::local_control::Marker::runtime()?;
                 let mut holder_command = Command::new(executable);
                 // Private bootstrap ignores arguments; retaining the final command's arguments
                 // also permits receiver harnesses whose process entry parses test filters first.
@@ -517,9 +554,10 @@ fn spawn_program(command: &mut Command) -> std::io::Result<std::process::Child> 
 
 /// Publish stable tree lock inodes before completing a newly installed unit.
 pub(crate) fn publish(path: &Path) -> Result<(), Error> {
-    let path = path.canonicalize()?;
+    let path = canonical(path)?;
     let registry = Registry::open()?;
-    let data = crate::backend::data_dir().canonicalize()?;
+    let data_dir = crate::backend::data_dir();
+    let data = canonical(&data_dir)?;
     if !path.starts_with(&data) {
         return Ok(());
     }
@@ -529,9 +567,9 @@ pub(crate) fn publish(path: &Path) -> Result<(), Error> {
         .map(Path::to_owned)
         .collect();
     for relative in [
-        ".local/majestic-client/26.3",
+        ".local/horizon-client/26.3",
         "resources",
-        ".majestic-cache",
+        ".horizon-cache",
         "wasm-cache",
         "cache",
         "logs",
@@ -548,7 +586,8 @@ pub(crate) fn publish(path: &Path) -> Result<(), Error> {
         }
     }
     for unit in units {
-        let directory = Dir::open_ambient_dir(&unit, cap_std::ambient_authority())?;
+        let directory = Dir::open_ambient_dir(&unit, cap_std::ambient_authority())
+            .map_err(|error| naming(&unit, Error::from(error)))?;
         drop(
             registry
                 .lock(&directory, LockMode::Shared)
@@ -578,9 +617,9 @@ pub(crate) fn publish_existing() -> Result<(), Error> {
                         let path = entry.path();
                         units.push(path.clone());
                         for relative in [
-                            ".local/majestic-client/26.3",
+                            ".local/horizon-client/26.3",
                             "resources",
-                            ".majestic-cache",
+                            ".horizon-cache",
                             "wasm-cache",
                             "cache",
                             "logs",
@@ -612,8 +651,8 @@ pub(crate) fn publish_existing() -> Result<(), Error> {
 
 /// Held from before an executable becomes visible through its completion publication.
 pub(crate) fn installation(
-) -> Result<majestic_platform::mod_package::runtime_leases::Publication, Error> {
-    use majestic_platform::mod_package::{
+) -> Result<horizon_platform::mod_package::runtime_leases::Publication, Error> {
+    use horizon_platform::mod_package::{
         locks::{LockMode, Release},
         runtime_leases::Registry,
     };

@@ -6,7 +6,7 @@ impl Home {
     fn new() -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let home = std::env::temp_dir().join(format!(
-            "majestic-cleanup-{}-{}",
+            "horizon-cleanup-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
@@ -191,16 +191,17 @@ fn pin_file_clears_only_one_file_and_refuses_lock_or_nested_names() {
 #[cfg(target_os = "linux")]
 #[test]
 fn flat_cache_fits_a_small_descriptor_limit() {
-    if std::env::var_os("MAJESTIC_CLEANUP_FD_CHILD").is_none() {
+    if std::env::var_os("HORIZON_CLEANUP_FD_CHILD").is_none() {
         use std::os::unix::process::CommandExt;
         let mut child = std::process::Command::new(std::env::current_exe().unwrap());
         child
             .args([
+                "--include-ignored",
                 "--exact",
                 "cache_cleanup::tests::flat_cache_fits_a_small_descriptor_limit",
                 "--nocapture",
             ])
-            .env("MAJESTIC_CLEANUP_FD_CHILD", "1");
+            .env("HORIZON_CLEANUP_FD_CHILD", "1");
         // Only the isolated child gets the lowered limit, never another test's process.
         unsafe {
             child.pre_exec(|| {
@@ -345,8 +346,8 @@ fn package_cache_leases_refuse_pinning_and_late_clear() {
 #[test]
 fn a_launch_and_a_delete_in_one_instance_never_overlap() {
     let home = Home::new();
-    home.file(".majestic-cache/resourcepacks/0123456789abcdef/pack.json");
-    let cache = home.0.join(".majestic-cache");
+    home.file(".horizon-cache/resourcepacks/0123456789abcdef/pack.json");
+    let cache = home.0.join(".horizon-cache");
     let launch = || {
         let mut game = std::process::Command::new("game");
         game.current_dir(&home.0);

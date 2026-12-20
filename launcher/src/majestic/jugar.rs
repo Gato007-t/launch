@@ -31,7 +31,7 @@ impl Launcher {
             return Fase::Cargando(format!("Descargando {:.0} %", p * 100.), Some(*p));
         }
         if self.preparing {
-            return match majestic_launcher::mojang::progress() {
+            return match horizon_launcher::mojang::progress() {
                 Some((hecho, total)) if total > 0 => {
                     let p = hecho as f32 / total as f32;
                     Fase::Cargando(format!("Preparando {:.0} %", p * 100.), Some(p))
@@ -43,7 +43,7 @@ impl Launcher {
             return Fase::Cargando("Iniciando…".into(), None);
         }
         let java = self.selected_instance().is_some_and(|i| i.java.is_some());
-        let owner = if majestic_launcher::developer_offline::selected() {
+        let owner = if horizon_launcher::developer_offline::selected() {
             Some(true)
         } else {
             self.owner
@@ -159,7 +159,7 @@ impl Launcher {
                 Some(enlace("jugar-cancelar", "Cancelar").on_click(cx.listener(
                     |this, _: &ClickEvent, _, cx| {
                         if this.preparing {
-                            majestic_launcher::mojang::CANCEL.store(true, Ordering::Relaxed);
+                            horizon_launcher::mojang::CANCEL.store(true, Ordering::Relaxed);
                         } else {
                             this.stop_pre_launch();
                         }

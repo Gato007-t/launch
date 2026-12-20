@@ -5,7 +5,7 @@ use std::time::Duration;
 
 fn scratch(name: &str) -> PathBuf {
     let root = std::env::temp_dir().join(format!(
-        "majestic-launcher-import-{name}-{}",
+        "horizon-launcher-import-{name}-{}",
         std::process::id()
     ));
     let _ = fs::remove_dir_all(&root);
@@ -59,7 +59,7 @@ fn maker(root: &Path) -> impl Fn(&str) -> Result<Instance, String> + '_ {
 const NONE: &dyn Fn(&str, f32) = &|_, _| {};
 
 /// Bytes `build_import::is_game` accepts as a game build: this platform's
-/// executable magic followed by the mod API mark every Majestic program
+/// executable magic followed by the mod API mark every Horizon program
 /// carries. Not a real program -- `what` only has to recognise one.
 fn fake_program() -> Vec<u8> {
     let magic: &[u8] = if cfg!(windows) {
@@ -70,7 +70,7 @@ fn fake_program() -> Vec<u8> {
         b"ELF"
     };
     let mut bytes = magic.to_vec();
-    bytes.extend_from_slice(&majestic_platform::mod_package::game_identity::MARK);
+    bytes.extend_from_slice(&horizon_platform::mod_package::game_identity::MARK);
     bytes
 }
 
@@ -137,7 +137,7 @@ fn says_what_a_dropped_file_is() {
         },
         {
             let p = dir.join("glow.hshader");
-            zip_file(&p, &[("majestic-shaders.toml", b"")]);
+            zip_file(&p, &[("horizon-shaders.toml", b"")]);
             (p, Ok(Dropped::Pack(packs::Kind::Shader)))
         },
         {
@@ -152,20 +152,20 @@ fn says_what_a_dropped_file_is() {
         // being read, so `build_import` is the one to say why a file is not a
         // game for this computer.
         {
-            let p = dir.join("majestic-client.exe");
+            let p = dir.join("horizon-client.exe");
             put(&p, b"not read");
             (p, Ok(Dropped::Build))
         },
         // A browser's second copy keeps the extension, so it is a build too.
         {
-            let p = dir.join("majestic-client (1).exe");
+            let p = dir.join("horizon-client (1).exe");
             put(&p, b"not read");
             (p, Ok(Dropped::Build))
         },
         // A build for Linux or macOS has no extension: read, and recognised
         // by its magic and the mod API mark.
         {
-            let p = dir.join("majestic-client");
+            let p = dir.join("horizon-client");
             put(&p, &fake_program());
             (p, Ok(Dropped::Build))
         },
@@ -174,13 +174,13 @@ fn says_what_a_dropped_file_is() {
         {
             let p = dir.join("artifact.zip");
             // Named as the game is on this platform: from_zip looks for that
-            // entry, which is majestic-client.exe on Windows.
+            // entry, which is horizon-client.exe on Windows.
             zip_file(&p, &[(crate::backend::CLIENT, fake_program().as_slice())]);
             (p, Ok(Dropped::Build))
         },
         // Named as the game but holding nothing like it: not a build.
         {
-            let p = dir.join("majestic-client-notes");
+            let p = dir.join("horizon-client-notes");
             put(&p, b"just notes");
             (p, Err(()))
         },
@@ -250,7 +250,7 @@ fn an_export_comes_back_as_an_instance_and_nothing_escapes_its_folder() {
     put(&home.join("options.txt"), b"lang:fr_ch\n");
     put(&home.join("resourcepacks/Glass.zip"), b"glass");
     put(
-        &home.join("majestic-mods/coords/majestic-mod.toml"),
+        &home.join("horizon-mods/coords/horizon-mod.toml"),
         b"id = \"coords\"\n",
     );
     put(&home.join("saves/Base/region/r.0.0.mca"), b"region");
@@ -263,7 +263,7 @@ fn an_export_comes_back_as_an_instance_and_nothing_escapes_its_folder() {
         for f in [
             "options.txt",
             "resourcepacks/Glass.zip",
-            "majestic-mods/coords/majestic-mod.toml",
+            "horizon-mods/coords/horizon-mod.toml",
             "saves/Base/region/r.0.0.mca",
         ] {
             assert_eq!(
@@ -312,6 +312,36 @@ fn an_export_comes_back_as_an_instance_and_nothing_escapes_its_folder() {
         )],
     );
     assert!(import_into(&java, NONE, &maker(&made)).is_err());
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Modrinth's layers: `client-overrides/` wins over `overrides/`, in whichever order the archive
+/// keeps them. A zip tool that sorts its entries puts `client-overrides/` first.
+#[test]
+fn client_overrides_win_over_overrides_in_any_archive_order() {
+    let dir = scratch("client-overrides");
+    let made = dir.join("instances");
+    let client: (&str, &[u8]) = ("client-overrides/options.txt", b"client");
+    let shared: (&str, &[u8]) = ("overrides/options.txt", b"shared");
+    for (name, first, second) in [
+        ("Client first", client, shared),
+        ("Shared first", shared, client),
+    ] {
+        let index = format!(
+            r#"{{"formatVersion":1,"name":"{name}","files":[],"dependencies":{{"minecraft":"26.3"}}}}"#
+        );
+        let pack = dir.join(format!("{name}.mrpack"));
+        zip_file(
+            &pack,
+            &[("modrinth.index.json", index.as_bytes()), first, second],
+        );
+        let i = import_into(&pack, NONE, &maker(&made)).unwrap();
+        assert_eq!(
+            fs::read(i.home.join("options.txt")).unwrap(),
+            b"client",
+            "{name}"
+        );
+    }
     fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -404,5 +434,95 @@ fn a_mrpack_bomb_stops_at_the_limit_too() {
     let refused = import_any(&pack, NONE, &maker(&made), true, 16 << 10).unwrap_err();
     assert!(refused.contains("more than 16 KiB"), "{refused}");
     assert!(!made.join("bomb").exists(), "the half-made instance goes");
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A `.mrpack`'s listed files count against the same limit as its overrides, at the sizes their
+/// index declares, checked before anything is downloaded: with a 16 KiB limit, two listed files
+/// of 10 KiB, one listed file giving no size, and 10 KiB listed beside 8 KiB of overrides are
+/// all refused for their size, while files under the limit go on to the download -- which then
+/// fails on the host check, as these URLs are on no allowed host and nothing touches the network.
+#[test]
+fn a_mrpacks_listed_files_count_against_the_limit_before_any_download() {
+    let dir = scratch("listed");
+    let made = dir.join("instances");
+    let entry = |path: &str, size: Option<u64>, unsupported: bool| {
+        let size = size
+            .map(|s| format!(r#","fileSize":{s}"#))
+            .unwrap_or_default();
+        let env = if unsupported {
+            r#","env":{"client":"unsupported"}"#
+        } else {
+            ""
+        };
+        format!(
+            r#"{{"path":"{path}","hashes":{{"sha1":"00","sha512":"00"}},"downloads":["https://example.com/{path}"]{size}{env}}}"#
+        )
+    };
+    let pack = |name: &str, files: &[String], overrides: &[(&str, &[u8])]| {
+        let path = dir.join(format!("{name}.mrpack"));
+        let index = format!(
+            r#"{{"formatVersion":1,"name":"{name}","files":[{}],"dependencies":{{"minecraft":"26.3"}}}}"#,
+            files.join(",")
+        );
+        let mut entries: Vec<(&str, &[u8])> = vec![("modrinth.index.json", index.as_bytes())];
+        entries.extend_from_slice(overrides);
+        zip_file(&path, &entries);
+        path
+    };
+    // Two listed files of 10 KiB: over the limit together, refused before any download (a
+    // download tried first would fail on the host check instead).
+    let big = pack(
+        "Listed",
+        &[
+            entry("resourcepacks/a.zip", Some(10 << 10), false),
+            entry("resourcepacks/b.zip", Some(10 << 10), false),
+        ],
+        &[],
+    );
+    let refused = import_any(&big, NONE, &maker(&made), false, 16 << 10).unwrap_err();
+    assert!(refused.contains("more than 16 KiB"), "{refused}");
+    assert!(!made.join("listed").exists(), "no instance is made");
+    // A listed file giving no size counts as the most one download may take.
+    let no_size = pack("Unsized", &[entry("resourcepacks/a.zip", None, false)], &[]);
+    let refused = import_any(&no_size, NONE, &maker(&made), false, 16 << 10).unwrap_err();
+    assert!(refused.contains("more than 16 KiB"), "{refused}");
+    assert!(!made.join("unsized").exists(), "no instance is made");
+    // Listed files and overrides together: 10 KiB listed beside 8 KiB of overrides is over.
+    let mixed = pack(
+        "Mixed",
+        &[entry("resourcepacks/a.zip", Some(10 << 10), false)],
+        &[("overrides/options.txt", &[1u8; 8 << 10])],
+    );
+    let refused = import_any(&mixed, NONE, &maker(&made), false, 16 << 10).unwrap_err();
+    assert!(refused.contains("more than 16 KiB"), "{refused}");
+    assert!(!made.join("mixed").exists(), "the half-made instance goes");
+    // Under the limit, the files go on to the download -- and fail there, on the host check:
+    // refused for where they come from, not for their size.
+    let small = pack(
+        "Small",
+        &[
+            entry("resourcepacks/a.zip", Some(4 << 10), false),
+            entry("resourcepacks/b.zip", Some(4 << 10), false),
+        ],
+        &[],
+    );
+    let refused = import_any(&small, NONE, &maker(&made), false, 16 << 10).unwrap_err();
+    assert!(refused.contains("isn't on Modrinth's"), "{refused}");
+    assert!(!refused.contains("more than"), "{refused}");
+    assert!(!made.join("small").exists(), "the half-made instance goes");
+    // A file the client does not take is not counted: beside a small kept file, an unsupported
+    // one of 100 MiB does not refuse the pack for its size.
+    let skipped = pack(
+        "Skipped",
+        &[
+            entry("resourcepacks/big.zip", Some(100 << 20), true),
+            entry("resourcepacks/a.zip", Some(4 << 10), false),
+        ],
+        &[],
+    );
+    let refused = import_any(&skipped, NONE, &maker(&made), false, 16 << 10).unwrap_err();
+    assert!(refused.contains("isn't on Modrinth's"), "{refused}");
+    assert!(!refused.contains("more than"), "{refused}");
     fs::remove_dir_all(&dir).unwrap();
 }

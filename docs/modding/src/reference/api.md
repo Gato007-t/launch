@@ -1,13 +1,13 @@
 # The mod API reference
 
-The complete reference for the mod API is the rustdoc of the `majestic-mod-api` crate (library name `mod_api`):
+The complete reference for the mod API is the rustdoc of the `horizon-mod-api` crate (library name `mod_api`):
 every hook of `Hooks`, every event, Part trait, handle and `Host` method, with its side, its NeoForge 26.3
 counterpart where it has one, and whether a mod may cancel it.
 
-Build it from a Majestic checkout:
+Build it from a Horizon checkout:
 
 ```sh
-cargo doc -p majestic-mod-api --no-deps --open
+cargo doc -p horizon-mod-api --no-deps --open
 ```
 
 ## Finding your way in the reference
@@ -25,3 +25,6 @@ An item marked **Not on wasm** is unavailable to [WebAssembly mods](../how-to/wa
 
 [Hook notes](hook-notes.md) holds longer explanations that go with groups of hooks, and
 [NeoForge counterparts](neoforge-counterparts.md) lists each hook's NeoForge event or method.
+For `level_load`, `level_unload` and `LevelRef` random access, see
+[Server level lifetime](../concepts/hooks-and-the-host.md#server-level-lifetime):
+the 300-tick idle close in the hook notes applies only to extra levels.

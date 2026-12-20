@@ -4,13 +4,18 @@
 //! `SettingRow`s ([`glass_ui::flat_rows`]).
 //!
 //! Not in the mockup, kept in its patterns: the appearance, the Home background, the data and
-//! logs folders and the applications menu (About's rows), the AI clients and the hidden developer options. The mockup's About tiles for Majestic and
+//! logs folders and the applications menu (About's rows), the AI clients and the hidden developer options. The mockup's About tiles for Horizon and
 //! the launcher open Updates here, beside the switches that decide how updates install. The mockup's Native mods switch is the
 //! native mods' build profile here: they are always on.
 
 use super::*;
 use crate::glass_ui::{self as ui, white};
-use majestic_theme::glass::{ink, radius};
+use horizon_theme::glass::{ink, radius};
+
+/// The index of Updates in [`SECTIONS`], for deep-linking straight to Settings → Updates.
+pub(super) const UPDATES_SECTION: usize = 3;
+/// Total number of sections in [`SECTIONS`].
+pub(super) const SECTION_COUNT: usize = SECTIONS.len();
 
 /// The list's entries: name and icon. The settings sections, in the mockup's order.
 const SECTIONS: [(&str, &str); 10] = [
@@ -29,11 +34,7 @@ const SECTIONS: [(&str, &str); 10] = [
 /// What the search finds in each section, in [`SECTIONS`]' order: its rows' names and words a
 /// player may look for them by. English; a query matches them and their translation.
 const INDEX: [&[&str]; 10] = [
-    &[
-        "Language",
-        "While playing",
-        "Show the Majestic logo at startup",
-    ],
+    &["Language", "While playing"],
     &[
         "Theme",
         "Accent",
@@ -60,6 +61,8 @@ const INDEX: [&[&str]; 10] = [
     &[
         "Install new versions automatically",
         "Delete old versions automatically",
+        "Show outdated Minecraft versions",
+        "Outdated",
         "Check now",
         "Nightly",
     ],
@@ -80,6 +83,7 @@ const INDEX: [&[&str]; 10] = [
         "Data folder",
         "Logs",
         "Applications menu",
+        "Command line",
     ],
 ];
 
@@ -108,10 +112,11 @@ fn search(query: &str) -> Vec<(usize, Option<&'static str>)> {
 pub(super) struct Built {
     pub install: Stateful<Div>,
     pub prune: Stateful<Div>,
-    pub opening: Stateful<Div>,
+    pub show_outdated: Stateful<Div>,
     pub menu_entry: Stateful<Div>,
-    pub majestic: String,
-    pub majestic_action: Option<AnyElement>,
+    pub cli_path: Stateful<Div>,
+    pub horizon: String,
+    pub horizon_action: Option<AnyElement>,
     pub launcher: String,
     pub launcher_action: Option<AnyElement>,
 }
@@ -139,7 +144,7 @@ fn section(i: usize) -> Div {
             .child(ui::icon(icon, 18., ui::color(ui::look().accent)))
             .child(
                 ui::text(17., FontWeight::SEMIBOLD, ink::FULL)
-                    .font_family(majestic_theme::glass::DISPLAY_FONT)
+                    .font_family(horizon_theme::glass::DISPLAY_FONT)
                     .child(tr(label).to_string()),
             ),
     )
@@ -165,7 +170,7 @@ fn tile(lead: AnyElement, title: String, note: String, action: AnyElement) -> Di
                 .child(title),
         )
         .child(
-            ui::text(13., FontWeight::NORMAL, 0.6)
+            ui::tabular(ui::text(13., FontWeight::NORMAL, 0.6))
                 .mt(px(2.))
                 .truncate()
                 .child(note),
@@ -397,7 +402,7 @@ impl Launcher {
                     .pr(px(48.))
                     .child(
                         ui::text(22., FontWeight::SEMIBOLD, ink::FULL)
-                            .font_family(majestic_theme::glass::DISPLAY_FONT)
+                            .font_family(horizon_theme::glass::DISPLAY_FONT)
                             .child(tr("Settings").to_string()),
                     ),
             )
@@ -502,7 +507,7 @@ impl Launcher {
     /// bounds are where layout put it, before the scroll (`ScrollHandle` keeps the offset apart):
     /// the scroll is taken off them here. Reading them as they were left the list on the first
     /// section until the pane hit its end.
-    fn settings_section(&self, count: usize) -> usize {
+    pub(super) fn settings_section(&self, count: usize) -> usize {
         let pane = self.settings_pane.bounds();
         let scrolled = -self.settings_pane.offset().y;
         let tops: Vec<f32> = (0..count)
@@ -517,7 +522,7 @@ impl Launcher {
         )
     }
 
-    /// The Game card's switch for registry mods' automatic updates (`majestic::auto`).
+    /// The Game card's switch for registry mods' automatic updates (`horizon::auto`).
     fn mods_auto_update_row(&mut self, cx: &mut Context<Self>) -> Div {
         let t = self.theme;
         let on = self.settings.auto_updates_mods();
@@ -542,12 +547,12 @@ impl Launcher {
         )
     }
 
-    /// Updates' two tiles (the mockup's `AboutTile`s): Majestic and its update, the launcher and its
+    /// Updates' two tiles (the mockup's `AboutTile`s): Horizon and its update, the launcher and its
     /// own.
     fn update_tiles(
         &mut self,
-        majestic: String,
-        majestic_action: Option<AnyElement>,
+        horizon: String,
+        horizon_action: Option<AnyElement>,
         launcher: String,
         launcher_action: Option<AnyElement>,
     ) -> Div {
@@ -557,8 +562,11 @@ impl Launcher {
             .selected
             .as_deref()
             .map(|tag| self.version_name(tag));
-        let tone = if self.updates.majestic.is_some() {
+        let tone = if self.updates.horizon.is_some() {
             ui::Tone::Accent(ui::look().accent_soft)
+        } else if self.checking_updates {
+            // An in-flight check outranks a stale error from the last one.
+            ui::Tone::Busy
         } else if self.update_error.is_some() {
             ui::Tone::Warn
         } else if self.checked.is_some() {
@@ -578,7 +586,7 @@ impl Launcher {
             .text_size(px(13.))
             .text_color(ink)
             .child(ui::dot(tone))
-            .child(div().min_w_0().truncate().child(majestic));
+            .child(div().min_w_0().truncate().child(horizon));
         let launcher_mark = div()
             .flex()
             .items_center()
@@ -595,7 +603,7 @@ impl Launcher {
             .when(!wide, |d| d.flex_col())
             .gap(px(8.))
             .child(tile(
-                self.majestic_mark(42.),
+                self.horizon_mark(42.),
                 "Majestic".into(),
                 installed.unwrap_or_else(|| tr("Nightly").to_string()),
                 div()
@@ -604,7 +612,7 @@ impl Launcher {
                     .items_start()
                     .gap(px(12.))
                     .child(status)
-                    .children(majestic_action)
+                    .children(horizon_action)
                     .into_any_element(),
             ))
             .child(tile(
@@ -621,7 +629,7 @@ impl Launcher {
         let n = 0;
         let account = section(2).child(self.glass_account(cx));
         let updates = section(3)
-            .child(self.update_tiles(b.majestic, b.majestic_action, b.launcher, b.launcher_action))
+            .child(self.update_tiles(b.horizon, b.horizon_action, b.launcher, b.launcher_action))
             .child(index_row(
                 0,
                 tr("Install new versions automatically"),
@@ -642,6 +650,19 @@ impl Launcher {
                 ),
                 Some(b.prune.into_any_element()),
                 &t,
+            ))
+            .child(index_row(
+                0,
+                tr("Show outdated Minecraft versions"),
+                Some(
+                    div()
+                        .child(tr(
+                            "Show older Minecraft versions in Versions and Instance Settings. Older versions are unsupported and do not receive security or bug fixes.",
+                        ))
+                        .into_any_element(),
+                ),
+                Some(b.show_outdated.into_any_element()),
+                &t,
             ));
         // No light or dark to pick: each theme is one look.
         let appearance = section(1)
@@ -656,14 +677,7 @@ impl Launcher {
             .child(self.reset_look_row(cx));
         let launcher = section(0)
             .child(self.language_row(cx))
-            .child(self.while_playing_row(n, cx))
-            .child(index_row(
-                0,
-                tr("Show the Majestic logo at startup"),
-                note("Shown for a moment while the version list loads."),
-                Some(b.opening.into_any_element()),
-                &t,
-            ));
+            .child(self.while_playing_row(n, cx));
         let network = section(5).child(self.proxy_row(n, cx));
         let game = section(4)
             .child(self.game_architecture_row(n, cx))
@@ -713,6 +727,19 @@ impl Launcher {
                     Some(b.menu_entry.into_any_element()),
                     &t,
                 ))
+            })
+            .when(cfg!(target_os = "macos"), |d| {
+                d.child(index_row(
+                    0,
+                    tr("Command line"),
+                    note(if self.settings.cli_path() {
+                        "Majestic sets up the command line tool automatically."
+                    } else {
+                        "Majestic does not set up the command line tool."
+                    }),
+                    Some(b.cli_path.into_any_element()),
+                    &t,
+                ))
             });
         vec![
             launcher,
@@ -734,10 +761,10 @@ impl Launcher {
         let line = trf(
             "Launcher {launcher}, game {game}",
             &[
-                ("launcher", env!("CARGO_PKG_VERSION")),
+                ("launcher", backend::VERSION),
                 (
                     "game",
-                    self.settings.selected.as_deref().unwrap_or(&nightly),
+                    self.selected().map_or(nightly.as_str(), String::as_str),
                 ),
             ],
         )
@@ -786,7 +813,7 @@ pub(super) fn nav_item(
         .rounded(px(radius::ROW))
         .border_1()
         .cursor_pointer()
-        .font_family(majestic_theme::glass::FONT)
+        .font_family(horizon_theme::glass::FONT)
         .text_size(px(14.))
         .active(|s| s.bg(white(0.1)));
     let d = if on {
@@ -842,6 +869,7 @@ impl Launcher {
         let field = div()
             .id("settings-search")
             .track_focus(&self.settings_query_focus)
+            .child(crate::pad_nav::field(&self.settings_query_focus))
             .relative()
             .flex()
             .items_center()
@@ -861,7 +889,7 @@ impl Launcher {
             })
             .child(ui::back_edge(radius::ROW, 0., true))
             .cursor_text()
-            .font_family(majestic_theme::glass::FONT)
+            .font_family(horizon_theme::glass::FONT)
             .text_size(px(14.))
             .child(ui::icon(
                 "search-01",
@@ -925,6 +953,11 @@ impl Launcher {
 #[cfg(test)]
 mod search_tests {
     use super::{search, SECTIONS};
+
+    #[test]
+    fn updates_section_constant_matches_updates_entry() {
+        assert_eq!(SECTIONS[super::UPDATES_SECTION].0, "Updates");
+    }
 
     #[test]
     fn search_finds_rows_and_sections_by_every_word() {

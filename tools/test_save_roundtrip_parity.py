@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Save-format differential test: vanilla 26.3 world -> Majestic -> vanilla.
+"""Save-format differential test: vanilla 26.3 world -> Horizon -> vanilla.
 
 1. A headless vanilla server (flat world, offline) is filled with one of every block
    entity type and many entity types (tools/save_roundtrip_scene.py), a bot player
    joins so a player file exists, and the world is saved (world V0).
-2. Majestic opens a copy of V0 under a virtual screen, rewrites every resident chunk and
+2. Horizon opens a copy of V0 under a virtual screen, rewrites every resident chunk and
    entity section (`save-all`) and quits; this is world H.
 3. The NBT of V0 and H is compared: chunks (block states and biomes decoded, so palette
    order does not matter), block entities, entities, heightmaps, light, ticks, structure
@@ -13,12 +13,16 @@
    fails.
 4. The vanilla server loads H: its log must show no errors, upgrades or DataFixer
    activity, and `data get` of every block entity and entity must print the same
-   data as the server that loaded V0 (so vanilla reads Majestic's files as it reads its own).
+   data as the server that loaded V0 (so vanilla reads Horizon's files as it reads its own).
 
-  test_save_roundtrip_parity.py [--keep] [--skip-majestic] [--bin-dir DIR] [--stage gen|resave|compare|all]
-                                [--world DIR] (compare an existing V0/H pair: --vanilla DIR --majestic DIR)
+  test_save_roundtrip_parity.py [--keep] [--bin-dir DIR] [--gen-only] [--skip-vanilla-load]
+                                [--vanilla DIR --horizon DIR] [--exact-entity-bytes]
 
-Run files stay under .local/save-roundtrip/run. On Linux the Majestic client runs on the
+The optional byte check also reports changes invisible after NBT decoding. Unlike
+the normal parity check it counts even timer and compound field order changes.
+Use entity_save_bytes.py for a standalone comparison without scene assumptions.
+
+Run files stay under .local/save-roundtrip/run. On Linux the Horizon client runs on the
 virtual screen (`vscreen`), never on a real monitor, with a null ALSA device; on macOS it
 renders offscreen (`--offscreen`, no window) without audio, from the logged-in session.
 """
@@ -35,10 +39,12 @@ import sys
 import tempfile
 import threading
 import time
+import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import anvil_dump  # noqa: E402
+import entity_save_bytes  # noqa: E402
 import save_roundtrip_scene as scene  # noqa: E402
 
 try:
@@ -53,31 +59,31 @@ RESOURCES = lab.RESOURCES
 SERVER = lab.GAME / 'jars' / 'server.jar'
 RUN = LOCAL / 'save-roundtrip' / 'run'
 
-# Game rules Majestic's player changes before saving: rule -> (vanilla's value, Majestic's).
-# The new value must be in Majestic's save, and nothing else may differ (#74).
-MAJESTIC_RULES = {'max_entity_cramming': (24, 30)}
+# Game rules Horizon's player changes before saving: rule -> (vanilla's value, Horizon's).
+# The new value must be in Horizon's save, and nothing else may differ (#74).
+HORIZON_RULES = {'max_entity_cramming': (24, 30)}
 
 # Differences that do not change what vanilla reads: path pattern (list indices as [])
 # -> reason. Anything else is a failure.
 IGNORED = {
-    r'^chunk\.LastUpdate$': 'game time of the save (Majestic saves at its own time)',
-    r'^chunk\.InhabitedTime$': 'ticks the chunk was loaded; differs by the time Majestic ran',
+    r'^chunk\.LastUpdate$': 'game time of the save (Horizon saves at its own time)',
+    r'^chunk\.InhabitedTime$': 'ticks the chunk was loaded; differs by the time Horizon ran',
     r'^chunk\.isLightOn$': 'light is recomputed by vanilla when absent',
-    # Vanilla's server (view distance 4) leaves a border of proto chunks; Majestic's
+    # Vanilla's server (view distance 4) leaves a border of proto chunks; Horizon's
     # render distance 6 may finish some, as vanilla does when it loads the world at
     # that distance. Their blocks are still compared; only what a full chunk saves
     # differently (no worldgen heightmaps, entities in entities/) is accepted.
     r'^chunk\.promoted\.(Status|Heightmaps\.(OCEAN_FLOOR_WG|WORLD_SURFACE_WG)|entities)$':
-        'a proto chunk vanilla left at its view distance, finished by Majestic',
+        'a proto chunk vanilla left at its view distance, finished by Horizon',
     # Single player's server thread sends the chunks its player tracks (view distance 6
     # and its outer ring), as vanilla's integrated server does, so it finishes some that
     # vanilla's server (view distance 4) left before their terrain: those had no blocks,
     # light or heightmaps to compare yet.
     r'^chunk\.blank\.':
-        'a chunk vanilla left before its terrain (no blocks yet), finished by Majestic',
+        'a chunk vanilla left before its terrain (no blocks yet), finished by Horizon',
     r'^chunk\.unlit\.':
-        'a chunk vanilla left before its light, finished (and lit) by Majestic',
-    # Majestic keeps simulating between loading and saving (it needs a few seconds of
+        'a chunk vanilla left before its light, finished (and lit) by Horizon',
+    # Horizon keeps simulating between loading and saving (it needs a few seconds of
     # chunk generation first), so counters and positions of live things move on.
     r'^chunk\.block_entities\.\(2, -60, 5\)\.(cooking_time_spent|lit_time_remaining|Items\[\]\.count)$':
         'the lit furnace keeps smelting',
@@ -291,7 +297,7 @@ def build_world(directory):
         if command_failed(out):
             failed.append((command, out))
     # A scoreboard with every kind of saved field (scoreboard.dat). No criteria that
-    # Majestic's own player (not the bot) would update while it runs.
+    # Horizon's own player (not the bot) would update while it runs.
     for command in SCOREBOARD:
         out = server.run(command.replace('{uuid0}', entity_uuid_text(0)))
         if command_failed(out):
@@ -338,7 +344,7 @@ def entity_uuid_text(i):
     return f'{u(UUID_BASE)}-{u(0)[:4]}-{u(0)[4:]}-{u(0)[:4]}-{u(0)[4:]}{u(i)}'
 
 
-# ---------------------------------------------------------------- Majestic
+# ---------------------------------------------------------------- Horizon
 
 def vscreen_env():
     text = subprocess.run(['vscreen', 'env'], capture_output=True, text=True, check=True).stdout
@@ -349,13 +355,13 @@ def vscreen_env():
     return env
 
 
-def majestic_resave(source, destination, bin_dir):
+def horizon_resave(source, destination, bin_dir):
     shutil.rmtree(destination, ignore_errors=True)
     saves = destination / 'saves'
     saves.mkdir(parents=True)
     shutil.copytree(source, saves / 'world')
     socket = Path(tempfile.mkdtemp(prefix='hzrt')) / 'control.sock'  # sockets need short paths
-    ctl = [str(lab.binary(bin_dir, 'majestic-ctl')), '--socket', str(socket)]
+    ctl = [str(lab.binary(bin_dir, 'horizon-ctl')), '--socket', str(socket)]
     extra = []
     # Offscreen on macOS, and on a Linux without vscreen (never a window on a real monitor).
     if sys.platform == 'darwin' or not shutil.which('vscreen'):
@@ -372,15 +378,15 @@ def majestic_resave(source, destination, bin_dir):
         cwd=destination, env=env, capture_output=True, text=True)
     print(launch.stdout.strip())
     if launch.returncode:
-        sys.exit('majestic failed to launch: ' + launch.stdout + launch.stderr)
+        sys.exit('horizon failed to launch: ' + launch.stdout + launch.stderr)
     steps = [['wait-ready', '240']]
-    steps += [['command', f'gamerule {rule} {new}'] for rule, (_, new) in MAJESTIC_RULES.items()]
+    steps += [['command', f'gamerule {rule} {new}'] for rule, (_, new) in HORIZON_RULES.items()]
     steps += [['save-all'], ['quit']]
     for step in steps:
         result = subprocess.run(ctl + step, cwd=destination, env=env, capture_output=True, text=True)
         print(' '.join(step), '->', result.stdout.strip() or result.stderr.strip())
         if step[0] != 'quit' and result.returncode:
-            sys.exit('majestic-ctl failed: ' + result.stdout)
+            sys.exit('horizon-ctl failed: ' + result.stdout)
     time.sleep(3)
     return saves / 'world'
 
@@ -463,15 +469,55 @@ def decode_container(container, count, minimum, default):
     return [palette[i] if i < len(palette) else None for i in unpack(container['data'][1], bits, count)]
 
 
+def _int_tag(value):
+    if isinstance(value, tuple) and len(value) == 2:
+        value = value[1]
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def decode_light_layer(layer):
+    """Decode a section light byte array into 4096 4-bit nibbles, or None if malformed.
+
+    Absent (None) or empty (0-byte) storage decodes to 4096 zeros.
+    A 2048-byte packed layer decodes to two nibbles per byte (low nibble first).
+    """
+    if layer is None:
+        return [0] * 4096
+    if isinstance(layer, tuple) and len(layer) == 2 and layer[0] == 'B':
+        raw = layer[1]
+    elif isinstance(layer, (bytes, bytearray, list)):
+        raw = layer
+    else:
+        return None
+    if len(raw) == 0:
+        return [0] * 4096
+    if len(raw) != 2048:
+        return None
+    nibbles = []
+    for byte in raw:
+        if not isinstance(byte, int) or isinstance(byte, bool) or not (-128 <= byte <= 255):
+            return None
+        b = byte & 0xFF
+        nibbles.append(b & 0x0F)
+        nibbles.append((b >> 4) & 0x0F)
+    return nibbles
+
+
+def is_all_zero_light(layer):
+    """True when a light layer is absent/empty or 2048 bytes whose decoded nibbles are all 0."""
+    nibbles = decode_light_layer(layer)
+    return nibbles is not None and not any(nibbles)
+
+
 def normalize_chunk(root):
     root = unwrap(root)
     sections = {}
     for s in root.get('sections', []):
         y = s['Y'][1] if isinstance(s['Y'], tuple) else s['Y']
-        blocks = decode_container(s['block_states'], 4096, 4, 'minecraft:air')
+        blocks = decode_container(s['block_states'], 4096, 4, 'minecraft:air') if 'block_states' in s else ['minecraft:air'] * 4096
         biomes = decode_container(s['biomes'], 64, 1, 'minecraft:plains') if 'biomes' in s else None
         sections[y] = {'blocks': blocks, 'biomes': biomes, 'BlockLight': s.get('BlockLight'),
-                       'SkyLight': s.get('SkyLight')}
+                       'SkyLight': s.get('SkyLight'), 'has_terrain': 'block_states' in s or 'biomes' in s}
     out = {k: v for k, v in root.items() if k != 'sections'}
     out['block_entities'] = {(e['x'], e['y'], e['z']): e for e in root.get('block_entities', [])}
     for key in ('block_ticks', 'fluid_ticks'):
@@ -486,16 +532,16 @@ BLANK_STATUSES = {'minecraft:empty', 'minecraft:structure_starts', 'minecraft:st
 LIT_STATUSES = {'minecraft:light', 'minecraft:spawn', 'minecraft:full'}
 
 
-def compare_chunks(vanilla, majestic, report):
-    for key in sorted(set(vanilla) | set(majestic)):
-        if key not in majestic:
-            report.append((f'chunk {key}', 'present', 'missing from Majestic'))
+def compare_chunks(vanilla, horizon, report):
+    for key in sorted(set(vanilla) | set(horizon)):
+        if key not in horizon:
+            report.append((f'chunk {key}', 'present', 'missing from Horizon'))
             continue
         if key not in vanilla:
             report.append((f'chunk {key}', 'missing from vanilla', 'present'))
             continue
         va, vs = normalize_chunk(vanilla[key])
-        ha, hs = normalize_chunk(majestic[key])
+        ha, hs = normalize_chunk(horizon[key])
         out = []
         diff(va, ha, 'chunk', out)
         promoted = va.get('Status') != 'minecraft:full' and ha.get('Status') == 'minecraft:full'
@@ -503,8 +549,13 @@ def compare_chunks(vanilla, majestic, report):
             rule = re.compile(r'^chunk\.(Status|Heightmaps\.\w+_WG|entities)$')
             out = [(path.replace('chunk.', 'chunk.promoted.', 1) if rule.match(path) else path, p, q)
                    for path, p, q in out]
+        va_min_y = _int_tag(va.get('yPos'))
+        ha_min_y = _int_tag(ha.get('yPos'))
+        full_chunks = va.get('Status') == 'minecraft:full' and ha.get('Status') == 'minecraft:full'
+        lower_sky_pad_y = va_min_y - 1 if full_chunks and va_min_y is not None and va_min_y == ha_min_y else None
         for y in sorted(set(vs) | set(hs)):
-            empty = {'blocks': ['minecraft:air'] * 4096, 'biomes': None, 'BlockLight': None, 'SkyLight': None}
+            empty = {'blocks': ['minecraft:air'] * 4096, 'biomes': None, 'BlockLight': None, 'SkyLight': None,
+                     'has_terrain': False}
             a, b = vs.get(y, empty), hs.get(y, empty)
             blocks = [(i, p, q) for i, (p, q) in enumerate(zip(a['blocks'], b['blocks'])) if p != q]
             if blocks:
@@ -514,6 +565,10 @@ def compare_chunks(vanilla, majestic, report):
                 out.append((f'chunk.sections.biomes[{y}]', 'differ', ''))
             for light in ('BlockLight', 'SkyLight'):
                 if a[light] != b[light]:
+                    if (light == 'SkyLight' and y == lower_sky_pad_y
+                            and not a['has_terrain'] and not b['has_terrain']
+                            and is_all_zero_light(a[light]) and is_all_zero_light(b[light])):
+                        continue
                     out.append((f'chunk.sections.{light}[{y}]', None if a[light] is None else 'present',
                                 None if b[light] is None else 'present'))
         # Before its terrain a chunk has no blocks, light or heightmaps yet.
@@ -521,7 +576,7 @@ def compare_chunks(vanilla, majestic, report):
             blank = re.compile(r'^chunk\.(Heightmaps|sections)\.')
             out = [(path.replace('chunk.', 'chunk.blank.', 1) if blank.match(path) else path, p, q)
                    for path, p, q in out]
-        # Before its light step a chunk saves no light; Majestic lights what it finishes.
+        # Before its light step a chunk saves no light; Horizon lights what it finishes.
         elif promoted and va.get('Status') not in LIT_STATUSES:
             unlit = re.compile(r'^chunk\.sections\.(SkyLight|BlockLight)\[')
             out = [(path.replace('chunk.', 'chunk.unlit.', 1) if unlit.match(path) else path, p, q)
@@ -537,7 +592,7 @@ def chunk_of(entity):
     return int(x // 16), int(z // 16)
 
 
-def compare_entities(vanilla, majestic, report, chunks=None):
+def compare_entities(vanilla, horizon, report, chunks=None):
     def collect(regions):
         out = {}
         for key, root in regions.items():
@@ -545,23 +600,23 @@ def compare_entities(vanilla, majestic, report, chunks=None):
                 uuid = tuple(e['UUID'][1]) if 'UUID' in e else None
                 out[uuid] = e
         return out
-    a, b = collect(vanilla), collect(majestic)
+    a, b = collect(vanilla), collect(horizon)
     # Vanilla drops a lead whose holder it cannot find, which would leave nothing to compare.
     leads = sum('leash' in e for e in a.values())
     if leads != scene.LEADS:
         report.append(('vanilla kept leads in the scene', scene.LEADS, leads))
-    # Entities Majestic adds in the chunks vanilla never generated (chunk-generation
+    # Entities Horizon adds in the chunks vanilla never generated (chunk-generation
     # spawns) are not part of the scene; anywhere else they are a difference.
     vanilla_chunks = {chunk_of(e) for e in a.values()} | set(chunks or ())
     extra = [u for u in b if u not in a and not (u and u[0] == UUID_BASE)
              and chunk_of(b[u]) not in vanilla_chunks]
     if extra:
-        print(f'  note: Majestic saved {len(extra)} entities in chunks vanilla never generated')
+        print(f'  note: Horizon saved {len(extra)} entities in chunks vanilla never generated')
     for uuid in extra:
         del b[uuid]
     for uuid in sorted(set(a) | set(b), key=str):
         if uuid not in b:
-            report.append((f'entity {uuid} {a[uuid].get("id")}', 'present', 'missing from Majestic'))
+            report.append((f'entity {uuid} {a[uuid].get("id")}', 'present', 'missing from Horizon'))
         elif uuid not in a:
             report.append((f'entity {uuid} {b[uuid].get("id")}', 'missing from vanilla', 'present'))
         else:
@@ -569,6 +624,7 @@ def compare_entities(vanilla, majestic, report, chunks=None):
             diff(a[uuid], b[uuid], 'entity', out)
             for path, p, q in out:
                 report.append((f'{path} @{a[uuid].get("id")}#{uuid[-1]}', p, q))
+    return set(extra)
 
 
 def load_regions(folder):
@@ -577,6 +633,18 @@ def load_regions(folder):
         for f in sorted(folder.glob('r.*.*.mca')):
             out.update({(f.name, *k): v for k, v in anvil_dump.region_chunks(str(f)).items()})
     return out
+
+
+def singleplayer_file(world):
+    """players/data/<uuid>.dat named by the world's level.dat `singleplayer_uuid`, or None."""
+    tag = unwrap(anvil_dump.read_dat(str(world / 'level.dat'))).get('Data', {}).get('singleplayer_uuid')
+    if not isinstance(tag, tuple) or len(tag) != 2 or tag[0] != "I":
+        return None
+    ints = tag[1]
+    if len(ints) != 4:
+        return None
+    n = int.from_bytes(b''.join((int(i) & 0xFFFFFFFF).to_bytes(4, 'big') for i in ints), 'big')
+    return f'players/data/{uuid.UUID(int=n)}.dat'
 
 
 def compare_dat(name, a, b, report):
@@ -590,38 +658,52 @@ def dimension(world):
     return d if d.is_dir() else world
 
 
-def compare_worlds(vanilla, majestic):
+def compare_worlds(vanilla, horizon, *, exact_entity_bytes=False):
     report = []
-    va, ha = dimension(vanilla), dimension(majestic)
-    compare_chunks(load_regions(va / 'region'), load_regions(ha / 'region'), report)
-    chunks = {(k[1], k[2]) for k in load_regions(va / 'region')}
-    compare_entities(load_regions(va / 'entities'), load_regions(ha / 'entities'), report, chunks)
-    # Enumerate both worlds: a .dat file Majestic writes that vanilla never saved
+    va, ha = dimension(vanilla), dimension(horizon)
+    terrain = load_regions(va / 'region')
+    compare_chunks(terrain, load_regions(ha / 'region'), report)
+    chunks = {entity_save_bytes.chunk_position(name, x, z) for name, x, z in terrain}
+    del terrain
+    if exact_entity_bytes:
+        va_entities, ha_entities = {}, {}
+        before = entity_save_bytes.scan(vanilla, overworld=va_entities)
+        after = entity_save_bytes.scan(horizon, overworld=ha_entities)
+        extra = compare_entities(va_entities, ha_entities, report, chunks)
+        report.extend(entity_save_bytes.differences(before, after, extra))
+    else:
+        compare_entities(load_regions(va / 'entities'), load_regions(ha / 'entities'), report, chunks)
+    # Enumerate both worlds: a .dat file Horizon writes that vanilla never saved
     # is a real difference, not something to skip just because the vanilla side
     # has no file to enumerate. Files present in both keep the NBT comparison
     # below unchanged.
     dat_files = {'level.dat'}
     for pattern in ('data/**/*.dat', 'players/**/*.dat'):
         dat_files.update(p.relative_to(world).as_posix()
-                         for world in (vanilla, majestic)
+                         for world in (vanilla, horizon)
                          for p in world.glob(pattern))
+    # The player Horizon runs as (the client's own profile, which level.dat names as
+    # `singleplayer_uuid`) is not in V0, which only its bot joined; its file is expected.
+    own = singleplayer_file(horizon)
     for rel in sorted(dat_files):
-        a, b = vanilla / rel, majestic / rel
+        a, b = vanilla / rel, horizon / rel
+        if not a.exists() and rel == own:
+            continue
         if not a.exists():
             report.append((rel, 'missing from vanilla', 'present'))
         elif not b.exists():
-            report.append((rel, 'present', 'missing from Majestic'))
+            report.append((rel, 'present', 'missing from Horizon'))
         else:
             va, hb = anvil_dump.read_dat(str(a)), anvil_dump.read_dat(str(b))
             if rel.endswith('scoreboard.dat'):
                 va, hb = normalize_scoreboard(va), normalize_scoreboard(hb)
             compare_dat(rel, va, hb, report)
-    for rule, (old, new) in MAJESTIC_RULES.items():
+    for rule, (old, new) in HORIZON_RULES.items():
         changed = (f'data/minecraft/game_rules.dat.data.minecraft:{rule}', old, new)
         if changed in report:
             report.remove(changed)
         else:
-            report.append((changed[0], f'{new} set in Majestic', 'not saved'))
+            report.append((changed[0], f'{new} set in Horizon', 'not saved'))
     return report
 
 
@@ -641,7 +723,7 @@ def summarize(report):
             continue
         failures += len(items)
         path, a, b = items[0]
-        print(f'  DIFF     {pattern}  x{len(items)}\n           e.g. {path}\n           vanilla {short(a)}\n           majestic {short(b)}')
+        print(f'  DIFF     {pattern}  x{len(items)}\n           e.g. {path}\n           vanilla {short(a)}\n           horizon {short(b)}')
     return failures
 
 
@@ -650,10 +732,12 @@ def summarize(report):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--keep', action='store_true')
-    parser.add_argument('--bin-dir', help='prebuilt majestic-client and majestic-ctl (default: build them with the fast profile)')
+    parser.add_argument('--bin-dir', help='prebuilt horizon-client and horizon-ctl (default: build them with the fast profile)')
     parser.add_argument('--vanilla', help='an existing vanilla world folder (skips generation)')
-    parser.add_argument('--majestic', help='an existing Majestic-saved world folder (skips the Majestic run)')
+    parser.add_argument('--horizon', help='an existing Horizon-saved world folder (skips the Horizon run)')
     parser.add_argument('--skip-vanilla-load', action='store_true')
+    parser.add_argument('--exact-entity-bytes', action='store_true',
+                        help='also fail on byte differences in saved entities across all dimensions')
     parser.add_argument('--gen-only', action='store_true', help='stop after building the vanilla world')
     args = parser.parse_args()
     RUN.mkdir(parents=True, exist_ok=True)
@@ -670,16 +754,19 @@ def main():
             print('vanilla log:', line)
     if args.gen_only:
         return
-    if args.majestic:
-        h = Path(args.majestic)
+    if args.horizon:
+        h = Path(args.horizon)
     else:
         bin_dir = Path(args.bin_dir).resolve() if args.bin_dir else None
         if bin_dir is None:
-            subprocess.run(fast_bins.command('majestic-client', 'majestic-ctl'), cwd=ROOT, check=True)
+            subprocess.run(fast_bins.command('horizon-client', 'horizon-ctl'), cwd=ROOT, check=True)
             bin_dir = ROOT / os.environ.get('CARGO_TARGET_DIR', 'target') / 'fast'
-        h = majestic_resave(v0, RUN / 'h', bin_dir)
+        h = horizon_resave(v0, RUN / 'h', bin_dir)
     print('comparing', v0, 'with', h)
-    report = compare_worlds(v0, h)
+    try:
+        report = compare_worlds(v0, h, exact_entity_bytes=args.exact_entity_bytes)
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
     failures += summarize(report)
     if not args.skip_vanilla_load:
         shutil.rmtree(RUN / 'v1', ignore_errors=True)
@@ -692,13 +779,13 @@ def main():
         seen0 = {untimed.sub('', line) for line in problems0}
         for line in problems1:
             if untimed.sub('', line) not in seen0:
-                print('vanilla log (Majestic save):', line)
+                print('vanilla log (Horizon save):', line)
                 failures += 1
         volatile = re.compile(r'(cooking_time_spent|lit_time_remaining|ticks_since_song_started|Age|BrewTime|'
                               r'ticks_in_hive|triggered|state_updating_resumes_at|LastExecution|last_vibration_frequency|warning_level): -?[0-9]+[a-zA-Z]?')
         # A lit campfire keeps cooking while each server runs before `data get`: its
         # progress counters advance by however many ticks that took (stage 3 checks
-        # that Majestic saves them exactly as loaded).
+        # that Horizon saves them exactly as loaded).
         volatile2 = re.compile(r'(RecipesUsed: \{[^}]*\}|listener: \{.*\}(?=, x)|CookingTimes: \[I;[^\]]*\])')
         # The lit furnace keeps smelting while each game runs: its slots move on.
         volatile_items = re.compile(r'Items: \[[^\]]*\]')
@@ -706,9 +793,9 @@ def main():
             if label.startswith('entity'):
                 # Entity data moves with the simulation: only require vanilla to load it.
                 if 'falling_block' in label:
-                    continue  # lands in Majestic (known gap above)
+                    continue  # lands in Horizon (known gap above)
                 if 'No entity was found' in views1.get(label, '') and 'No entity was found' not in views0[label]:
-                    print(f'VANILLA cannot find {label} in the Majestic save')
+                    print(f'VANILLA cannot find {label} in the Horizon save')
                     failures += 1
                 continue
             def stable(text):

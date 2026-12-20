@@ -2,21 +2,23 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
 from unittest import mock
 
 from tools import check_layers, merge_base
+from tests.environment import patched_environment
 
 CONFIG = {
-    "may_depend": {"engine": ["engine"], "platform": ["engine", "platform"], "majestic": ["platform", "majestic"]},
+    "may_depend": {"engine": ["engine"], "platform": ["engine", "platform"], "horizon": ["platform", "horizon"]},
     "crates": {
         "core": "engine",
         "game": "engine",
         "mod-api": "platform",
-        "cosmetics": "majestic",
-        "launcher": "majestic",
+        "cosmetics": "horizon",
+        "launcher": "horizon",
         "xtask": "tool",
     },
     "allowed": [],
@@ -37,26 +39,60 @@ def run(*packages, allowed=(), base=None, crates=None):
     return check_layers.check(config, check_layers.edges(packages), base)
 
 
+def cargo_packages(source="game", target="cosmetics", *, path=False, rename=None, optional=False, lib_name=None):
+    """Actual offline Cargo metadata, including the real rename field and resolved package IDs."""
+    if not shutil.which("cargo"):
+        raise unittest.SkipTest("requires Cargo")
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / "Cargo.toml").write_text(
+            f'[workspace]\nresolver = "3"\nmembers = ["{source}", "{target}"]\n'
+            f'[patch.crates-io]\n{target} = {{ path = "{target}" }}\n')
+        for name in (source, target):
+            (root / name / "src").mkdir(parents=True)
+            (root / name / "src/lib.rs").write_text("")
+            manifest = f'[package]\nname = "{name}"\nversion = "1.0.0"\nedition = "2024"\n'
+            if name == target and lib_name:
+                manifest += f'[lib]\nname = "{lib_name}"\n'
+            (root / name / "Cargo.toml").write_text(manifest)
+        location = f'path = "../{target}"' if path else 'version = "=1.0.0"'
+        alias = rename or target
+        # An unrenamed dependency is declared plainly, so Cargo reports rename=null (the `package =` form would
+        # make Cargo report the alias as rename even when it equals the package name).
+        package_key = f'package = "{target}", ' if rename else ''
+        declaration = f'{alias} = {{ {package_key}{location}, optional = {str(optional).lower()} }}\n'
+        with (root / source / "Cargo.toml").open("a") as f:
+            f.write(f'[dependencies]\n{declaration}')
+        subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=root, check=True,
+                       capture_output=True, text=True)
+        lock = (root / "Cargo.lock").read_bytes()
+        with mock.patch.object(check_layers, "ROOT", root):
+            packages = check_layers.metadata(root / "Cargo.toml")
+        if (root / "Cargo.lock").read_bytes() != lock:
+            raise AssertionError("the layer check changed Cargo.lock")
+        return packages
+
+
 class CheckLayersTests(unittest.TestCase):
     def test_downward_and_same_layer_dependencies_pass(self):
         problems, notes = run(package("mod-api", "core"), package("launcher", "mod-api", "cosmetics"))
         self.assertEqual((problems, notes), ([], []))
 
-    def test_engine_may_not_depend_on_platform_or_majestic(self):
+    def test_engine_may_not_depend_on_platform_or_horizon(self):
         problems, _ = run(package("game", "mod-api", "cosmetics"))
         self.assertEqual(len(problems), 2)
         self.assertTrue(any("game -> mod-api: engine may not depend on platform" in p for p in problems))
         self.assertTrue(all("docs/layers.md#engine" in p for p in problems))
 
-    def test_platform_may_not_depend_on_majestic(self):
+    def test_platform_may_not_depend_on_horizon(self):
         problems, _ = run(package("mod-api", "cosmetics"))
         self.assertIn("docs/layers.md#platform", problems[0])
 
-    def test_majestic_uses_the_platform_not_the_engine(self):
-        # The Majestic layer builds against the platform's public API, so it can live in its own repository.
+    def test_horizon_uses_the_platform_not_the_engine(self):
+        # The Horizon layer builds against the platform's public API, so it can live in its own repository.
         problems, _ = run(package("launcher", "game"))
-        self.assertIn("launcher -> game: majestic may not depend on engine", problems[0])
-        self.assertIn("docs/layers.md#majestic", problems[0])
+        self.assertIn("launcher -> game: horizon may not depend on engine", problems[0])
+        self.assertIn("docs/layers.md#horizon", problems[0])
 
     def test_an_allowed_exception_passes(self):
         self.assertEqual(run(package("game", "cosmetics"), allowed=["game -> cosmetics"]), ([], []))
@@ -86,7 +122,7 @@ class CheckLayersTests(unittest.TestCase):
 
     def test_a_new_dependency_target_excuses_nothing(self):
         base = {"crates": CONFIG["crates"], "allowed": []}
-        problems, _ = run(package("game", "shop"), allowed=["game -> shop"], base=base, crates={"shop": "majestic"})
+        problems, _ = run(package("game", "shop"), allowed=["game -> shop"], base=base, crates={"shop": "horizon"})
         self.assertIn("added to 'allowed'", problems[0])
 
     def test_unknown_crate_fails(self):
@@ -99,6 +135,46 @@ class CheckLayersTests(unittest.TestCase):
     def test_dependencies_outside_the_layers_are_ignored(self):
         # Vendored crates (third_party/) and test fixtures have no layer.
         self.assertEqual(run(package("game", "naga")), ([], []))
+
+    def test_independent_crates_may_not_depend_on_each_other(self):
+        config = dict(CONFIG, independent=[{"crates": ["core", "game"], "reason": "must stay split"}])
+        self.assertEqual(check_layers.check(config, check_layers.edges([package("core"), package("game")])), ([], []))
+        self.assertEqual(
+            check_layers.check(config, check_layers.edges([package("core", ("game", "dev")), package("game")])),
+            ([], []),
+        )
+        for src, dst in (("core", "game"), ("game", "core")):
+            with self.subTest(edge=f"{src} -> {dst}"):
+                problems, _ = check_layers.check(config, check_layers.edges([package(src, dst), package(dst)]))
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn(f"{src} -> {dst}: independent crates may not depend on each other (must stay split)",
+                              problems[0])
+                # Build deps count too, and allowed/optional do not excuse independent edges.
+                build_problems, _ = check_layers.check(
+                    dict(config, allowed=[f"{src} -> {dst}"], optional=[{"edge": f"{src} -> {dst}", "reason": "x"}]),
+                    check_layers.edges([package(src, (dst, "build")), package(dst)]),
+                    optional=frozenset({f"{src} -> {dst}"}),
+                )
+                self.assertEqual(len(build_problems), 1, build_problems)
+                self.assertIn(f"{src} -> {dst}: independent crates may not depend on each other", build_problems[0])
+
+    def test_unknown_crate_in_independent_group_fails(self):
+        config = dict(CONFIG, independent=[{"crates": ["core", "missing"], "reason": "split"}])
+        problems, _ = check_layers.check(config, check_layers.edges([package("core")]))
+        self.assertEqual(problems, [f"missing: listed in 'independent' in {check_layers.CONFIG_PATH}, but has no layer there"])
+
+    def test_repository_gameplay_side_crates_are_mutually_independent(self):
+        config = check_layers.load_config()
+        for src, dst in (
+            ("horizon-gameplay", "horizon-client-gameplay"),
+            ("horizon-client-gameplay", "horizon-gameplay"),
+        ):
+            with self.subTest(edge=f"{src} -> {dst}"):
+                problems, _ = check_layers.check(config, check_layers.edges([package(src, dst), package(dst)]))
+                self.assertTrue(
+                    any(f"{src} -> {dst}: independent crates may not depend on each other" in p for p in problems),
+                    problems,
+                )
 
     def test_portable_crates_depend_only_on_each_other_and_no_desktop_library(self):
         config = dict(CONFIG, portable={"crates": ["core"], "forbidden": ["wgpu"]})
@@ -192,6 +268,10 @@ class CheckLayersTests(unittest.TestCase):
         self.assertEqual(optional & set(allowed), set(), "an edge is in both 'allowed' and 'optional'")
         for row in config.get("optional", []):
             self.assertTrue(row.get("reason"), f"{row['edge']}: an 'optional' row needs a reason")
+        for group in config.get("independent", []):
+            crates = group.get("crates", [])
+            self.assertGreaterEqual(len(set(crates)), 2, "an 'independent' group needs at least two distinct crates")
+            self.assertTrue(group.get("reason"), f"{crates}: an 'independent' group needs a reason")
         for workspace in config["workspaces"]:
             self.assertTrue((check_layers.ROOT / workspace).is_file(), workspace)
 
@@ -238,6 +318,92 @@ class CheckLayersTests(unittest.TestCase):
         pkg = {"name": "game", "dependencies": [{"name": "cosmetics", "kind": None, "path": None}]}
         self.assertEqual(check_layers.edges([pkg]), {"game": set()})
 
+    def test_a_patched_registry_dep_is_an_edge_like_a_path_dep(self):
+        """A `[patch.crates-io]` declaration is a registry version in --no-deps metadata (no `path`), but Cargo
+        resolves it to a workspace crate: the layer gate must see the crossing exactly as for a path dep."""
+        for path in (False, True):
+            with self.subTest(path=path):
+                graph = check_layers.edges(cargo_packages(path=path))
+                self.assertEqual(graph, {"game": {"cosmetics"}, "cosmetics": set()})
+                problems, _ = check_layers.check(CONFIG, graph)
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn("game -> cosmetics: engine may not depend on horizon", problems[0])
+
+    def test_a_renamed_registry_dep_resolves_to_its_package(self):
+        packages = cargo_packages(rename="renamed-dep")
+        dep = next(p for p in packages if p["name"] == "game")["dependencies"][0]
+        self.assertEqual((dep["name"], dep["rename"]), ("cosmetics", "renamed-dep"))
+        self.assertEqual(check_layers.edges(packages), {"game": {"cosmetics"}, "cosmetics": set()})
+
+    def test_an_unrenamed_dep_with_a_custom_lib_name_resolves_to_its_package(self):
+        """Cargo's resolve edge name is the extern crate (lib target) name, which differs from the package name when
+        the crate sets [lib] name. Matching that edge name against the declared package name would fail to resolve."""
+        packages = cargo_packages(lib_name="cosmetics_lib")
+        dep = next(p for p in packages if p["name"] == "game")["dependencies"][0]
+        self.assertIsNone(dep.get("rename"))
+        self.assertEqual(dep["name"], "cosmetics")
+        self.assertEqual(check_layers.edges(packages), {"game": {"cosmetics"}, "cosmetics": set()})
+
+    def test_optional_edges_resolve_a_patched_registry_dep_to_the_local_crate(self):
+        packages = cargo_packages(optional=True)
+        self.assertEqual(check_layers.optional_edges(packages), {"game -> cosmetics"})
+        next(p for p in packages if p["name"] == "game")["dependencies"][0]["optional"] = False
+        self.assertEqual(check_layers.optional_edges(packages), set())
+
+    def test_portable_treats_a_patched_registry_dep_as_a_local_crate(self):
+        config = dict(CONFIG, portable={"crates": ["core"], "forbidden": []})
+        packages = cargo_packages("core", "game")
+        problems = check_layers.portable(config, packages)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("core -> game: a portable crate depends only on the other portable crates", problems[0])
+
+    def test_a_same_name_external_package_is_not_a_local_edge(self):
+        local = "path+file:///x/cosmetics#1.0.0"
+        external = "registry+https://github.com/rust-lang/crates.io-index#cosmetics@2.0.0"
+        game = "path+file:///x/game#1.0.0"
+        dep = {"name": "cosmetics", "rename": "look", "kind": None, "target": None, "path": None,
+               "optional": True, "req": "^2.0"}
+        packages = [{"name": "game", "id": game, "dependencies": [dep]},
+                    {"name": "cosmetics", "id": local, "dependencies": []}]
+        resolved = {"packages": [
+            {"id": local, "name": "cosmetics", "source": None, "manifest_path": "/x/cosmetics/Cargo.toml"},
+            {"id": external, "name": "cosmetics", "source": "registry+https://github.com/rust-lang/crates.io-index"}],
+            "resolve": {"nodes": [{"id": game, "deps": [{"name": "look", "pkg": external,
+                                                       "dep_kinds": [{"kind": None, "target": None}]}]}]}}
+        check_layers.resolve_registry([(packages[0], dep)], resolved)
+        self.assertEqual(check_layers.edges(packages), {"game": set(), "cosmetics": set()})
+        self.assertEqual(check_layers.optional_edges(packages), set())
+        config = dict(CONFIG, portable={"crates": ["game"], "forbidden": ["cosmetics"]})
+        self.assertEqual(len(check_layers.portable(config, packages)), 1)
+
+    def test_a_patch_to_a_crate_in_another_workspace_is_a_local_edge(self):
+        """A registry declaration patched to a crate that isn't a member of this manifest's workspace is still a
+        local edge: layers.json's whole `crates` inventory, not just this workspace's members, drives the candidate
+        filter. Otherwise a launcher -> root-workspace patch bypasses the layer gate."""
+        game = "path+file:///x/game#1.0.0"
+        cosmetics = "path+file:///x/cosmetics#1.0.0"
+        game_pkg = {"name": "game", "id": game, "dependencies": [
+            {"name": "cosmetics", "rename": None, "kind": None, "target": None, "path": None}]}
+        resolved = {"packages": [
+            {"id": game, "name": "game", "source": None},
+            {"id": cosmetics, "name": "cosmetics", "source": None,
+             "manifest_path": "/x/cosmetics/Cargo.toml"}],
+            "resolve": {"nodes": [
+                {"id": game, "deps": [{"name": "cosmetics", "pkg": cosmetics,
+                                       "dep_kinds": [{"kind": None, "target": None}]}]},
+                {"id": cosmetics, "deps": []}]}}
+
+        def run(cmd, **kwargs):
+            payload = {"packages": [game_pkg]} if "--no-deps" in cmd else resolved
+            return mock.Mock(stdout=json.dumps(payload))
+
+        config = dict(CONFIG, workspaces=["launcher/Cargo.toml"])
+        with mock.patch.object(check_layers.subprocess, "run", side_effect=run):
+            packages = check_layers.workspace_packages(config)
+        self.assertEqual(check_layers.edges(packages), {"game": {"cosmetics"}})
+        problems, _ = check_layers.check(CONFIG, check_layers.edges(packages))
+        self.assertTrue(any("game -> cosmetics: engine may not depend on horizon" in p for p in problems), problems)
+
 
 class UpstreamLayerRestorationTests(unittest.TestCase):
     def setUp(self):
@@ -247,7 +413,7 @@ class UpstreamLayerRestorationTests(unittest.TestCase):
         self.git("init", "-q", "-b", "main")
         self.git("config", "user.name", "Fixture")
         self.git("config", "user.email", "fixture@example.invalid")
-        self.config = dict(CONFIG, crates=dict(CONFIG["crates"], cosmetic="majestic"))
+        self.config = dict(CONFIG, crates=dict(CONFIG["crates"], cosmetic="horizon"))
         self.base_config = dict(self.config, crates={k: v for k, v in self.config["crates"].items() if k != "cosmetics"})
         (self.root / "tools").mkdir()
         (self.root / "tools/layers.json").write_text(json.dumps(self.base_config))
@@ -267,15 +433,14 @@ class UpstreamLayerRestorationTests(unittest.TestCase):
         self.git("commit", "-q", "-m", "fork")
         self.git("merge", "-q", "--no-edit", "upstream")
         for patch in (mock.patch.object(merge_base, "ROOT", self.root),
-                      mock.patch.dict(os.environ, {"MAJESTIC_UPSTREAM_URL": str(remote)})):
-            patch.start()
-            self.addCleanup(patch.stop)
+                      patched_environment({"HORIZON_UPSTREAM_URL": str(remote)})):
+            self.enterContext(patch)
 
     def git(self, *args):
         return subprocess.run(["git", *args], cwd=self.root, check=True,
                               capture_output=True, text=True).stdout
 
-    def problems(self, edge, layer="majestic"):
+    def problems(self, edge, layer="horizon"):
         upstream, errors = merge_base.verified_sync_config(self.base, "tools/layers.json")
         self.assertEqual(errors, [])
         config = dict(self.config, allowed=[edge], crates=dict(self.config["crates"], cosmetics=layer))
@@ -349,14 +514,14 @@ class PullRequestMergeTests(unittest.TestCase):
             (root / "work.txt").write_text("b\n")
             run("commit", "-q", "-am", "unrelated change")
             run("checkout", "-q", "main")
-            (root / "tools/layers.json").write_text(json.dumps({"allowed": ["core -> majestic"]}))
+            (root / "tools/layers.json").write_text(json.dumps({"allowed": ["core -> horizon"]}))
             run("commit", "-q", "-am", "main allows an exception")
             run("checkout", "-q", "--detach", "main")
             run("merge", "-q", "--no-ff", "-m", "merge work", "work")
             with mock.patch.object(check_layers, "ROOT", root), mock.patch.object(merge_base, "ROOT", root):
                 merged, error = merge_base.pull_request_base(base, True)
                 self.assertIsNone(error)
-                self.assertEqual(check_layers.base_config(merged), {"allowed": ["core -> majestic"]})
+                self.assertEqual(check_layers.base_config(merged), {"allowed": ["core -> horizon"]})
                 self.assertEqual(check_layers.base_config(base), {"allowed": []})
                 run("checkout", "-q", "work")
                 self.assertEqual(merge_base.pull_request_base(base, True)[1],

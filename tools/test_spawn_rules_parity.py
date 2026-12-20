@@ -3,11 +3,13 @@
 
 Java (VanillaSpawnRulesOracle) runs SpawnPlacements.isSpawnPositionOk and
 checkSpawnRules on a stand-in ServerLevel holding one column of blocks with
-uniform light; Rust (spawn_rules_fixture) runs majestic_client::mobs::spawn_rules
+uniform light; Rust (spawn_rules_fixture) runs horizon_client::mobs::spawn_rules
 on the same column. Every mob type is tried on surfaces, caves, water, lava,
 the nether and the end, dangerous blocks, light levels, thunder, difficulty,
 biomes, slime chunks, nearby players and several spawn reasons; each case
-also prints the next draw of its random, pinning the number of draws.
+also prints the next draw of its random, pinning the number of draws. The
+`empty_spawn` cases instead print `NaturalSpawner.isValidEmptySpawnBlock`
+for the feet cell and the exported signal-source bit.
 """
 import argparse
 import json
@@ -22,7 +24,7 @@ except ImportError:
     import lab
     import test_rust_parity as base
 
-# Living types that are not Majestic mob types or not mobs at all.
+# Living types that are not Horizon mob types or not mobs at all.
 SKIPPED = {'player', 'mannequin', 'armor_stand', 'ender_dragon', 'giant', 'copper_golem'}
 
 SCENARIOS = {
@@ -176,6 +178,23 @@ def obstruction_cases(types):
     return cases
 
 
+def empty_spawn_cases():
+    """`NaturalSpawner.isValidEmptySpawnBlock` on the feet cell: signal
+    sources (a lit or unlit redstone torch, a lever) are refused however
+    harmless they look, while air and an ordinary torch are accepted and a
+    full block is not. Each case also prints the exported signal-source bit,
+    so dropping that line from the mob-data exporter fails here. A blaze
+    (fire-immune) and a zombie cover the species-specific dangerous check."""
+    cases = []
+    for mob in ('blaze', 'zombie'):
+        for block in ('minecraft:air', 'minecraft:torch', 'minecraft:redstone_torch',
+                      'minecraft:redstone_torch[lit=false]', 'minecraft:lever', 'minecraft:stone'):
+            # A case's name is its one token without `=`, so a block state's properties use `-`.
+            name = f'{mob}/empty-spawn/{block}'.replace('=', '-')
+            cases.append(f'{name} type=minecraft:{mob} mode=empty_spawn at0={block} y=64')
+    return cases
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--prepare', action='store_true')
@@ -190,12 +209,13 @@ def main():
     resources = lab.RESOURCES
     entity_types = json.loads((resources / 'entity-types.json').read_text())
     types = sorted(t for t, v in entity_types.items() if 'attributes' in v and t.split(':')[1] not in SKIPPED)
-    oracle = lab.ROOT / 'mods/majestic/src/test/java/dev/majesticlab/parity/VanillaSpawnRulesOracle.java'
-    sources = [oracle, Path(__file__), lab.ROOT / 'crates/majestic-client/examples/probe/spawn_rules_fixture.rs',
-               lab.ROOT / 'crates/majestic-client/src/mobs/spawn_rules.rs']
+    oracle = lab.ROOT / 'mods/horizon/src/test/java/dev/horizonlab/parity/VanillaSpawnRulesOracle.java'
+    sources = [oracle, Path(__file__), lab.ROOT / 'crates/horizon-client/examples/probe/spawn_rules_fixture.rs',
+               lab.ROOT / 'crates/horizon-client/src/mobs/spawn_rules.rs']
     tested = base.source_hashes(sources)
     inputs = build / 'inputs.txt'
     cases = corpus(types)
+    cases += empty_spawn_cases()
     if not args.no_obstruction:
         cases += obstruction_cases(types)
     inputs.write_text(''.join(line + '\n' for line in cases), encoding='utf-8')
@@ -206,11 +226,11 @@ def main():
     def run(command, name):
         with (build / (name + '.log')).open('w', encoding='utf-8') as log:
             base.run(list(map(str, command)), stdout=log, stderr=subprocess.STDOUT)
-    run(['javac', '--release', lock['minecraft']['java_major'], '-proc:none', '-sourcepath', str(lab.ROOT / 'mods/majestic/src/test/java'),
+    run(['javac', '--release', lock['minecraft']['java_major'], '-proc:none', '-sourcepath', str(lab.ROOT / 'mods/horizon/src/test/java'),
          '-cp', str(jars['server']) + os.pathsep + deps, '-d', classes, oracle], 'compile-java')
     run(['java', '-Xmx2G', '-cp', os.pathsep.join([str(classes), str(jars['server']), deps]),
-         'dev.majesticlab.parity.VanillaSpawnRulesOracle', inputs, build / 'server.txt'], 'server')
-    run(['cargo', 'build', '--profile', 'fast', '-p', 'majestic-client-lib', '--example', 'client_probe'], 'compile-rust')
+         'dev.horizonlab.parity.VanillaSpawnRulesOracle', inputs, build / 'server.txt'], 'server')
+    run(['cargo', 'build', '--profile', 'fast', '-p', 'horizon-client-lib', '--example', 'client_probe'], 'compile-rust')
     metadata = json.loads(subprocess.check_output(['cargo', 'metadata', '--no-deps', '--format-version', '1'], cwd=lab.ROOT, text=True))
     binary = Path(metadata['target_directory']) / 'fast/examples/client_probe'
     run([binary, 'spawn_rules_fixture', resources, inputs, build / 'rust.txt'], 'rust')

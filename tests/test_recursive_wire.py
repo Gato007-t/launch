@@ -26,13 +26,16 @@ POLICIES = {
     "ModelPart": "JSON preflight before serde; wire/depth_tests.rs",
     "serde_json::Value": "iterative preflight before serde; wire/depth_tests.rs",
     "serde_json::Map": "iterative preflight before serde; wire/depth_tests.rs",
+    "DatapackField": "schema depth <= 8 at registration; generic wire depth; wire/depth_tests.rs",
+    "DatapackFieldKind": "schema depth <= 8 at registration; generic wire depth; wire/depth_tests.rs",
+    "DatapackValue": "generic wire depth; value length bounded by its field kind; wire/depth_tests.rs",
     "WalkedIngredient": "no Wire; private parser work tree",
 }
 
 
 class RecursiveWire(unittest.TestCase):
     def test_every_cycle_has_a_policy(self):
-        self.assertEqual(set(POLICIES), set(recursive_types(extra_paths=[ROOT / "crates/majestic-core/src/nbt.rs"])))
+        self.assertEqual(set(POLICIES), set(recursive_types(extra_paths=[ROOT / "crates/horizon-core/src/nbt.rs"])))
 
     def test_discovers_direct_and_indirect_cycles_not_variant_names(self):
         with tempfile.TemporaryDirectory() as directory:

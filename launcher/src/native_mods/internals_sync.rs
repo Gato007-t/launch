@@ -1,8 +1,8 @@
 //! Compiler-driven discovery uses an isolated, per-pin source and metadata cache.
 use super::{api, dependencies, internals, rust_toolchain};
 use crate::i18n::trf;
-use majestic_platform::mod_package::build_data;
-use majestic_platform::mod_package::internals::{self as catalog, ListedInternal};
+use horizon_platform::mod_package::build_data;
+use horizon_platform::mod_package::internals::{self as catalog, ListedInternal};
 use serde::Deserialize;
 use std::{
     collections::BTreeSet,
@@ -53,7 +53,7 @@ fn discover_catalog(folder: &Path, game: &Path) -> Result<Vec<ListedInternal>, E
     let projects = [api::Project::read(&bundle).map_err(|e| e.to_string())?];
     let declared = [dependencies::from_manifest(
         &bundle.manifest.dependencies,
-        majestic_platform::mod_package::manifest::Side::Both,
+        horizon_platform::mod_package::manifest::Side::Both,
     )];
     let inputs = [dependencies::Mod {
         id: &bundle.manifest.id,
@@ -82,7 +82,7 @@ fn discover_catalog(folder: &Path, game: &Path) -> Result<Vec<ListedInternal>, E
             "RUSTC_WRAPPER",
             std::env::current_exe().map_err(|e| e.to_string())?,
         )
-        .env("MAJESTIC_INTERNALS_CHECK_MOD", &mod_dir)
+        .env("HORIZON_INTERNALS_CHECK_MOD", &mod_dir)
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit());
     let mut child = cmd.spawn().map_err(|e| e.to_string())?;
@@ -139,7 +139,9 @@ impl DiscoveryCatalog {
 /// Hold the returned catalog while reading its internals.json and points.json files.
 pub fn pinned_catalog_with_modules(folder: &Path) -> Result<DiscoveryCatalog, String> {
     super::require_consent().map_err(|e| e.to_string())?;
+    // Discovery runs Cargo too, so it holds the moved Cargo home as a build does (#16702).
     let lease = crate::native_cache::Cache::acquire(&crate::backend::build_dir())
+        .and_then(|lease| Ok(lease.holding(crate::rust_toolchain::share_moved_cargo_home()?)))
         .map_err(super::cache_error)?;
     super::clear_log()?;
     let directory = catalog_for_mod(folder, &super::root().join("internals-sync"))
@@ -152,18 +154,18 @@ pub fn pinned_catalog_with_modules(folder: &Path) -> Result<DiscoveryCatalog, St
 
 /// Return the pinned game's discovery tree and catalog pair with only this mod's modules
 /// applied. Each module discovery starts from pristine pinned source, never a staged tree.
-/// The launcher owns source downloads, Rust installation and majestic-mixins management.
+/// The launcher owns source downloads, Rust installation and horizon-mixins management.
 fn catalog_for_mod(folder: &Path, cache_root: &Path) -> Result<PathBuf, Error> {
     catalog_for_mod_with(
         folder,
         cache_root,
-        super::source,
+        (super::source_pin, super::source),
         |bundle, prepared, input, fresh| {
             let rust = rust_toolchain::install(|_| {})?;
             let tool = super::tool(&rust, &bundle.native().mixins, &|_| {})?;
             super::run(
                 super::apply(&rust, &tool, prepared, input, fresh),
-                "majestic-mixins",
+                "horizon-mixins",
                 |_| {},
             )
         },
@@ -175,31 +177,40 @@ fn catalog_for_mod(folder: &Path, cache_root: &Path) -> Result<PathBuf, Error> {
 fn catalog_for_mod_with(
     folder: &Path,
     cache_root: &Path,
-    source: impl FnOnce(&str) -> Result<PathBuf, String>,
+    (pin, source): (
+        impl FnOnce(&str) -> Result<String, String>,
+        impl FnOnce(&str) -> Result<PathBuf, String>,
+    ),
     apply: impl FnOnce(&super::Bundle, &Path, &Path, &Path) -> Result<(), String>,
 ) -> Result<PathBuf, Error> {
     let bundle = super::bundle_in(folder)?.ok_or_else(|| "not a native mod project".to_owned())?;
     let native = bundle.native();
     let cache = if bundle.needs_mixins() {
         cache_root
-            .join(&native.majestic)
+            .join(&native.horizon)
             .join("modules")
             .join(&bundle.manifest.id)
     } else {
-        cache_root.join(&native.majestic)
+        cache_root.join(&native.horizon)
     };
     let game = cache.join(if bundle.needs_mixins() {
         "module-game"
     } else {
         "game"
     });
-    if !bundle.needs_mixins() && game.join(".discovery-ready").is_file() {
+    let unavailable = |reason| Error::SourceUnavailable {
+        revision: native.horizon.clone(),
+        reason,
+    };
+    // Reused only when made from the source the current list pins, as the source tree is.
+    let pin = pin(&native.horizon).map_err(unavailable)?;
+    if !bundle.needs_mixins()
+        && game.join(".discovery-ready").is_file()
+        && super::made_under(&game, &pin)
+    {
         return Ok(game);
     }
-    let source = source(&native.majestic).map_err(|reason| Error::SourceUnavailable {
-        revision: native.majestic.clone(),
-        reason,
-    })?;
+    let source = source(&native.horizon).map_err(unavailable)?;
     let fresh = cache.join("game.new");
     if fresh.exists() {
         fs::remove_dir_all(&fresh).map_err(|e| e.to_string())?;
@@ -214,15 +225,16 @@ fn catalog_for_mod_with(
     } else {
         super::sync(&source, &fresh)?;
     }
-    majestic_platform::mod_build::api_gen::staging::stage(
+    horizon_platform::mod_build::api_gen::staging::stage(
         &fresh,
         &fresh.join("points.json"),
         &fresh.join(internals::INTERNALS),
-        majestic_platform::mod_build::api_gen::staging::Mode::Discovery,
-        &majestic_platform::mod_build::api_gen::staging::Build {
-            commit: native.majestic.clone(),
+        horizon_platform::mod_build::api_gen::staging::Mode::Discovery,
+        &horizon_platform::mod_build::api_gen::staging::Build {
+            commit: native.horizon.clone(),
         },
     )?;
+    fs::write(fresh.join(super::PIN), &pin).map_err(|e| e.to_string())?;
     fs::write(fresh.join(".discovery-ready"), "").map_err(|e| e.to_string())?;
     if game.exists() {
         fs::remove_dir_all(&game).map_err(|e| e.to_string())?;
@@ -232,10 +244,21 @@ fn catalog_for_mod_with(
 }
 
 // The pinned game never changes in this cache. Keep Cargo.lock after the first check:
-// majestic-world watches it, so restoring the pristine lock would rebuild the entire game
+// horizon-world watches it, so restoring the pristine lock would rebuild the entire game
 // every time. Reset only the workspace membership and the generated mod source copies.
 // The first copy is published by a rename, so an interrupted copy is never taken as warm.
 fn prepare_stage(game: &Path, stage: &Path) -> Result<(), String> {
+    // Only a stage made from the source `game` was made from is warm. Another pin's (or one from
+    // before the lists, or none) is made again, and what Cargo built goes first: a stop between
+    // the two removals never leaves old output beside a new stage.
+    let pin = fs::read_to_string(game.join(super::PIN)).unwrap_or_default();
+    if !super::made_under(stage, &pin) {
+        for old in [stage.with_file_name("target"), stage.to_path_buf()] {
+            if old.exists() {
+                fs::remove_dir_all(&old).map_err(|e| e.to_string())?;
+            }
+        }
+    }
     if !stage.is_dir() {
         let fresh = stage.with_extension("new");
         if fresh.exists() {
@@ -259,7 +282,7 @@ fn prepare_stage(game: &Path, stage: &Path) -> Result<(), String> {
 /// Force the lint for the selected mod, including macro expansions and local allow/deny
 /// attributes, without enabling warnings in the game's own crates or other dependencies.
 pub(crate) fn rustc_wrapper() -> Option<i32> {
-    let selected = std::env::var_os("MAJESTIC_INTERNALS_CHECK_MOD")?;
+    let selected = std::env::var_os("HORIZON_INTERNALS_CHECK_MOD")?;
     let mut args = std::env::args_os().skip(1);
     let compiler = args.next()?;
     if Some(&compiler) != std::env::var_os("RUSTC").as_ref() {
@@ -354,7 +377,7 @@ fn parse(line: &str, mod_dir: &Path, stage: &Path) -> Option<Message> {
     {
         return None;
     }
-    let (_, note) = diagnostic.message.rsplit_once("majestic-internal:")?;
+    let (_, note) = diagnostic.message.rsplit_once("horizon-internal:")?;
     let (kind, path) = note.split_once(':')?;
     Some(Message::Used(kind.into(), path.into()))
 }
@@ -370,6 +393,7 @@ mod tests {
         let game = root.join("game");
         let stage = root.join("stage");
         fs::create_dir_all(&game).unwrap();
+        fs::write(game.join(super::super::PIN), "pin").unwrap();
         fs::write(game.join("Cargo.toml"), "[workspace]\nmembers=[]\n").unwrap();
         fs::write(game.join("Cargo.lock"), "original").unwrap();
         fs::write(game.join("game.rs"), "struct Game;").unwrap();
@@ -402,6 +426,44 @@ mod tests {
         fs::remove_dir_all(root).unwrap();
     }
 
+    /// A stage made from another pin's source, or before the lists, is never compiled: it is made
+    /// again from the current tree, and the Cargo output built from it is removed.
+    #[test]
+    fn a_stage_from_another_pin_is_made_again() {
+        let root = super::super::tests::dir("discovery-stage-pin");
+        let (game, stage, target) = (root.join("game"), root.join("stage"), root.join("target"));
+        fs::create_dir_all(&game).unwrap();
+        fs::write(game.join(super::super::PIN), "current").unwrap();
+        fs::write(game.join("Cargo.toml"), "[workspace]\nmembers=[]\n").unwrap();
+        fs::write(game.join("game.rs"), "struct Current;").unwrap();
+        for old in [Some("old"), None] {
+            fs::create_dir_all(&stage).unwrap();
+            fs::write(stage.join("game.rs"), "struct Stale;").unwrap();
+            match old {
+                Some(pin) => fs::write(stage.join(super::super::PIN), pin).unwrap(),
+                None => drop(fs::remove_file(stage.join(super::super::PIN))),
+            }
+            fs::create_dir_all(target.join("debug")).unwrap();
+            prepare_stage(&game, &stage).unwrap();
+            assert_eq!(fs::read(stage.join("game.rs")).unwrap(), b"struct Current;");
+            assert_eq!(fs::read(stage.join(super::super::PIN)).unwrap(), b"current");
+            assert!(!target.exists());
+        }
+        // No stage, only old Cargo output: removed before a stage is made.
+        fs::remove_dir_all(&stage).unwrap();
+        fs::create_dir_all(target.join("debug")).unwrap();
+        prepare_stage(&game, &stage).unwrap();
+        assert!(!target.exists());
+        assert_eq!(fs::read(stage.join("game.rs")).unwrap(), b"struct Current;");
+        // A stage that can't be removed (here a file): its Cargo output is already gone.
+        fs::remove_dir_all(&stage).unwrap();
+        fs::write(&stage, "not a folder").unwrap();
+        fs::create_dir_all(target.join("debug")).unwrap();
+        assert!(prepare_stage(&game, &stage).is_err());
+        assert!(!target.exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn discovery_cache_discards_an_interrupted_first_copy() {
         let root = super::super::tests::dir("discovery-interrupted");
@@ -427,7 +489,7 @@ mod tests {
         let stage = Path::new("/cache/stage");
         let own = stage.join("native-api/example");
         let mut event = json!({"reason":"compiler-message", "manifest_path":own.join("Cargo.toml"), "message": {
-            "level":"warning", "message":"use of deprecated method: majestic-internal:method:majestic_client::game::Thing::method",
+            "level":"warning", "message":"use of deprecated method: horizon-internal:method:horizon_client::game::Thing::method",
             "code":{"code":"deprecated"}, "spans":[{"file_name":"native-api/example/src/lib.rs"}], "rendered":null
         }});
         assert!(

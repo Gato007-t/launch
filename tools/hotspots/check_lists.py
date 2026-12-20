@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A `pub use` under crates/majestic-mod-vocab/src/exports/ names at most 12 items in braces.
+"""A `pub use` under crates/horizon-mod-vocab/src/exports/ names at most 12 items in braces.
 
 rustfmt re-wraps a brace list on every added name, so two PRs that each add a name to one long list always
 conflict (tools/hotspots/README.md). Export a module's items with a glob, or put the new names in a fragment of
@@ -19,7 +19,7 @@ import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-EXPORTS = "crates/majestic-mod-vocab/src/exports"
+EXPORTS = "crates/horizon-mod-vocab/src/exports"
 LIMIT = 12
 
 # file (under EXPORTS): (longest list allowed, or None while a planned PR removes the lists, why it stays).
@@ -27,7 +27,6 @@ LIMIT = 12
 # until it is removed, so an exemption ends with its list.
 LONG_LISTS = {
     "built.rs": (17, "no planned PR removes it"),
-    "game.rs": (24, "no planned PR removes it"),
     # The Parts runtime and lookups of parts/shared.rs that the game reaches through `__private`.
     "parts_shared.rs": (15, "one parts file's game-side names"),
     "payload.rs": (17, "no planned PR removes it"),

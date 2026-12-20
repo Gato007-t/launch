@@ -25,96 +25,117 @@ from tools.ci.rust_changes import changed_paths  # noqa: E402
 # own files had changed: whatever depends on it is selected too.
 # tests/test_ci_test_scope.py scans crates/ and xtask/ and fails on a read missing here. Entries outside every package
 # directory only document the read: a change there selects the whole workspace.
-MAJESTIC_CLIENT = [
+HORIZON_CLIENT = [
     # The build script and the native hook tests read the hook targets' sources.
-    "crates/majestic-client-render/src", "crates/majestic-world/src", "crates/majestic-items/src",
-    "crates/majestic-guest-stack/src/guest_stack_constants.rs", "crates/majestic-mod-wasm/tests/fixture/src",
-    "docs/api/launch-reference.md", "docs/majestic-ctl-commands.md", "docs/modding/examples/src/worldgen.rs",
+    "crates/horizon-client-render/src", "crates/horizon-world/src", "crates/horizon-items/src",
+    "crates/horizon-guest-stack/src/guest_stack_constants.rs", "crates/horizon-mod-wasm/tests/fixture/src",
+    "docs/api/launch-reference.md", "docs/horizon-ctl-commands.md", "docs/modding/examples/src/worldgen.rs",
     "docs/parity/random-chance-seeded.jsonl", "packaging/executable_link.rs", "packaging/windows/exe.rs",
     "research-lock.json", "tests/fixture_support/item_resource_properties.rs", "tests/fixtures",
     # shader_packs.rs tests load the sample pack.
-    "crates/majestic-shader-api/packs/traced_shadows",
+    "crates/horizon-shader-api/packs/traced_shadows",
     # The registered slot-source test loads its pack and program.
     "tools/fixtures/registered_slot_sources",
 ]
 # The generator scans these to write the mod API, the points and the host boundary: its own sources, the vocabulary, the
 # engine crates holding hook targets and their manifests.
 MOD_API_GEN = [
-    "Cargo.lock", "crates/majestic-assets/src", "crates/majestic-client", "crates/majestic-client-core/src",
-    "crates/majestic-client-render", "crates/majestic-core/src", "crates/majestic-engine-slots", "crates/majestic-items",
-    "crates/majestic-mod-api", "crates/majestic-mod-api-macros", "crates/majestic-mod-package/src",
-    "crates/majestic-mod-render", "crates/majestic-mod-runtime/src", "crates/majestic-mod-vocab/behaviours",
-    "crates/majestic-mod-vocab/src", "crates/majestic-world", "packaging/executable_link.rs",
+    "Cargo.lock", "crates/horizon-assets/src", "crates/horizon-client", "crates/horizon-client-core/src",
+    "crates/horizon-client-render", "crates/horizon-core/src", "crates/horizon-engine-slots", "crates/horizon-items",
+    "crates/horizon-mod-api", "crates/horizon-mod-api-macros", "crates/horizon-mod-package/src",
+    "crates/horizon-mod-render", "crates/horizon-mod-runtime/src", "crates/horizon-mod-vocab/behaviours",
+    "crates/horizon-mod-vocab/src", "crates/horizon-world", "packaging/executable_link.rs",
     "tools/layering/mod_vocab_state.json",
 ]
 READERS = {
-    "cargo-majestic-mod": [
-        "Cargo.lock", "crates/majestic-mod-api", "crates/majestic-mod-package/src/sdk/fixture.tar.xz",
-        "crates/majestic-mod-package/tests/index", "docs/modding/src/how-to/native-mods.md", "tools/ci/rust-version",
+    "cargo-horizon-mod": [
+        "Cargo.lock", "crates/horizon-mod-api", "crates/horizon-mod-package/src/sdk/fixture.tar.xz",
+        "crates/horizon-mod-package/tests/index", "docs/modding/src/how-to/native-mods.md", "tools/ci/rust-version",
     ],
-    "majestic-client": MAJESTIC_CLIENT,
-    # Shares majestic-client's sources, so its unit tests run the same reads.
-    "majestic-client-lib": MAJESTIC_CLIENT,
-    # lang.rs embeds the bundled language files.
-    "majestic-client-core": ["crates/majestic-client/assets/majestic/lang"],
+    # The recorder settings' test reads the documented `[anticheat.recorder]` section.
+    "horizon-anticheat": ["docs/anticheat.md"],
+    "horizon-client": HORIZON_CLIENT,
+    # Shares horizon-client's sources, so its unit tests run the same reads.
+    "horizon-client-lib": HORIZON_CLIENT,
+    # lang.rs embeds the bundled language files; its tests read the unformattable keys, and text.rs's the
+    # template cases tools/lang_coverage.py shares.
+    "horizon-client-core": [
+        "crates/horizon-client/assets/horizon/lang", "tests/fixtures/translation_templates.json",
+        "tests/fixtures/translation_text_rules.json", "tools/lang_unicode_tables.json",
+        "tools/lang_unformattable.json",
+    ],
     # The world's shaders include the HDR look from its pack, and the look pack's tests load the pack.
-    "majestic-client-render": [
-        "crates/majestic-client/assets/majestic/lang", "crates/majestic-client/assets/majestic/textures/gui",
-        "crates/majestic-shader-api/packs/majestic_hdr",
+    "horizon-client-render": [
+        "crates/horizon-client/assets/horizon/lang", "crates/horizon-client/assets/horizon/textures/gui",
+        "crates/horizon-shader-api/packs/horizon_hdr",
     ],
     # The daily Character comparator reads the original public-JDK API helper.
-    "majestic-core": ["tools/JavaCharacterTables.java"],
+    "horizon-core": ["tools/JavaCharacterTables.java"],
+    # The generated-reference test reads the reference; launch reads the research lock.
+    "horizon-ctl": ["docs/horizon-ctl-commands.md", "research-lock.json"],
     # The build scripts hand the repository root to the generator.
-    "majestic-engine-slots": MOD_API_GEN,
-    "majestic-game": ["packaging/windows/exe.rs"],
+    "horizon-engine-slots": MOD_API_GEN,
+    "horizon-game": ["packaging/windows/exe.rs"],
     # Shared source-only module discovery reads the game's declarations and vocabulary export fragments.
-    "majestic-game-discovery": ["crates/majestic-client/src", "crates/majestic-mod-vocab/src"],
+    "horizon-game-discovery": ["crates/horizon-client/src", "crates/horizon-mod-vocab/src"],
     # The shared guest-stack tests read the sources that use its constants, and the jobs they wait on.
-    "majestic-guest-stack": ["crates/majestic-client/src", "crates/majestic-threads/src"],
-    "majestic-mod-api": MOD_API_GEN,
-    "majestic-mod-api-gen": MOD_API_GEN,
-    "majestic-mod-api-gen-tests": MOD_API_GEN,
-    "majestic-mod-package": [
+    "horizon-guest-stack": ["crates/horizon-client/src", "crates/horizon-threads/src"],
+    "horizon-mod-api": MOD_API_GEN,
+    "horizon-mod-api-gen": MOD_API_GEN,
+    "horizon-mod-api-gen-tests": MOD_API_GEN,
+    "horizon-mod-package": [
         "Cargo.lock", "docs/modding/src/how-to/native-mods/07-local-developer-builds.md",
-        "tools/mixins/narrow-reference-rule.patch",
     ],
-    "majestic-mod-points": MOD_API_GEN,
-    "majestic-mod-render": MOD_API_GEN,
-    "majestic-mod-wasm": [*MOD_API_GEN, "crates/majestic-guest-stack/src/guest_stack_constants.rs"],
-    "majestic-mod-wasm-wire-loopback": [
-        *MOD_API_GEN, "crates/majestic-guest-stack/src/guest_stack_constants.rs", "crates/majestic-mod-wasm/src/prepared.rs",
-        "crates/majestic-mod-wasm/tests/fixture/src", "crates/majestic-mod-wasm/tests/support",
+    "horizon-mod-points": MOD_API_GEN,
+    "horizon-mod-render": MOD_API_GEN,
+    "horizon-mod-wasm": [*MOD_API_GEN, "crates/horizon-guest-stack/src/guest_stack_constants.rs"],
+    "horizon-mod-wasm-wire-loopback": [
+        *MOD_API_GEN, "crates/horizon-guest-stack/src/guest_stack_constants.rs", "crates/horizon-mod-wasm/src/prepared.rs",
+        "crates/horizon-mod-wasm/tests/fixture/src", "crates/horizon-mod-wasm/tests/support",
     ],
-    "majestic-official": ["packaging/windows/exe.rs"],
-    "majestic-perf": ["crates/majestic-perf-format/tests/fixtures", "tests/fixtures/pacing_slow_frames.hzperf"],
-    "majestic-port-pack": ["docs/modpacks/atm10-mods.csv"],
-    "majestic-prepare": [
-        "crates/majestic-client/src/game/runtime/launch_api.rs", "mods/majestic/src/test/java", "research-lock.json",
+    "horizon-official": ["packaging/windows/exe.rs"],
+    "horizon-perf": ["crates/horizon-perf-format/tests/fixtures", "tests/fixtures/pacing_slow_frames.hzperf"],
+    "horizon-port-pack": ["docs/modpacks/atm10-mods.csv"],
+    "horizon-prepare": [
+        "crates/horizon-client/src/game/runtime/launch_api.rs", "mods/horizon/src/test/java", "research-lock.json",
     ],
-    "majestic-release-sign": ["tools/ci/sign_native_build.sh", "tools/ci/sign_release.sh"],
-    "majestic-server": [
-        "crates/majestic-theme/fonts", "crates/majestic-theme/icons", "docs/api/server-reference.md",
+    "horizon-relay": ["docs/play-with-friends.md"],
+    "horizon-release-sign": ["tools/ci/sign_native_build.sh", "tools/ci/sign_release.sh"],
+    "horizon-server": [
+        "crates/horizon-theme/fonts", "crates/horizon-theme/icons", "docs/api/server-reference.md",
         "packaging/executable_link.rs",
     ],
-    "majestic-server-launch": ["docs/hosting.md"],
-    "majestic-shader-api": ["docs/api/shaders-reference-0.2.md", "tools/fixtures/shaderpacks"],
-    "majestic-world": ["crates/majestic-core", "Cargo.lock"],
+    "horizon-server-launch": ["docs/hosting.md"],
+    "horizon-shader-api": ["docs/api/shaders-reference-0.2.md", "tools/fixtures/shaderpacks"],
     # Commands (tokens, icons, package), not tests: listed so the scan finds nothing unexplained.
     "xtask": [
-        "LICENSES/GPL-3.0.txt", "crates/majestic-client/src", "crates/majestic-mod-vocab/src/hooks",
-        "crates/majestic-perf/web", "crates/majestic-prepare", "crates/majestic-theme", "docs/media/brand",
-        "mods/majestic/src/test/java", "packaging", "research-lock.json", "tools",
+        "LICENSES/GPL-3.0.txt", "crates/horizon-client/src", "crates/horizon-mod-vocab/src/hooks",
+        "crates/horizon-perf/web", "crates/horizon-prepare", "crates/horizon-theme", "docs/media/brand",
+        "mods/horizon/src/test/java", "packaging", "research-lock.json", "tools",
     ],
 }
 # What a package's tests only read at run time and nothing else uses: the package is selected, its dependents are not.
-# majestic-client-core's lang.rs tests read the sources of every crate for the language keys the code names.
-SCANNED = {"majestic-client-core": ["crates"]}
+# horizon-client-core's lang.rs tests read the sources of every crate for the language keys the code names, and so do
+# horizon-client-render's lang_key_tests.rs (which also needs that crate's pvp::Opt).
+SCANNED = {"horizon-client-core": ["crates"], "horizon-client-render": ["crates"]}
 # Literals the scan takes for a walk up to crates/ that are not one (a ".." among path-traversal checks).
 # "machines/.." in a test's sample paths, "mods/" in an instance's file names: no read either.
+# A cache test's dummy Cargo.lock in its temp root is written, never read from the workspace.
 NOT_READS = {
-    "majestic-client": {"crates"}, "majestic-client-lib": {"crates"}, "majestic-mod-package": {"crates"},
-    "majestic-mod-vocab": {"."}, "majestic-port-pack": {"mods"}, "majestic-prepare": {"crates"},
-    "majestic-server-launch": {"crates"},
+    "horizon-client": {"crates"}, "horizon-client-lib": {"crates"}, "horizon-mod-package": {"crates"},
+    "horizon-mod-vocab": {"."}, "horizon-perf-format": {"crates/horizon-world/src/lib.rs"},
+    "horizon-port-pack": {"mods"}, "horizon-prepare": {"crates"},
+    "horizon-server-launch": {"crates"},
+    "horizon-stage": {
+        "Cargo.lock",
+        "crates/horizon-client/Cargo.toml",
+        "crates/horizon-client/src/entry.rs",
+        "crates/horizon-client/src/game.rs",
+        "crates/horizon-client/src/lib.rs",
+        "crates/horizon-engine-slots/Cargo.toml",
+        "crates/horizon-mod-api-gen/internals.txt",
+    },
+    "horizon-world": {"Cargo.lock"},
 }
 
 
@@ -136,10 +157,12 @@ class Workspace:
         for package in metadata["packages"]:
             for target in package["targets"]:
                 source = relative(target["src_path"])
-                # majestic-client-lib builds majestic-client's files: all of that package's folder counts.
+                # horizon-client-lib builds horizon-client's files: all of that package's folder counts.
                 folder = max((d for d in home.values() if under(source, d)), key=len, default=None)
                 self.dirs[package["name"]].add(folder or posixpath.dirname(source))
         self.home = home
+        self.libs = {p["name"] for p in metadata["packages"]
+                     if any("lib" in target["kind"] for target in p["targets"])}
         self.dependents = {name: set() for name in names}
         for package in metadata["packages"]:
             for dependency in package["dependencies"]:

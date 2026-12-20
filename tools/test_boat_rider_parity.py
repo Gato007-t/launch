@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Compare passenger authority through actual vanilla and Majestic client paths.
+"""Compare passenger authority through actual vanilla and Horizon client paths.
 
 The Java oracle runs AbstractBoat.tick, LocalPlayer.rideTick and sendChanges with
 real first/second passenger identities. Only empty-world lifecycle, collision
-movement and packet transport are stand-ins. Majestic runs its remote passenger
+movement and packet transport are stand-ins. Horizon runs its remote passenger
 handler, object ticker, ride tick, outgoing vehicle packets and item-use gate in
 an isolated headless process with a memory connection. No desktop input is used.
 
@@ -31,15 +31,17 @@ except ImportError:
     from integration_env import run_game
 
 SOURCES = [
-    'crates/majestic-client/src/game.rs',
-    'crates/majestic-client/src/game/entities/boat_rider_fixture.rs',
-    'crates/majestic-client/src/game/network/remote_vehicles.rs',
-    'crates/majestic-client/src/game/entities/boats/mod.rs',
-    'crates/majestic-client/src/game/network/remote_objects.rs',
-    'crates/majestic-client/src/game/items/hand.rs',
-    'mods/majestic/src/test/java/dev/majesticlab/parity/VanillaBoatRiderOracle.java',
-    'mods/majestic/src/test/java/dev/majesticlab/parity/ParityData.java',
-    'mods/majestic/src/test/java/dev/majesticlab/parity/VanillaVehicleContainerOracle.java',
+    'crates/horizon-client/src/game.rs',
+    'crates/horizon-client/src/game/entities/boat_rider_fixture.rs',
+    'crates/horizon-client/src/game/network/remote_vehicles.rs',
+    'crates/horizon-client/src/game/network/remote/apply_packet.rs',
+    'crates/horizon-client/src/game/network/remote/entities.rs',
+    'crates/horizon-client/src/game/entities/boats/mod.rs',
+    'crates/horizon-client/src/game/network/remote_objects.rs',
+    'crates/horizon-client/src/game/items/hand.rs',
+    'mods/horizon/src/test/java/dev/horizonlab/parity/VanillaBoatRiderOracle.java',
+    'mods/horizon/src/test/java/dev/horizonlab/parity/ParityData.java',
+    'mods/horizon/src/test/java/dev/horizonlab/parity/VanillaVehicleContainerOracle.java',
     'tools/test_boat_rider_parity.py',
 ]
 
@@ -84,8 +86,8 @@ def main():
     lab.write_json(work / 'inputs.json', inputs)
     classes = work / 'classes'
     classes.mkdir(exist_ok=True)
-    sources = lab.ROOT / 'mods/majestic/src/test/java'
-    package = sources / 'dev/majesticlab/parity'
+    sources = lab.ROOT / 'mods/horizon/src/test/java'
+    package = sources / 'dev/horizonlab/parity'
     dependencies = os.pathsep.join(map(str, [jars['client'], *baking.client_libraries()]))
 
     def run(command, name):
@@ -99,23 +101,37 @@ def main():
          *(package / f'{name}.java' for name in
            ('ParityData', 'VanillaVehicleContainerOracle', 'VanillaBoatRiderOracle'))], 'compile-java')
     run(['java', '-cp', str(classes) + os.pathsep + dependencies,
-         'dev.majesticlab.parity.VanillaBoatRiderOracle', work / 'inputs.json', work / 'vanilla.json'], 'vanilla')
+         'dev.horizonlab.parity.VanillaBoatRiderOracle', work / 'inputs.json', work / 'vanilla.json'], 'vanilla')
+    packet_trace = json.loads((work / 'vanilla-packets.json').read_text(encoding='utf-8'))
+    assert packet_trace == dict(unknown=[2], replacement=[4], ejected=True, detached=True,
+                                carried_detached=True, remaining=5, unrelated=3,
+                                ghast_timeout=0, dismount=False), packet_trace
     if args.java_only:
         print(f'actual Java passenger methods: {len(inputs)} cases')
         return
     binary = args.binary
     if binary is None:
-        run(fast_bins.command('majestic-client'), 'compile-rust')
-        binary = lab.cargo_target() / 'fast' / ('majestic-client.exe' if os.name == 'nt' else 'majestic-client')
+        run(fast_bins.command('horizon-client'), 'compile-rust')
+        binary = lab.cargo_target() / 'fast' / ('horizon-client.exe' if os.name == 'nt' else 'horizon-client')
     with tempfile.TemporaryDirectory(prefix='hz-boat-rider-') as scratch:
         with (work / 'rust.log').open('w', encoding='utf-8') as log:
-            run_game([str(binary.resolve()), '--headless', '--resources', str(args.resources.resolve()),
-                      '--game-dir', scratch], cwd=scratch,
-                     env=lab.game_env(MAJESTIC_BOAT_RIDER_FIXTURE=str(work),
-                                      MAJESTIC_API_DISCOVERY='http://127.0.0.1:9'),
-                     stdout=log, stderr=subprocess.STDOUT, check=True, timeout=180)
+            try:
+                run_game([str(binary.resolve()), '--headless', '--resources', str(args.resources.resolve()),
+                          '--game-dir', scratch], cwd=scratch,
+                         env=lab.game_env(HORIZON_BOAT_RIDER_FIXTURE=str(work),
+                                          HORIZON_API_DISCOVERY='http://127.0.0.1:9'),
+                         stdout=log, stderr=subprocess.STDOUT, check=True, timeout=180)
+            except subprocess.CalledProcessError:
+                try:
+                    log.flush()
+                    print((work / "rust.log").read_text(encoding="utf-8", errors="replace")[-4000:])
+                except OSError:
+                    pass
+                raise
     native = json.loads((work / 'vanilla.json').read_text(encoding='utf-8'))
     rust = json.loads((work / 'rust.json').read_text(encoding='utf-8'))
+    received = json.loads((work / 'rust-packets.json').read_text(encoding='utf-8'))
+    assert received == packet_trace, (packet_trace, received)
     errors = compare_outputs(inputs, native, rust)
     if errors:
         raise AssertionError(f'{len(errors)}/{len(inputs)} boat rider cases differ: {errors[:2]}')

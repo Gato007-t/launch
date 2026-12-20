@@ -1,1 +1,1 @@
-majestic-launcher native_mods::api::tests::wrapper_owns_holder_marker arismoko/majestic#4065 harness # Child-process linkage regression; daily prebuilt smoke covers the real SDK executable.
+horizon-launcher native_mods::api::tests::wrapper_owns_holder_marker arismoko/horizon#4065 harness # Child-process linkage regression; daily prebuilt smoke covers the real SDK executable.

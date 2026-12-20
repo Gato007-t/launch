@@ -1,4 +1,4 @@
-//! Settings' accent colour and Home background rows (`majestic_launcher::themes`).
+//! Settings' accent colour and Home background rows (`horizon_launcher::themes`).
 use super::*;
 use crate::glass_ui as ui;
 use crate::servers_page::Field;
@@ -7,7 +7,7 @@ use gpui::{
     canvas, fill, point, size, Bounds, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
     Pixels, Point,
 };
-use majestic_launcher::themes::{self, Accent};
+use horizon_launcher::themes::{self, Accent};
 use std::path::PathBuf;
 
 /// Settings' two sliders of the glass look (the mockup's `Slider`).
@@ -107,7 +107,7 @@ impl Launcher {
         let mut options: Vec<(Option<&'static str>, &'static str, &'static str, Night)> = vec![(
             None,
             "Majestic",
-            themes::MAJESTIC_DESCRIPTION,
+            themes::HORIZON_DESCRIPTION,
             theme::night::NIGHT,
         )];
         options.extend(themes::THEMES.iter().map(|th| {
@@ -120,7 +120,7 @@ impl Launcher {
         let mut cards = div().flex().flex_wrap().gap(px(10.));
         for (id, name, about, p) in options {
             let accent = themes::starting_accent(id, &self.settings.theme_accents).rgb();
-            let label = majestic_theme::glass::Glass::new(accent, 0., 0.).on_accent;
+            let label = horizon_theme::glass::Glass::new(accent, 0., 0.).on_accent;
             let chosen = current == id;
             let preview = div()
                 .flex()
@@ -164,7 +164,7 @@ impl Launcher {
                 keyboard(
                     div().id(SharedString::from(format!(
                         "theme-{}",
-                        id.unwrap_or(themes::MAJESTIC)
+                        id.unwrap_or(themes::HORIZON)
                     ))),
                     &t,
                 )
@@ -260,7 +260,7 @@ impl Launcher {
     /// off alone. Settings' Appearance and the first-run welcome show them.
     pub(super) fn effects_rows(&mut self, cx: &mut Context<Self>) -> Vec<Div> {
         let t = self.theme;
-        majestic_launcher::effects::Effects::LIST
+        horizon_launcher::effects::Effects::LIST
             .into_iter()
             .map(|(flag, name, what)| {
                 let on = self.settings.effects.get(flag);
@@ -563,7 +563,7 @@ impl Launcher {
             .when(unused.is_some(), |d| d.opacity(0.4))
             .child(track)
             .child(
-                ui::text(13., FontWeight::NORMAL, 0.6)
+                ui::tabular(ui::text(13., FontWeight::NORMAL, 0.6))
                     .w(px(48.))
                     .text_right()
                     .child(shown),
@@ -670,7 +670,7 @@ impl Launcher {
     }
 
     /// Reset the look: the theme, accent, glass, blur and Home's background go back
-    /// to how Majestic ships. Language, while playing and the opening are not the look and stay.
+    /// to how Horizon ships. Language and while playing are not the look and stay.
     pub(super) fn reset_look_row(&mut self, cx: &mut Context<Self>) -> Div {
         let t = self.theme;
         ui::setting_row(
@@ -993,7 +993,6 @@ mod tests {
             theme_accents: [("sunrise".to_string(), Accent::TEAL)].into(),
             reduce_motion: Some(true),
             language: Some(i18n::Language::French),
-            skip_opening: true,
             game_args: "-Xmx4G".into(),
             while_playing: backend::WhilePlaying::Hide,
             ..Default::default()
@@ -1006,7 +1005,6 @@ mod tests {
             (None, None, None, None)
         );
         assert_eq!(s.language, Some(i18n::Language::French));
-        assert!(s.skip_opening);
         assert_eq!(s.game_args, "-Xmx4G");
         assert_eq!(s.while_playing, backend::WhilePlaying::Hide);
         // Motion is accessibility, not the look: a reset never turns it back on.

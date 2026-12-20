@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Server load bench: the same majestic-bots load on Majestic, vanilla 26.3 or Pumpkin.
+"""Server load bench: the same horizon-bots load on Horizon, vanilla 26.3 or Pumpkin.
 
-    python3 tools/bench.py --server majestic --exe target/release/majestic-server --bots 50
+    python3 tools/bench.py --server horizon --exe target/release/horizon-server --bots 50
     python3 tools/bench.py --server vanilla --jar ~/mc/server.jar --bots 50 --pre-generated ~/worlds/seed12345
     python3 tools/bench.py --server pumpkin --exe ./pumpkin --bots 50
 
 Every run uses a fresh scratch folder (bound to 127.0.0.1, offline, creative so the bots can fly), starts the
-server, lets `majestic-bots` join one every --join-every seconds, warms up, then measures for --seconds:
+server, lets `horizon-bots` join one every --join-every seconds, warms up, then measures for --seconds:
 
 - TPS: `time query gametime` at the start and the end of the window, as game ticks per wall-clock second;
 - MSPT: `tick query` every 5 s (average, P50, P95, P99 over the last 100 ticks), averaged over the window;
@@ -20,7 +20,7 @@ Vanilla is the owner's own server.jar (--jar): nothing of Mojang's is fetched or
 binary run as a black box (--exe); its Bedrock listeners, LAN broadcast and telemetry are turned off in the
 config this script writes (--pumpkin-config adds a TOML file of your own on top if a release names a key
 differently). `--pre-generated DIR` copies a finished world into every run's scratch folder as `world`, so runs
-repeat on the same terrain. Build the bots first: cargo build --release -p majestic-bots
+repeat on the same terrain. Build the bots first: cargo build --release -p horizon-bots
 """
 
 import argparse
@@ -47,7 +47,14 @@ except ImportError:
 
 ROOT = Path(__file__).resolve().parent.parent
 EXE = '.exe' if os.name == 'nt' else ''
-SERVERS = ('majestic', 'vanilla', 'pumpkin')
+# Queries each server answers on its console; a missing capability is reported as `unsupported`,
+# whereas a supported query that gets no parseable answer fails the run.
+SERVERS = {
+    'horizon': frozenset({'gametime', 'tick'}),
+    'vanilla': frozenset({'gametime', 'tick'}),
+    'pumpkin': frozenset({'gametime'}),
+}
+UNSUPPORTED = 'unsupported'
 
 PROPERTIES = {
     'level-seed': '12345',
@@ -101,7 +108,7 @@ enabled = false
 DONE = re.compile(r'Done|listening|Server started', re.IGNORECASE)
 TICK_AVERAGE = re.compile(r'Average time per tick: ([0-9.]+) ?ms')
 TICK_PERCENTILES = re.compile(r'P50: ([0-9.]+) ?ms P95: ([0-9.]+) ?ms P99: ([0-9.]+) ?ms')
-GAMETIME = re.compile(r'The time is (-?\d+)')
+GAMETIME = re.compile(r'The game time is (-?\d+) tick\(s\)')
 
 
 def free_port():
@@ -132,9 +139,11 @@ def parse_gametime(lines):
 
 
 def tps(start_ticks, end_ticks, seconds):
-    """Game ticks per wall-clock second over the window, or None when a query went unanswered."""
-    if start_ticks is None or end_ticks is None or seconds <= 0:
-        return None
+    """Game ticks per wall-clock second over the window."""
+    if start_ticks is None or end_ticks is None:
+        raise ValueError('tps requires start and end game times')
+    if seconds <= 0:
+        raise ValueError(f'tps requires a positive window, got {seconds!r}')
     return round((end_ticks - start_ticks) / seconds, 2)
 
 
@@ -218,7 +227,7 @@ class Server:
         self.lines = []
         self.lock = threading.Lock()
         self.log = log_path.open('w', encoding='utf-8')
-        env = lab.game_env(MAJESTIC_HOME=directory / 'majestic-home')
+        env = lab.game_env(HORIZON_HOME=directory / 'horizon-home')
         self.process = subprocess.Popen([str(c) for c in command], cwd=directory, stdin=subprocess.PIPE,
                                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                         encoding='utf-8', errors='replace', env=env)
@@ -250,19 +259,22 @@ class Server:
         raise RuntimeError(f'the server was not up within {timeout} s')
 
     def ask(self, command, parse, timeout=5):
-        """Sends a console command and returns parse(its output lines), or None if nothing parsed in time."""
+        """Sends a console command and returns parse(its output lines); raises if it cannot be sent or parsed."""
         start = self.count()
         try:
             self.process.stdin.write(command + '\n')
             self.process.stdin.flush()
-        except (BrokenPipeError, OSError):
-            return None
+        except (BrokenPipeError, OSError, ValueError) as e:
+            raise RuntimeError(f'could not send {command!r} to server console: {e}') from e
         deadline = time.time() + timeout
-        while time.time() < deadline:
-            if (value := parse(self.since(start))) is not None:
+        while True:
+            lines = self.since(start)
+            if (value := parse(lines)) is not None:
                 return value
+            if time.time() >= deadline:
+                tail = '\n'.join(lines[-10:]) or '(no output)'
+                raise RuntimeError(f'{command!r} did not produce a parseable answer within {timeout} s:\n{tail}')
             time.sleep(0.05)
-        return None
 
     def stop(self):
         if self.process.poll() is None:
@@ -311,16 +323,28 @@ def bytes_per_player_second(per_bot, run_seconds, join_every):
 
 def summarize(kind, args, ticks, rss, cpu, gametime, window_seconds, summary, start_seconds, run_seconds):
     mean = lambda xs: round(statistics.fmean(xs), 2) if xs else None
+    queries = SERVERS[kind]
     joins = [b['joined_after_ms'] for b in summary.get('per_bot', []) if b.get('joined_after_ms', 0) > 0]
     bandwidth = bytes_per_player_second(summary.get('per_bot', []), run_seconds, args.join_every)
+    measured_tps = tps(*gametime, window_seconds) if 'gametime' in queries else UNSUPPORTED
+    if 'tick' in queries:
+        if not ticks:
+            raise ValueError(f'{kind} supports tick queries but no tick samples were collected')
+        mspt = {k: mean([t[k] for t in ticks]) for k in ('average', 'p50', 'p95', 'p99')}
+        mspt_worst_p99 = max(t['p99'] for t in ticks)
+        tick_queries = len(ticks)
+    else:
+        mspt = {k: UNSUPPORTED for k in ('average', 'p50', 'p95', 'p99')}
+        mspt_worst_p99 = UNSUPPORTED
+        tick_queries = UNSUPPORTED
     return {
         'server': kind,
         'bots': args.bots,
         'behaviour': args.behaviour,
         'start_seconds': start_seconds,
-        'tps': tps(*gametime, window_seconds),
-        'mspt': {k: mean([t[k] for t in ticks]) for k in ('average', 'p50', 'p95', 'p99')},
-        'mspt_worst_p99': max((t['p99'] for t in ticks), default=None),
+        'tps': measured_tps,
+        'mspt': mspt,
+        'mspt_worst_p99': mspt_worst_p99,
         'rss_mb': {'mean': mean([r / 1e6 for r in rss]), 'max': round(max(rss) / 1e6, 1) if rss else None},
         'cpu_percent': mean(cpu),
         'bytes_per_player_second': bandwidth,
@@ -328,12 +352,12 @@ def summarize(kind, args, ticks, rss, cpu, gametime, window_seconds, summary, st
         'bots_joined': summary.get('joined'),
         'bots_failed': [b for b in summary.get('per_bot', []) if b.get('error')],
         'chunks_total': summary.get('chunks'),
-        'tick_queries': len(ticks),
+        'tick_queries': tick_queries,
     }
 
 
 def run_once(kind, args, out):
-    scratch = Path(tempfile.mkdtemp(prefix=f'majestic-bench-{kind}-'))
+    scratch = Path(tempfile.mkdtemp(prefix=f'horizon-bench-{kind}-'))
     result = {'server': kind, 'bots': args.bots, 'behaviour': args.behaviour}
     server = None
     try:
@@ -349,7 +373,8 @@ def run_once(kind, args, out):
         bot_lines = []
         threading.Thread(target=lambda: bot_lines.extend(bot_process.stdout), daemon=True).start()
         time.sleep(args.bots * args.join_every + args.warmup)
-        first_time = server.ask('time query gametime', parse_gametime)
+        queries = SERVERS[kind]
+        first_time = server.ask('time query gametime', parse_gametime) if 'gametime' in queries else None
         began = time.time()
         rss, cpu, ticks = [], [], []
         usage = tree_usage(server.process.pid)
@@ -362,12 +387,13 @@ def run_once(kind, args, out):
                 rss.append(u[0])
                 cpu.append((u[1] - last_cpu) / (now - last_time) * 100)
                 last_cpu, last_time = u[1], now
-            if now >= next_query:
-                if (t := server.ask('tick query', parse_tick_query)) is not None:
-                    ticks.append(t)
+            if 'tick' in queries and now >= next_query:
+                ticks.append(server.ask('tick query', parse_tick_query))
                 next_query = now + 5
         window = time.time() - began
-        last = server.ask('time query gametime', parse_gametime)
+        last = server.ask('time query gametime', parse_gametime) if 'gametime' in queries else None
+        if 'tick' in queries and not ticks:
+            ticks.append(server.ask('tick query', parse_tick_query))
         bot_process.wait(timeout=total + 120)
         time.sleep(0.5)
         _, summary = split_bot_output(list(bot_lines))
@@ -416,20 +442,20 @@ def check(args):
     if 'vanilla' in args.server and not args.jar:
         sys.exit('vanilla needs --jar, your own server.jar')
     if any(k != 'vanilla' for k in args.server) and not args.exe:
-        sys.exit('majestic and pumpkin need --exe, the server binary')
+        sys.exit('horizon and pumpkin need --exe, the server binary')
     if not Path(args.bots_bin).exists():
-        sys.exit(f'{args.bots_bin} is missing: cargo build --release -p majestic-bots')
+        sys.exit(f'{args.bots_bin} is missing: cargo build --release -p horizon-bots')
     if args.pre_generated and not Path(args.pre_generated).is_dir():
         sys.exit(f'--pre-generated {args.pre_generated} is not a folder')
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
-    parser.add_argument('--server', type=lambda s: s.split(','), default=['majestic'],
-                        help='majestic, vanilla or pumpkin (comma-separated, one run each)')
-    parser.add_argument('--exe', help='the majestic-server or Pumpkin binary')
+    parser.add_argument('--server', type=lambda s: s.split(','), default=['horizon'],
+                        help='horizon, vanilla or pumpkin (comma-separated, one run each)')
+    parser.add_argument('--exe', help='the horizon-server or Pumpkin binary')
     parser.add_argument('--jar', help="vanilla's server.jar (your own copy)")
-    parser.add_argument('--bots-bin', default=str(ROOT / 'target/release' / f'majestic-bots{EXE}'))
+    parser.add_argument('--bots-bin', default=str(ROOT / 'target/release' / f'horizon-bots{EXE}'))
     parser.add_argument('--bots', type=int, default=50)
     parser.add_argument('--behaviour', default='mixed')
     parser.add_argument('--join-every', type=float, default=0.5)
@@ -451,7 +477,7 @@ def main(argv=None):
         runs.append(run_once(kind, args, args.out))
         print(json.dumps(runs[-1]), flush=True)
     report = {
-        'kind': 'majestic-bench',
+        'kind': 'horizon-bench',
         'date': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds'),
         'machine': {'system': platform.system(), 'machine': platform.machine(), 'cpus': os.cpu_count()},
         'settings': {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()},

@@ -8,11 +8,11 @@ publish = false
 description = "Repository tasks: cargo run -p xtask -- package BINARY OUTDIR | tokens | mixins-tool"
 
 [dependencies]
-majestic-mod-api-gen = { path = "../crates/majestic-mod-api-gen" }
+horizon-mod-api-gen = { path = "../crates/horizon-mod-api-gen" }
 # `mixins-tool`: the pin, the carried patch and its applier, shared with the launcher.
-majestic-addresses = { path = "../crates/majestic-addresses" }
-majestic-mod-package = { path = "../crates/majestic-mod-package", default-features = false }
-majestic-theme = { path = "../crates/majestic-theme" }
+horizon-addresses = { path = "../crates/horizon-addresses" }
+horizon-mod-package = { path = "../crates/horizon-mod-package", default-features = false }
+horizon-theme = { path = "../crates/horizon-theme" }
 
 [lints]
 workspace = true

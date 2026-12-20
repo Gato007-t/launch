@@ -1,8 +1,9 @@
 # Runtime levels
 
 A mod opens a level of its own while the server runs and closes it again: an instanced dungeon, a
-minigame arena, a pocket dimension per player. `host.runtime_levels()` has `open`, `unload`, `delete`
-and `is_open`, the same on a native and a wasm mod.
+minigame arena, a pocket dimension per player. `host.runtime_levels()` has `open`, `unload`, `delete`,
+and `is_open` for native and Wasm mods. Only native mods can call `unload_world` and `reset_vanilla`.
+They require the respective `level_unload` and `level_reset` permissions in the manifest's `[native]` section.
 
 ```rust,ignore
 fn run_mod_command(&self, host: &mut dyn ServerHost, event: &mut RunModCommandEvent<'_>) -> Flow {
@@ -66,8 +67,8 @@ the opened level, whereas the Host still names the current level.
 `unload(id)` saves the level and drops it, keeping the folder. It refuses with `PlayersInside`
 while a player, or an arrival that has not landed, is in the level, both when it is called and
 when it is applied: move the players out first with `entity.teleport_to_level`. `NotOpen` is the
-answer for a level that is not open (or still waiting to open). The idle close the game gives
-every level without players applies too, as to any other level: a runtime level nobody is in and
+answer for a level that is not open (or still waiting to open). Only extra levels close for
+idleness. A runtime level nobody is in and
 no forced chunk holds is saved after 300 ticks, and once that save is on disk it is dropped from
 memory and `level_unload` fires, but it stays open: `is_open` still says true, and the level opens
 again from its folder, with `level_load`, when a player or a mod enters it. A write to the level
@@ -79,7 +80,7 @@ close: the level is not dropped, and the write goes with its next save. Only `un
 
 `delete(id)` removes a level for good: its folder `dimensions/<namespace>/<path>/` and the
 structure references the game keeps beside the world for it
-(`data/majestic_structure_references_<namespace>_<path>.json`, kept if another id would share that
+(`data/horizon_structure_references_<namespace>_<path>.json`, kept if another id would share that
 file and its level exists: `a_b:c` and `a:b_c` do), then the folders those leave empty. It works for the levels of the calling mod's namespace only, with the same refusals as
 `unload` (`InvalidId`, `OutsideNamespace`, `ReservedId`), and the folder it removes comes from
 the validated id and nothing else.
@@ -122,6 +123,18 @@ A second `delete` of the id finishes the removal, and only then can it be opened
 
 A handle from before the delete reads as stale, as after an `unload`.
 
+## Unloading a world level
+
+`unload_world(id)` saves and closes a level the open world already had at startup: the Overworld, the Nether, the End,
+a dimension registered at startup or a data pack's. Its files stay on disk, and it is not disabled: anything that
+enters it opens it again from those files (`level_load` fires), so the unload only drops it from memory until then.
+It needs `level_unload` in the manifest's `[native]` section ([manifest](../../reference/manifest.md)), a runtime level
+of the mod open to hold the server's active level meanwhile (`NoHoldingLevel`), and nobody in the level
+(`PlayersInside`); the request is checked when called and again when applied after the server tick's levels have
+ticked. `level_unload` fires when the level closes. A level that is not loaded is already unloaded and the request
+changes nothing. A runtime level is still closed with `unload`; any other id is `NotWorldLevel`. Deleting the files of
+a vanilla or startup level is not part of the mod API: `reset_vanilla` regenerates the vanilla three instead.
+
 ## Resetting the vanilla levels
 
 `reset_vanilla(seed)` regenerates the Overworld, the Nether and the End with a new seed, once the server tick's levels
@@ -133,14 +146,14 @@ the new seed when somebody next enters them. Maps, the world border and the play
 ## Players and clients
 
 A player goes into a runtime level and out of it as into any level, with
-`entity.teleport_to_level`. Its client, vanilla or Majestic, learns the level on the way in: the
+`entity.teleport_to_level`. Its client, vanilla or Horizon, learns the level on the way in: the
 Respawn names it and its dimension type, which the client has had since it joined. On the way out
-a Majestic client forgets a level the server opened after it logged in, so a long session through
+a Horizon client forgets a level the server opened after it logged in, so a long session through
 many instances keeps none of them. A level opened again under the same id after a `delete`
 reaches the client afresh, with nothing of the old one.
 
 A runtime level opened after a player logged in is viewed through [chunk areas](../entities/chunk-areas.md)
-like any other level, by a Majestic client of this version. A client of an older version names the
+like any other level, by a Horizon client of this version. A client of an older version names the
 levels it views by their place in the list it got at login, where such a level is not: the areas
 there are kept, but nothing of the level is sent to it, and it sees the level only by going in.
 When a runtime level closes, by `unload` or `delete`, every client that viewed it drops its world
@@ -149,8 +162,8 @@ of it; the areas stay, and show the level again once it is open again.
 ## The cap
 
 A server keeps at most 64 runtime levels open or waiting, whichever mods opened them: the
-65th `open` is `CapReached`. A server sets another number with `majestic-max-runtime-levels` in
-`server.properties`; a server run by `majestic-server` sets it under `[properties]` in `server.toml`
-([hosting](https://github.com/Gato007-t/launch/blob/main/docs/hosting.md)). An unloaded or deleted level frees its place when the request is applied; the idle close does not free it.
+65th `open` is `CapReached`. A server sets another number with `horizon-max-runtime-levels` in
+`server.properties`; a server run by `horizon-server` sets it under `[properties]` in `server.toml`
+([hosting](https://github.com/horizon-rust/horizon/blob/main/docs/hosting.md)). An unloaded or deleted level frees its place when the request is applied; the idle close does not free it.
 
 Every refusal is also logged with the name of the mod that asked.

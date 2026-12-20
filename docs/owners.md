@@ -1,13 +1,13 @@
 # For server owners: `server.properties` to `server.toml`
 
-You run a vanilla server today and edit `server.properties`. With `majestic-server` you edit one file,
+You run a vanilla server today and edit `server.properties`. With `horizon-server` you edit one file,
 `server.toml`, instead. Before every start the server writes `server.properties` from it, so the game reads
 exactly what a vanilla server reads. This page maps one to the other. The full guide is
 [hosting.md](hosting.md); the design is [server.md](server.md), section 4.
 
 ## Moving over
 
-Run `majestic-server init` in your server folder, or `majestic-server import server.properties`. It reads the
+Run `horizon-server init` in your server folder, or `horizon-server import server.properties`. It reads the
 file with vanilla's own parser:
 
 - keys that have a field below go into their section of `server.toml`;
@@ -31,9 +31,9 @@ formats, so going back to a vanilla server works too.
 | `enforce-whitelist` | `[server] enforce_whitelist` | `false` |
 | `view-distance` | `[server] view_distance` | `10` |
 | `simulation-distance` | `[server] simulation_distance` | `10` |
-| `majestic-max-view-distance` | `[server] max_view_distance` | `0` (off) |
-| `majestic-admin-feedback-to-ops` | `[server] admin_feedback_to_ops` | `true` |
-| `majestic-accept-older-clients` | `[server] accept_older_clients` | `false` |
+| `horizon-max-view-distance` | `[server] max_view_distance` | `0` (off) |
+| `horizon-admin-feedback-to-ops` | `[server] admin_feedback_to_ops` | `true` |
+| `horizon-accept-older-clients` | `[server] accept_older_clients` | `false` |
 | `level-name` | `[world] name` | `"world"` |
 | `level-seed` | `[world] seed` | `""` (random on first start) |
 | `gamemode` | `[world] game_mode` | `"survival"` |
@@ -41,7 +41,7 @@ formats, so going back to a vanilla server works too.
 | `hardcore` | `[world] hardcore` | `false` |
 
 Two details differ from vanilla's file: `white-list` becomes `whitelist`, and a seed may be a number or any
-text (vanilla hashes text), written as a string. The three `majestic-` keys are Majestic's own: vanilla has no
+text (vanilla hashes text), written as a string. The three `horizon-` keys are Horizon's own: vanilla has no
 such keys, and the server writes them into `server.properties` for the game.
 
 ## Every other key
@@ -58,14 +58,14 @@ A key that has a field above is an error under `[properties]`; set it in its sec
 
 ## Settings that are not in `server.properties`
 
-These belong to `majestic-server`, not to the game:
+These belong to `horizon-server`, not to the game:
 
 | `server.toml` | Meaning |
 |---|---|
 | `[engine] path`, `resources`, `restart_on_crash` | Which game program and prepared files to run, and whether to restart it after a crash. |
 | `[backups] every`, `keep` | Automatic backups (`"6h"`, `"0"` turns them off) and how many to keep. |
 | `[updates] keep` | Other releases kept besides the one in use and the one rollback goes to. |
-| `[panel] bind`, `allow_public` | The web panel's address (`""` turns it off) and whether it may listen on a public address. |
+| `[panel] bind`, `allow_public` | The web panel's address (`""` turns it off); `allow_public` is legacy and ignored — the panel (plain HTTP) never listens beyond loopback/tailnet. |
 
 ## What to know when you switch
 
@@ -73,21 +73,21 @@ These belong to `majestic-server`, not to the game:
 - **Mistakes stop the start.** Unknown keys and values vanilla would refuse are errors, not ignored.
 - **In-game changes survive.** When the game changes a setting itself (`/whitelist on`), the supervisor copies
   it back into `server.toml` after the game stops, and keeps your comments and order.
-- **Changes apply at the next restart.** `majestic-server config set KEY=VALUE` edits the file without opening
+- **Changes apply at the next restart.** `horizon-server config set KEY=VALUE` edits the file without opening
   it; on a running server it applies the difficulty, the default game mode, the whitelist switch, `motd`,
   `max_players` and the `[backups]` and `[updates]` settings at once, and says which settings wait for the next
   start. There is no full live reload yet.
 
-## Planned: limiting a server to Majestic clients
+## Planned: limiting a server to Horizon clients
 
 The design ([server-next.md](server-next.md#6-who-can-join), section 6) adds one more setting. It is not in
 `server.toml` yet.
 
 ```toml
 [clients]
-allow = "any"        # "any" (vanilla Java and Majestic) or "majestic" (Majestic clients only)
+allow = "any"        # "any" (vanilla Java and Horizon) or "horizon" (Horizon clients only)
 ```
 
-With `"majestic"` the server refuses a client that does not identify as Majestic. This is a convenience filter,
-not security: Majestic's client is open source, so a modified client can claim to be Majestic. The real gate
+With `"horizon"` the server refuses a client that does not identify as Horizon. This is a convenience filter,
+not security: Horizon's client is open source, so a modified client can claim to be Horizon. The real gate
 stays `online_mode`, plus the whitelist and bans on top of it.

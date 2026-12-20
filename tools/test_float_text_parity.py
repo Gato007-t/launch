@@ -59,11 +59,11 @@ def main():
     build.mkdir(parents=True, exist_ok=True)
     report = build / 'report.json'
     report.unlink(missing_ok=True)
-    paths = ['crates/majestic-world/src/snbt_text.rs', 'crates/majestic-world/src/datafix/json.rs',
-             'crates/majestic-core/src/nbt.rs', 'crates/majestic-core/src/java_number.rs',
-             'crates/majestic-world/examples/probe/main.rs',
-             'crates/majestic-world/examples/probe/float_text_fixture.rs',
-             'mods/majestic/src/test/java/dev/majesticlab/parity/VanillaFloatTextOracle.java',
+    paths = ['crates/horizon-world/src/snbt_text.rs', 'crates/horizon-world/src/datafix/json.rs',
+             'crates/horizon-core/src/nbt.rs', 'crates/horizon-core/src/java_number.rs',
+             'crates/horizon-world/examples/probe/main.rs',
+             'crates/horizon-world/examples/probe/float_text_fixture.rs',
+             'mods/horizon/src/test/java/dev/horizonlab/parity/VanillaFloatTextOracle.java',
              'tools/test_float_text_parity.py']
     sources = [lab.ROOT / path for path in paths]
     hashes = base.source_hashes(sources)
@@ -73,8 +73,8 @@ def main():
     classes, dependencies, _ = h.compile_oracle(build, 'VanillaFloatTextOracle',
         {'client': jars['server']}, libraries, lock['minecraft']['java_major'])
     h.java_run(build, classes, dependencies, 'VanillaFloatTextOracle', [inputs, build / 'java.txt'], 'java')
-    # The release world_probe every other majestic-world harness builds, so CI reuses it.
-    h.run_logged(['cargo', 'build', '--profile', 'fast', '--locked', '-p', 'majestic-world',
+    # The release world_probe every other horizon-world harness builds, so CI reuses it.
+    h.run_logged(['cargo', 'build', '--profile', 'fast', '--locked', '-p', 'horizon-world',
                   '--example', 'world_probe'], build, 'compile-rust')
     metadata = json.loads(subprocess.check_output(
         ['cargo', 'metadata', '--no-deps', '--format-version', '1'], cwd=lab.ROOT))

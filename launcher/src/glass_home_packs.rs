@@ -6,8 +6,8 @@ use super::*;
 use crate::glass_ui::{self as ui, white};
 use glass_home_lists::{danger_button, danger_line, picture};
 use gpui::ExternalPaths;
-use majestic_launcher::packs::{self, Kind as PackKind, Pack};
-use majestic_theme::glass::{fill, ink, radius};
+use horizon_launcher::packs::{self, Kind as PackKind, Pack};
+use horizon_theme::glass::{fill, ink, radius};
 
 impl Launcher {
     /// Home's Resource packs or Shaders tab: the selected instance's packs of that `kind`.
@@ -19,7 +19,7 @@ impl Launcher {
         let t = self.theme;
         let instance = self.selected_instance()?;
         let (home, name) = (instance.home.clone(), instance.name.clone());
-        self.load_packs_list(home.clone());
+        self.load_packs_list(home.clone(), cx);
         let (resource, shader) = match kind {
             PackKind::Resource => (self.game_packs.resource.clone(), Vec::new()),
             PackKind::Shader => (Vec::new(), self.game_packs.shader.clone()),
@@ -60,7 +60,7 @@ impl Launcher {
                                 tr("No shaders. Find them on the Mods page under Modrinth.")
                             }
                         })
-                        .child(ui::link("packs-add", tr("Add pack…")).on_click(add())),
+                        .child(ui::link("packs-add", tr("Add pack…"), &t).on_click(add())),
                 ),
             );
         }
@@ -219,7 +219,7 @@ impl Launcher {
             1 => tr("1 screenshot").to_string(),
             n => trf("{count} screenshots", &[("count", &n.to_string())]),
         };
-        let folder = majestic_launcher::screenshots::folder(&home);
+        let folder = horizon_launcher::screenshots::folder(&home);
         // The mockup's blur toggle, then the folder (not in the mockup, kept), the same 32 px
         // `ICON_BUTTON`.
         let privacy = self.shots_privacy(cx);

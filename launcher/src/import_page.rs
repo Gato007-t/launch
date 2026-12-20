@@ -1,11 +1,11 @@
-//! Files dropped anywhere on the window (`majestic_launcher::import`): a shared instance becomes
+//! Files dropped anywhere on the window (`horizon_launcher::import`): a shared instance becomes
 //! a new instance, a Java modpack goes to the Modpacks import, a resource or shader pack into
-//! the selected instance, a game build (a `majestic-client` program, or an archive or an Actions
+//! the selected instance, a game build (a `horizon-client` program, or an archive or an Actions
 //! artifact holding one) installed as its own version. The Packs section and the world rows take
 //! their own drops first.
 use super::*;
 use gpui::ExternalPaths;
-use majestic_launcher::import::{self, Dropped};
+use horizon_launcher::import::{self, Dropped};
 use std::path::PathBuf;
 
 #[derive(Default)]
@@ -13,7 +13,7 @@ pub(super) struct Importing {
     /// Shared instances being made.
     busy: usize,
     /// What the last drop did, or why not.
-    note: Option<Result<String, String>>,
+    pub(super) note: Option<Result<String, String>>,
 }
 
 impl Importing {
@@ -30,37 +30,42 @@ impl Launcher {
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default();
             match import::what(&file) {
-                Err(e) => self.importing.note = Some(Err(e)),
+                Err(e) => {
+                    self.clear_build_import_notice();
+                    self.importing.note = Some(Err(e));
+                }
                 Ok(Dropped::Instance) => self.import_instance(file, cx),
-                // The same import the Versions page's Import button starts. It
-                // reports through `Msg::Imported`, which the Versions page
-                // already shows, so the note here only says it began -- and
-                // says so only if it did, since one import runs at a time.
+                // The same import the Versions page's Import button starts,
+                // after the same question to trust the build. It reports
+                // through `Msg::Imported`, which keeps the drop's origin page
+                // informed while it runs.
                 Ok(Dropped::Build) => {
                     if !self.can_import_build() {
+                        self.clear_build_import_notice();
                         self.importing.note = Some(Err(tr(
                             "Wait for the current operation to finish.",
                         )
                         .to_owned()));
                         continue;
                     }
-                    self.start_build_import(file, cx);
-                    self.importing.note = Some(Ok(tr("Importing…").to_owned()));
+                    self.start_build_import(file, true, cx);
                 }
                 Ok(Dropped::Modpack) => {
+                    self.clear_build_import_notice();
                     self.show_modpack(None);
-                    self.pack_job(move |log| majestic_launcher::modpacks::import(&file, log));
+                    self.pack_job(move |log| horizon_launcher::modpacks::import(&file, log));
                     self.importing.note = Some(Ok(trf(
                         "{name} is a Java modpack: importing it on the Modpacks page.",
                         &[("name", &name)],
                     )));
                 }
                 Ok(Dropped::Pack(_)) => {
+                    self.clear_build_import_notice();
                     let Some(i) = self.selected_instance().cloned() else {
                         continue;
                     };
                     self.importing.note =
-                        Some(majestic_launcher::packs::add(&i.home, &file).map(|p| {
+                        Some(horizon_launcher::packs::add(&i.home, &file).map(|p| {
                             trf(
                                 "Added {title} to {instance}'s packs: switch it on under Packs.",
                                 &[("title", &p.title), ("instance", &i.name)],
@@ -69,6 +74,7 @@ impl Launcher {
                     self.game_packs.stale();
                 }
                 Ok(Dropped::DataPack) => {
+                    self.clear_build_import_notice();
                     self.importing.note = Some(Err(trf(
                         "{name} is a data pack: drop it on a world on Home, or install it into \
                          one from there.",
@@ -80,6 +86,7 @@ impl Launcher {
     }
 
     fn import_instance(&mut self, file: PathBuf, cx: &mut Context<Self>) {
+        self.clear_build_import_notice();
         self.importing.busy += 1;
         self.importing.note = None;
         let task = cx
@@ -119,15 +126,32 @@ impl Launcher {
     /// What the last drop did, in a corner over the page until closed.
     pub(super) fn import_note(&self, cx: &mut Context<Self>) -> Option<Div> {
         let t = self.theme;
+        let build_drop_here = self
+            .active_build_import_route
+            .or_else(|| {
+                self.build_import_dropped.then_some(BuildImportRoute {
+                    origin: self.build_import_origin?,
+                    dropped: true,
+                })
+            })
+            .is_some_and(|route| route.dropped && route.origin == self.page);
         let line = match (&self.importing.note, self.importing.busy) {
             (_, n) if n > 0 => text(theme::LABEL)
                 .text_color(t.ink_soft)
                 .child(tr("Making the instance from the shared file…")),
-            (Some(Ok(said)), _) => text(theme::LABEL)
+            (None, _) if build_drop_here && self.importing_build => text(theme::LABEL)
                 .text_color(t.ink_soft)
-                .child(said.clone()),
-            (Some(Err(e)), _) => text(theme::LABEL).text_color(t.danger).child(e.clone()),
+                .child(tr("Importing the game build…")),
+            (Some(Ok(said)), _) if !self.build_import_dropped || build_drop_here => {
+                text(theme::LABEL)
+                    .text_color(t.ink_soft)
+                    .child(said.clone())
+            }
+            (Some(Err(e)), _) if !self.build_import_dropped || build_drop_here => {
+                text(theme::LABEL).text_color(t.danger).child(e.clone())
+            }
             (None, _) => return None,
+            _ => return None,
         };
         Some(
             div()
@@ -150,6 +174,7 @@ impl Launcher {
                         .child(div().flex_1().min_w_0().child(line))
                         .child(button("import-close", "Close", Kind::Ghost, &t).on_click(
                             cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.clear_build_import_notice();
                                 this.importing.note = None;
                                 cx.notify();
                             }),

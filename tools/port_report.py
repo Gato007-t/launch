@@ -7,9 +7,9 @@ Ranks:
      formats, generated tables to regenerate
   2  a harness newly fails against the new version, or its oracle no longer compiles (version_port.py
      harnesses, or --results), else changed vanilla code a harness proves: rerun it
-  3  changed vanilla code Majestic ports and no harness proves
-  4  new content: registry entries, and new classes in the vanilla packages Majestic ports
-  5  changed and new vanilla code Majestic doesn't port (two summary items)
+  3  changed vanilla code Horizon ports and no harness proves
+  4  new content: registry entries, and new classes in the vanilla packages Horizon ports
+  5  changed and new vanilla code Horizon doesn't port (two summary items)
 
 Used through `version_port.py report OLD NEW`; the functions here take plain data so tests can build it.
 """
@@ -31,17 +31,17 @@ PROTOCOL = "net/minecraft/network/protocol/"
 DATAFIX = "net/minecraft/util/datafix/"
 # Generated tables, what makes them stale, and how to regenerate them (docs/version-ports.md, "Regenerate").
 GENERATORS = [
-    ("crates/majestic-core/src/version.rs", "python3 tools/gen_version_consts.py", lambda d: bool(d["facts"])),
-    ("crates/majestic-protocol/src/ids.rs", "python3 tools/generate_packet_ids.py",
+    ("crates/horizon-core/src/version.rs", "python3 tools/gen_version_consts.py", lambda d: bool(d["facts"])),
+    ("crates/horizon-protocol/src/ids.rs", "python3 tools/generate_packet_ids.py",
      lambda d: bool(d["packets"])),
-    ("crates/majestic-client/src/lan/tracking.rs", "python3 tools/generate_entity_tracking.py",
+    ("crates/horizon-client/src/lan/tracking.rs", "python3 tools/generate_entity_tracking.py",
      lambda d: "minecraft:entity_type" in d["registries"]["changed"]
      or "net/minecraft/world/entity/EntityType" in d["classes"]["changed"]),
-    ("crates/majestic-client/src/lan/command_suggestions.rs", "python3 tools/generate_command_suggestions.py",
+    ("crates/horizon-client/src/lan/command_suggestions.rs", "python3 tools/generate_command_suggestions.py",
      lambda d: bool(d["commands"]["added"] or d["commands"]["removed"] or d["commands"]["changed"])),
-    ("crates/majestic-client/src/lan/command_order.rs", "python3 tools/generate_lan_command_order.py",
+    ("crates/horizon-client/src/lan/command_order.rs", "python3 tools/generate_lan_command_order.py",
      lambda d: bool(d["commands"]["added"] or d["commands"]["removed"])),
-    ("crates/majestic-command/src/vanilla_order.rs", "python3 tools/generate_command_order.py",
+    ("crates/horizon-command/src/vanilla_order.rs", "python3 tools/generate_command_order.py",
      lambda d: bool(d["commands"]["added"] or d["commands"]["removed"])),
 ]
 # Registries whose new entries are new things to port.
@@ -82,7 +82,7 @@ def snake(name):
 
 
 def primary_file(entry, members, cls):
-    """The Majestic file that ports a changed class: the one whose comments name the most of its changed
+    """The Horizon file that ports a changed class: the one whose comments name the most of its changed
     methods, else the one named after it, else one of the few files that name it. None for a class many
     files name in passing (Entity, BlockPos) when none names a changed method."""
     files = entry["rust"]
@@ -122,7 +122,7 @@ def blocking_items(diff, mapping, pinned_facts, root, regen=None):
         counts = ", ".join(f"{flow} +{len(c['added'])} -{len(c['removed'])} ~{len(c['renumbered'])}"
                            for flow, c in diff["packets"].items())
         items.append(item(1, "protocol", f"Protocol: packets {counts}",
-                          files=sorted(set(files_naming(constants, root)) | {"crates/majestic-protocol/src/ids.rs"}),
+                          files=sorted(set(files_naming(constants, root)) | {"crates/horizon-protocol/src/ids.rs"}),
                           details={"packets": diff["packets"], "classes": packets}))
     if "world_version" in diff["facts"]:
         classes = diff["classes"]
@@ -130,12 +130,12 @@ def blocking_items(diff, mapping, pinned_facts, root, regen=None):
         changed = [c for c in classes["changed"] if c.startswith(DATAFIX)]
         schemas = sorted(c for c in added if "/schemas/V" in c and "$" not in c)
         fixes = sorted(c for c in added if "/fixes/" in c and "$" not in c)
-        majestic = vanilla_map.lookup(mapping, "net/minecraft/util/datafix/DataFixers")
+        horizon = vanilla_map.lookup(mapping, "net/minecraft/util/datafix/DataFixers")
         named = {f for c in schemas + fixes for f in mapping["classes"].get(c, {}).get("rust", {})}
         a, b = diff["facts"]["world_version"]
         items.append(item(1, "save-format", f"Save format: DataFixers {a} -> {b}: {len(schemas)} schemas, "
                           f"{len(fixes)} fixes added, {len(changed)} datafix classes changed",
-                          files=sorted(set(majestic["rust"]) | named), harnesses=majestic["harnesses"],
+                          files=sorted(set(horizon["rust"]) | named), harnesses=horizon["harnesses"],
                           details={"schemas": schemas, "fixes": fixes, "changed": changed}))
     registry = diff["registries"]["changed"].get("minecraft:data_component_type", {})
     if registry.get("added") or registry.get("removed"):
@@ -148,16 +148,39 @@ def blocking_items(diff, mapping, pinned_facts, root, regen=None):
         items.append(item(1, "report-format", f"blocks.json format: {', '.join(diff['blocks']['format'])}",
                           files=files_containing("blocks.json", root),
                           details={"fields": diff["blocks"]["format"]}))
-    # Block state IDs are the chunk palette and the network protocol: a shift is a blocking change
-    # even when no block was added, removed or given a different property.
-    if diff["blocks"].get("state_ids_shifted"):
-        first = diff["blocks"].get("first_shifted")
+    # Block state IDs are the chunk palette and the network protocol: a shift or state-count change
+    # is a blocking change even when no block was added, removed or given a different property.
+    blocks = diff["blocks"]
+    shifted = blocks.get("state_ids_shifted") or 0
+    count_change = blocks.get("state_count")
+    count_differs = isinstance(count_change, (list, tuple)) and len(count_change) == 2 and count_change[0] != count_change[1]
+    if shifted or count_differs:
+        first = blocks.get("first_shifted")
+        parts = []
+        if shifted:
+            parts.append(f"{shifted} blocks shifted" + (f" (first: {first})" if first else ""))
+        if count_differs:
+            parts.append(f"states {count_change[0]} -> {count_change[1]}")
         items.append(item(1, "block-ids",
-                          f"Block state IDs: {diff['blocks']['state_ids_shifted']} blocks shifted"
-                          + (f" (first: {first})" if first else ""),
+                          f"Block state IDs: {', '.join(parts)}",
                           files=files_containing("blocks.json", root),
-                          details={"shifted": diff["blocks"]["state_ids_shifted"], "first": first,
-                                   "state_count": diff["blocks"].get("state_count")}))
+                          details={"shifted": shifted, "first": first,
+                                   "state_count": count_change}))
+    items_changed = diff["items"].get("changed", {})
+    if items_changed:
+        comp_summary = diff["items"].get("components", {})
+        comp_names = sorted(comp_summary) if comp_summary else sorted({
+            k for entry in items_changed.values()
+            for kind in ("added", "removed", "changed")
+            for k in (entry.get(kind, {}).keys() if isinstance(entry.get(kind), dict) else entry.get(kind, []))
+        })
+        item_names = sorted(items_changed)[:12]
+        suffix = f" (+{len(items_changed) - 12})" if len(items_changed) > 12 else ""
+        comp_text = f"; components: {', '.join(comp_names[:12])}" if comp_names else ""
+        items.append(item(1, "item-components",
+                          f"Item default components: {len(items_changed)} items changed ({', '.join(item_names)}{suffix}){comp_text}",
+                          files=files_naming(comp_names[:12], root),
+                          details={"items": items_changed, "components": comp_summary}))
     covered = set()
     if regen is not None:
         for name, entry in regen["generators"].items():
@@ -187,7 +210,7 @@ def item_harnesses(path, classes, mapping, limit=8):
 
 
 def code_items(diff, mapping, results=None):
-    """Ranks 2, 3 and 5 from the changed and removed vanilla classes, one item per Majestic file that ports
+    """Ranks 2, 3 and 5 from the changed and removed vanilla classes, one item per Horizon file that ports
     them (classes many files name in passing go by vanilla package)."""
     classes = diff["classes"]
     groups = defaultdict(lambda: {"classes": {}, "files": set(), "precise": 0, "methods": 0})
@@ -195,7 +218,7 @@ def code_items(diff, mapping, results=None):
     for name in list(classes["changed"]) + classes["removed"]:
         if name.startswith((PROTOCOL, DATAFIX)):
             continue  # The protocol and save-format items have them.
-        entry = classes["majestic"].get(name)
+        entry = classes["horizon"].get(name)
         if not entry:
             unported[name.rsplit("/", 1)[0]] += 1
             continue
@@ -220,19 +243,19 @@ def code_items(diff, mapping, results=None):
         oracle = sorted(h for h in failed if results[h] == "oracle")
         top = sorted(group["classes"], key=lambda c: (-group["classes"][c]["methods"], c))
         title = (f"{key}: {len(group['classes'])} vanilla classes changed "
-                 f"({group['methods']} methods, {group['precise']} named in Majestic)")
+                 f"({group['methods']} methods, {group['precise']} named in Horizon)")
         items.append(item(rank, kind, title, module=key, files=sorted(group["files"]), harnesses=harnesses,
                           failed=failed, oracle=oracle, classes={c: group["classes"][c] for c in top},
                           score=group["methods"] + 10 * group["precise"] + (1000 if failed else 0)))
     if unported:
-        items.append(item(5, "unported", f"{sum(unported.values())} changed or removed vanilla classes Majestic "
+        items.append(item(5, "unported", f"{sum(unported.values())} changed or removed vanilla classes Horizon "
                           f"doesn't port, in {len(unported)} packages", packages=dict(unported.most_common())))
     return items
 
 
 def content_items(diff, mapping):
-    """Rank 4: new registry entries, and new classes by vanilla package where Majestic ports other classes of
-    that package (with those Majestic already names, after a port); new classes elsewhere go in one summary."""
+    """Rank 4: new registry entries, and new classes by vanilla package where Horizon ports other classes of
+    that package (with those Horizon already names, after a port); new classes elsewhere go in one summary."""
     items = []
     for registry in CONTENT:
         entries = diff["registries"]["changed"].get(registry, {}).get("added", [])
@@ -252,22 +275,22 @@ def content_items(diff, mapping):
         nearby = Counter(f for c, e in mapping["classes"].items() if c.rsplit("/", 1)[0] == package for f in e["rust"])
         files = sorted({f for c in ported for f in mapping["classes"][c]["rust"]}) or [f for f, _ in nearby.most_common(5)]
         items.append(item(4, "new-classes", f"New in {package.removeprefix('net/minecraft/')}: {len(names)} classes"
-                          f" ({len(ported)} already named in Majestic)", classes=sorted(names), ported=ported,
+                          f" ({len(ported)} already named in Horizon)", classes=sorted(names), ported=ported,
                           files=files, score=len(names)))
     if elsewhere:
         items.append(item(5, "new-unported", f"{sum(elsewhere.values())} new vanilla classes in {len(elsewhere)} "
-                          f"packages Majestic doesn't port", packages=dict(elsewhere.most_common())))
+                          f"packages Horizon doesn't port", packages=dict(elsewhere.most_common())))
     return items
 
 
 def harness_items(ran, items, new):
-    """Rank 1 when majestic-prepare fails on NEW (its exporters no longer compile, or a format broke); rank 2 for
+    """Rank 1 when horizon-prepare fails on NEW (its exporters no longer compile, or a format broke); rank 2 for
     each newly failing harness that no code item names, so none is lost."""
     found = []
     prepared = ran["prepare"]
     if prepared["status"] != "ok":
         what = "its exporters no longer compile" if prepared.get("compile_errors") else "it fails"
-        found.append(item(1, "prepare-failed", f"majestic-prepare on {new}: {what}", files=["crates/majestic-prepare"],
+        found.append(item(1, "prepare-failed", f"horizon-prepare on {new}: {what}", files=["crates/horizon-prepare"],
                           error=prepared["error"], compile_errors=prepared.get("compile_errors", [])))
     named = {h for i in items for h in i.get("failed", [])}
     for harness, entry in ran["harnesses"].items():
@@ -294,10 +317,16 @@ def build(diff, mapping, old, new, pinned_facts, results=None, root=ROOT, regen=
     for number, entry in enumerate(items, 1):
         entry["id"] = number
     clean = [kind for kind in ("packets", "commands") if not diff[kind]]
-    clean += [kind for kind in ("blocks", "items") if not (diff[kind]["added"] or diff[kind]["removed"]
-                                                            or diff[kind]["changed"]
-                                                            or diff[kind].get("state_ids_shifted")
-                                                            or diff[kind].get("format"))]
+    blocks_changed = (diff["blocks"]["added"] or diff["blocks"]["removed"] or diff["blocks"]["changed"]
+                      or diff["blocks"].get("format") or diff["blocks"].get("state_ids_shifted")
+                      or (isinstance(diff["blocks"].get("state_count"), (list, tuple))
+                          and len(diff["blocks"]["state_count"]) == 2
+                          and diff["blocks"]["state_count"][0] != diff["blocks"]["state_count"][1]))
+    if not blocks_changed:
+        clean.append("blocks")
+    if not (diff["items"]["added"] or diff["items"]["removed"] or diff["items"]["changed"]
+            or diff["items"].get("format")):
+        clean.append("items")
     classes = diff["classes"]
     return {
         "old": old, "new": new,
@@ -305,7 +334,7 @@ def build(diff, mapping, old, new, pinned_facts, results=None, root=ROOT, regen=
             "facts": diff["facts"], "ranks": dict(sorted(Counter(i["rank"] for i in items).items())),
             "classes": {"added": len(classes["added"]), "removed": len(classes["removed"]),
                         "moved": len(classes["moved"]), "changed": len(classes["changed"]),
-                        "majestic": len(classes["majestic"])},
+                        "horizon": len(classes["horizon"])},
             "generators": {
                 **({name: e["status"] for name, e in regen["generators"].items()} if regen else {}),
                 **{i["files"][0]: "stale" for i in items if i["kind"] == "regenerate"},
@@ -331,7 +360,7 @@ def markdown(report, limit=12):
         lines.append(f"- {key}: {a} -> {b}")
     c = summary["classes"]
     lines.append(f"- classes: +{c['added']} -{c['removed']}, {c['moved']} moved, {c['changed']} changed; "
-                 f"{c['majestic']} changed or removed classes concern Majestic code or harnesses")
+                 f"{c['horizon']} changed or removed classes concern Horizon code or harnesses")
     lines.append(f"- work items by rank: " + ", ".join(f"{r}: {n}" for r, n in summary["ranks"].items()))
     if report["clean"]:
         lines.append(f"- unchanged: {', '.join(report['clean'])}")
@@ -367,7 +396,7 @@ def markdown(report, limit=12):
                 lines.append(f"- harnesses: {', '.join(entry['harnesses'][:limit])}"
                              + (f" (+{len(entry['harnesses']) - limit})" if len(entry["harnesses"]) > limit else ""))
             if entry.get("files"):
-                lines.append(f"- Majestic: {', '.join(f'`{f}`' for f in entry['files'][:limit])}"
+                lines.append(f"- Horizon: {', '.join(f'`{f}`' for f in entry['files'][:limit])}"
                              + (f" (+{len(entry['files']) - limit})" if len(entry["files"]) > limit else ""))
             if entry.get("classes") and isinstance(entry["classes"], dict):
                 shown = list(entry["classes"].items())[:limit]
@@ -382,7 +411,7 @@ def markdown(report, limit=12):
                 lines.append(f"- entries: {', '.join(n.split(':')[-1] for n in entry['entries'][:limit])}"
                              + (f" (+{len(entry['entries']) - limit})" if len(entry["entries"]) > limit else ""))
             if entry.get("ported"):
-                lines.append(f"- already in Majestic: {', '.join(short(n) for n in entry['ported'][:limit])}")
+                lines.append(f"- already in Horizon: {', '.join(short(n) for n in entry['ported'][:limit])}")
             details = entry.get("details", {})
             for key in ("schemas", "fixes"):
                 if details.get(key):

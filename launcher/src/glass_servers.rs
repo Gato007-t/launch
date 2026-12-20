@@ -5,7 +5,7 @@
 //! Settings and Backups, then Sculk's banner (sponsor). Dark appearance only.
 use super::*;
 use crate::glass_ui::{self as ui, white, Tone};
-use majestic_theme::glass::{fill, ink, radius};
+use horizon_theme::glass::{fill, ink, radius};
 
 /// The right column's width (`lg:grid-cols-[minmax(0,1fr)_320px]`).
 const SIDE: f32 = 320.;
@@ -31,7 +31,9 @@ impl Launcher {
     pub(super) fn glass_servers_page(&mut self, cx: &mut Context<Self>) -> Div {
         let head = glass_ui::page_head(
             tr("Servers"),
-            tr("Host a world for your friends with buttons and no commands. The same program runs on a rented server too."),
+            tr(
+                "Host a world for your friends with buttons and no commands. The same program runs on a rented server too.",
+            ),
         );
         // The mockup always shows a server: the open one, else the first.
         if self.servers.open.is_none() {
@@ -154,7 +156,7 @@ impl Launcher {
             panel.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                 match servers::Api::open(&d).map(|a| a.panel_link()) {
                     Some(Ok(url)) => cx.open_url(&url),
-                    Some(Err(e)) => this.servers.problem = Some(Problem::plain(e)),
+                    Some(Err(e)) => this.servers.set_problem(Problem::plain(e)),
                     None => {}
                 }
                 cx.notify();
@@ -205,7 +207,7 @@ impl Launcher {
                     .rounded(px(radius::LARGE))
                     .bg(ui::color(look.accent))
                     .text_color(ui::color(look.on_accent))
-                    .font_family(majestic_theme::glass::FONT)
+                    .font_family(horizon_theme::glass::FONT)
                     .text_size(px(15.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .cursor_pointer()
@@ -235,7 +237,7 @@ impl Launcher {
                     .gap(px(8.))
                     .child(ui::dot(tone(&status)))
                     .child(
-                        ui::text(13., FontWeight::NORMAL, ink::SOFT)
+                        ui::tabular(ui::text(13., FontWeight::NORMAL, ink::SOFT))
                             .line_height(px(19.5))
                             .child(state),
                     ),
@@ -256,7 +258,7 @@ impl Launcher {
                             .child(
                                 div()
                                     .truncate()
-                                    .font_family(majestic_theme::glass::DISPLAY_FONT)
+                                    .font_family(horizon_theme::glass::DISPLAY_FONT)
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_size(px(43.5))
                                     .line_height(px(43.5))
@@ -264,7 +266,7 @@ impl Launcher {
                                     .child(name),
                             )
                             .child(
-                                ui::text(14., FontWeight::NORMAL, ink::BODY)
+                                ui::tabular(ui::text(14., FontWeight::NORMAL, ink::BODY))
                                     .mt(px(12.))
                                     .line_height(px(21.))
                                     .truncate()
@@ -358,7 +360,7 @@ impl Launcher {
                     button("problem-dismiss", "Dismiss", Kind::Ghost, &t)
                         .h(px(32.))
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.servers.problem = None;
+                            this.servers.clear_problem();
                             cx.notify();
                         })),
                 ),
@@ -640,11 +642,7 @@ impl Launcher {
     /// How friends reach the open server: on this network, over the internet (Tailscale), and who
     /// is online now.
     fn glass_addresses(&mut self, status: &Status, cx: &mut Context<Self>) -> Div {
-        let port = self
-            .servers
-            .setting("server", "port")
-            .and_then(Value::as_u64)
-            .unwrap_or(25565) as u16;
+        let port = self.servers.shown_u64("server", "port").unwrap_or(25565) as u16;
         let lan = match servers::lan_address() {
             Some(ip) if port == 25565 => ip.to_string(),
             Some(ip) => format!("{ip}:{port}"),
@@ -850,10 +848,7 @@ impl Launcher {
 
 /// The open server's port.
 fn port_of(this: &Launcher) -> u16 {
-    this.servers
-        .setting("server", "port")
-        .and_then(Value::as_u64)
-        .unwrap_or(25565) as u16
+    this.servers.shown_u64("server", "port").unwrap_or(25565) as u16
 }
 
 /// A settings row in the glass look, the mockup's `SettingRow`: the name in 15 px semibold, one
@@ -861,11 +856,11 @@ fn port_of(this: &Launcher) -> u16 {
 pub(super) fn glass_setting_row(
     name: &str,
     about: String,
-    error: Option<&'static str>,
+    error: Option<String>,
     control: AnyElement,
 ) -> Div {
     let note = match error {
-        Some(e) => ui::card_note(tr(e)).text_color(gpui::rgb(majestic_theme::glass::DANGER)),
+        Some(e) => ui::card_note(e).text_color(gpui::rgb(horizon_theme::glass::DANGER)),
         None => ui::card_note(about).text_color(white(0.6)),
     };
     div()

@@ -4,13 +4,13 @@
 //! so a choice made here is the same one Settings shows later.
 use super::*;
 use crate::glass_ui::{self as ui, white};
-use majestic_theme::glass::{ink, radius};
+use horizon_theme::glass::{ink, radius};
 
 impl Launcher {
     /// Whether the welcome covers the window: a first run (the data question not answered yet),
-    /// not welcomed before, and the opening over.
+    /// and not welcomed before.
     pub(crate) fn welcoming(&self) -> bool {
-        self.opening.is_none() && !self.settings.welcomed && self.collection.consent.needs_asking()
+        !self.settings.welcomed && self.collection.consent.needs_asking()
     }
 
     /// Escape answers the welcome as Continue does: the look as it is now stays.
@@ -77,7 +77,7 @@ impl Launcher {
             .pb(px(14.))
             .child(
                 div()
-                    .font_family(majestic_theme::glass::DISPLAY_FONT)
+                    .font_family(horizon_theme::glass::DISPLAY_FONT)
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_size(px(28.))
                     .line_height(px(34.))
@@ -148,7 +148,7 @@ impl Launcher {
                     .justify_center()
                     .gap(px(2.))
                     .children(self.installing.as_ref().map(|(_, p)| {
-                        ui::text(13., FontWeight::NORMAL, ink::BODY).child(trf(
+                        ui::tabular(ui::text(13., FontWeight::NORMAL, ink::BODY)).child(trf(
                             "Installing Majestic… {percent}%",
                             &[(
                                 "percent",
@@ -165,7 +165,7 @@ impl Launcher {
                 button("welcome-calm", "Fewer effects", Kind::Secondary, &t)
                     .tooltip(ui::tip(tr("Turns off glow, gradients and shine")))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.settings.effects = majestic_launcher::effects::Effects::CALM;
+                        this.settings.effects = horizon_launcher::effects::Effects::CALM;
                         this.save_settings();
                         cx.notify();
                     })),

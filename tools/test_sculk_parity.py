@@ -4,7 +4,7 @@
 The Java oracle (VanillaSculkOracle) runs each scenario in a real, headless, flat vanilla server
 level: it builds the blocks, places the player (with a warning level) and entities, and ticks the
 level in ServerLevel.tick's order while scripted game events and block changes happen at given
-ticks. Majestic runs the same scenarios through its game code (`MAJESTIC_SCULK_FIXTURE`, the
+ticks. Horizon runs the same scenarios through its game code (`HORIZON_SCULK_FIXTURE`, the
 same server phases, with synthetic player and entity state). Both print, per tick, what changed at the watched blocks (state,
 vibration, selector, last frequency, warning level, charge cursors), sounds, level events, the
 player's warden warning level and darkness, new entities, and the level random. The harness
@@ -105,7 +105,16 @@ def handwritten():
     add('shrieker_removed_while_shrieking', 60, [f'block 0 {FLOOR} 0 {SHRIEKER}[can_summon=true]', watch, *near, 'player 3.5 -60 0.5 warn=2',
                                                  'at 2 event minecraft:step 3.5 -60 0.5 player', f'at 20 set 0 {FLOOR} 0 minecraft:air'])
     add('shrieker_summons', 200, [f'block 0 {FLOOR} 0 {SHRIEKER}[can_summon=true]', watch, *near, 'player 3.5 -60 0.5 warn=3',
-                                  'at 2 event minecraft:step 3.5 -60 0.5 player'])
+                                   'at 2 event minecraft:step 3.5 -60 0.5 player'])
+    # `SpawnUtil.trySpawnMob` refuses candidates outside the world border
+    # before ground search or mob creation: a far border refuses every
+    # candidate (the level-random lines pin the draws), a small border
+    # around the shrieker refuses some candidates and retries into one
+    # inside. The centre is relative to the scenario origin.
+    add('shrieker_border_far', 200, [f'block 0 {FLOOR} 0 {SHRIEKER}[can_summon=true]', watch, *near, 'player 3.5 -60 0.5 warn=3',
+                                     'at 2 event minecraft:step 3.5 -60 0.5 player'], 'border=1000,1000,10')
+    add('shrieker_border_retry', 200, [f'block 0 {FLOOR} 0 {SHRIEKER}[can_summon=true]', watch, *near, 'player 3.5 -60 0.5 warn=3',
+                                       'at 2 event minecraft:step 3.5 -60 0.5 player'], 'border=0,0,6')
     add('shrieker_creative', 60, [f'block 0 {FLOOR} 0 {SHRIEKER}[can_summon=true]', watch, *near, 'player 3.5 -60 0.5 creative warn=2',
                                   'at 2 event minecraft:step 3.5 -60 0.5 player'])
     # Catalysts: a mob killed by the player nearby charges the catalyst, which blooms and spreads sculk.
@@ -262,7 +271,16 @@ def write_scenarios(path, chosen):
     for i, (name, ticks, opts, body) in chosen:
         # One origin for all: the oracle resets the area between scenarios.
         ox, oz = 512, 0
-        lines.append(f'scenario {name} ticks={ticks} {opts}'.rstrip())
+        # A border centre is relative to the origin, like every other
+        # coordinate; its size is not.
+        moved = []
+        for tok in opts.split():
+            if tok.startswith('border='):
+                dx, dz, size = tok[7:].split(',')
+                moved.append(f'border={float(dx) + ox!r},{float(dz) + oz!r},{size}')
+            else:
+                moved.append(tok)
+        lines.append(f'scenario {name} ticks={ticks} {" ".join(moved)}'.rstrip())
         lines.append(f'origin {ox} {oz}')
         for line in body:
             f = line.split()
@@ -316,7 +334,7 @@ def compare(vanilla, rust):
     for name, v in vanilla.items():
         r = rust.get(name)
         if r is None:
-            report.append(f'{name}: missing from Majestic')
+            report.append(f'{name}: missing from Horizon')
             continue
         bad = None
         for t in sorted(set(v) | set(r)):
@@ -329,12 +347,12 @@ def compare(vanilla, rust):
                         report.append(f'    vanilla {line}')
                 for line in b:
                     if line not in a:
-                        report.append(f'    majestic {line}')
+                        report.append(f'    horizon {line}')
                 break
         if bad is None:
             clean += 1
             report.append(f'{name}: all {len(v)} ticks match')
-    # The comparison is symmetric: a scenario that only Majestic recorded is a
+    # The comparison is symmetric: a scenario that only Horizon recorded is a
     # difference too, not a silently accepted extra that passes as parity.
     for name in sorted(set(rust) - set(vanilla)):
         report.append(f'{name}: missing from vanilla')
@@ -356,27 +374,27 @@ def main():
     inputs = build / 'scenarios.txt'
     write_scenarios(inputs, chosen)
     lock, jars, _ = base.verify_artifacts()
-    resources = lab.LOCAL / 'majestic-client' / lock['minecraft']['version']
+    resources = lab.LOCAL / 'horizon-client' / lock['minecraft']['version']
     if not args.rust_only:
         classes, dependencies, _ = oracle_harness.compile_oracle(build, 'VanillaSculkOracle', jars, baking.client_libraries(),
                                                                 lock['minecraft']['java_major'])
         oracle_harness.run_logged(['java', '-Xmx3g', '-Djava.awt.headless=true', '-cp', str(classes) + os.pathsep + dependencies,
-                                   'dev.majesticlab.parity.VanillaSculkOracle', inputs, build / 'vanilla.txt'],
+                                   'dev.horizonlab.parity.VanillaSculkOracle', inputs, build / 'vanilla.txt'],
                                   build, 'vanilla', timeout=3600)
     if not args.java_only:
-        oracle_harness.run_logged(fast_bins.command('majestic-client'),
+        oracle_harness.run_logged(fast_bins.command('horizon-client'),
                                   build, 'compile-rust')
-        oracle_harness.run_logged([lab.cargo_target() / 'fast/majestic-client', '--resources', resources], build, 'majestic',
-                                  env=lab.game_env(MAJESTIC_SCULK_FIXTURE=f'{inputs},{build / "majestic.txt"}'))
+        oracle_harness.run_logged([lab.cargo_target() / 'fast/horizon-client', '--resources', resources], build, 'horizon',
+                                  env=lab.game_env(HORIZON_SCULK_FIXTURE=f'{inputs},{build / "horizon.txt"}'))
     if args.java_only:
         return
     names = {s[0] for _, s in chosen}
     vanilla = {k: v for k, v in parse(build / 'vanilla.txt').items() if k in names}
-    majestic = parse(build / 'majestic.txt')
-    report, clean = compare(vanilla, majestic)
+    horizon = parse(build / 'horizon.txt')
+    report, clean = compare(vanilla, horizon)
     (build / 'report.txt').write_text('\n'.join(report) + '\n')
     print('\n'.join(line for line in report if not line.endswith('ticks match')))
-    total = len(set(vanilla) | set(majestic))
+    total = len(set(vanilla) | set(horizon))
     print(f'{clean}/{total} scenarios match on every tick')
     if not args.report_only and clean != total:
         raise SystemExit(1)

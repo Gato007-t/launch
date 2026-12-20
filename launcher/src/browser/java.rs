@@ -1,23 +1,23 @@
-//! Java mods (Fabric, NeoForge, Forge) from the browser (docs/mod-browser.md). Majestic doesn't
+//! Java mods (Fabric, NeoForge, Forge) from the browser (docs/mod-browser.md). Horizon doesn't
 //! run their code; it ports what they carry (blocks, items, recipes, loot, tags, worldgen) with
-//! `majestic-port-pack`. Before a mod is offered for install its jar is downloaded (checked as
-//! every download is), carried over and its classes read (`majestic_port_pack::check`): the
+//! `horizon-port-pack`. Before a mod is offered for install its jar is downloaded (checked as
+//! every download is), carried over and its classes read (`horizon_port_pack::check`): the
 //! verdict (Works, Partly, Doesn't run) and the lists of what ports and what doesn't come from
 //! that, and are kept per file so a jar is checked once.
 //!
-//! Installing copies the carried-over folder mod into `majestic-mods/<mod id>/` beside
-//! `options.txt` and turns it on in `majestic-mods.txt`, where the game's Options > Mods reads it.
+//! Installing copies the carried-over folder mod into `horizon-mods/<mod id>/` beside
+//! `options.txt` and turns it on in `horizon-mods.txt`, where the game's Options > Mods reads it.
 use super::{installed::Entry, pick, FileRef, Kind, Project, Source, Support, Version};
-use majestic_port_pack::check::{self, Check, Verdict};
+use horizon_port_pack::check::{self, Check, Verdict};
 use std::fs;
 use std::path::{Path, PathBuf};
 
 /// Where the checks are kept, under the game folder. Its name changes when the check finds
 /// more, so older answers are checked again.
 const CHECKS: &str = "mod-browser/checks-1";
-/// The game's mod folder and on-list, beside `options.txt` (`majestic_client::mod_list`).
-pub const MODS_DIR: &str = "majestic-mods";
-const MODS_LIST: &str = "majestic-mods.txt";
+/// The game's mod folder and on-list, beside `options.txt` (`horizon_client::mod_list`).
+pub const MODS_DIR: &str = "horizon-mods";
+const MODS_LIST: &str = "horizon-mods.txt";
 /// How deep required mods are followed.
 const MAX_DEPTH: usize = 3;
 
@@ -69,10 +69,10 @@ fn staging(home: &Path, id: &str) -> PathBuf {
 }
 
 /// A package the game finds (`mod_package::find`, in both mod folders: they share
-/// `majestic-mods.txt`) whose manifest has mod id `id`, other than the install's own `target`
+/// `horizon-mods.txt`) whose manifest has mod id `id`, other than the install's own `target`
 /// and its staging folder (an interrupted install leaves one, which the retry replaces).
 fn id_in_use(home: &Path, id: &str, target: &Path) -> Option<PathBuf> {
-    use majestic_platform::mod_package::{find, mod_list, Package};
+    use horizon_platform::mod_package::{find, mod_list, Package};
     let part = staging(home, id);
     [mod_list::DIR, mod_list::NATIVE_DIR]
         .iter()
@@ -94,6 +94,7 @@ pub fn check_file(
     file: &FileRef,
     progress: &dyn Fn(f32),
 ) -> Result<Check, String> {
+    let _lock = super::lock_home(home).map_err(|e| e.to_string())?;
     let dir = checked_dir(home, file).ok_or("Its source gives no checksum.")?;
     if let Some(c) = read_check(&dir) {
         return Ok(c);
@@ -139,27 +140,71 @@ pub fn check_project(
     Ok((version, check))
 }
 
-/// Whether mod `id` is on in `majestic-mods.txt`.
+/// Whether mod `id` is on in `horizon-mods.txt`.
 pub fn is_enabled(home: &Path, id: &str) -> bool {
+    is_enabled_in(&mods_list(home), id)
+}
+
+/// The text of `home`'s `horizon-mods.txt`, empty when there is none.
+pub fn mods_list(home: &Path) -> String {
+    fs::read_to_string(home.join(MODS_LIST)).unwrap_or_default()
+}
+
+/// Whether mod `id` is on in `list`, the text of a `horizon-mods.txt` ([`mods_list`]).
+pub fn is_enabled_in(list: &str, id: &str) -> bool {
     let key = format!("mod.{id}");
-    fs::read_to_string(home.join(MODS_LIST))
-        .unwrap_or_default()
-        .lines()
+    list.lines()
         .filter_map(|l| l.split_once(':'))
         .any(|(k, v)| k.trim() == key && v.trim() == "true")
 }
 
-/// Turns mod `id` on (or off) in `majestic-mods.txt`, keeping the other lines.
+/// Turns mod `id` on (or off) in `horizon-mods.txt`, keeping the other lines.
 pub fn set_enabled(home: &Path, id: &str, on: bool) -> Result<(), String> {
     set_all_enabled(home, &[id], on)
 }
 
-/// Turns every mod in `ids` on (or off) in one locked rewrite of `majestic-mods.txt`: either all
+/// Turns every mod in `ids` on (or off) in one locked rewrite of `horizon-mods.txt`: either all
 /// of them change or, when the write fails, none do.
 pub fn set_all_enabled(home: &Path, ids: &[&str], on: bool) -> Result<(), String> {
     let _lock = super::lock_home(home).map_err(|e| e.to_string())?;
     let path = home.join(MODS_LIST);
-    let text = fs::read_to_string(&path).unwrap_or_default();
+    // Rewriting through a rename would replace a linked list with a plain
+    // file and strand the linked one, as the transaction path refuses to
+    // move a linked list either. Refuse here too, before writing.
+    if path
+        .symlink_metadata()
+        .is_ok_and(|meta| meta.file_type().is_symlink())
+    {
+        return Err(crate::i18n::trf(
+            "{path} is a link to another file: replace it with a regular file to change mod switches here.",
+            &[("path", &path.display().to_string())],
+        ));
+    }
+    super::installed::Installed::load(home)?;
+    let mut out = settings(home, ids, None)?;
+    if on {
+        for id in ids {
+            out.push_str(&format!("mod.{id}:true\n"));
+        }
+    }
+    super::installed::write_atomic(
+        home,
+        &format!(".{MODS_LIST}."),
+        ".part",
+        &path,
+        out.as_bytes(),
+    )
+    .map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(())
+}
+
+pub(super) fn settings(home: &Path, ids: &[&str], enable: Option<&str>) -> Result<String, String> {
+    let path = home.join(MODS_LIST);
+    let text = match fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(format!("{}: {e}", path.display())),
+    };
     let keys: Vec<String> = ids.iter().map(|id| format!("mod.{id}")).collect();
     let mut lines: Vec<String> = text
         .lines()
@@ -169,14 +214,14 @@ pub fn set_all_enabled(home: &Path, ids: &[&str], on: bool) -> Result<(), String
         })
         .map(str::to_owned)
         .collect();
-    if on {
-        lines.extend(keys.iter().map(|key| format!("{key}:true")));
+    if let Some(id) = enable {
+        lines.push(format!("mod.{id}:true"));
     }
     let mut out = lines.join("\n");
     if !out.is_empty() {
         out.push('\n');
     }
-    fs::write(&path, out).map_err(|e| format!("{}: {e}", path.display()))
+    Ok(out)
 }
 
 fn copy_dir(from: &Path, to: &Path) -> Result<(), String> {
@@ -193,7 +238,7 @@ fn copy_dir(from: &Path, to: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Installs the Java mod `project`: checked, carried over into `majestic-mods/<id>/` and turned
+/// Installs the Java mod `project`: checked, carried over into `horizon-mods/<id>/` and turned
 /// on, with the mods it requires that port too. A required mod with nothing to port (a library)
 /// is listed in what was skipped. Returns the entries installed, the asked-for one last.
 pub fn install(
@@ -271,24 +316,33 @@ impl Job<'_> {
             .expect("checked above")
             .join("carry");
         let relative = format!("{MODS_DIR}/{}", check.mod_id);
-        let target = home.join(&relative);
         let old = self.refusal(project, &check)?;
         progress(&format!("Installing {}", project.title), 1.);
-        let part = staging(home, &check.mod_id);
-        let _ = fs::remove_dir_all(&part);
-        copy_dir(&carry, &part).inspect_err(|_| {
-            let _ = fs::remove_dir_all(&part);
-        })?;
-        if let Some(old) = &old {
-            if let Some(dir) = old.path(home) {
-                let _ = fs::remove_dir_all(dir);
-            }
-            if old.file != relative {
-                let _ = set_enabled(home, old.file.trim_start_matches("majestic-mods/"), false);
-            }
+        let stage = super::installed::staging(home)?;
+        let part = stage.path().join("carry");
+        copy_dir(&carry, &part)?;
+        let package = horizon_platform::mod_package::Package::read(&part)?;
+        if package.manifest.id != check.mod_id {
+            return Err(format!(
+                "{}: {}",
+                carry.display(),
+                std::io::ErrorKind::InvalidData
+            ));
         }
-        fs::rename(&part, &target).map_err(|e| format!("{}: {e}", target.display()))?;
-        set_enabled(home, &check.mod_id, true)?;
+        // Retire a legacy interrupted staging folder before it can load alongside the port.
+        let legacy = staging(home, &check.mod_id);
+        if legacy.is_dir()
+            && horizon_platform::mod_package::Package::read(&legacy)
+                .is_ok_and(|p| p.manifest.id == check.mod_id)
+        {
+            fs::rename(&legacy, stage.path().join("legacy"))
+                .map_err(|e| format!("{}: {e}", legacy.display()))?;
+        }
+        let mut ids = vec![check.mod_id.as_str()];
+        if let Some(id) = old.as_ref().and_then(super::horizon::mod_id) {
+            ids.push(id);
+        }
+        let enabled = settings(home, &ids, Some(&check.mod_id))?;
         let (algo, hash) = file.checksum().expect("checked files have one");
         let entry = Entry {
             source: project.source,
@@ -305,13 +359,20 @@ impl Job<'_> {
             verdict: Some(check.verdict.label().to_owned()),
             skipped,
             namespaces: check.namespaces.clone(),
+            required_deps: version.required.clone(),
         };
-        let mut installed = super::installed::Installed::load(home);
+        let mut installed = super::installed::Installed::load(home)?;
         installed
             .entries
             .retain(|e| e.source != project.source || e.project != project.id);
         installed.entries.push(entry.clone());
-        installed.save(home)?;
+        installed.publish(
+            home,
+            old.as_ref().map(|o| o.file.as_str()),
+            Some((&entry.file, &part)),
+            Some(enabled),
+            true,
+        )?;
         done.push(entry);
         Ok(())
     }
@@ -320,7 +381,7 @@ impl Job<'_> {
     fn refusal(&self, project: &Project, check: &Check) -> Result<Option<Entry>, String> {
         let home = self.home;
         let relative = format!("{MODS_DIR}/{}", check.mod_id);
-        let installed = super::installed::Installed::load(home);
+        let installed = super::installed::Installed::load(home)?;
         let ours = |e: &Entry| e.source == project.source && e.project == project.id;
         if let Some(other) = installed.entries.iter().find(|e| {
             e.kind == Kind::Mod
@@ -353,27 +414,13 @@ impl Job<'_> {
     }
 }
 
-/// Removes an installed mod's folder and turns it off.
-pub fn remove(home: &Path, entry: &Entry) -> Result<(), String> {
-    let _lock = super::lock_home(home).map_err(|e| e.to_string())?;
-    let Some(id) = entry.file.strip_prefix("majestic-mods/") else {
-        return Err(format!("{} isn't in {MODS_DIR}/.", entry.file));
-    };
-    match entry.path(home).map_or(Ok(()), fs::remove_dir_all) {
-        Ok(()) => {}
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(e) => return Err(format!("{}: {e}", entry.file)),
-    }
-    set_enabled(home, id, false)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn the_on_list_keeps_other_lines() {
-        let home = std::env::temp_dir().join(format!("majestic-java-mods-{}", std::process::id()));
+        let home = std::env::temp_dir().join(format!("horizon-java-mods-{}", std::process::id()));
         let _ = fs::remove_dir_all(&home);
         fs::create_dir_all(&home).unwrap();
         fs::write(
@@ -394,6 +441,45 @@ mod tests {
             "mod.coords_hud:true\n"
         );
         fs::remove_dir_all(&home).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_on_list_is_not_replaced_by_a_plain_file() {
+        let home = std::env::temp_dir().join(format!("horizon-java-linked-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&home);
+        fs::create_dir_all(&home).unwrap();
+        let target = home.join("shared.txt");
+        fs::write(&target, "mod.ruby:true\n").unwrap();
+        std::os::unix::fs::symlink(&target, home.join(MODS_LIST)).unwrap();
+        let e = set_enabled(&home, "ruby", false).unwrap_err();
+        assert!(e.contains("is a link"), "{e}");
+        assert!(home
+            .join(MODS_LIST)
+            .symlink_metadata()
+            .unwrap()
+            .file_type()
+            .is_symlink());
+        assert_eq!(fs::read_to_string(&target).unwrap(), "mod.ruby:true\n");
+        fs::remove_dir_all(&home).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn failed_on_list_write_leaves_previous_list_intact() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path();
+        fs::write(home.join(MODS_LIST), "mod.coords_hud:true\n").unwrap();
+        // Establish the lock file before making the folder read-only so the failure
+        // happens at temporary-file staging rather than lock creation.
+        set_enabled(home, "ruby", true).unwrap();
+        let before = fs::read_to_string(home.join(MODS_LIST)).unwrap();
+        fs::set_permissions(home, fs::Permissions::from_mode(0o555)).unwrap();
+        let result = set_enabled(home, "ruby", false);
+        fs::set_permissions(home, fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(result.is_err());
+        assert_eq!(fs::read_to_string(home.join(MODS_LIST)).unwrap(), before);
     }
 
     #[test]

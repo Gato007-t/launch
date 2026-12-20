@@ -4,25 +4,33 @@
     python3 tools/splitscreen_e2e.py                 # every scenario
     python3 tools/splitscreen_e2e.py --only join     # some scenarios by name
     python3 tools/splitscreen_e2e.py -v --only join  # -v: every command and its reply
+    python3 tools/splitscreen_e2e.py --offscreen     # no window is shown: unattended runs
     python3 tools/splitscreen_e2e.py --only native_pointer  # macOS, real OS input; desktop must be idle
 
 How it works
-- `Game(players)` launches P1's game through majestic-ctl (`target/fast/majestic-ctl`, built with
-  `cargo build --profile fast -p majestic-game`) with `MAJESTIC_SPLIT=players`: the game adds the
+- `Game(players)` launches P1's game through horizon-ctl (`target/fast/horizon-ctl`, built with
+  `cargo build --profile fast -p horizon-game`) with `HORIZON_SPLIT=players`: the game adds the
   others itself, as P2, P3...
 - Every player has its own control socket (`c.sock`, `c.sock2`...). `g.ctl(n, words...)` sends one
-  majestic-ctl command to player n (docs/majestic-ctl-commands.md).
+  horizon-ctl command to player n (docs/horizon-ctl-commands.md).
 - Checks look from outside: each player's view size (`g.size(n)`, from `status`) and its `state`.
   `check(name, got, want)` records a failure and goes on; a `RuntimeError` (a `wait` that timed
   out) ends that scenario as failed.
 - Each game gets fresh scratch folders (`lab.game_env`) and runs inside them: never your real game
   data. Needs a desktop session (real windows) and the vanilla data in .local/.
+- `--offscreen` starts every game with the game's own `--offscreen`: it draws into a texture and
+  shows no window, so a run takes no focus and works on a machine nobody sits at (a desktop
+  session is still needed for the display connection). The scenarios in `NEEDS_WINDOW` can't
+  pass that way and are skipped, each with a line saying so. The rest check the views' layout,
+  not what the window system shows: nothing is presented to a window.
+- A scenario that can't check anything on this machine raises `Skipped(reason)`. A run that left
+  something out names it and never says that every check passed; a run that only skipped fails.
 
 Adding a scenario: write `scenario_<name>()` that prints `"<name>: what it checks"` first, uses
 `Game` in a try/finally with `g.quit()`, checks with `check`, and add it to `SCENARIOS`.
 
-Don't rebuild the game while it runs: the next launch takes the new binary or times out. The
-windows are real and can take keyboard focus. The opt-in native_pointer scenario also moves
+Don't rebuild the game while it runs: the next launch takes the new binary or times out. Without
+`--offscreen` the windows are real and can take keyboard focus. The opt-in native_pointer scenario also moves
 the real pointer and sends OS keys; it requires macOS Accessibility permission and is excluded
 from the default sweep.
 
@@ -34,6 +42,7 @@ import contextlib
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -47,14 +56,26 @@ except ImportError:
     import lab
 
 ROOT = Path(__file__).resolve().parents[1]
-CTL = lab.cargo_target() / ('fast/majestic-ctl' + ('.exe' if os.name == 'nt' else ''))
+CTL = lab.cargo_target() / ('fast/horizon-ctl' + ('.exe' if os.name == 'nt' else ''))
 RESOURCES = lab.RESOURCES
 # Logical; the views are checked as fractions of what P1 gets alone, so any scale works.
 WIDTH, HEIGHT = 1000, 600
 # Where `scenario_keyboard_after_leave` looks for the keyboard's letters, from the top middle.
 KEYBOARD_ROWS, KEYBOARD_REACH = 280, 290
 KEYBOARD_LETTER_LEVEL, KEYBOARD_MIN_LETTERS = 200, 200
+# `scenario_pack_overlay`: how many pixels of its buttons' colour make a drawn button, and how many
+# colours make a panel of drawn block icons.
+BUTTON_PIXELS, ICON_COLOURS = 1000, 200
 VERBOSE = False
+# `--offscreen`: every game is started with it (`Game`).
+OFFSCREEN = False
+# Scenarios that read what a real window does (its fullscreen state, the OS pointer): skipped
+# under `--offscreen`, where the window is never shown.
+NEEDS_WINDOW = {'fullscreen', 'native_pointer'}
+# How long one horizon-ctl command may take before the game counts as stuck. `launch --wait` gives
+# up by itself after two waits of 300 s.
+CALL_SECONDS = 60
+LAUNCH_SECONDS = 620
 
 failures = []
 
@@ -66,25 +87,36 @@ def check(name, got, want):
         failures.append(name)
 
 
+class Skipped(Exception):
+    """A scenario that can't check anything on this machine, and why."""
+
+
+class Stuck(RuntimeError):
+    """A game that didn't answer a command in time: it hangs, it isn't gone."""
+
+
 class Game:
-    """One splitscreen session: P1 launched with `players` (MAJESTIC_SPLIT), each on its socket."""
+    """One splitscreen session: P1 launched with `players` (HORIZON_SPLIT), each on its socket."""
 
     def __init__(self, players, split=True, pick=False, seed=None, args=(), ready=True, home=None, saved_split=False, **env):
-        """`pick`: the others stop at the profile picker (`MAJESTIC_SPLIT_PICK`) instead of
+        """`pick`: the others stop at the profile picker (`HORIZON_SPLIT_PICK`) instead of
         joining as P2, P3...; `seed(home)` fills the game folder first; `args` go to the game;
         `ready=False`: return once P1's game answers, before it is in a world."""
-        self.home = Path(home) if home is not None else Path(tempfile.mkdtemp(prefix='majestic-split-e2e-'))
+        self.home = Path(home) if home is not None else Path(tempfile.mkdtemp(prefix='horizon-split-e2e-'))
         self.home.mkdir(parents=True, exist_ok=True)
         if seed:
             seed(self.home)
         if saved_split:
-            (self.home / 'majestic-extras.txt').write_text('splitscreen:true\n')
+            (self.home / 'horizon-extras.txt').write_text('splitscreen:true\n')
         self.sockets = Path(tempfile.mkdtemp(prefix='hzse-'))  # short: Unix socket paths
+        self.pid = None
         if pick:
-            env['MAJESTIC_SPLIT_PICK'] = '1'
-        self.env = lab.game_env(MAJESTIC_HOME=self.home, MAJESTIC_SPLIT=str(players), **env)
+            env['HORIZON_SPLIT_PICK'] = '1'
+        self.env = lab.game_env(HORIZON_HOME=self.home, HORIZON_SPLIT=str(players), **env)
+        if OFFSCREEN and '--offscreen' not in args:
+            args = (*args, '--offscreen')
         if not split:
-            self.env.pop("MAJESTIC_SPLIT", None)
+            self.env.pop("HORIZON_SPLIT", None)
         try:
             launched = self.ctl(1, 'launch', *(['--wait'] if ready else []), '--world', 'Split', '--creative',
                      '--resources', str(RESOURCES), '--width', str(WIDTH), '--height', str(HEIGHT),
@@ -104,8 +136,12 @@ class Game:
         # The reply through a file, not a pipe: on Windows the game `launch` starts inherits the
         # pipe, which then never closes while it runs.
         with tempfile.TemporaryFile('w+') as out:
-            subprocess.run([str(CTL), '--socket', str(socket), *words], env=self.env,
-                           cwd=self.home, stdout=out, stderr=subprocess.DEVNULL)
+            seconds = LAUNCH_SECONDS if words[0] == 'launch' else CALL_SECONDS
+            try:
+                subprocess.run([str(CTL), '--socket', str(socket), *words], env=self.env, cwd=self.home,
+                               stdout=out, stderr=subprocess.DEVNULL, timeout=seconds)
+            except subprocess.TimeoutExpired:
+                raise Stuck(f'P{n} {" ".join(words)}: no answer in {seconds} s') from None
             out.seek(0)
             reply = json.loads(out.read() or '{}')
         if VERBOSE:
@@ -132,14 +168,14 @@ class Game:
         return [w.get('label', '') for w in self.ctl(n, 'ui')['widgets']]
 
     def page(self, n=1):
-        """Open player n's Splitscreen Setup screen (Majestic Settings > Splitscreen...), on or
+        """Open player n's Splitscreen Setup screen (Horizon Settings > Splitscreen...), on or
         off; its widgets."""
         def shown():
             labels = self.labels(n)
             return 'Done' in labels and any(l in labels for l in ['Identify', 'Splitscreen: Off', 'Splitscreen: On'])
         if shown():
             return self.ctl(n, 'ui')['widgets']
-        self.ctl(n, 'options', 'majestic')
+        self.ctl(n, 'options', 'horizon')
         self.press(n, 'Splitscreen...')
         self.wait(shown, 'the Setup screen', seconds=5)
         return self.ctl(n, 'ui')['widgets']
@@ -177,6 +213,8 @@ class Game:
         try:
             self.ctl(n, 'status')
             return True
+        except Stuck:
+            raise
         except (RuntimeError, json.JSONDecodeError):
             return False
 
@@ -209,10 +247,40 @@ class Game:
             self.ctl(1, 'quit')
             self.wait(lambda: not self.alive(1), 'the game to quit')
         except (RuntimeError, json.JSONDecodeError):
-            # Not answering (still starting, or stuck): stop it by its socket (`--control-socket`).
-            with contextlib.suppress(OSError):  # no pkill on Windows
-                subprocess.run(['pkill', '-f', str(self.sockets)], capture_output=True)
+            # Not answering (still starting, or stuck): kill it. A hung game may not act on a
+            # SIGTERM, so it gets SIGKILL (taskkill /F on Windows).
+            self.kill()
         shutil.rmtree(self.sockets, ignore_errors=True)
+
+    def kill(self):
+        """Kill the game and wait until it is gone, so the next scenario starts clean."""
+        if self.pid is not None:
+            if os.name == 'nt':
+                subprocess.run(['taskkill', '/F', '/T', '/PID', str(self.pid)], capture_output=True)
+            else:
+                with contextlib.suppress(ProcessLookupError, PermissionError):
+                    os.kill(self.pid, signal.SIGKILL)
+        if os.name != 'nt':
+            # A launch that never answered left no pid: find the game by its socket (`--control-socket`).
+            with contextlib.suppress(OSError):
+                subprocess.run(['pkill', '-KILL', '-f', str(self.sockets)], capture_output=True)
+        if self.pid is not None:
+            with contextlib.suppress(RuntimeError):
+                self.wait(lambda: not process_running(self.pid), 'the killed game to go', seconds=10)
+
+
+def process_running(pid):
+    """Whether a process with this pid still runs."""
+    if os.name == 'nt':
+        listed = subprocess.run(['tasklist', '/FI', f'PID eq {pid}', '/NH'], capture_output=True, text=True)
+        return str(pid) in listed.stdout
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
 
 
 def scenario_join():
@@ -228,6 +296,95 @@ def scenario_join():
         g.ctl(2, 'quit')
         g.wait(lambda: not g.alive(2), 'P2 gone after its quit', seconds=15)
         check('P1 alone: its whole window again', g.settle([1], [(2 * w, h)]), [(2 * w, h)])
+        check('P1 plays on', g.ctl(1, 'state').get('player') is not None, True)
+    finally:
+        g.quit()
+
+
+def scenario_refused():
+    print("refused: a player who can't join is announced on P1's view, and P1 plays on")
+    # A file where the splitscreen folder goes: the player's game can't be set up, on any machine.
+    blocked = lambda home: (home / 'splitscreen').write_text('')
+    g = Game(2, seed=blocked, ready=False, args=('--offscreen',))
+    try:
+        notice = lambda: g.ctl(1, 'pad', 'status').get('notice')
+        g.wait(lambda: g.ctl(1, 'state').get('player') is not None, 'P1 in its world', seconds=60)
+        shown = {}
+        try:
+            # The player is refused as P1 enters its world, and the notice stays 5 s.
+            g.wait(lambda: shown.update(notice() or {}) or shown, "a notice on P1's view", seconds=10)
+        except RuntimeError:
+            pass
+        check('P1 is told a player could not join', shown.get('title'), "A player couldn't join")
+        # What follows is the system's own error: a file where a folder was asked for.
+        check('with the reason', (shown.get('body') or '').partition(': ')[0], "Their game couldn't start")
+        if os.name != 'nt':
+            check("with the error's own words", (shown.get('body') or '').partition(': ')[2],
+                  'Not a directory (os error 20)')
+        check('nobody joined', g.alive(2), False)
+        state = g.ctl(1, 'state')
+        check('P1 plays on', (state.get('screen'), state.get('player') is not None), ('playing', True))
+        w, h = g.size(1)
+        check('P1 has its whole window', (w, h), (2 * WIDTH, 2 * HEIGHT) if w > WIDTH else (WIDTH, HEIGHT))
+    finally:
+        g.quit()
+
+
+def scenario_refused_by_server():
+    print("refused_by_server: a player P1's server doesn't let in is announced on P1's view, and picks again")
+    with dedicated() as (server, port):
+        g = Game(2, pick=True, args=('--offscreen', '--server', f'127.0.0.1:{port}'))
+        try:
+            g.wait(lambda: g.ctl(1, 'state').get('player') is not None, 'P1 on the server', seconds=60)
+            g.wait(lambda: (g.ctl(2, 'state').get('menu') or {}).get('mode') == 'splitscreen-profiles', "P2's picker")
+            server.console('whitelist add P1')
+            server.console('whitelist on')
+            server.wait_for('Whitelist is now turned on')
+            g.press(2, 'New Profile...')
+            g.ctl(2, 'type', 'jordank')
+            g.press(2, 'Create')
+            shown = {}
+            try:
+                g.wait(lambda: shown.update(g.ctl(1, 'pad', 'status').get('notice') or {}) or shown,
+                       "a notice on P1's view", seconds=20)
+            except RuntimeError:
+                pass
+            check('P1 is told a player could not join', shown.get('title'), "A player couldn't join")
+            check("in the server's words", shown.get('body'), 'You are not white-listed on this server!')
+            menu = lambda: (g.ctl(2, 'state').get('menu') or {}).get('mode')
+            check('P2 picks again', (g.alive(2), menu()), (True, 'splitscreen-profiles'))
+            check('P1 plays on', g.ctl(1, 'state').get('player') is not None, True)
+        finally:
+            g.quit()
+
+
+def scenario_refused_switch():
+    print("refused_switch: a player whose profile switch fails is announced on P1's view, and picks again")
+    g = Game(2, args=('--offscreen',))
+    try:
+        g.wait(lambda: g.ctl(2, 'state').get('player') is not None, 'P2 playing', seconds=60)
+        # A forgotten profile spelled another way: entering as "Alex" asks for its spelling.
+        forgotten = g.home / 'splitscreen' / 'profiles' / 'alex'
+        forgotten.mkdir(parents=True)
+        (forgotten / '.hidden').write_text('')
+        g.ctl(2, 'key', 'esc', 'tap')
+        g.wait(lambda: any(w['label'] == 'Splitscreen Settings'
+                           for w in g.ctl(2, 'ui')['widgets']), 'pause settings row')
+        g.ctl(2, 'click-button', 'Splitscreen Settings')
+        menu = lambda: (g.ctl(2, 'state').get('menu') or {}).get('mode')
+        g.wait(lambda: menu() == 'splitscreen-profiles', 'profile settings')
+        g.ctl(2, 'click-button', 'New Profile...')
+        g.ctl(2, 'type', 'Alex')
+        g.ctl(2, 'click-button', 'Create')
+        shown = {}
+        try:
+            g.wait(lambda: shown.update(g.ctl(1, 'pad', 'status').get('notice') or {}) or shown,
+                   "a notice on P1's view", seconds=20)
+        except RuntimeError:
+            pass
+        check('P1 is told a player could not join', shown.get('title'), "A player couldn't join")
+        check('with the reason', shown.get('body'), "Their game couldn't start: Use the existing spelling: alex")
+        check('P2 picks again', (g.alive(2), menu()), (True, 'splitscreen-profiles'))
         check('P1 plays on', g.ctl(1, 'state').get('player') is not None, True)
     finally:
         g.quit()
@@ -279,9 +436,9 @@ def scenario_alone():
         w, h = g.size(1)
         check('P1 has its whole window', (w, h), (2 * WIDTH, 2 * HEIGHT) if w > WIDTH else (WIDTH, HEIGHT))
         check('P1 plays', g.ctl(1, 'state').get('player') is not None, True)
-        g.ctl(1, 'options', 'majestic')
+        g.ctl(1, 'options', 'horizon')
         labels = lambda: [w['label'] for w in g.ctl(1, 'ui')['widgets']]
-        g.wait(lambda: 'Splitscreen...' in labels(), 'Majestic Settings')
+        g.wait(lambda: 'Splitscreen...' in labels(), 'Horizon Settings')
         g.ctl(1, 'click-button', 'Splitscreen...')
         g.wait(lambda: any(s.startswith('Splitscreen: ') for s in labels()), 'saved switch')
         check('testing override leaves the saved switch off', 'Splitscreen: Off' in labels(), True)
@@ -291,7 +448,7 @@ def scenario_alone():
 
 def scenario_windows():
     print('windows: P3 in a window of its own, then it leaves and the window closes')
-    g = Game(3, MAJESTIC_SPLIT_WINDOWS='1,1,2')
+    g = Game(3, HORIZON_SPLIT_WINDOWS='1,1,2')
     try:
         halves = g.sizes([1, 2])
         check('P1 and P2 share Window 1 in halves', halves[0] == halves[1], True)
@@ -306,7 +463,7 @@ def scenario_windows():
 
 def scenario_picker():
     print('picker: a joining player makes a profile and plays as it')
-    g = Game(2, MAJESTIC_SPLIT_PICK='1')
+    g = Game(2, HORIZON_SPLIT_PICK='1')
     try:
         def picking():
             return (g.ctl(2, 'state').get('menu') or {}).get('mode') == 'splitscreen-profiles'
@@ -324,7 +481,7 @@ def scenario_picker():
 
 def scenario_cancel():
     print('cancel: a joining player cancels its pick and leaves; P1 gets its window back')
-    g = Game(2, MAJESTIC_SPLIT_PICK='1')
+    g = Game(2, HORIZON_SPLIT_PICK='1')
     try:
         g.wait(lambda: (g.ctl(2, 'state').get('menu') or {}).get('mode') == 'splitscreen-profiles',
                'the picker')
@@ -396,7 +553,7 @@ def scenario_controller_profiles():
         g.ctl(2, 'click-button', 'Device')
         g.wait(lambda: any(l.startswith('Vibration') for l in labels(2)), 'the Device page')
         g.ctl(2, 'click-button', next(l for l in labels(2) if l.startswith('Vibration')))
-        saved = lambda: [p for p in g.home.rglob('majestic-controller.txt') if 'vibration:false' in p.read_text()]
+        saved = lambda: [p for p in g.home.rglob('horizon-controller.txt') if 'vibration:false' in p.read_text()]
         g.wait(saved, 'P2 saved its vibration')
         check('only P2 has it', [p.parent.name for p in saved()], ['P2'])
         g.ctl(1, 'options', 'controller')
@@ -410,7 +567,7 @@ def scenario_controller_profiles():
 
 def scenario_bumpers():
     print('bumpers: reorder views, move into a new window, return and join there')
-    g = Game(2, MAJESTIC_SPLIT_PICK='1')
+    g = Game(2, HORIZON_SPLIT_PICK='1')
     try:
         g.wait(lambda: (g.ctl(2, 'state').get('menu') or {}).get('mode')
                == 'splitscreen-profiles', 'the picker')
@@ -443,8 +600,8 @@ def scenario_toggle():
     def labels(g):
         return [w['label'] for w in g.ctl(1, 'ui')['widgets']]
     def page(g):
-        g.ctl(1, 'options', 'majestic')
-        g.wait(lambda: 'Splitscreen...' in labels(g), 'Majestic Settings')
+        g.ctl(1, 'options', 'horizon')
+        g.wait(lambda: 'Splitscreen...' in labels(g), 'Horizon Settings')
         g.ctl(1, 'click-button', 'Splitscreen...')
         g.wait(lambda: any(s.startswith('Splitscreen: ') for s in labels(g)), 'switch')
     g = Game(1, split=False)
@@ -457,12 +614,12 @@ def scenario_toggle():
         # Close all options pages to persist, then return.
         for _ in range(3):
             g.ctl(1, 'key', 'esc', 'tap')
-        check('saved enabled', 'splitscreen:true' in (g.home / 'majestic-extras.txt').read_text(), True)
+        check('saved enabled', 'splitscreen:true' in (g.home / 'horizon-extras.txt').read_text(), True)
         page(g)
         g.ctl(1, 'click-button', 'Splitscreen: On')
         for _ in range(3):
             g.ctl(1, 'key', 'esc', 'tap')
-        check('saved disabled', 'splitscreen:false' in (g.home / 'majestic-extras.txt').read_text(), True)
+        check('saved disabled', 'splitscreen:false' in (g.home / 'horizon-extras.txt').read_text(), True)
         check('solo keeps its full view', g.size(1), whole)
     finally:
         g.quit()
@@ -494,7 +651,7 @@ def scenario_setup():
     def enabled(label):
         return next(w['enabled'] for w in g.ctl(1, 'ui')['widgets'] if w.get('label') == label)
     def page():
-        g.ctl(1, 'options', 'majestic')
+        g.ctl(1, 'options', 'horizon')
         g.press(1, 'Splitscreen...')
         g.wait(lambda: (g.ctl(1, 'state').get('menu') or {}).get('status') == 'active', 'Setup active')
     try:
@@ -534,7 +691,7 @@ def scenario_setup():
         check('idle P1 has the full window', g.settle([1], [whole]), [whole])
         for _ in range(3):
             g.press(1, 'Done')
-            g.ctl(1, 'options', 'majestic')
+            g.ctl(1, 'options', 'horizon')
             g.press(1, 'Splitscreen...')
             g.wait(lambda: (g.ctl(1, 'state').get('menu') or {}).get('status') == 'idle', 'reopened idle')
         g.press(1, 'Splitscreen: On')
@@ -550,7 +707,7 @@ def scenario_setup_leave():
     g = Game(3, saved_split=True)
     try:
         g.wait(lambda: g.ctl(3, 'state').get('player') is not None, 'P3 playing')
-        g.ctl(1, 'options', 'majestic')
+        g.ctl(1, 'options', 'horizon')
         g.press(1, 'Splitscreen...')
         g.wait(lambda: (g.ctl(1, 'state').get('menu') or {}).get('status') == 'active', 'Setup active')
         g.press(1, 'P3')
@@ -584,7 +741,7 @@ def scenario_controls():
         g.wait(lambda: g.ctl(2, 'state').get('player') is not None, 'P2 playing')
         half = g.size(1)
         whole = (2 * half[0], half[1])
-        g.ctl(1, 'options', 'majestic')
+        g.ctl(1, 'options', 'horizon')
         g.press(1, 'Splitscreen...')
         g.wait(lambda: (g.ctl(1, 'state').get('menu') or {}).get('status') == 'active', 'Setup active')
         # Two sharing a window: Auto (side by side here), Side by side, Top and bottom.
@@ -884,7 +1041,7 @@ def scenario_leave():
 
 def scenario_signedin():
     print('signedin: P1 signed into an account, another player joins under its own profile')
-    session = Path(tempfile.mkdtemp(prefix='majestic-session-')) / 'session.json'
+    session = Path(tempfile.mkdtemp(prefix='horizon-session-')) / 'session.json'
     session.write_text(json.dumps({'name': 'Signed', 'uuid': '069a79f444e94726a5befca90e38aaf5',
                                    'access_token': 'not-a-real-token', 'user_type': 'msa'}))
     session.chmod(0o600)
@@ -908,8 +1065,7 @@ def scenario_monitor():
         g.press(1, 'P2')
         fill = [l for l in g.labels(1) if l.startswith('Fill Monitor')]
         if not fill:
-            print('  skip one monitor only')
-            return
+            raise Skipped('one monitor only')
         g.press(1, fill[0])
         g.press(1, 'Apply')
         g.close_page(1)
@@ -1006,10 +1162,10 @@ def scenario_pausemenu():
         menu = lambda: (g.ctl(2, 'state').get('menu') or {}).get('mode')  # noqa: E731
         g.wait(lambda: menu() == 'splitscreen-profiles', "P2's picker")
         # P2 still choosing: nobody else plays yet, so the pause menu has no Splitscreen Settings;
-        # Setup stays reachable from Majestic Settings.
+        # Setup stays reachable from Horizon Settings.
         check('alone: no Splitscreen Settings in the pause menu', 'Splitscreen Settings' in paused(1), False)
         g.page(1)
-        check('alone: Majestic Settings > Splitscreen... still there', 'Done' in g.labels(1), True)
+        check('alone: Horizon Settings > Splitscreen... still there', 'Done' in g.labels(1), True)
         g.close_page(1)
         g.ctl(2, 'click-button', 'New Profile...')
         g.ctl(2, 'type', 'Dee')
@@ -1031,7 +1187,7 @@ def scenario_pausemenu():
 
 @contextlib.contextmanager
 def dedicated(directory=None, **extra):
-    """A Majestic dedicated server, offline mode, started and ready: (server, port)."""
+    """A Horizon dedicated server, offline mode, started and ready: (server, port)."""
     from test_dedicated_server_parity import Server
     port = lab.free_port()
     folder = Path(tempfile.mkdtemp(prefix='hz-split-server-'))
@@ -1043,7 +1199,7 @@ def dedicated(directory=None, **extra):
     (directory / 'server.properties').write_text(''.join(f'{k}={v}\n' for k, v in properties.items()),
                                                  encoding='iso-8859-1')
     (directory / 'eula.txt').write_text('eula=true\n')
-    server = Server([lab.cargo_target() / ('fast/majestic-client' + ('.exe' if os.name == 'nt' else '')), '--resources', RESOURCES, '--dedicated',
+    server = Server([lab.cargo_target() / ('fast/horizon-client' + ('.exe' if os.name == 'nt' else '')), '--resources', RESOURCES, '--dedicated',
                      '--nogui'], directory, 'server')
     try:
         server.wait_for(r'Done \(')
@@ -1079,31 +1235,97 @@ def scenario_packs():
 
 def scenario_pack_overlay():
     print("pack_overlay: a player's pack reload leaves P1's selected pack and vanilla's files in place")
+    from server_pack_e2e import decode_png, png
+    meta = {'pack': {'pack_format': 9999, 'supported_formats': {'min_inclusive': 6, 'max_inclusive': 9999},
+                     'description': 'pack_overlay'}}
+    # Each version of P1's pack: the pause menu's Back to Game and its buttons' colour. The words
+    # are the whole process's (one language for every player); a player's buttons are drawn with
+    # that player's own atlas, so their colour says whose reload finished.
+    versions = {'Pack One': (255, 0, 0), 'Pack Two': (0, 255, 0), 'Pack Three': (0, 0, 255)}
+
+    def write_pack(home, words):
+        with zipfile.ZipFile(home / 'resourcepacks/overlay.zip', 'w') as z:
+            z.writestr('pack.mcmeta', json.dumps(meta))
+            z.writestr('assets/minecraft/lang/en_us.json', json.dumps({'menu.returnToGame': words}))
+            z.writestr('assets/minecraft/textures/gui/sprites/widget/button.png',
+                       png(200, 20, lambda x, y: (*versions[words], 255)))
 
     def seed(home):
         (home / 'resourcepacks').mkdir()
-        meta = {'pack': {'pack_format': 9999, 'supported_formats': {'min_inclusive': 6, 'max_inclusive': 9999},
-                         'description': 'pack_overlay'}}
-        with zipfile.ZipFile(home / 'resourcepacks/overlay.zip', 'w') as z:
-            z.writestr('pack.mcmeta', json.dumps(meta))
+        write_pack(home, 'Pack One')
         (home / 'options.txt').write_text('resourcePacks:["vanilla","file/overlay.zip"]\n')
-        (home / 'shaderpacks').mkdir()
-        with zipfile.ZipFile(home / 'shaderpacks/shader.zip', 'w') as z:
-            z.writestr('shaders/final.fsh', 'void main() {}\n')
 
     g = Game(2, seed=seed, args=('--offscreen',))
+
+    def shot(n):
+        path = g.home / f'shot-{n}.png'
+        g.ctl(n, 'screenshot', str(path))
+        return decode_png(path.read_bytes())
+
+    def pack(n):
+        """The pack version player n's pause menu is drawn from: (its words, its buttons' words)."""
+        if g.ctl(n, 'ui').get('screen') != 'paused':
+            g.ctl(n, 'key', 'esc', 'tap')
+            g.wait(lambda: g.ctl(n, 'ui').get('screen') == 'paused', f"P{n}'s pause menu", seconds=10)
+        words = next((l for l in g.labels(n) if l.startswith('Pack ')), None)
+        _, _, rows = shot(n)
+        drawn = {name: sum(row.count(colour) for row in rows) for name, colour in versions.items()}
+        most = max(drawn, key=drawn.get)
+        return words, most if drawn[most] > BUTTON_PIXELS else None
+
+    def vanilla(n):
+        """What player n's creative inventory draws from vanilla's files: the panel's own sprite,
+        and the first tab's block icons. The slots under it, which stay still and opaque."""
+        g.close_page(n)
+        g.ctl(n, 'key', 'e', 'tap')
+        g.wait(lambda: g.ctl(n, 'ui').get('screen') in ('creative', 'inventory'), f"P{n}'s inventory", seconds=10)
+        g.ctl(n, 'wait', '10')
+        width, height, rows = shot(n)
+        # CreativeModeInventoryScreen's 9 x 5 slots, in its 195 x 136 panel.
+        gui_width, gui_height = g.ctl(n, 'ui')['gui_size']
+        scale = width / gui_width
+        left, top = (gui_width - 195) // 2 + 9, (gui_height - 136) // 2 + 18
+        box = [round(v * scale) for v in (left, top, left + 9 * 18, top + 5 * 18)]
+        g.ctl(n, 'key', 'esc', 'tap')
+        return [row[box[0]:box[2]] for row in rows[box[1]:box[3]]]
+
+    def reload(n):
+        """F3 + T: player n reloads its resource packs."""
+        g.close_page(n)
+        g.ctl(n, 'key', 'f3', 'down')
+        g.ctl(n, 'key', 't', 'tap')
+        g.ctl(n, 'key', 'f3', 'up')
+
     try:
         log = g.home / 'logs/latest.log'
-        stone = 'assets/minecraft/textures/block/stone.png'
-        overlays = [d for d in (g.home / '.majestic-cache/resourcepacks').iterdir() if d.is_dir()]
-        check('one overlay for the selection', len(overlays), 1)
-        check("vanilla's stone in it before", (overlays[0] / stone).exists(), True)
-        # The first shader pack of a session turns material maps on, which reloads the packs.
-        g.ctl(2, 'options', 'shader-packs')
-        g.press(2, 'shader.zip')
-        g.wait(lambda: 'shader pack shader.zip' in log.read_text(errors='replace'), "P2's shader pack", seconds=60)
-        check("vanilla's stone in it after", (overlays[0] / stone).exists(), True)
-        check('the reload succeeded', 'resource reload failed' in log.read_text(errors='replace'), False)
+        selected = lambda: g.ctl(1, 'options-get', 'resourcePacks')['options']['resourcePacks']['value']  # noqa: E731
+        g.wait(lambda: g.ctl(2, 'state').get('player') is not None, 'P2 playing')
+        before = {n: vanilla(n) for n in (1, 2)}
+        for n in (1, 2):
+            colours = {pixel for row in before[n] for pixel in row}
+            check(f"P{n}'s inventory shows vanilla's blocks", len(colours) > ICON_COLOURS, True)
+            check(f"P{n} reads P1's pack", pack(n), ('Pack One', 'Pack One'))
+        # The pack changes on disk, so a reload that really ran shows: P2's first.
+        write_pack(g.home, 'Pack Two')
+        reload(2)
+        g.wait(lambda: pack(2) == ('Pack Two', 'Pack Two'), "P2's own reload to finish", seconds=60)
+        check("P2's reload read the pack again", pack(2), ('Pack Two', 'Pack Two'))
+        check("P1's pack is still selected", 'file/overlay.zip' in selected(), True)
+        # P1 reloads after it, the pack changed once more so that its own reload shows: its pack
+        # and vanilla's files are all still there to read.
+        write_pack(g.home, 'Pack Three')
+        reload(1)
+        g.wait(lambda: pack(1) == ('Pack Three', 'Pack Three'), "P1's own reload to finish", seconds=60)
+        check("P1's reload after P2's reads its pack", pack(1), ('Pack Three', 'Pack Three'))
+        for n in (1, 2):
+            check(f"P{n}'s inventory draws vanilla's files as before", vanilla(n) == before[n], True)
+        text = log.read_text(errors='replace')
+        check('no reload failed', 'resource reload failed' in text, False)
+        # The reload that deleted P1's files left "No such file or directory" for every texture.
+        check('no file went missing', 'No such file or directory' in text, False)
+        check("P1's pack is selected at the end", 'file/overlay.zip' in selected(), True)
+        g.close_page(1)
+        check('P1 plays on', g.ctl(1, 'state').get('player') is not None, True)
     finally:
         g.quit()
 
@@ -1252,7 +1474,7 @@ def scenario_native_pointer():
         state = lambda n: g.ctl(n, 'state')
         grabbed = lambda: [state(n)['pointer_grabbed'] for n in [1, 2]]
         check('P1 keeps capture after P2 joins without another click', grabbed(), [True, False])
-        # OS mouse motion, unlike majestic-ctl mouse-move, passes through Split.device_event.
+        # OS mouse motion, unlike horizon-ctl mouse-move, passes through Split.device_event.
         def look(owner):
             other = 3 - owner
             before = [state(n)['player']['yaw'] for n in [1, 2]]
@@ -1359,9 +1581,10 @@ def scenario_launcher():
     session.write_text(json.dumps({'name': 'Ann', 'uuid': '069a79f444e94726a5befca90e38aaf5',
                                    'access_token': 'not-a-real-token', 'user_type': 'msa'}))
     session.chmod(0o600)
-    os.environ['MAJESTIC_ACCOUNT_SESSIONS'] = json.dumps(
+    accounts = json.dumps(
         [{'name': 'Ann', 'uuid': '069a79f444e94726a5befca90e38aaf5', 'file': str(session)}, {'name': 'Cal', 'uuid': '00000000000000000000000000000001', 'skipped': 'Sign in again'}])
-    g = Game(3, pick=True, seed=lambda home: (home / 'splitscreen/profiles/Bea').mkdir(parents=True))
+    g = Game(3, pick=True, seed=lambda home: (home / 'splitscreen/profiles/Bea').mkdir(parents=True),
+             HORIZON_ACCOUNT_SESSIONS=accounts)
     try:
         menu = lambda n: g.ctl(n, 'state').get('menu') or {}  # noqa: E731
         g.wait(lambda: menu(2).get('mode') == 'splitscreen-profiles', 'the picker')
@@ -1380,7 +1603,6 @@ def scenario_launcher():
               (g.home / 'splitscreen/profiles/Dan').is_dir(), True)
     finally:
         g.quit()
-        os.environ.pop('MAJESTIC_ACCOUNT_SESSIONS', None)
 
 
 def scenario_custom_skin():
@@ -1411,7 +1633,7 @@ def scenario_custom_skin():
 
     # A synthetic texture exercises the same dynamic atlas slots as a downloaded
     # Microsoft skin, without using an account or a player's skin. No native input.
-    game = Game(2, pick=True, seed=seed, args=('--offscreen',), MAJESTIC_OFFLINE_SKIN=str(skin))
+    game = Game(2, pick=True, seed=seed, args=('--offscreen',), HORIZON_OFFLINE_SKIN=str(skin))
     results = []
     try:
         game.wait(lambda: (game.ctl(2, 'state').get('menu') or {}).get('mode')
@@ -1446,6 +1668,9 @@ SCENARIOS = {
     'alone': scenario_alone,
     'guide': scenario_guide,
     'join': scenario_join,
+    'refused': scenario_refused,
+    'refused_by_server': scenario_refused_by_server,
+    'refused_switch': scenario_refused_switch,
     'controller_profiles': scenario_controller_profiles,
     'custom_skin': scenario_custom_skin,
     'four': scenario_four,
@@ -1486,24 +1711,47 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--only', nargs='+', choices=list(SCENARIOS), help='run only these')
     ap.add_argument('--verbose', '-v', action='store_true', help='print every command and its reply')
+    ap.add_argument('--offscreen', action='store_true',
+                    help='show no window: every game draws offscreen; scenarios that need a real window are skipped')
     args = ap.parse_args()
-    global VERBOSE
+    global VERBOSE, OFFSCREEN
     VERBOSE = args.verbose
+    OFFSCREEN = args.offscreen
     sys.stdout.reconfigure(line_buffering=True)
     if not CTL.exists():
-        sys.exit(f'{CTL} is missing: cargo build --profile fast -p majestic-game')
+        sys.exit(f'{CTL} is missing: cargo build --profile fast -p horizon-game')
     if not (RESOURCES / 'assets').exists():
         sys.exit(f'no prepared resources in {RESOURCES}')
+    skipped, ran = {}, 0
     for name in args.only or [n for n in SCENARIOS if n != 'native_pointer']:
         print(f'[{name}]')
+        if OFFSCREEN and name in NEEDS_WINDOW:
+            skipped[name] = 'needs a real window (run it without --offscreen)'
+            print(f'  skip {name}: {skipped[name]}')
+            continue
         try:
             SCENARIOS[name]()
+            ran += 1
+        except Skipped as reason:
+            skipped[name] = str(reason)
+            print(f'  skip {name}: {reason}')
         except RuntimeError as e:
             print(f'  FAIL {name}: {e}')
             failures.append(name)
+        except Exception as e:  # noqa: BLE001
+            # A scenario's own mistake (a reply without the key it reads) fails that scenario:
+            # the ones after it still run.
+            print(f'  FAIL {name}: {type(e).__name__}: {e}')
+            failures.append(name)
     if failures:
         sys.exit(f'{len(failures)} check(s) failed: {", ".join(failures)}')
-    print('splitscreen: every check passed')
+    not_run = '; '.join(f'{name}: {why}' for name, why in skipped.items())
+    if skipped and not ran:
+        sys.exit(f'nothing ran ({not_run})')
+    if skipped:
+        print(f'splitscreen: every check that ran passed; not run ({not_run})')
+    else:
+        print('splitscreen: every check passed')
 
 
 if __name__ == '__main__':

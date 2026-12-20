@@ -1,7 +1,12 @@
 name: juego-windows
 # Compila el juego (Majestic Edition) para Windows x64 y, desde main, lo
 # publica como la Nightly de este repo: la Release `nightly`, titulada «Nightly <fecha> · <commit>», con
-# majestic-windows-x64.zip y su SHA256SUMS. Es lo que busca el launcher (backend::REPO) al pulsar JUGAR.
+# horizon-windows-x64.zip (etiquetado «Majestic Edition para Windows») y su SHA256SUMS. Es lo que busca el
+# launcher al pulsar JUGAR (launcher/src/dist/majestic.rs).
+#
+# Los nombres internos (los crates horizon-*, horizon-client.exe, el zip, las variables HORIZON_*) son los de
+# Horizon a propósito: así los mods de la comunidad enlazan con nuestro juego y cada puesta al día con Horizon es
+# una fusión normal (tools/majestic/LEEME.md). Lo que ve el jugador dice Majestic.
 #
 # Sale de game-build.yml y nightly-build.yml de Horizon (el proyecto original), con tres diferencias:
 # - Los exportadores (las clases Java que preparan el juego en el PC del jugador) se compilan en una máquina de
@@ -10,7 +15,7 @@ name: juego-windows
 # - Solo Windows x64 (lo que usan nuestros jugadores).
 # - La firma de SHA256SUMS es opcional: con el secreto MAJESTIC_RELEASE_KEY (que solo puede añadir el dueño del
 #   repo) se firma como en Horizon; sin él, el launcher comprueba el SHA-256 contra el SHA256SUMS de la Release,
-#   bajado por HTTPS de GitHub (majestic_release_sign::unsigned_sums_for).
+#   bajado por HTTPS de GitHub (horizon_release_sign::unsigned_sums_for).
 # En otras ramas compila y deja el zip en la ejecución (Artifacts), sin publicar nada.
 
 on:
@@ -21,7 +26,7 @@ on:
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'research-lock.json'
-      - 'mods/majestic/**'
+      - 'mods/horizon/**'
       - 'xtask/**'
       - 'packaging/**'
       - 'tools/ci/descargar_minecraft.py'
@@ -77,22 +82,22 @@ jobs:
           rustup default "$(cat tools/ci/rust-version)"
       - name: Minecraft 26.3 de Mojang (el fijado en research-lock.json)
         run: python3 tools/ci/descargar_minecraft.py "$RUNNER_TEMP/minecraft" --assets
-      - name: majestic-prepare
-        run: cargo build --release --locked -p majestic-prepare
+      - name: horizon-prepare
+        run: cargo build --release --locked -p horizon-prepare
       - name: Preparar con los archivos de Mojang
         run: |
-          target/release/majestic-prepare --prepare --minecraft-dir "$RUNNER_TEMP/minecraft" \
+          target/release/horizon-prepare --prepare --minecraft-dir "$RUNNER_TEMP/minecraft" \
             --server-jar "$RUNNER_TEMP/minecraft/server.jar" --java-home "$JAVA_HOME" --root "$PWD"
       - name: Compilar los exportadores
         run: |
           set -euo pipefail
           rm -rf .local/exporters
-          bundle=$(target/release/majestic-prepare compile-exporters --root "$PWD" | tail -1)
+          bundle=$(target/release/horizon-prepare compile-exporters --root "$PWD" | tail -1)
           mkdir -p exporters
           cp -R "$bundle/server" "$bundle/client" "$bundle/manifest.json" exporters/
           # Solo nuestras clases y su manifiesto salen de esta máquina.
           stray=$(find exporters -type f ! -path exporters/manifest.json \
-            ! \( -name '*.class' \( -path 'exporters/server/dev/majesticlab/parity/*' -o -path 'exporters/client/dev/majesticlab/parity/*' \) \))
+            ! \( -name '*.class' \( -path 'exporters/server/dev/horizonlab/parity/*' -o -path 'exporters/client/dev/horizonlab/parity/*' \) \))
           [ -z "$stray" ] || { echo "::error::no es una de nuestras clases: $stray"; exit 1; }
           du -sh exporters
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -115,14 +120,14 @@ jobs:
           v=$(cat tools/ci/rust-version)
           rustup toolchain install "$v" --profile minimal --component rust-src --target wasm32-unknown-unknown
           rustup default "$v"
-      - name: majestic-wasm-std.wasm
+      - name: horizon-wasm-std.wasm
         run: |
           mkdir -p wasm-std
-          cargo run --locked -p cargo-majestic-mod -- wasm-std wasm-std/majestic-wasm-std.wasm
+          cargo run --locked -p cargo-horizon-mod -- wasm-std wasm-std/horizon-wasm-std.wasm
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wasm-std
-          path: wasm-std/majestic-wasm-std.wasm
+          path: wasm-std/horizon-wasm-std.wasm
           if-no-files-found: error
           retention-days: 3
 
@@ -135,8 +140,8 @@ jobs:
     env:
       # El runtime de C dentro de los .exe: el juego arranca sin el redistribuible de Visual C++.
       RUSTFLAGS: -C target-feature=+crt-static
-      MAJESTIC_VERSION: ${{ needs.version.outputs.version }}
-      MAJESTIC_NIGHTLY: ${{ needs.version.outputs.nightly }}
+      HORIZON_VERSION: ${{ needs.version.outputs.version }}
+      HORIZON_NIGHTLY: ${{ needs.version.outputs.nightly }}
       # La aplicación «Majestic» de Discord (la presencia «Jugando Majestic»). Vacía: la presencia queda apagada.
       MAJESTIC_DISCORD_APP_ID: ${{ vars.MAJESTIC_DISCORD_APP_ID }}
       BIN: target/release
@@ -157,15 +162,15 @@ jobs:
           shared-key: juego-windows
           # Solo main guarda la caché (las ramas la leen).
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      # NVIDIA DLSS (crates/majestic-client-render/src/gfx/dlss.rs): el SDK de NVIDIA en la versión que pide
-      # dlss_wgpu 6.0.1 y las cabeceras de Vulkan para sus enlaces. Se bajan aquí y nunca se suben al repositorio;
+      # NVIDIA DLSS (crates/horizon-client-render/src/gfx/dlss.rs): el SDK de NVIDIA en la versión que pide
+      # dlss_wgpu 7.0.0 y las cabeceras de Vulkan para sus enlaces. Se bajan aquí y nunca se suben al repositorio;
       # del SDK solo va al juego nvngx_dlss.dll con su licencia (paso «Empaquetar»).
       - name: SDK de DLSS de NVIDIA y cabeceras de Vulkan
         run: |
           set -euo pipefail
-          git clone --quiet --depth 1 --branch v310.9.1 https://github.com/NVIDIA/DLSS.git "$RUNNER_TEMP/DLSS"
-          [[ "$(git -C "$RUNNER_TEMP/DLSS" rev-parse HEAD)" == 374959484e79a640feaba44c93ac8cfb0a03f5b5 ]] \
-            || { echo "::error::el SDK de DLSS no es el v310.9.1 esperado"; exit 1; }
+          git clone --quiet --depth 1 --branch v310.9.16 https://github.com/NVIDIA/DLSS.git "$RUNNER_TEMP/DLSS"
+          [[ "$(git -C "$RUNNER_TEMP/DLSS" rev-parse HEAD)" == 9981c6350dc58c0ce21f024fd65e31e851c31689 ]] \
+            || { echo "::error::el SDK de DLSS no es el v310.9.16 esperado"; exit 1; }
           git clone --quiet --depth 1 --branch v1.4.369 https://github.com/KhronosGroup/Vulkan-Headers.git \
             "$RUNNER_TEMP/Vulkan-Headers"
           ls -l "$RUNNER_TEMP/DLSS/lib/Windows_x86_64/rel/nvngx_dlss.dll" "$RUNNER_TEMP/DLSS/lib/Windows_x86_64/x64"
@@ -175,7 +180,7 @@ jobs:
             echo "VULKAN_SDK=$(cygpath -m "$RUNNER_TEMP/Vulkan-Headers")"
             echo "LIBCLANG_PATH=C:/Program Files/LLVM/bin"
           } >> "$GITHUB_ENV"
-      # NVIDIA DLSS Frame Generation (crates/majestic-streamline, gfx/dlss_g.rs): las DLL firmadas de Streamline
+      # NVIDIA DLSS Frame Generation (crates/horizon-streamline, gfx/dlss_g.rs): las DLL firmadas de Streamline
       # v2.14.16 de la Release de NVIDIA, con su huella comprobada. Nunca se suben al repositorio; van al juego con
       # sus licencias en «Empaquetar». No hacen falta para compilar: el juego las carga al arrancar.
       - name: Streamline de NVIDIA (DLSS Frame Generation)
@@ -200,36 +205,36 @@ jobs:
           EOF
           ls -l "$RUNNER_TEMP/streamline"
           echo "STREAMLINE=$(cygpath -m "$RUNNER_TEMP/streamline")" >> "$GITHUB_ENV"
-      - name: Compilar el juego, majestic-ctl, majestic-prepare y majestic-server
+      - name: Compilar el juego, horizon-ctl, horizon-prepare y horizon-server
         run: |
-          cargo build --release --locked -p majestic-official --bin majestic-official -p majestic-client-lib \
-            --bin majestic-ctl -p majestic-prepare --bin majestic-prepare -p majestic-server --bin majestic-server \
-            -p majestic-client-render --features majestic-client-render/dlss
+          cargo build --release --locked -p horizon-official --bin horizon-official -p horizon-ctl \
+            --bin horizon-ctl -p horizon-prepare --bin horizon-prepare -p horizon-server --bin horizon-server \
+            -p horizon-client-render --features horizon-client-render/dlss
       - name: El juego oficial es el que reciben los jugadores, con su nombre
-        run: cp -f "$BIN/majestic-official.exe" "$BIN/majestic-client.exe"
+        run: cp -f "$BIN/horizon-official.exe" "$BIN/horizon-client.exe"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: wasm-std
           path: wasm-std
       - name: La biblioteca de wasm junto al juego
-        run: cp wasm-std/majestic-wasm-std.wasm "$BIN/majestic-wasm-std.wasm"
+        run: cp wasm-std/horizon-wasm-std.wasm "$BIN/horizon-wasm-std.wasm"
       - name: Son de Windows x64 y solo usan bibliotecas del sistema
         run: |
-          python tools/check_pe_arch.py x64 "$BIN/majestic-client.exe" "$BIN/majestic-ctl.exe" \
-            "$BIN/majestic-prepare.exe" "$BIN/majestic-server.exe"
-          for binary in majestic-client majestic-ctl majestic-prepare majestic-server; do
+          python tools/check_pe_arch.py x64 "$BIN/horizon-client.exe" "$BIN/horizon-ctl.exe" \
+            "$BIN/horizon-prepare.exe" "$BIN/horizon-server.exe"
+          for binary in horizon-client horizon-ctl horizon-prepare horizon-server; do
             python tools/check_imports.py "$BIN/$binary.exe"
           done
       - name: Todos arrancan y dicen su versión
         run: |
           set -euo pipefail
-          "$BIN/majestic-client.exe" --help | grep -q -- '--resources'
-          "$BIN/majestic-ctl.exe" --help > /dev/null
-          "$BIN/majestic-prepare.exe" --help | grep -q -- '--minecraft-dir'
-          for binary in majestic-prepare majestic-server; do
+          "$BIN/horizon-client.exe" --help | grep -q -- '--resources'
+          "$BIN/horizon-ctl.exe" --help > /dev/null
+          "$BIN/horizon-prepare.exe" --help | grep -q -- '--minecraft-dir'
+          for binary in horizon-prepare horizon-server; do
             out=$("$BIN/$binary.exe" --version | tr -d '\r')
             echo "$out"
-            [[ "$out" == "$binary $MAJESTIC_VERSION" ]] || { echo "::error::esperaba $binary $MAJESTIC_VERSION"; exit 1; }
+            [[ "$out" == "$binary $HORIZON_VERSION" ]] || { echo "::error::esperaba $binary $HORIZON_VERSION"; exit 1; }
           done
       # Antes de publicarse, el juego tiene que abrir y dibujar un mundo en Windows (Horizon lo probaba solo en su
       # Mac). Estas máquinas no tienen gráfica: el juego usa DirectX 12 con WARP, el que trae Windows, como en un
@@ -244,7 +249,7 @@ jobs:
           set -euo pipefail
           python tools/ci/descargar_minecraft.py "$RUNNER_TEMP/minecraft" --assets --os windows
           # Rutas de Windows para los .exe (las de bash, /d/a/..., no las entienden todos).
-          "$BIN/majestic-prepare.exe" --prepare --minecraft-dir "$RUNNER_TEMP/minecraft" \
+          "$BIN/horizon-prepare.exe" --prepare --minecraft-dir "$RUNNER_TEMP/minecraft" \
             --server-jar "$RUNNER_TEMP/minecraft/server.jar" --java-home "$JAVA_HOME" --root "$(cygpath -m "$PWD")"
       - name: El juego abre y dibuja un mundo nuevo (sin gráfica, 300 fotogramas)
         run: |
@@ -253,9 +258,9 @@ jobs:
           home="$RUNNER_TEMP/prueba-juego"
           rm -rf "$home" && mkdir -p "$home"
           version=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' research-lock.json | head -1)
-          client="$PWD/$BIN/majestic-client.exe"
-          resources=$(cygpath -m "$PWD/.local/majestic-client/$version")
-          (cd "$home" && MAJESTIC_HOME="$home" MAJESTIC_NO_AUDIO=1 MAJESTIC_TELEMETRY_URL=off "$client" \
+          client="$PWD/$BIN/horizon-client.exe"
+          resources=$(cygpath -m "$PWD/.local/horizon-client/$version")
+          (cd "$home" && HORIZON_HOME="$home" HORIZON_NO_AUDIO=1 HORIZON_TELEMETRY_URL=off "$client" \
             --resources "$resources" --offscreen --world prueba --seed 1 --render-distance 4 --world-frames 300 \
             --timeout-seconds 900 --smoke-report "$home/smoke.json" > "$home/client.log" 2>&1) || {
             tail -60 "$home/client.log"
@@ -276,30 +281,30 @@ jobs:
       - name: Empaquetar
         run: |
           set -euo pipefail
-          cargo run --locked -p xtask -- package "$BIN/majestic-client.exe" dist/majestic-windows-x64
+          cargo run --locked -p xtask -- package "$BIN/horizon-client.exe" dist/horizon-windows-x64
           # DXC de Microsoft (fijado y comprobado), que DirectX 12 usa en las gráficas integradas.
-          python tools/ci/fetch_dxc.py dist/majestic-windows-x64
+          python tools/ci/fetch_dxc.py dist/horizon-windows-x64
           # DLSS de NVIDIA: la DLL que el juego carga junto a sí, su licencia y el aviso de NVIDIA.
-          cp "$DLSS_SDK/lib/Windows_x86_64/rel/nvngx_dlss.dll" dist/majestic-windows-x64/
-          cp "$DLSS_SDK/LICENSE.txt" dist/majestic-windows-x64/NVIDIA-DLSS-LICENSE.txt
-          cp packaging/windows/DLSS-NOTICE.txt dist/majestic-windows-x64/
+          cp "$DLSS_SDK/lib/Windows_x86_64/rel/nvngx_dlss.dll" dist/horizon-windows-x64/
+          cp "$DLSS_SDK/LICENSE.txt" dist/horizon-windows-x64/NVIDIA-DLSS-LICENSE.txt
+          cp packaging/windows/DLSS-NOTICE.txt dist/horizon-windows-x64/
           # DLSS Frame Generation de NVIDIA: Streamline y sus plugins firmados, sus licencias y el aviso.
           for dll in sl.interposer.dll sl.common.dll sl.dlss_g.dll nvngx_dlssg.dll sl.reflex.dll sl.pcl.dll \
                      NvLowLatencyVk.dll; do
-            cp "$STREAMLINE/$dll" dist/majestic-windows-x64/
+            cp "$STREAMLINE/$dll" dist/horizon-windows-x64/
           done
-          cp "$STREAMLINE/license.txt" dist/majestic-windows-x64/NVIDIA-STREAMLINE-LICENSE.txt
-          cp "$STREAMLINE/3rd-party-licenses.md" dist/majestic-windows-x64/NVIDIA-STREAMLINE-THIRD-PARTY-LICENSES.md
-          cp "$STREAMLINE/nvngx_dlss.license.txt" dist/majestic-windows-x64/NVIDIA-DLSS-G-LICENSE.txt
-          cp "$STREAMLINE/reflex.license.txt" dist/majestic-windows-x64/NVIDIA-REFLEX-LICENSE.txt
-          cp packaging/windows/DLSS-G-NOTICE.txt dist/majestic-windows-x64/
+          cp "$STREAMLINE/license.txt" dist/horizon-windows-x64/NVIDIA-STREAMLINE-LICENSE.txt
+          cp "$STREAMLINE/3rd-party-licenses.md" dist/horizon-windows-x64/NVIDIA-STREAMLINE-THIRD-PARTY-LICENSES.md
+          cp "$STREAMLINE/nvngx_dlss.license.txt" dist/horizon-windows-x64/NVIDIA-DLSS-G-LICENSE.txt
+          cp "$STREAMLINE/reflex.license.txt" dist/horizon-windows-x64/NVIDIA-REFLEX-LICENSE.txt
+          cp packaging/windows/DLSS-G-NOTICE.txt dist/horizon-windows-x64/
           cd dist
-          7z a -tzip majestic-windows-x64.zip majestic-windows-x64 > /dev/null
-          ls -l majestic-windows-x64.zip
+          7z a -tzip horizon-windows-x64.zip horizon-windows-x64 > /dev/null
+          ls -l horizon-windows-x64.zip
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: majestic-windows-x64.zip
-          path: dist/majestic-windows-x64.zip
+          name: horizon-windows-x64.zip
+          path: dist/horizon-windows-x64.zip
           if-no-files-found: error
           retention-days: 7
 
@@ -319,7 +324,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: majestic-windows-x64.zip
+          name: horizon-windows-x64.zip
           path: dist
       - name: SHA256SUMS (y su firma, si hay clave)
         env:
@@ -328,7 +333,7 @@ jobs:
           ALSO_FOR: nightly-${{ needs.version.outputs.date }}-${{ needs.version.outputs.short }}
         run: |
           set -euo pipefail
-          bash tools/ci/sign_release.sh nightly dist/majestic-windows-x64.zip
+          bash tools/ci/sign_release.sh nightly dist/horizon-windows-x64.zip
           cat dist/SHA256SUMS
           [[ -f dist/SHA256SUMS.v2.sig ]] || echo "::notice::Sin MAJESTIC_RELEASE_KEY: la Nightly sale sin firma (el launcher comprueba su SHA256SUMS)."
       - name: Publicar como la Release `nightly`
@@ -348,6 +353,6 @@ jobs:
           gh release delete nightly --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes 2>/dev/null || true
           gh release create nightly --repo "$GITHUB_REPOSITORY" --prerelease --latest=false --target "$GITHUB_SHA" \
             --title "Nightly $DATE · $SHORT" --notes-file notas.md \
-            "dist/majestic-windows-x64.zip#El juego para Windows (lo instala el launcher)" \
+            "dist/horizon-windows-x64.zip#Majestic Edition para Windows (lo instala el launcher)" \
             dist/SHA256SUMS ${firma[@]+"${firma[@]}"}
           gh release view nightly --repo "$GITHUB_REPOSITORY" --json tagName,name,assets --jq '{tagName, name, assets: [.assets[].name]}'

@@ -3,7 +3,10 @@
 
 All six default/nondefault combinations, scales 0..4, required fields, full
 color bytes and nonempty banner/frame contents are compared as typed NBT.
-This does not exercise menus, marker behavior, rendering or save/reopen.
+A banner's `name` (MapBanner.CODEC's lenient component field) is read and
+written back: a plain string, a styled and a translatable compound, and a
+tag that is no component. This does not exercise menus, marker behavior,
+rendering or save/reopen.
 """
 import argparse
 import hashlib
@@ -28,6 +31,15 @@ def corpus():
                    frame=bool(mask & 32), x=-64 if mask & 1 else 128,
                    z=192 if mask & 1 else 0,
                    dimension="minecraft:the_nether" if mask & 1 else "minecraft:overworld")
+    # A banner's name as JSON standing for NBT: string, object (compound),
+    # boolean (byte), integer (int).
+    for label, name in [("plain", "Base"),
+                        ("styled", {"text": "Base", "color": "red", "bold": True}),
+                        ("translatable", {"translate": "block.minecraft.white_banner"}),
+                        ("not-component", 5)]:
+        yield dict(name=f"banner-name-{label}", scale=0, locked=False, tracking=True,
+                   unlimited=False, banner=True, frame=False, x=128, z=0,
+                   dimension="minecraft:overworld", banner_name=name)
 
 
 def main():
@@ -43,13 +55,13 @@ def main():
     inputs = out / "cases.json"
     inputs.write_text(json.dumps(cases, sort_keys=True) + "\n", encoding="utf-8")
     lock, jars, libraries = base.verify_artifacts()
-    source = lab.ROOT / "mods/majestic/src/test/java/dev/majesticlab/parity/VanillaMapSavedDataOracle.java"
+    source = lab.ROOT / "mods/horizon/src/test/java/dev/horizonlab/parity/VanillaMapSavedDataOracle.java"
     tested_sources = base.source_hashes([
         Path(__file__), source,
-        lab.ROOT / "mods/majestic/src/test/java/dev/majesticlab/parity/ParityData.java",
-        lab.ROOT / "crates/majestic-client/src/game/blocks/maps/mod.rs",
-        lab.ROOT / "crates/majestic-client/src/game/blocks/maps/save_tests.rs",
-        lab.ROOT / "crates/majestic-client/Cargo.toml",
+        lab.ROOT / "mods/horizon/src/test/java/dev/horizonlab/parity/ParityData.java",
+        lab.ROOT / "crates/horizon-client/src/game/blocks/maps/mod.rs",
+        lab.ROOT / "crates/horizon-client/src/game/blocks/maps/save_tests.rs",
+        lab.ROOT / "crates/horizon-client/Cargo.toml",
         lab.ROOT / "Cargo.toml", lab.ROOT / "Cargo.lock"])
     classes = out / "classes"
     classes.mkdir(exist_ok=True)
@@ -60,11 +72,11 @@ def main():
             base.run(list(map(str, command)), stdout=log, stderr=subprocess.STDOUT, env=env)
 
     run(["javac", "--release", lock["minecraft"]["java_major"], "-proc:none",
-         "-sourcepath", lab.ROOT / "mods/majestic/src/test/java", "-cp", classpath,
+         "-sourcepath", lab.ROOT / "mods/horizon/src/test/java", "-cp", classpath,
          "-d", classes, source], "compile-java")
     java = out / "java.txt"
     run(["java", "-Xmx1G", "-cp", str(classes) + os.pathsep + classpath,
-         "dev.majesticlab.parity.VanillaMapSavedDataOracle", inputs, java], "java")
+         "dev.horizonlab.parity.VanillaMapSavedDataOracle", inputs, java], "java")
     reference = java.read_text(encoding="utf-8").splitlines()
     assert len(reference) == len(cases)
     assert [line.split(" ", 1)[0] for line in reference] == [case["name"] for case in cases]
@@ -73,8 +85,8 @@ def main():
         return
     rust = out / "rust.txt"
     rust.unlink(missing_ok=True)
-    env = dict(os.environ, MAJESTIC_MAP_SAVE_CASES=str(inputs), MAJESTIC_MAP_SAVE_OUTPUT=str(rust))
-    run(["cargo", "test", "-p", "majestic-client", "--lib",
+    env = dict(os.environ, HORIZON_MAP_SAVE_CASES=str(inputs), HORIZON_MAP_SAVE_OUTPUT=str(rust))
+    run(["cargo", "test", "-p", "horizon-client", "--lib",
          "game::maps::save_tests::saved_map_codec_fixture", "--", "--ignored", "--exact"],
         "rust", env)
     actual = rust.read_text(encoding="utf-8").splitlines()

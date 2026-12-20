@@ -1,5 +1,9 @@
 # Majestic: historial técnico del juego (1–3 dic 2026)
 
+> Desde el 20 de diciembre de 2026 los nombres internos vuelven a ser los de Horizon (`crates/horizon-*`,
+> `horizon-client.exe`, `HORIZON_*`) para seguir al día con Horizon y que los mods de la comunidad funcionen:
+> `tools/majestic/LEEME.md`. Las rutas `majestic-*` de abajo son las de entonces.
+
 Notas de trabajo de antes del cambio de nombre a Majestic (19 dic 2026): cómo se compila el juego, los shaders,
 DLSS y la generación de fotogramas. El renombrado automático cambió los nombres también aquí: donde dice
 «Majestic» a secas en lo de antes del 19 de diciembre, era Horizon (el proyecto original) o la edición anterior.

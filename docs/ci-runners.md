@@ -1,5 +1,7 @@
 # CI runners
 
+GitHub runs Horizon's checks and holds its pull requests. GitLab keeps the issue and merge-request history from the days Horizon was hosted there.
+
 GitHub gives the organisation 20 hosted jobs at a time, shared by every pull request, every push to main and the
 bots. On 2026-11-03 that pool had 283–351 jobs waiting (median wait 43–55 minutes) for jobs that work 1–18
 minutes, and the bots' two small runners had 327–371 waiting. Since then (the maintainer's decision: "use everything
@@ -7,20 +9,26 @@ we have to the max") every job that can runs on our own machines, and GitHub's p
 
 | Runner | Machine | Labels | Takes |
 | --- | --- | --- | --- |
-| `vps-checks-1`, `vps-checks-2` | the CI VPS (14 vCPU, 62 GB, no GPU), isolated user `gha` | `majestic-checks` | `mod-registry`, `telemetry-server`, `pack load bench`; `checks`' `verify` only with `SELF_HOSTED_CI=all` |
-| `vps-light-1`…`-8` | the CI VPS | `majestic-light` | The bots, as playmajestic's light runners below |
-| `playmajestic-light-1`…`-12` | playmajestic (partner's server, 8 vCPU) | `majestic-light`, `playmajestic-light` | The bots that run main's own scripts: `pr labels`, `overlap note`, `cancel-on-close`, `claim command`, `triage command`, `mojang republish`, `nightly build`'s `answer`, and `checks`' `parity-scope` |
-| `playmajestic-ci-1`, `playmajestic-ci-2` | playmajestic | `playmajestic-ci` | Nothing routed since 2026-11-03 (they took `checks` of this repository's own pull requests with the old `SELF_HOSTED_CI=all`) |
-| `playmajestic-majestic` | playmajestic | `majestic-game` | Parity ([release-flow.md](release-flow.md#the-parity-job)) |
-| `ludovics-mac-mini*` | Mac mini | `majestic-game`, `majestic-parity-main`, `majestic-release`, `majestic-nightly` | Parity, parity-main, macOS builds, releases |
+| `vps-checks-1`, `vps-checks-2` | the CI VPS (14 vCPU, 62 GB, no GPU), isolated user `gha` | `horizon-checks` | `mod-registry`, `telemetry-server`, `pack load bench`; `checks`' `verify` only with `SELF_HOSTED_CI=all` |
+| `vps-light-1`…`-8` | the CI VPS | `horizon-light` | The bots, as playhorizon's light runners below |
+| `playhorizon-light-1`…`-12` | playhorizon (partner's server, 8 vCPU) | `horizon-light`, `playhorizon-light` | The bots that run main's own scripts: `pr labels`, `overlap note`, `cancel-on-close`, `claim command`, `triage command`, `mojang republish`, `nightly build`'s `answer`, and `checks`' `parity-scope` |
+| `playhorizon-ci-1`, `playhorizon-ci-2` | playhorizon | `playhorizon-ci` | Nothing routed since 2026-11-03 (they took `checks` of this repository's own pull requests with the old `SELF_HOSTED_CI=all`) |
+| `playhorizon-horizon` | playhorizon, when registered | `horizon-game` | Pull-request parity ([release-flow.md](release-flow.md#the-parity-job)): automatic only with `SELF_HOSTED_PARITY=true`, otherwise only a `run-parity`/`frame-identity` label queues it; no current repository runner advertises this label |
+| `z2-parity-main` | z2-mini Linux, dedicated service user | `horizon-parity-main` | `parity-main` on pushes to `main` and trusted manual dispatches |
+| `ludovics-mac-mini*` | Mac mini, gone since 2026-12 | `horizon-release`, `horizon-nightly` | The nightly audit and any remaining Mac-only job wait for a Mac; the game's macOS builds run on GitHub's `macos-15` |
 
-ludodesktop (the maintainer's desktop) runs no Majestic CI since 2026-11-17 (his decision): its runners were removed.
-playmajestic's runners are installed by `tools/ci/checks-runners.sh`. Every persistent checkout (playmajestic's, the Mac
-mini's) is kept small by [`tools/ci/git-slim.sh`](../tools/ci/git-slim.sh) before a job or while the runner is idle.
+The parity service has a private, read-only copy of the imported Minecraft data. Its systemd unit hides all user homes,
+has no access to SSH, Bitwarden or agent-vault files, denies private and tailnet network ranges, and runs a root-owned
+job-start hook. The hook accepts only this repository's `main` ref and trusted push, schedule or manual-dispatch events,
+so a workflow edited on a fork cannot use the data runner. It never publishes the data or a workspace artifact
+containing it. ludodesktop (the maintainer's desktop) runs no Horizon CI since 2026-11-17 (his decision): its
+runners were removed. playhorizon's runners are installed by `tools/ci/checks-runners.sh`. Every persistent checkout
+(playhorizon's and the z2 service's) is kept small by [`tools/ci/git-slim.sh`](../tools/ci/git-slim.sh) before a job or
+while the runner is idle.
 
 Blacksmith's runners (outside GitHub's 20-job pool) took over from GitHub's on 2026-11-17 for jobs that hold no
 secret and neither publish nor release: `checks`' `verify` ([below](#verify-on-blacksmith)), `perf-wasm`,
-`cargo-majestic-mod`'s `plan`, `needs-info`, `stale pull requests`, and the bots whenever `SELF_HOSTED_CI=off` sends them away from ours.
+`cargo-horizon-mod`'s `plan`, `needs-info`, `stale pull requests`, and the bots whenever `SELF_HOSTED_CI=off` sends them away from ours.
 One exception holds secrets there: [hosted parity](#hosted-parity), started by hand, whose fetch step reads the
 maintainers' vanilla data.
 
@@ -29,14 +37,32 @@ maintainers' vanilla data.
 - **Every job that holds a secret, or whose token can push, tag, publish or start workflows** (`contents: write`,
   `actions: write`): `release`'s and `launcher`'s `decide` (they choose the commit a release builds and start the
   build), `nightly build`'s `pick`, `sign` and `publish`, `launcher`'s `sign` and `publish`, `nightly command` (it
-  writes the set of pull requests the Nightly holds), `native hook stamp` (it pushes a branch). playmajestic is a
+  writes the set of pull requests the Nightly holds), `native hook stamp` (it pushes a branch). playhorizon is a
   partner's server that the partner can reach, and a checks runner keeps what a fork's job left behind: neither may
   decide or sign what players download. `tests/test_ci_runners.py` pins it.
   Not on GitHub's own runners, as the one exception: [hosted parity](#hosted-parity)'s fetch step, on Blacksmith's,
   holds the vanilla data's two secrets. It decides, signs and publishes nothing, and its token only reads.
-- **Release builds**: Linux on `ubuntu-22.04` (players' binaries must link against its older glibc; our Linux
-  machines have newer ones), Windows on `windows-latest` (no Windows machine). macOS builds already run on the Mac
-  mini.
+- **Release builds**: Linux on Blacksmith's `blacksmith-16vcpu-ubuntu-2204` (GitHub's Ubuntu 22.04 image, glibc
+  2.35 baseline; players' binaries must link against its older glibc, and our Linux machines have newer ones;
+  Blacksmith lists the 22.04 image as deprecated with no removal date, and a retired pool would leave jobs queued
+  and hold later Nightlies, so the way back is changing the five labels in game-build.yml and prebuilt-game-build.yml
+  back to `ubuntu-22.04`, together with the runner pins and allowlists in tests/test_nightly.py that require the
+  Blacksmith label, then cancelling any Nightly already queued on the retired pool and starting a new one from the
+  corrected revision: a queued run keeps its old workflow revision, and the train starts no new build while one
+  waits), Windows on `windows-latest` (no Windows machine), macOS on `macos-15` (no Mac since
+  2026-12). The secret-holding `exporters` and `smoke` jobs stay on GitHub's `ubuntu-24.04` for the vanilla data's two
+  secrets, by [hosted parity](#hosted-parity)'s rules ([the game build's data](#the-game-builds-data)); `smoke` still
+  executes the Blacksmith-built Linux archive against the private resources, so Blacksmith is trusted for the
+  archive's contents, not only for producing the release bytes.
+
+- **Native Clippy**: `checks` lints `horizon-client --no-default-features`, `horizon-threads`, `horizon-perf-format`,
+  `horizon-perf-share` and `horizon-server` on `windows-latest` and Blacksmith's `blacksmith-6vcpu-macos-15`, with all
+  targets and warnings denied.
+  These two jobs start only after Linux `verify-lint` passes, skip documentation-only pull requests and run no tests or
+  release builds. Their result feeds the required `verify` aggregate: a failure or cancellation blocks it, while a
+  skipped job passes. Main and manual runs also lint; main saves the per-OS Rust caches that pull requests read. Hosted
+  runners keep untrusted builds away from the Mac mini's game files and signing setup; their tokens are read-only.
+  The merge queue skips `verify-lint` and therefore its native jobs too; each queued pull request was already linted.
 
 ## verify on Blacksmith
 
@@ -54,14 +80,16 @@ per part, side by side, each on a size that fits it:
 | `verify (launcher)` (`verify-launcher`), when `verify-scope` (`rust_changes.py --launcher`) says the change reaches it | 8 vCPU | no |
 | `verify (Rust tests)` (`verify-test`), when `verify-scope` finds a Rust change | 16 vCPU: a cold build folder compiles the workspace | yes |
 | `verify (mod API)` (`verify-mod-api`), when `verify-scope` says the change can reach the mod API: the comparison and the surface report run on pull requests only; elsewhere it builds the generator to warm its disk | 4 vCPU: the generator and the comparison use one core; only its compiles use more (8 vCPU ran at ~13%) | yes |
-| `verify (Windows Wasm cache)` (`verify-windows-wasm-cache`), on pull requests changing `crates/majestic-mod-wasm/`, workspace Cargo configuration, the Rust toolchain pin, the workflow, or the selector | GitHub's `windows-latest`, x64 MSVC | no |
+| `verify (Windows Wasm cache)` (`verify-windows-wasm-cache`), also runs chunk-store tests; on pull requests changing `crates/horizon-mod-wasm/`, `crates/horizon-chunk-store/`, workspace Cargo configuration, the Rust toolchain pin, the workflow, or the selector | GitHub's `windows-latest`, x64 MSVC | no |
 
 Only `verify` is required, and it waits for all the parts. `SELF_HOSTED_CI=all` sends the Linux parts to our checks
-runners. The Windows part runs just the `majestic-mod-wasm` `module_cache` tests on a fresh GitHub runner without a
-build cache. `verify` accepts a skipped part when `verify-scope` answers exactly `false` or the event excludes that
-part. A failed or cancelled `verify-scope` fails `verify`. The Linux build parts end with a `load probe:` line
-(`tools/ci/load_probe.sh`: cores, load, CPU and memory use, seconds) for choosing runner sizes; its `peak` is the job's
-cgroup peak, file cache included, so it reads higher than the memory the processes held.
+runners. The Windows part runs the `horizon-mod-wasm` `module_cache` tests and the `horizon-chunk-store` tests on a
+fresh GitHub runner without a build cache. The chunk-store step runs its non-ignored tests, the `power_cut_windows` checker
+tests included, with `CARGO_PROFILE_TEST_OPT_LEVEL=2` so the crash and fault campaigns fit the job's budget. `verify`
+accepts a skipped part when `verify-scope` answers exactly `false`
+or the event excludes that part. A failed or cancelled `verify-scope` fails `verify`. The Linux build parts end with a
+`load probe:` line (`tools/ci/load_probe.sh`: cores, load, CPU and memory use, seconds) for choosing runner sizes; its
+`peak` is the job's cgroup peak, file cache included, so it reads higher than the memory the processes held.
 
 The sizes came from those lines and the step times of 39 pull requests' runs on 2026-11-20. A size halved halves a
 minute's price (Blacksmith bills by vCPU, 2 vCPU and 8 GB at a time; 4 vCPU has 16 GB, 8 vCPU 32 GB), and only the
@@ -97,7 +125,7 @@ git push origin HEAD:try/<name>                               # any branch here 
 gh workflow run checks --ref try/<name>                       # Linux: verify's parts
 gh workflow run checks --ref try/<name> -f windows=true       # and the game for Windows x64, the launcher's tests there
 gh run list --workflow checks --branch try/<name> --limit 1   # its id; then gh run watch <id>
-gh run download <id> -n majestic-windows-x64                   # the Windows game, for 3 days
+gh run download <id> -n horizon-windows-x64                   # the Windows game, for 3 days
 git push origin --delete try/<name>                           # when done
 ```
 
@@ -107,9 +135,9 @@ git push origin --delete try/<name>                           # when done
   on 2026-11-19, the tree check of the whole history the slowest part. The Windows job took 48: 28 for the game, 4 for
   the folder, 15 for the launcher's tests.
 - **Windows x64** (`-f windows=true`, `windows-x64`, on `windows-latest` as the release build): the game built as
-  `game-build.yml` builds it, uploaded as the artifact `majestic-windows-x64` (kept 3 days): `majestic-client.exe`,
-  `majestic-ctl.exe`, `majestic-prepare.exe`, `majestic-server.exe`, `majestic-wasm-std.wasm` and DXC. No exporters (they
-  are compiled from Minecraft's jars on the Mac mini), so point it at resources an installed Majestic already prepared
+  `game-build.yml` builds it, uploaded as the artifact `horizon-windows-x64` (kept 3 days): `horizon-client.exe`,
+  `horizon-ctl.exe`, `horizon-prepare.exe`, `horizon-server.exe`, `horizon-wasm-std.wasm` and DXC. No exporters (they
+  are compiled from Minecraft's jars on the Mac mini), so point it at resources an installed Horizon already prepared
   (`--resources`). Then the Wasm cache and launcher tests run. It builds from scratch, with no Rust cache read or
   saved. The repository is public: anyone signed in to GitHub can download the artifact for its 3 days, so a try run
   is no private channel.
@@ -130,34 +158,65 @@ git push origin --delete try/<name>                           # when done
 runner and runs commands there over SSH, so the job runs code nobody reviewed. It therefore runs only on `testbox/*`
 branches and fails on any other ref: on main or a tag it could write Actions cache entries that release builds
 restore, and on a branch another workflow builds (`launcher-*`) entries that a build holding a secret restores.
-Cargo's settings (the build folder, mold, `MAJESTIC_NO_AUDIO`, `MAJESTIC_TELEMETRY_URL=off`) are in the runner's
-`~/.cargo/config.toml`, so they reach only processes Cargo starts. The build folder is a sticky disk of its own
-(`-testbox-target`) that is never saved, so each session builds from scratch and stays fast after that: a saved disk
-would restore the dates of the checkout over files a session had edited, and the next session could reuse what
-someone else's unpushed code built.
+Cargo's settings (the build folder, mold, no incremental compilation, `HORIZON_NO_AUDIO`, `HORIZON_TELEMETRY_URL=off`)
+are in the runner's `~/.cargo/config.toml`, so they reach only processes Cargo starts. The build folder is verify-test's
+sticky disk (`-verify-test-own`), mounted without saving: a session starts from what main's pushes and the merge queue
+last built, and nothing it builds reaches that disk or the next session (`commit: false` is the action's request at
+the job's end; a session with sudo could ask otherwise, as a [try run](#try-runs) of unreviewed code already could). The settings match verify-test's (runner
+size, checkout path, toolchain, rustflags, no incremental compilation), so `cargo test --locked --workspace --lib --bins
+--tests` rebuilds only the workspace crates the session's tree changed and those above them (plus
+`horizon-mod-host`, which embeds the commit). The CLI copies changed files with their laptop dates, so a `cargo` wrapper
+in `~/.local/bin` first dates files that differ from `HEAD` and predate the session now: an edit made before main's
+last build would otherwise look already built. A `-p` selection resolves
+other features for shared dependencies and rebuilds those once (`-p horizon-client-lib --lib`: ~170 crates, 2.5 min on
+2026-12-10). After the checkout the job refreshes Git's index, because the CLI's sync (`git reset --hard`) would
+otherwise rewrite, and so date now, every file whose restored date the index did not know.
 
 A session ends after its idle timeout or at the job's 120-minute limit, whichever comes first. The idle timeout
 (`--idle-timeout`) counts minutes with neither a `testbox run` nor an open SSH connection to the runner: a command
 still running, a copy over SSH or a forgotten interactive session keeps the session alive, and billed, until the limit.
 Billing stops with the session, so the limit costs nothing in normal use and only caps a session that keeps running.
-It is 120 rather than 60 because a new session starts with an empty build folder: a cold release build
-of the game, the server and the bots took 9 minutes on 2026-11-22, and comparing a branch with its base builds twice.
+It is 120 rather than 60 because a release build starts cold (verify-test's disk holds only the test build): a cold
+release build of the game, the server and the bots took 9 minutes on 2026-11-22, and comparing a branch with its base
+builds twice.
 
 ## Hosted parity
 
 `.github/workflows/parity-hosted.yml` runs vanilla harnesses on Blacksmith's 16-vCPU runners, outside the Mac mini.
-For now a maintainer starts it by hand (`workflow_dispatch` only). It is advisory: no required check waits for it,
-and its jobs are named `hosted parity …` so nobody mistakes them for the Mac's `parity / parity`. The job to read is
+A push to main starts it for every harness hosted runners can run, that commit alone (not merged with a newer
+main), at most every 3 hours, and a maintainer can start it by hand. It is advisory: no required check waits for
+it, and its jobs are named `hosted parity …` so nobody mistakes them for the Mac's `parity / parity`. The job to read is
 `hosted parity (advisory)`: it fails when a shard failed, when the plan failed, and when the run had no access to
 the data ("hosted parity did not run: no access to the data"). It passes only when every shard passed, or when the
 plan had nothing to run.
 
+- **Main's runs, one at a time.** Pushes to main share one concurrency group that never cancels a run in progress.
+  Of the runs waiting, GitHub keeps only the newest. A hand-started run has a group of its own. There is no
+  schedule: a scheduled event carries no repository object, which the cache gate and the trusted commit read.
+- **Spacing.** A push runs in full only when main's last full push run started at least 3 hours ago, about 8 a day.
+  Otherwise its first job, `hosted parity spacing`, ends it: `hosted parity (advisory)` passes with one line saying
+  when the last full run started and after when the next push runs in full, and leaves no verdict. A full push run
+  uploads a `parity-hosted-full-start` artifact (kept a day). The spacing job reads the newest one whose run the
+  runs API names as this workflow file's, on a push to main of this repository (another workflow's marker holds
+  nothing back), with `actions: read`, the only permission any job has beyond `contents: read`; it checks nothing
+  out, restores nothing and holds no secret. What it cannot read skips the run. A hand start (`-f full=true`, as the
+  Nightly cut uses) is never spaced.
+- **The verdict.** `hosted parity (advisory)` ends with the tested commit, the harnesses planned, passed and failed
+  (by name), those that passed only on retry, did not finish, or were left out (with why, as one escaped line), and
+  the known failing ones that failed again, passed in every harness or shard they cover (those can come off
+  the differences registry once parity-main agrees, shards left out of the plan included), or passed where run but not in all
+  of them. When shards ran, it passes only with every shard's results downloaded and a result for every planned
+  harness; otherwise it fails as incomplete, naming what is missing. The same is in the `parity-hosted-verdict`
+  artifact (`verdict.json`, kept 30 days) and on one `parity-hosted-verdict {...}` line of the job's log. Main's
+  verdict is the run whose `event` is `push` and `selection` is `full`.
+
 ```sh
 gh workflow run parity-hosted.yml --ref <branch> -f harnesses="food light spawn_loot"   # these, by name
 gh workflow run parity-hosted.yml --ref <branch> -f base=<commit>                       # what the branch's changes reach
+gh workflow run parity-hosted.yml --ref <branch> -f full=true                           # everything, as main's pushes
 ```
 
-- **The game's data.** Majestic's code never downloads the game. The data comes from `Gato007-t/vanilla-data`, a
+- **The game's data.** Horizon's code never downloads the game. The data comes from `horizon-rust/vanilla-data`, a
   private repository of the maintainers' own Minecraft files.
   - It holds them encrypted (AES-256, zstd) in datasets made with `lab.py prepare`. Today there is one,
     `26.3-linux-x64`: the jars and libraries, without sources, sounds or other languages.
@@ -188,9 +247,9 @@ gh workflow run parity-hosted.yml --ref <branch> -f base=<commit>               
     output, not a variable: the oracle shim keys every variable the harnesses see, so a variable that differs
     between main's saving run and a reading run would make every reading run miss.
   - The dataset's encrypted chunks, as they are. The fetch script takes them only when they are plain files that
-    match the MANIFEST it reads from `Gato007-t/vanilla-data` each run, and downloads the dataset otherwise.
+    match the MANIFEST it reads from `horizon-rust/vanilla-data` each run, and downloads the dataset otherwise.
   - Sealed by `tools/ci/sealed-cache.sh`: the build folders (`.local/parity-target`, `target/`, one entry per probe
-    group, keyed by the toolchain and `Cargo.lock`), the prepared resources, and the oracle results with the
+    group, keyed by the toolchain and the UTC week), the prepared resources, and the oracle results with the
     parity state. Sealing is tar, zstd, the dataset's own encryption (AES-256-CBC, PBKDF2), then HMAC-SHA256 with
     a second key derived from the passphrase, over the entry's kind, its full cache key and the ciphertext.
     Sealing takes folders and regular files only: symbolic links stay out (each run makes its own again: the
@@ -223,15 +282,25 @@ gh workflow run parity-hosted.yml --ref <branch> -f base=<commit>               
     planned. The lists will come from a hosted full run on main.
   - `base` matters only when the head conflicts with main: otherwise the head is tested merged into main's tip and
     compared with it, as in `parity.yml`.
-  - Each shard runs on a `run` runner with Xvfb and Mesa's software Vulkan (lavapipe), as playmajestic has. The oracle
+  - Each shard runs on a `run` runner with Xvfb and Mesa's software Vulkan (lavapipe), as playhorizon has. The oracle
     cache is created before the harnesses start, since shims that create it at once can fail.
-  - `hosted parity (advisory)` states the result and lists what was not run. It lists a harness as passed on its
-    retry only when its saved record says so; a first log without one (a shard stopped mid-retry) is listed as a
-    retry not finished.
+  - Each shard uploads `results-<shard>.json`: whether each harness passed and whether it was retried, from the
+    records its own run finished (the restored state holds main's earlier ones). A harness without one, a shard
+    stopped mid-run or mid-retry included, is listed as not finished, never as passed.
 - **Not run on hosted runners.** These are listed with their reason, never counted as passed:
   - the harnesses the `hosted` entry of `tools/parity_hosts.json` excludes: sounds, other languages, sources, older
     servers' worlds, the network;
-  - `known_failing` and `named_only` ones.
+  - `named_only` and `local_only` ones, and known-failing registry ones except in a full run.
+- **A full run (main's pushes), 2026-11-23.** 659 harnesses (17 of them known failing; 42 left out), in 14 shards
+  of about 50, then about 20-30 min a shard (a 50-harness shard took 29 min on 2026-11-22): about 280-420 minutes
+  of 16-vCPU runner time and 30-35 min of wall time per run. With the spacing, about 8 a day: about 2,200-3,400
+  16-vCPU minutes a day, plus a minute or two of 2-vCPU time for each push that is skipped.
+- **Cache entries by the week.** A key is never overwritten, and the runners' cache can be pruned only from its
+  dashboard or with an account token no workflow holds. So the build and oracle keys name the UTC week instead of
+  the commit: main's first full run of a week saves the build (about 15 GB) and one oracle entry per shard (about
+  0.2 GB each); later runs that week restore them and save nothing. Last week's entries go unused and are evicted 7
+  days after their last use: about 18 GB current, up to about 36 GB in the week after a change of week. During a
+  week, a run rebuilds what changed since the week's first run (Cargo's fingerprints, with the sources' dates).
 - **Cost, measured 2026-11-19 (cold).**
   - About a minute of setup and data per runner.
   - Cold probe builds: world 40 s; client 530 s (two profiles); the game 480 s.
@@ -240,12 +309,60 @@ gh workflow run parity-hosted.yml --ref <branch> -f base=<commit>               
     prebuild and the oracle results' reuse, not the selection: the plan job holds no secret, and its dependency
     lists are still to come from a hosted full run on main.
 
+### The game build's data
+
+`.github/workflows/game-build.yml` (the Nightly's builds) needs the data twice: `exporters` compiles our exporter
+classes against the pinned jars, and `smoke` prepares resources for the Linux build's 1500-frame smoke run. Both run on
+GitHub's own `ubuntu-24.04`, not Blacksmith's, and take the data by the rules above, as the fuzzer's workflow does:
+
+- **Same access.** `plan` asks whether the secrets are set and resolves the default branch's commit (hosted parity's
+  steps, line for line), then checks through the API, by SHA, that the commit to build is main's or one a
+  `dry-run/*` branch holds (what `tools/ci/nightly.py` builds: a Nightly of this repository never holds a merge
+  request's head). Anything else, or no secrets, fails the plan, and nothing is built. The secrets reach the build only
+  from `nightly-build.yml`, by name; the one step that holds them is hosted parity's fetch step, line for line, and
+  the runner has only the JDK's pinned action before it and the checkout right after it.
+- **No cache, no Cargo.** Neither job restores or saves a cache entry. `horizon-prepare` is built by `preparer`, with
+  no secret and no data; `smoke` runs the Linux archive's own. The built commit's preparer, game and Python tools
+  run beside the data, as in hosted parity.
+- **What leaves the runner.** `exporters` uploads only our classes and their manifest (anything else fails the job);
+  `smoke` uploads `smoke-test.json`.
+
+`tests/test_ci_parity_fuzz.py` pins all of it.
+
+### The fuzzer's workflow
+
+`.github/workflows/parity-fuzz.yml` runs the scenario fuzzer (docs/parity-workflow.md, "Fuzzing scenarios") on the same
+runners, started by hand only (`gh workflow run parity-fuzz.yml --ref <branch> -f family=commands -f seed=1 -f count=200
+-f runners=2` for a wide search, or `-f seeds=1017,1325 -f shrink_rounds=4` for those seeds again, one slice each,
+shrunk). It takes the data by the rules above and adds none:
+
+- **Same access.** Only a commit on a branch of this repository; the fetch script comes from the default branch's
+  commit; the one step that holds a secret is hosted parity's fetch step, line for line, and ends before the first
+  checkout. It is a copy, not a shared step: an action or a reusable workflow would be one more file whose ref a
+  run has to trust. `tests/test_ci_parity_fuzz.py` compares the two files instead, so a change to one that is not
+  made in the other fails. Without the secrets the plan job fails: no green run that fuzzed nothing.
+- **No cache.** No job restores or saves a cache entry, and the file says `cache-mode: none` for a cache service
+  that honours it. A hand start may write to its branch's cache scope, so an entry restored before the step with a
+  secret could be one the same run's build job wrote. Each fuzz job therefore downloads the dataset and prepares
+  the resources itself; the sealed entries stay hosted parity's.
+- **No Cargo beside the data.** The game and the preparer (`horizon-prepare`) are built once, in a job with no
+  secret, no data and no cache. The fuzz jobs run those two programs (`HORIZON_PREPARE_BINARY` tells
+  `tools/ci/vanilla-data.sh` to use the built preparer), so no build script of the tested commit runs on a runner
+  that holds the data. The tested commit's game, preparer and Python tools do run there, as in hosted parity.
+- **What leaves the runner.** Each fuzz job uploads a folder made new after its slices ended: each slice's output,
+  and `found.json` and `report.json` (compared values and commands, as hosted parity's logs) parsed as JSON and
+  written again. Only regular files are read, through no link (`staged` in `tools/parity_fuzz_probe.py`). A
+  step that runs only when the slices step ran checks that folder against the exact names the slices step
+  writes, and against the digest the slices step gives as its output once it has staged (also when it then fails for a lost slice); the upload runs only when that check passed and found results, so never a folder the slices step did not finish. The summary job uploads its merged
+  table. All are kept 3 days.
+- **Cost.** One 16-vCPU runner per 8 slices, plus one for the build.
+
 ## Which jobs, and when
 
 The repository variable `SELF_HOSTED_CI` decides, from the next job queued (queued jobs keep the runner they asked
 for):
 
-| `SELF_HOSTED_CI` | Bots (`majestic-light`) | `checks`, `mod-registry`, `telemetry-server`, `pack load bench` (`majestic-checks`) |
+| `SELF_HOSTED_CI` | Bots (`horizon-light`) | `checks`, `mod-registry`, `telemetry-server`, `pack load bench` (`horizon-checks`) |
 | --- | --- | --- |
 | unset (default) | ours | `verify`: Blacksmith's; the rest ours, forks' pull requests excepted |
 | `all` | ours | ours, every pull request, `verify` included |
@@ -253,12 +370,25 @@ for):
 | `off` | Blacksmith's | Blacksmith's |
 
 ```sh
-gh variable set SELF_HOSTED_CI --body light --repo Gato007-t/launch   # or all, off
-gh variable delete SELF_HOSTED_CI --repo Gato007-t/launch             # the default
+gh variable set SELF_HOSTED_CI --body light --repo horizon-rust/horizon   # or all, off
+gh variable delete SELF_HOSTED_CI --repo horizon-rust/horizon             # the default
 ```
 
 It is `light` since 2026-11-17, when the desktop's runners were removed. Set `light` when the CI VPS is down, `off`
-when playmajestic is down or moves: the bots would wait for it. Back to the default when they return.
+when playhorizon is down or moves: the bots would wait for it. Back to the default when they return.
+
+Pull-request parity uses a separate switch, `SELF_HOSTED_PARITY`, because its runner is a different pool:
+`checks`' automatic `parity` job (a pull request that changes a harness, an oracle, a probe or the runner) runs only
+with `SELF_HOSTED_PARITY=true`. Unset — the default, and the state while no repository runner advertises
+`horizon-game` — that job is skipped instead of waiting a day for a runner nobody registered (#21695). A
+`run-parity` or `frame-identity` label still queues it on purpose, `parity-main` and hosted parity still check
+main, and hand-started nightly/JFR runs still queue where such a runner exists. Register a `horizon-game` runner
+and set the variable to restore automatic pull-request parity:
+
+```sh
+gh variable set SELF_HOSTED_PARITY --body true --repo horizon-rust/horizon
+gh variable delete SELF_HOSTED_PARITY --repo horizon-rust/horizon   # back to skipping automatic parity
+```
 
 ## Forks
 
@@ -284,7 +414,7 @@ checks runners may take it:
 3. A fork's pull request runs its *own* copy of the workflows, so it could name the light labels anyway. Before
    every job, the runners' `job-started.sh` (`ACTIONS_RUNNER_HOOK_JOB_STARTED`) fails any pull request event whose
    head repository isn't this one, before a line of it is on disk, unless the runner's `.env` sets
-   `MAJESTIC_RUNNER_POOL=checks` (only the checks runners do, the light ones never).
+   `HORIZON_RUNNER_POOL=checks` (only the checks runners do, the light ones never).
 4. The repository asks a maintainer to approve the runs of every outside contributor's pull request (Settings →
    Actions → "Require approval for all external contributors").
 
@@ -297,24 +427,24 @@ the rest of the system read-only), inside `gha.slice` (memory ≤ 56 GB). The be
 build folders (`/var/lib/gha/checks-<n>/target`, emptied past 40 GB), one shared cargo home and Python 3.13. The eight
 light runners have no Rust. No parity runner: without a GPU the game would render on the CPU.
 
-## On playmajestic
+## On playhorizon
 
 Installed by `tools/ci/checks-runners.sh` (run it there; it reads the registration token on stdin, so the token never
 touches the disk or the screen):
 
 ```sh
-gh api -X POST repos/Gato007-t/launch/actions/runners/registration-token --jq .token |
-  ssh ludovic@playmajestic 'bash ~/majestic-install/checks-runners.sh install'
-ssh ludovic@playmajestic 'bash ~/majestic-install/checks-runners.sh status'
+gh api -X POST repos/horizon-rust/horizon/actions/runners/registration-token --jq .token |
+  ssh ludovic@playhorizon 'bash ~/horizon-install/checks-runners.sh install'
+ssh ludovic@playhorizon 'bash ~/horizon-install/checks-runners.sh status'
 ```
 
-- Each runner is a systemd user service (`majestic-runner-ci-<n>`, `majestic-runner-light-<n>`) in
-  `~/.actions-runners/majestic-{ci,light}-<n>`, with its own work folder and `HOME`. `LIGHT_RUNNERS` (default 12) and
+- Each runner is a systemd user service (`horizon-runner-ci-<n>`, `horizon-runner-light-<n>`) in
+  `~/.actions-runners/horizon-{ci,light}-<n>`, with its own work folder and `HOME`. `LIGHT_RUNNERS` (default 12) and
   `CI_RUNNERS` (default 2) say how many.
-- All of them run nice and pinned to CPUs 4–7, inside `majestic-ci.slice` (the CPU quota and memory cap of all CI on
-  the machine, `linux-runner.sh`). The checks runners have their own `majestic-ci-checks.slice` (memory ≤ 16 GB).
+- All of them run nice and pinned to CPUs 4–7, inside `horizon-ci.slice` (the CPU quota and memory cap of all CI on
+  the machine, `linux-runner.sh`). The checks runners have their own `horizon-ci-checks.slice` (memory ≤ 16 GB).
   CPUs 0–3 stay for `tools/remote.sh` runs, benchmarks and the servers.
-- `job-started.sh`, before every job: refuses a fork's pull request unless `MAJESTIC_RUNNER_POOL=checks`; empties a cargo build folder over 40 GB
+- `job-started.sh`, before every job: refuses a fork's pull request unless `HORIZON_RUNNER_POOL=checks`; empties a cargo build folder over 40 GB
   (`MAX_TARGET_GB`); collects a checkout's `.git` over 1.5 GB with `git-slim.sh` (`git gc --prune=now`, installed beside
   the hook; it also folds many packs and removes the `tmp_pack_*` of cut-short fetches) and drops one still over 4 GB
   (`MAX_GIT_GB`), which the checkout then clones again; removes the runner's diagnostic logs older than a day.
@@ -332,5 +462,5 @@ ssh ludovic@playmajestic 'bash ~/majestic-install/checks-runners.sh status'
 `tools/ci/runner_watch.py`. When a job has waited over 2 hours for a self-hosted runner, in a pool where no job is
 running at all (offline, not just busy), it opens one issue, "CI: self-hosted runners are not taking jobs", listing
 each pool, what stops and what to do, and keeps its text current; it closes the issue once nothing waits. It needs
-only the workflow token (`actions: read`, `issues: write`). This is Horizon's setup: Majestic builds on GitHub's
-Windows runners only.
+only the workflow token (`actions: read`, `issues: write`). What the Team and the council do meanwhile:
+[operations.md](operations.md#self-hosted-runners-are-offline).

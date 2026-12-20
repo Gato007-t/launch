@@ -50,7 +50,8 @@ the bar keeps the loading screen open. Live display of synchronous setup work an
 route from `client_setup` remain outside this change.
 ## Registration and setup
 
-Registration runs once: `register`, `component_types`, `blocks`, `items` and `standalone_models`
+Registration runs once: `register`, `component_types`, `blocks`, `items`, `vanilla_block_shapes` and
+`standalone_models`
 receive no `Host` and read startup facts through `RegistrationContext`.
 `register` also receives `&mut dyn Registrar` for writing declarations. The context's `mods()`, `registry(name)` and `setting(mod_id, key)` read
 one view captured before the first of them runs, so every registration step sees the same values
@@ -133,7 +134,7 @@ and dependencies express intermod ordering. Load complete is the edge after init
 `server_about_to_start`, not a hook.
 
 FML's file and path APIs (`ModList` file reads, config full paths, the game directory, update URLs) are
-replaced on purpose; [FML loader APIs and their Majestic routes](../reference/fml-loader-apis.md) lists each one.
+replaced on purpose; [FML loader APIs and their Horizon routes](../reference/fml-loader-apis.md) lists each one.
 
 ## Settings snapshot limits
 

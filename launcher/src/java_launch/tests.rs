@@ -5,10 +5,8 @@ use serde_json::json;
 use std::io::Write;
 
 fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "majestic-java-launch-{name}-{}",
-        std::process::id()
-    ));
+    let dir =
+        std::env::temp_dir().join(format!("horizon-java-launch-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     dir
 }
@@ -99,7 +97,7 @@ fn a_modern_version_gets_its_rules_placeholders_and_classpath() {
     assert!(a.contains(&format!("-Dlog4j.configurationFile={}", config.display())));
     assert!(at("-XstartOnFirstThread") < at("net.minecraft.client.main.Main"));
     assert!(at("-XX:+UseZGC") < at("net.minecraft.client.main.Main"));
-    assert!(a.contains(&"-Dminecraft.launcher.brand=majestic-launcher".into()));
+    assert!(a.contains(&"-Dminecraft.launcher.brand=horizon-launcher".into()));
     assert_eq!(a[at("--username") + 1], "Notch");
     assert_eq!(a[at("--accessToken") + 1], "mc-token");
     assert_eq!(a[at("--assetIndex") + 1], "19");
@@ -408,6 +406,7 @@ fn server_addresses_split_into_host_and_port() {
     );
     assert_eq!(host_and_port("[2001:db8::1]:25570"), ("2001:db8::1", 25570));
     assert_eq!(host_and_port("2001:db8::1"), ("2001:db8::1", 25565));
+    assert_eq!(host_and_port("[2001:db8::1]"), ("2001:db8::1", 25565));
     assert_eq!(
         host_and_port("mc.example.org:x"),
         ("mc.example.org:x", 25565)

@@ -2,13 +2,13 @@
 """Compare how a client walks a living entity along its server's positions with vanilla.
 
 Vanilla's unmodified SteppedInterpolationHandler.InterpolationData (VanillaSteppedInterpolationOracle
-drives it as the handler does) and majestic-world's SteppedInterpolation replay the same packets and
+drives it as the handler does) and horizon-world's SteppedInterpolation replay the same packets and
 client ticks: move packets with and without a position or rotation, straight or stepped paths,
 repeats of the one the entity is headed for, packets a tick apart that pile up and others after it
 stopped, for update intervals of 1 to 3 ticks, plus a punched pig's knockback as the server sends it
 (its first move at once, `needsSync`, then every update interval). The entity's position and rotation
-after every event must match bit for bit. The handler's entity hooks (deltas, passengers) are out of
-scope.
+after every event, including the target after a rider steers a queued path, must match bit for bit.
+The world collision query and passenger seating are out of scope.
 """
 import os
 import random
@@ -35,7 +35,15 @@ def rotation(rng):
 
 def cases(count, seed):
     rng = random.Random(seed)
-    lines = []
+    # A mount takes control mid-step, then steers while two corrections are in flight.
+    lines = [
+        'case 3 0.5 64.0 0.5 0 0',
+        'move L 3.5 64.0 0.5 R 30 5', 'tick',
+        'move L 6.5 64.0 0.5 R 50 10',
+        'shift 0.1 0.5 -0.2 -10 -2', 'tick',
+        'shift 0.125 0.0 0.25 12 4', 'tick',
+        'shift 0.0 0.0 0.0 18 2', 'tick', 'tick', 'tick',
+    ]
     for interval in (1, 2, 3):
         # The knockback: a packet for the hit tick's move, then every interval (each phase).
         for phase in range(interval):
@@ -87,13 +95,13 @@ def main():
     events = build / 'events.txt'
     events.write_text('\n'.join(cases(3000, 1374)) + '\n', encoding='utf-8')
     classpath = os.pathsep.join(map(str, [jars['client'], *libraries]))
-    oracle = lab.ROOT / 'mods/majestic/src/test/java/dev/majesticlab/parity/VanillaSteppedInterpolationOracle.java'
+    oracle = lab.ROOT / 'mods/horizon/src/test/java/dev/horizonlab/parity/VanillaSteppedInterpolationOracle.java'
     subprocess.run(['javac', '--release', str(lock['minecraft']['java_major']), '-proc:none',
                     '-cp', classpath, '-d', str(classes), str(oracle)], check=True)
     subprocess.run(['java', '-Xmx512M', '-cp', str(classes) + os.pathsep + classpath,
-                    'dev.majesticlab.parity.VanillaSteppedInterpolationOracle', str(events), str(build / 'vanilla.txt')],
+                    'dev.horizonlab.parity.VanillaSteppedInterpolationOracle', str(events), str(build / 'vanilla.txt')],
                    check=True)
-    subprocess.run(['cargo', 'run', '--quiet', '--profile', 'fast', '-p', 'majestic-world', '--example',
+    subprocess.run(['cargo', 'run', '--quiet', '--profile', 'fast', '-p', 'horizon-world', '--example',
                     'world_probe', '--', 'stepped_interpolation_fixture', str(events), str(build / 'rust.txt')], cwd=lab.ROOT, check=True)
     matched = base.compare(build / 'vanilla.txt', build / 'rust.txt')
     print(f'Stepped interpolation parity passed: {matched} entity positions and rotations match vanilla')

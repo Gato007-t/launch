@@ -1,6 +1,6 @@
 # PvP & HUD
 
-Settings PvP players expect from a client, on **Options → Majestic Settings... → PvP & HUD...**. Every one is
+Settings PvP players expect from a client, on **Options → Horizon Settings... → PvP & HUD...**. Every one is
 off by default: a fresh install looks exactly like vanilla 26.3, and turning one off restores vanilla.
 
 ## Fair play
@@ -19,9 +19,10 @@ Each feature is built from what it visibly does, never from another client's or 
 
 | Part | Code |
 |---|---|
-| Settings, parsing, the page's rows | `crates/majestic-client-render/src/pvp.rs` (stored in `majestic-extras.txt`, see [extras.md](extras.md)) |
+| Settings, parsing, the page's rows | `crates/horizon-client-render/src/pvp.rs` (stored in `horizon-extras.txt`, see [extras.md](extras.md)) |
 | The page | `options_ui.rs` (`Page::Pvp`), the rows of `pvp::rows()` drawn like the Extras page |
-| Game glue | `crates/majestic-client/src/game/extras/pvp.rs` |
+| Game glue | `crates/horizon-client/src/game/entities/pvp.rs` |
+| What the engine draws differently | `horizon_hooks::look` (`Look`, PvP & HUD's fields set each frame from the options by `Pvp::apply`); the engine reads it only in `game/interface/look.rs`, under the `Game::pvp_*` names in `game/entities/pvp.rs` |
 
 ## Crosshair (`crosshair`, default off)
 
@@ -53,7 +54,7 @@ Each feature is built from what it visibly does, never from another client's or 
 
 Boxes in the screen corners, placed like the minimap and mods' boxes (`extras_hud::Corners`), each in a corner of
 its own, with an optional dark background (on by default). F3's debug screen takes the top corners as it does from
-mods' boxes. Code: `crates/majestic-client-render/src/pvp_hud.rs` (lines, cache, layout) and `game/extras/pvp.rs`.
+mods' boxes. Code: `crates/horizon-client-render/src/pvp_hud.rs` (lines, cache, layout) and `game/extras/pvp.rs`.
 
 - **Armour** (bottom right): each piece worn, head first, with the uses left as a number or a percent, coloured
   like the item's durability bar (green to red). Only what the inventory already shows.
@@ -108,7 +109,7 @@ Code: `game/interface/hud_editor.rs`.
 
 `Enchantment.getFullname` with the level as a number ("Sharpness 5", also past vanilla's numerals: "Sharpness 255")
 wherever the client names an enchantment (tooltips, the enchanting table's hint). A one-level enchantment still has
-none ("Mending"). Code: `majestic_items::enchant::set_numeric_levels`, set each frame from the option.
+none ("Mending"). Code: `horizon_items::enchant::set_numeric_levels`, set each frame from the option.
 
 ## Enchantment glint colour (`glintColour`, default off)
 
@@ -126,6 +127,8 @@ so it costs nothing. Resource packs' core shaders and OptiFine CIT glints keep t
 | Totem animation size | `totemSize` (25-100%) | Scales the totem of the item activation animation about its centre. |
 | Clear water | `clearWater` | Water fog as vanilla's after 30 seconds under water (water vision 1), from the first tick. |
 | Clear lava | `clearLava` | Lava fog as vanilla's with Fire Resistance (0 to 5 blocks), without the effect. |
+| Snap camera on sneak | `sneakSnap` | Sneaking moves the eye height down at once instead of easing halfway each tick (`Camera.tick_with_eye_height`), as 1.8.9 did. |
+| 1.8 crouch pose | `legacyCrouchPose` | In third person, a crouching humanoid bends as 1.8.9's `ModelBiped` did: the legs rise 3 and the head drops 1 (`crouch_offsets`), instead of vanilla sinking the body, arms and head. |
 
 Both fog options stop at the clearest view vanilla itself gives, but they give it at once: 96 blocks of water
 on entering instead of 24, and 5 blocks of lava without the effect instead of 1. That is an edge in a fight
@@ -136,7 +139,7 @@ There is no "no hurt camera" option: vanilla's Accessibility → Damage Tilt alr
 
 The time of day (morning, noon, sunset, midnight) and the weather (clear, rain, thunder) this player sees. Only
 the frame changes: the sky's colours, sun, moon and stars, the sky's light in the lightmap, the rain and its
-fog (`Game::view_day_time`, `Game::view_weather` in `game/extras/pvp.rs`). The world's `day_time` and weather, and all
+fog (`Game::view_day_time`, `Game::view_weather` in `game/entities/pvp.rs`, from the look). The world's `day_time` and weather, and all
 that plays by them (mobs, crops, beds, riptide, rain sounds), stay the server's, and nothing is sent to it.
 The moon keeps the world's phase. Only a client of a server draws it (single player's window is one), in the
 Overworld.
@@ -145,7 +148,7 @@ Overworld.
 
 | Option | Key | What it does |
 |---|---|---|
-| Timestamps | `chatTimestamps` | The local time a message came in, before it, in grey (`majestic.chat.timestamp`). |
+| Timestamps | `chatTimestamps` | The local time a message came in, before it, in grey (`horizon.chat.timestamp`). |
 | Compact chat | `chatCompact` | A message equal to the one before it (same text, kind and tag, neither signed) raises that one's count, "(x3)", instead of adding lines. |
 | Copy on click | `chatCopy` | In the open chat, a click on a message where the click has no action of its own copies the message's text (without time or count). |
 | Chat search | `chatSearch` | Ctrl+F in the open chat: the box takes a query and only the messages holding it (any case) show. Enter, Esc or Ctrl+F again stops. |
@@ -167,10 +170,12 @@ knockback, no damage); hurt sounds and crit particles stay. `pvp::Combat`.
 
 ## 1.8 combat in worlds you host (`combatRules`, default off)
 
-The other options only change the look; this one changes the rules, so it applies only where Majestic is the
+The other options only change the look; this one changes the rules, so it applies only where Horizon is the
 server: single player (its server thread) and the worlds you open to LAN, at once when switched, and a dedicated
 server whose `server.toml` has `[combat]` `legacy = true` ([hosting.md](hosting.md)). Servers you join keep their
-own rules. Melee hits follow 1.8.9's `EntityPlayer.attackTargetEntityWithCurrentItem`:
+own rules. The rule is the server's (`horizon_hooks::server_rules`): this option sets it in a world you host
+and `server.toml` on a dedicated server, while the Legacy sound and particle filters above stay the client's
+and never change what the server resolves. Melee hits follow 1.8.9's `EntityPlayer.attackTargetEntityWithCurrentItem`:
 
 - no attack cooldown (every hit is full strength) and no sweep;
 - weapon damage as in 1.8.9: base 1, plus 4 for a sword, 3 for an axe, 2 for a pickaxe, 1 for a shovel, plus the
@@ -183,7 +188,7 @@ own rules. Melee hits follow 1.8.9's `EntityPlayer.attackTargetEntityWithCurrent
   resistance is a chance to take none instead of a cut; the sprint and Knockback push is added on top (0.1 up)
   instead of halving the motion first.
 
-Code: `crates/majestic-client/src/legacy_combat.rs` (the formulas, with their 1.8.9 sources),
+Code: `crates/horizon-client/src/legacy_combat.rs` (the formulas, with their 1.8.9 sources),
 `game/world/legacy_rules.rs`; `lan_e2e.py --check legacy-pvp` measures it between two games.
 
 It is only the look: the client sends a server exactly what Modern sends (same attacks, same timing, no
@@ -192,7 +197,7 @@ block-hit packets), so vanilla servers and their anticheats see nothing new. Cod
 
 ## PvP preset
 
-The **PvP preset** button (first on the PvP & HUD page and on Majestic Extras) turns on, in one click: the custom
+The **PvP preset** button (first on the PvP & HUD page and on Horizon Extras) turns on, in one click: the custom
 crosshair, the armour and effects widgets, vanilla's Toggle Sprint and Toggle Sneak (Controls), lower fire (40% unless
 already set), and the official FPS counter and keystrokes (with CPS) native mods when they are installed
 (`pvp::PRESET_MODS`). It only turns things on and keeps each option's own settings, so any of them can be turned

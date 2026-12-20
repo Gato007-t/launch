@@ -29,6 +29,11 @@ def fixtures():
         groups.append([start, start + 1])
 
     cases.append({'entries': []})
+    # JSON carries SNBT source, not a decoded surrogate that serde_json would reject.
+    cases.extend({'snbt': source} for source in [
+        r'{"\uD800":"\uDC00","\uD801":{n:42s},"\uFFFD":2b,"\\uD800":"\\uDC00","\uD83D\uDE00":3L}',
+        r'''{"\uDC00\uD800":"a'\uDFFF\"\\\n","mixed":["\uD800\uD800\uDC00","\uDC00"]}''',
+    ])
     for key in keys:
         cases.append({'entries': [[key, 17]]})
     for left, right in itertools.combinations(keys, 2):
@@ -74,11 +79,11 @@ def main():
     build.mkdir(parents=True, exist_ok=True)
     report = build / 'report.json'
     report.unlink(missing_ok=True)
-    paths = ['crates/majestic-world/src/snbt_text.rs', 'crates/majestic-core/src/nbt.rs',
-             'crates/majestic-world/tests/it/snbt_unicode_order.rs',
-             'crates/majestic-world/examples/probe/main.rs',
-             'crates/majestic-world/examples/probe/snbt_unicode_fixture.rs',
-             'mods/majestic/src/test/java/dev/majesticlab/parity/VanillaSnbtUnicodeOracle.java',
+    paths = ['crates/horizon-world/src/snbt_text.rs', 'crates/horizon-core/src/nbt.rs',
+             'crates/horizon-world/tests/it/snbt_unicode_order.rs',
+             'crates/horizon-world/examples/probe/main.rs',
+             'crates/horizon-world/examples/probe/snbt_unicode_fixture.rs',
+             'mods/horizon/src/test/java/dev/horizonlab/parity/VanillaSnbtUnicodeOracle.java',
              'tools/test_snbt_unicode_parity.py']
     sources = [lab.ROOT / path for path in paths]
     hashes = base.source_hashes(sources)
@@ -89,7 +94,7 @@ def main():
     classes, dependencies, _ = h.compile_oracle(build, 'VanillaSnbtUnicodeOracle',
         {'client': jars['server']}, libraries, lock['minecraft']['java_major'])
     h.java_run(build, classes, dependencies, 'VanillaSnbtUnicodeOracle', [inputs, build / 'java.txt'], 'java')
-    h.run_logged(['cargo', 'build', '--offline', '--locked', '-p', 'majestic-world',
+    h.run_logged(['cargo', 'build', '--offline', '--locked', '-p', 'horizon-world',
                   '--example', 'world_probe'], build, 'compile-rust',
                  env=dict(os.environ, CARGO_BUILD_JOBS='2'))
     metadata = json.loads(subprocess.check_output(
@@ -110,8 +115,9 @@ def main():
         matched_output_lines=matched,
         scope='Actual CompoundTag/StringTagVisitor output vs production compact SNBT. Valid Unicode '
               'BMP/supplementary mixtures, prefixes, ASCII quoting controls, insertion orders and '
-              'seeded recursive integer compounds. Output compared as UTF-16 units. '
-              'Unpaired surrogates, binary NBT order, numeric formatting and full component hashes are outside this scope.'))
+              'seeded recursive integer compounds. Isolated surrogates in keys and values, including '
+              'literal backslashes and valid pairs. Output compared as UTF-16 units. '
+              'Binary NBT order, numeric formatting and full component hashes are outside this scope.'))
     print(f'{matched} Unicode compound SNBT cases match: {report}', flush=True)
 
 

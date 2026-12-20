@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The vanilla data for a hosted runner (.github/workflows/parity-hosted.yml): datasets of the private repository
-# Gato007-t/vanilla-data, the maintainers' own game files, encrypted, each unpacked into DESTINATION, a folder
-# outside the checkout. Majestic's code never downloads the game; this reads only that repository.
+# horizon-rust/vanilla-data, the maintainers' own game files, encrypted, each unpacked into DESTINATION, a folder
+# outside the checkout. Horizon's code never downloads the game; this reads only that repository.
 #
 #   VANILLA_DATA_DEPLOY_KEY=... VANILLA_DATA_PASSPHRASE=... bash tools/ci/fetch-vanilla-data.sh DESTINATION DATASET...
 #
@@ -43,7 +43,7 @@ export GIT_TERMINAL_PROMPT=0
 
 started=$SECONDS
 # Only these datasets' blobs: a shallow, blobless clone with a sparse checkout of their folders.
-git clone -q --depth 1 --filter=blob:none --sparse git@github.com:Gato007-t/vanilla-data.git "$work/repo"
+git clone -q --depth 1 --filter=blob:none --sparse git@github.com:horizon-rust/vanilla-data.git "$work/repo"
 cache=${VANILLA_DATA_CACHE:-}
 from=$work/repo
 if [ -n "$cache" ]; then
@@ -53,6 +53,7 @@ if [ -n "$cache" ]; then
   # The MANIFESTs alone, then each cached dataset checked against the repository's.
   mkdir "$work/manifests"
   from=$cache
+  declare -A verified=()
   for dataset in "$@"; do
     manifest="$work/manifests/$dataset"
     git -C "$work/repo" show "HEAD:$dataset/MANIFEST" > "$manifest" 2> /dev/null || { echo "::error::no dataset $dataset"; exit 1; }
@@ -66,7 +67,13 @@ if [ -n "$cache" ]; then
     done
     if [ "$plain" != true ]; then from=$work/repo; continue; fi
     cached=$(cd "$cache/$dataset" 2> /dev/null && cat -- "${chunks[@]}" 2> /dev/null < /dev/null | sha256sum | cut -c1-64) || cached=
-    cmp -s "$manifest" "$cache/$dataset/MANIFEST" && [ -n "$expected" ] && [ "$cached" = "$expected" ] || from=$work/repo
+    if cmp -s "$manifest" "$cache/$dataset/MANIFEST" && [ -n "$expected" ] && [ "$cached" = "$expected" ]; then
+      # Checked against the repository's MANIFEST now; the unpack below takes it from the cache only when every
+      # dataset passed (from stays $cache), so it need not hash the same bytes a second time.
+      verified[$dataset]=1
+    else
+      from=$work/repo
+    fi
   done
 fi
 [ "$from" = "$cache" ] || git -C "$work/repo" sparse-checkout set "$@" > /dev/null
@@ -81,9 +88,14 @@ for dataset in "$@"; do
   for chunk in "${chunks[@]}"; do
     [[ "$chunk" =~ ^[A-Za-z0-9._-]+$ && -f "$folder/$chunk" ]] || { echo "::error::bad chunk in $dataset's manifest"; exit 1; }
   done
-  found=$(cd "$folder" && cat -- "${chunks[@]}" | sha256sum | cut -c1-64)
+  if [ "$from" = "$cache" ] && [ "${verified[$dataset]:-}" = 1 ]; then
+    found=$expected
+  else
+    found=$(cd "$folder" && cat -- "${chunks[@]}" | sha256sum | cut -c1-64)
+  fi
   [ -n "$expected" ] && [ "$found" = "$expected" ] || { echo "::error::$dataset does not match its manifest"; exit 1; }
-  encrypted=$(cd "$folder" && cat -- "${chunks[@]}" | wc -c)
+  encrypted=0
+  for chunk in "${chunks[@]}"; do encrypted=$((encrypted + $(wc -c < "$folder/$chunk"))); done
   (cd "$folder" && cat -- "${chunks[@]}") |
     openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -md sha256 -pass "file:$work/passphrase" |
     zstd -dq -T0 |

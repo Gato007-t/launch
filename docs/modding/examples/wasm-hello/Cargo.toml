@@ -5,7 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
-majestic-mod-api = { path = "../../../../crates/majestic-mod-api" }
+horizon-mod-api = { path = "../../../../crates/horizon-mod-api" }
 
 # A mod is its own project, not a member of the game's workspace.
 [workspace]

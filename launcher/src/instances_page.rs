@@ -1,9 +1,9 @@
-//! Instances in the window (`majestic_launcher::instances`): the sidebar's list, by group, and the
+//! Instances in the window (`horizon_launcher::instances`): the sidebar's list, by group, and the
 //! dialog that makes one (empty, or a copy of the selected one) or changes its name, group and
 //! icon.
 use super::*;
 use gpui::RenderImage;
-use majestic_launcher::instances::{self, Icon, Instance, Kind as InstanceKind};
+use horizon_launcher::instances::{self, Icon, Instance, Kind as InstanceKind};
 use servers_page::Field;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -37,7 +37,7 @@ pub(super) const TEXTURES: [&str; 24] = [
     "book",
 ];
 
-/// Colours offered as icons: Majestic's accent and a few that sit beside it in both themes.
+/// Colours offered as icons: Horizon's accent and a few that sit beside it in both themes.
 const COLOURS: [&str; 8] = [
     "#5b3fd6", "#3f7fd6", "#2f9e8f", "#4f9e2f", "#c9a227", "#d9732f", "#c4405a", "#7d7591",
 ];
@@ -53,9 +53,9 @@ pub(super) struct InstanceDialog {
     pub(super) picture: Option<Option<instance_icons::Chosen>>,
     pub(super) error: Option<String>,
     pub(super) busy: bool,
-    /// Majestic, or the Java game it plays.
+    /// Horizon, or the Java game it plays.
     pub(super) java: new_instance::JavaChoice,
-    /// The Majestic version it keeps (`Instance::version`); None follows the launcher's.
+    /// The Horizon version it keeps (`Instance::version`); None follows the launcher's.
     pub(super) pin: Option<String>,
     /// The builds "latest" follows (`Instance::channel`); a new instance starts on Stable.
     pub(super) channel: instances::Channel,
@@ -109,34 +109,17 @@ impl Launcher {
         list.iter().find(|i| i.id == id).or(list.first())
     }
 
-    /// The installed version `instance` plays: its own, else the launcher's.
+    /// The installed build this instance plays.
     pub(super) fn version_of(&self, instance: &Instance) -> Option<&String> {
-        match &instance.version {
-            Some(own) => self.installed.iter().find(|t| *t == own),
-            // Latest of its channel: on Stable the rule `Instance::resolve_version` uses, from
-            // the installed builds; else the launcher's version (which follows the newest
-            // Nightly; also what is left offline).
-            None => match instance.channel {
-                instances::Channel::Stable => majestic_launcher::nightly::stable_latest(
-                    &self.installed,
-                    self.launcher_version().map(String::as_str),
-                )
-                .and_then(|tag| self.installed.iter().find(|t| **t == tag))
-                .or_else(|| self.launcher_version()),
-                instances::Channel::Nightly => self.launcher_version(),
-            },
-        }
+        let tag = instance.installed_version(&self.installed, self.settings.selected.as_deref())?;
+        self.installed.iter().find(|installed| **installed == tag)
     }
 
-    /// Keeps the selected instance on `tag`, or lets it follow the launcher's version.
-    pub(super) fn pin_version(&mut self, tag: Option<String>) {
-        let Some(id) = self.selected_instance().map(|i| i.id.clone()) else {
-            return;
-        };
-        match instances::edit(&id, |m| m.version = tag) {
-            Ok(_) => self.reload_instances(),
-            Err(e) => self.client_error = Some(e),
-        }
+    /// Use an installed build for the instance Play starts and refresh its displayed pin.
+    pub(super) fn use_version_for(&mut self, id: &str, tag: &str) -> Result<(), String> {
+        instances::use_version_for(id, tag)?;
+        self.reload_instances();
+        Ok(())
     }
 
     pub(super) fn select_instance(&mut self, instance: &Instance) {
@@ -217,11 +200,12 @@ impl Launcher {
         let selected = self.selected_instance().map(|i| i.id.clone());
         let on_packs = self.page == Page::Mods && self.mods.on_modpacks();
         let mut out = Vec::new();
-        let mut group = None;
+        let mut group_key: Option<String> = None;
         for i in self.instances.list.clone() {
-            if i.group != group {
-                group = i.group.clone();
-                if let Some(g) = &group {
+            let key = i.group.as_deref().map(str::to_lowercase);
+            if key != group_key {
+                group_key = key;
+                if let Some(g) = &i.group {
                     out.push(heading(g.to_uppercase()).into_any_element());
                 }
             }
@@ -237,9 +221,9 @@ impl Launcher {
                         }
                         (None, None, None) => tr("No version installed").into(),
                         (None, Some(tag), _)
-                            if majestic_launcher::developer_install::uses_developer(tag) =>
+                            if horizon_launcher::developer_install::uses_developer(tag) =>
                         {
-                            majestic_launcher::developer_install::instance_status(tag, prepared)
+                            horizon_launcher::developer_install::instance_status(tag, prepared)
                                 .unwrap_or_default()
                         }
                         (None, Some(_), _) if !prepared => tr("Needs preparing").into(),
@@ -247,7 +231,7 @@ impl Launcher {
                             let build = self.native_build_of(tag).unwrap_or_default();
                             trf(
                                 "Native build · {version}",
-                                &[("version", &build.majestic_short())],
+                                &[("version", &build.horizon_short())],
                             )
                         }
                         (None, Some(tag), Some(_)) => format!("{} · {tag}", tr("Ready")),
@@ -264,7 +248,7 @@ impl Launcher {
                 }
                 InstanceKind::Pack => (false, tr("From Majestic's registry").into()),
             };
-            // Java instances have nothing of Majestic's to prepare: no state square.
+            // Java instances have nothing of Horizon's to prepare: no state square.
             let state = (matches!(i.kind, InstanceKind::Default | InstanceKind::Own)
                 && i.java.is_none())
             .then_some(if prepared { t.success } else { t.warn });
@@ -306,6 +290,9 @@ impl Launcher {
 
     pub(super) fn open_instance_dialog(&mut self, editing: Option<Instance>) {
         self.version_menu = false;
+        self.minecraft_menu = false;
+        // Each instance's sheet opens at its top.
+        self.sheet_scroll = Scrollbar::default();
         // The hook fields start again from the saved instance, not from what was left typed, and
         // so does the memory box.
         self.launch = None;
@@ -340,7 +327,7 @@ impl Launcher {
                 loader: j
                     .loader
                     .as_ref()
-                    .map_or(majestic_launcher::loaders::Kind::Fabric, |l| l.kind),
+                    .map_or(horizon_launcher::loaders::Kind::Fabric, |l| l.kind),
                 version: Some(j.minecraft.clone()),
                 ..Default::default()
             },
@@ -363,23 +350,29 @@ impl Launcher {
             java,
         });
         self.servers.text(Field::InstanceVersion).set(String::new());
-        // A new one starts with the name it would get ("My Majestic"), until the player types one.
+        // A new one starts with the name it would get ("My Horizon"), until the player types one.
         if !editing_one {
             self.change(|_| {});
         }
     }
 
-    /// Opens the dialog for a copy of the selected instance, named after it.
+    /// Opens the dialog for a copy of the selected instance, named after it and
+    /// starting on the build it plays: saving would otherwise hand the fresh
+    /// dialog's empty pin and Stable to `create_with_installation`, which
+    /// overwrites the copied values, and the copy would open the worlds it just
+    /// copied in another build. Both stay editable in the dialog.
     pub(super) fn start_copy(&mut self) {
-        let Some(name) = self.selected_instance().map(|i| i.name.clone()) else {
+        let Some(source) = self.selected_instance().cloned() else {
             return;
         };
         self.open_instance_dialog(None);
         self.servers
             .text(Field::InstanceName)
-            .set(format!("{name} copy"));
+            .set(format!("{} copy", source.name));
         if let Some(d) = &mut self.instances.dialog {
             d.copy = true;
+            d.pin = source.version.clone();
+            d.channel = source.channel;
         }
     }
 
@@ -458,10 +451,7 @@ impl Launcher {
                 return;
             }
         };
-        // A Majestic version picked but not installed downloads once the instance is saved.
-        let download = self
-            .draft_majestic()
-            .and_then(|tag| self.release_to_install(&tag));
+        let download = self.draft_download();
         // An edited instance switched to another game (`instances::switch`).
         let switch_to = self
             .instances
@@ -498,10 +488,10 @@ impl Launcher {
         let copy = selected.filter(|_| d.copy);
         // The picture choice this save keeps: once kept, it is no longer an unsaved edit.
         let sent_picture = picture.clone();
-        // The Majestic version is Majestic's instances' alone: a Java one plays its own game.
-        let plays_majestic = d.java.kind == new_instance::NewKind::Majestic;
+        // The Horizon version is Horizon's instances' alone: a Java one plays its own game.
+        let plays_horizon = d.java.kind == new_instance::NewKind::Horizon;
         // A new Java instance: what it plays, and its name when none is typed.
-        let java = (editing.is_none() && d.java.kind != new_instance::NewKind::Majestic)
+        let java = (editing.is_none() && d.java.kind != new_instance::NewKind::Horizon)
             .then(|| d.java.clone());
         let minecraft = java.as_ref().map(|j| {
             j.minecraft(match &self.instances.versions {
@@ -512,7 +502,8 @@ impl Launcher {
         let Some(d) = self.instances.dialog.as_mut() else {
             return;
         };
-        let download = download.filter(|_| plays_majestic);
+        let download =
+            download.filter(|release| plays_horizon && !self.removing.contains(&release.tag));
         let (java, name) = match (java, minecraft) {
             (Some(_), Some(None)) => {
                 d.error = Some(tr("Mojang's version list isn't here yet.").into());
@@ -530,16 +521,22 @@ impl Launcher {
         };
         d.busy = true;
         d.error = None;
+        let downloading = download.as_ref().map(|release| release.tag.clone());
         let task = cx.background_executor().spawn(async move {
+            let switch_to = switch_to.map(new_instance::with_loader).transpose()?;
             let id = match (editing, java) {
-                (Some(id), _) => {
-                    if let Some(to) = switch_to {
-                        instances::switch(&id, new_instance::with_loader(to)?)?;
-                    }
-                    id
-                }
+                (Some(id), _) => id,
                 (None, Some((j, mc))) => new_instance::create_java(&j, &name, &mc)?.id,
-                (None, None) => instances::create(&name, copy.as_deref())?.id,
+                (None, None) => {
+                    instances::create_with_installation(
+                        &name,
+                        copy.as_deref(),
+                        pin.clone(),
+                        channel,
+                        downloading.as_deref(),
+                    )?
+                    .id
+                }
             };
             // Finish fallible picture work before committing the edited metadata and commands.
             if let Some(png) = picture {
@@ -547,10 +544,13 @@ impl Launcher {
                 instances::set_picture(
                     &instance.home,
                     png.as_deref(),
-                    &majestic_launcher::desktop_seams::to_trash,
+                    &horizon_launcher::desktop_seams::to_trash,
                 )?;
             }
-            let instance = instances::edit(&id, |m| {
+            instances::edit_installation(&id, downloading.as_deref(), |m| {
+                if let Some(game) = switch_to {
+                    game.apply_to(m);
+                }
                 m.name = Some(name);
                 m.group = group;
                 m.icon = icon;
@@ -564,12 +564,11 @@ impl Launcher {
                         game.memory_mb = Some(memory);
                     }
                 }
-                if plays_majestic {
+                if plays_horizon {
                     m.version = pin;
                     m.channel = Some(channel);
                 }
-            })?;
-            Ok(instance)
+            })
         });
         cx.spawn(async move |this, cx| {
             let result = task.await;
@@ -605,6 +604,7 @@ impl Launcher {
                         }
                     }
                     Err(e) => {
+                        this.refresh_installed();
                         if let Some(d) = &mut this.instances.dialog {
                             d.busy = false;
                             d.error = Some(e);
@@ -636,7 +636,7 @@ impl Launcher {
             d.busy,
             d.java.kind,
         );
-        let java = !editing && kind != new_instance::NewKind::Majestic;
+        let java = !editing && kind != new_instance::NewKind::Horizon;
         let n = t.night;
         let from = self
             .selected_instance()
@@ -744,7 +744,7 @@ impl Launcher {
                     .into_any_element(),
             );
         }
-        // Nothing chosen: the instance's mark (its loader's, Majestic's), when it has one.
+        // Nothing chosen: the instance's mark (its loader's, Horizon's), when it has one.
         let mark = instance.as_ref().and_then(|i| self.instance_mark(i, 28.));
         tiles.push(
             tile("instance-icon-none".into(), icon.is_none() && !pictured)
@@ -1014,7 +1014,7 @@ impl Launcher {
 }
 
 impl Launcher {
-    /// Delete…, for every instance but Majestic's own (the game's home); not while a game runs.
+    /// Delete…, for every instance but Horizon's own (the game's home); not while a game runs.
     pub(super) fn delete_button(
         &self,
         instance: &Instance,
@@ -1095,17 +1095,23 @@ impl Launcher {
             .find(|i| i.id == id)
             .map(|i| i.name.clone());
         match instances::delete_with_selection(id) {
-            Ok((_, saved)) => {
+            Ok((_, store_saved, _selection_saved)) => {
                 if let Some(name) = name {
                     crate::glass_toast::say(trf("Deleted {name}", &[("name", &name)]));
                 }
                 self.instances.confirm_delete = None;
                 self.instances.delete_error = None;
-                // Play starts Majestic again; the window's copy of the settings says so too.
+                // Play starts Horizon again; the window's copy of the settings says so too.
                 if self.settings.instance.as_deref() == Some(id) {
                     self.settings.instance = None;
                     self.save_settings();
-                } else if let Err(error) = saved {
+                    // save_settings just reported its own outcome; a failed
+                    // store save is separate news (the selection save's
+                    // outcome is covered by that save).
+                    if let Err(error) = store_saved {
+                        self.settings_save_error = Some(error);
+                    }
+                } else if let Err(error) = store_saved {
                     self.settings_save_error = Some(error);
                 }
                 self.reload_instances();

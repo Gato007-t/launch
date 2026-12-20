@@ -1,6 +1,6 @@
 //! The Shop's rules, beside its page (`wardrobe_page/shop.rs`):
 //!
-//! - Whether the top bar has the Wardrobe and Shop pages at all: only when Majestic's cosmetics
+//! - Whether the top bar has the Wardrobe and Shop pages at all: only when Horizon's cosmetics
 //!   service says there is something to show, whatever the cosmetics switch says. The service
 //!   decides with its founder-set window (`GET /v1/shop`): the set can be claimed now (the public
 //!   window, or a preview for an account on its list), the account claimed it, or the public
@@ -29,7 +29,7 @@ pub fn shown(claim: &Claim) -> bool {
         || (claim.starts_at.is_some() && claim.ends_at.is_some())
 }
 
-/// Whether the top bar has the Wardrobe page: `MAJESTIC_COSMETICS=1` asked for it (`forced`), or
+/// Whether the top bar has the Wardrobe page: `HORIZON_COSMETICS=1` asked for it (`forced`), or
 /// the service's last answer (`status`) or the account's own (`kept`, from its last visit) shows
 /// the founder set. Cosmetics being on in the game (the default) doesn't: the page waits for it.
 pub fn in_top_bar(forced: bool, status: Option<&Claim>, kept: Option<&Claim>) -> bool {
@@ -79,11 +79,17 @@ pub fn currencies(c: &Catalogue) -> Vec<String> {
 /// dollars (or the first one on offer).
 pub fn guess_currency(available: &[String], locale: Option<&str>) -> Option<String> {
     const EURO: &[&str] = &[
-        "AT", "BE", "CY", "DE", "EE", "ES", "FI", "FR", "GR", "HR", "IE", "IT", "LT", "LU", "LV",
-        "MT", "NL", "PT", "SI", "SK", "AD", "MC", "SM", "VA", "ME", "XK",
+        "AT", "BE", "BG", "CY", "DE", "EE", "ES", "FI", "FR", "GR", "HR", "IE", "IT", "LT", "LU",
+        "LV", "MT", "NL", "PT", "SI", "SK", "AD", "MC", "SM", "VA", "ME", "XK",
     ];
+    // The region is the first two-letter part after the language: Windows names some locales
+    // with their script first (`sr-Latn-ME` is Montenegro).
     let region = locale
-        .and_then(|l| l.split(['-', '_', '.']).nth(1))
+        .and_then(|l| {
+            l.split(['-', '_', '.'])
+                .skip(1)
+                .find(|part| part.len() == 2 && part.bytes().all(|b| b.is_ascii_alphabetic()))
+        })
         .map(str::to_ascii_uppercase)
         .unwrap_or_default();
     let wanted = match region.as_str() {

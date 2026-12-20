@@ -5,15 +5,15 @@ use std::path::Path;
 use std::process::Command;
 
 /// The game's exit code when it can't mark its folders as in use (`holder::acquire` in
-/// majestic-mod-package).
+/// horizon-mod-package).
 const LEASES_REFUSED: i32 = 78;
 
-/// Whether `command` runs Majestic's own game with nothing in front of it. Only then is its exit
+/// Whether `command` runs Horizon's own game with nothing in front of it. Only then is its exit
 /// code the game's: a Java instance, a wrapper or a Unix pre-launch script can end with 78 too.
 /// The launch plan's record of the game's command before wrappers (`run_leases::snapshot`)
 /// decides, not the program's name: a wrapper may be called like the client.
-pub(crate) fn runs_majestic_directly(command: &Command) -> bool {
-    if !crate::run_leases::is_majestic(command) {
+pub(crate) fn runs_horizon_directly(command: &Command) -> bool {
+    if !crate::run_leases::is_horizon(command) {
         return false;
     }
     let Ok(Some(game)) = crate::run_leases::game_snapshot(command) else {
@@ -92,7 +92,7 @@ pub fn crash_help(report: bool, refused: bool, glass: bool) -> String {
         );
     }
     tr(if report {
-        "When you report it on Discord, attach the crash report file (or paste it with Copy report) and say what you were doing."
+        "When you report it on Discord, copy the crash report with Copy report (it hides your server's address) and say what you were doing."
     } else {
         "The game ended without a crash report. When you report it on Discord, attach latest.log from the logs folder and say what you were doing."
     })
@@ -106,7 +106,7 @@ fn shown(path: &Path) -> String {
 /// Whether the data folder comes from the environment: Settings can't move it then
 /// (`location_page::environment_blocked`).
 fn data_from_environment() -> bool {
-    ["MAJESTIC_LAUNCHER_HOME", "MAJESTIC_HOME"]
+    ["HORIZON_LAUNCHER_HOME", "HORIZON_HOME"]
         .iter()
         .any(|key| std::env::var_os(key).is_some_and(|value| !value.is_empty()))
 }
@@ -119,7 +119,7 @@ pub(crate) fn unsupported_filesystem(folder: Option<&Path>, data: &Path) -> Stri
 fn unsupported_text(folder: Option<&Path>, data: &Path, environment: bool) -> String {
     match folder {
         Some(folder) if folder == data && environment => trf(
-            "Majestic can't use {folder}: its file system isn't supported. Set MAJESTIC_LAUNCHER_HOME to a folder on a local drive.",
+            "Majestic can't use {folder}: its file system isn't supported. Set HORIZON_LAUNCHER_HOME to a folder on a local drive.",
             &[("folder", &shown(folder))],
         ),
         Some(folder) if folder == data => trf(
@@ -137,19 +137,20 @@ fn unsupported_text(folder: Option<&Path>, data: &Path, environment: bool) -> St
 /// A refused entry at `path`: a link, or not the kind of entry expected there.
 pub(crate) fn unexpected_entry(path: &Path, data: &Path) -> String {
     let link = std::fs::symlink_metadata(path).is_ok_and(|meta| crate::native_cache::linked(&meta));
-    unexpected_text(path, data, link)
+    unexpected_text(path, data, link, data_from_environment())
 }
 
-fn unexpected_text(path: &Path, data: &Path, link: bool) -> String {
-    match path == data && link {
-        // Settings can't move a linked data folder either: relocation refuses a linked source
-        // (`validate_roots` in `data_location::migrate_locked`), so only the environment can
-        // point past it.
-        true => trf(
-            "{folder} is a link. Set MAJESTIC_LAUNCHER_HOME to the real folder.",
+fn unexpected_text(path: &Path, data: &Path, link: bool, environment: bool) -> String {
+    match (path == data && link, environment) {
+        (true, true) => trf(
+            "{folder} is a link. Set HORIZON_LAUNCHER_HOME to the real folder.",
             &[("folder", &shown(path))],
         ),
-        false => trf(
+        (true, false) => trf(
+            "{folder} is a link. In Settings > About > Data folder, choose Use real folder. Your files stay in place.",
+            &[("folder", &shown(path))],
+        ),
+        _ => trf(
             "Refusing native cache cleanup at an unexpected file or link: {path}",
             &[("path", &path.display().to_string())],
         ),
@@ -270,7 +271,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_a_directly_started_majestic_game_owns_its_exit_code() {
+    fn only_a_directly_started_horizon_game_owns_its_exit_code() {
         let installed = Path::new("versions")
             .join("nightly")
             .join(crate::backend::CLIENT);
@@ -297,7 +298,7 @@ mod tests {
         let mut game = Command::new(&installed);
         crate::run_leases::mark(&mut game, Path::new("versions/nightly"));
         crate::run_leases::snapshot(&mut game);
-        assert!(runs_majestic_directly(&game));
+        assert!(runs_horizon_directly(&game));
         let around = |program: &Path| {
             let mut out = Command::new(program);
             for (key, value) in game.get_envs() {
@@ -307,12 +308,12 @@ mod tests {
             }
             out
         };
-        assert!(!runs_majestic_directly(&around(&lookalike)));
-        assert!(!runs_majestic_directly(&around(Path::new("/bin/sh"))));
+        assert!(!runs_horizon_directly(&around(&lookalike)));
+        assert!(!runs_horizon_directly(&around(Path::new("/bin/sh"))));
         let mut marked_only = Command::new(&installed);
         crate::run_leases::mark(&mut marked_only, Path::new("versions/nightly"));
-        assert!(!runs_majestic_directly(&marked_only));
-        assert!(!runs_majestic_directly(&Command::new(&installed)));
+        assert!(!runs_horizon_directly(&marked_only));
+        assert!(!runs_horizon_directly(&Command::new(&installed)));
     }
 
     #[test]
@@ -326,7 +327,7 @@ mod tests {
             "If this repeats, open the Console tab, press Share log… and post the link on Discord."
         );
         assert!(crash_help(false, false, true).contains("attach latest.log"));
-        assert!(crash_help(true, false, false).contains("crash report file"));
+        assert!(crash_help(true, false, false).contains("Copy report"));
     }
 
     #[test]
@@ -370,15 +371,15 @@ mod tests {
 
     #[test]
     fn storage_refusals_name_the_folder() {
-        let data = Path::new("/home/player/.local/share/majestic-launcher");
+        let data = Path::new("/home/player/.local/share/horizon-launcher");
         let game = Path::new("/mnt/nfs/survival");
         assert_eq!(
             unsupported_text(Some(data), data, false),
-            "Majestic can't use /home/player/.local/share/majestic-launcher: its file system isn't supported. Move the launcher's data to a local drive in Settings > About > Data folder."
+            "Majestic can't use /home/player/.local/share/horizon-launcher: its file system isn't supported. Move the launcher's data to a local drive in Settings > About > Data folder."
         );
         assert_eq!(
             unsupported_text(Some(data), data, true),
-            "Majestic can't use /home/player/.local/share/majestic-launcher: its file system isn't supported. Set MAJESTIC_LAUNCHER_HOME to a folder on a local drive."
+            "Majestic can't use /home/player/.local/share/horizon-launcher: its file system isn't supported. Set HORIZON_LAUNCHER_HOME to a folder on a local drive."
         );
         // An instance on NFS, with the data folder local: the instance is named, not the data.
         assert_eq!(
@@ -390,31 +391,35 @@ mod tests {
             "A folder Majestic uses is on a file system it doesn't support. Keep the launcher's data and game folders on a local drive."
         );
 
-        // Settings can't move a linked data folder, with or without the override.
+        // Without an environment override, point the player to the in-place Settings action.
         assert_eq!(
-            unexpected_text(data, data, true),
-            "/home/player/.local/share/majestic-launcher is a link. Set MAJESTIC_LAUNCHER_HOME to the real folder."
+            unexpected_text(data, data, true, false),
+            "/home/player/.local/share/horizon-launcher is a link. In Settings > About > Data folder, choose Use real folder. Your files stay in place."
         );
-        let generic = "Refusing native cache cleanup at an unexpected file or link: /home/player/.local/share/majestic-launcher";
-        assert_eq!(unexpected_text(data, data, false), generic);
+        assert_eq!(
+            unexpected_text(data, data, true, true),
+            "/home/player/.local/share/horizon-launcher is a link. Set HORIZON_LAUNCHER_HOME to the real folder."
+        );
+        let generic = "Refusing native cache cleanup at an unexpected file or link: /home/player/.local/share/horizon-launcher";
+        assert_eq!(unexpected_text(data, data, false, false), generic);
         let inner = data.join("native");
-        assert!(unexpected_text(&inner, data, true).starts_with("Refusing native cache"));
+        assert!(unexpected_text(&inner, data, true, false).starts_with("Refusing native cache"));
 
         let game = Path::new("/home/player/games/survival");
         assert_eq!(
             unwritable("Permission denied", Some(game), data),
-            "Permission denied. Make sure your account can write to /home/player/games/survival and /home/player/.local/share/majestic-launcher, then try again."
+            "Permission denied. Make sure your account can write to /home/player/games/survival and /home/player/.local/share/horizon-launcher, then try again."
         );
         assert_eq!(
             unwritable("Permission denied", None, data),
-            "Permission denied. Make sure your account can write to /home/player/.local/share/majestic-launcher, then try again."
+            "Permission denied. Make sure your account can write to /home/player/.local/share/horizon-launcher, then try again."
         );
     }
 
     #[test]
     fn a_file_at_the_data_path_is_not_called_a_link() {
         let root = tempfile::tempdir().unwrap();
-        let data = root.path().join("majestic-launcher");
+        let data = root.path().join("horizon-launcher");
         std::fs::write(&data, b"").unwrap();
         assert!(
             unexpected_entry(&data, &data).starts_with("Refusing native cache cleanup"),
@@ -443,7 +448,7 @@ mod tests {
         // The flag only exists for macOS processes.
         assert_eq!(host_for("windows", "x86_64", true), Host::Other);
 
-        let url = "https://majestic.invalid/docs/install";
+        let url = "https://playhorizon.dev/docs/install";
         assert_eq!(
             no_build_for(Host::Other, Some("nightly-2026-11-20"), url),
             "nightly-2026-11-20 has no build for this platform."
@@ -461,7 +466,7 @@ mod tests {
         assert_eq!(no_build_for(Host::IntelMac, None, url), intel);
         assert_eq!(
             no_build_for(Host::TranslatedMac, None, url),
-            "You're running the Intel launcher on an Apple Silicon Mac. Download the Apple Silicon launcher: https://majestic.invalid/docs/install"
+            "You're running the Intel launcher on an Apple Silicon Mac. Download the Apple Silicon launcher: https://playhorizon.dev/docs/install"
         );
 
         assert_eq!(

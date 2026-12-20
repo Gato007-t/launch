@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Compare Majestic's command execution with vanilla's real command implementations.
+"""Compare Horizon's command execution with vanilla's real command implementations.
 
 Java (VanillaCommandExecOracle) starts a stand-in integrated server: a real
 MinecraftServer with a generated world, Commands.CommandSelection.INTEGRATED
 and one single-player owner named Player. Rust runs the same script through
-Majestic's integrated server with a connected headless client (MAJESTIC_COMMAND_SCRIPT). Both run each command as
+Horizon's integrated server with a connected headless client (HORIZON_COMMAND_SCRIPT). Both run each command as
 the player through Commands.performPrefixedCommand and record every system or
 chat message the player receives (text and resolved style: colour, bold,
 italic, underlined, strikethrough, obfuscated) together with the results the
@@ -12,7 +12,7 @@ command reported to the player's CommandResultCallback. World, entity and item
 changes are observed through probe commands whose feedback reports them
 (execute if, clear with a zero count, data get, scoreboard queries...).
 Messages that depend on time or a random UUID are compared after masking.
-The explicitly scoped vanilla_help comparison projects declared Majestic-only
+The explicitly scoped vanilla_help comparison projects declared Horizon-only
 native root usage after checking its complete raw callback count; both raw
 captures and the projection boundary are retained in the report.
 Direct falling-block probes also compare the physical entities in each level,
@@ -33,6 +33,7 @@ try:
     from . import fast_bins, lab, test_rust_parity as base
     from .integration_env import run_game
     from . import command_exec_corpus as corpus_module
+    from .command_exec_groups import template_sources
     from . import seed_agent
 except ImportError:
     import fast_bins
@@ -41,13 +42,14 @@ except ImportError:
     from integration_env import run_game
     import test_rust_parity as base
     import command_exec_corpus as corpus_module
+    from command_exec_groups import template_sources
 
 SEED = 1
 
 # vanilla::session_dispatcher adds this documented platform command outside the
 # reference vanilla dispatcher. Do not infer exclusions from unexpected output:
 # any new extension must be declared here explicitly.
-MAJESTIC_ONLY_COMMAND_ROOTS = frozenset({'modprofile'})
+HORIZON_ONLY_COMMAND_ROOTS = frozenset({'modprofile'})
 
 
 def install_datapack_fixtures(world, predicates, functions, jar, advancements=None, loot_tables=None, recipes=None):
@@ -117,7 +119,7 @@ def main():
     parser.add_argument('--sulfur-power-load-diagnostic', action='store_true',
                         help='retain the immediate-load powered sulfur cube H249 diagnostic')
     parser.add_argument('--merchant-gate-fixture', action='store_true')
-    parser.add_argument('--binary', type=Path, help='use an already built Majestic game instead of building it')
+    parser.add_argument('--binary', type=Path, help='use an already built Horizon game instead of building it')
     parser.add_argument('--trader-llama-discard-fixture', action='store_true',
                         help='an AI trader llama is gone after the tick its delay runs out (H182)')
     parser.add_argument('--hurt-cooldown-incoming-fixture', action='store_true',
@@ -144,6 +146,7 @@ def main():
     parser.add_argument('--item-contents-fixture', action='store_true')
     parser.add_argument('--item-contents-provider-empty-control', action='store_true')
     parser.add_argument("--boat-item-hit-fixture", action="store_true")
+    parser.add_argument("--boat-void-fixture", action="store_true")
     parser.add_argument("--stand-entity-collision-fixture", action="store_true")
     parser.add_argument("--reference-only", action="store_true")
     parser.add_argument("--boat-leash-view-fixture", action="store_true")
@@ -216,7 +219,7 @@ def main():
     if args.prepare:
         lab.prepare()
     lock, jars, libraries = base.verify_artifacts()
-    oracle = lab.ROOT / 'mods/majestic/src/test/java/dev/majesticlab/parity/VanillaCommandExecOracle.java'
+    oracle = lab.ROOT / 'mods/horizon/src/test/java/dev/horizonlab/parity/VanillaCommandExecOracle.java'
     classes = build / 'classes'
     classes.mkdir(exist_ok=True)
     dependency_path = os.pathsep.join(map(str, libraries))
@@ -230,6 +233,10 @@ def main():
             sys.exit(f'{name} failed ({result.returncode}):\n{tail}')
 
     groups = corpus_module.groups()
+    # This group's filter hides built-in templates. Never install it in a
+    # shared corpus world, even for a substring such as --only template.
+    if args.only != template_sources.GROUP:
+        groups = [g for g in groups if g[0] != template_sources.GROUP]
     if not args.only:
         groups = [g for g in groups if g[0] not in corpus_module.ISOLATED_BOAT_TREE]
     if not args.only:
@@ -520,6 +527,9 @@ def main():
     if args.merchant_gate_fixture:
         from merchant_gate_corpus import cases
         groups = [('setup', [corpus_module.cmd('/tick freeze', False), *corpus_module.group_setup()]), ('merchant reputation AI gate', cases())]
+    if args.boat_void_fixture:
+        from test_boat_void_parity import program as boat_void_program
+        groups = [('Boat load and void removal', boat_void_program())]
     if args.groups_file:
         # Generated scripts (tools/parity_fuzz.py): the common setup, then the file's [name, ops] groups only.
         groups = [('setup', corpus_module.group_setup()),
@@ -542,7 +552,7 @@ def main():
     advancements = corpus_module.advancement_reward_fixtures([name for name, _ in groups])
     loot_advancements, loot_tables = corpus_module.advancement_loot_fixtures([name for name, _ in groups])
     advancements.update(loot_advancements)
-    if os.environ.get('MAJESTIC_FISHING_FALLBACK_FIXTURE') == '1':
+    if os.environ.get('HORIZON_FISHING_FALLBACK_FIXTURE') == '1':
         # No random_sequence: FishingHook.retrieve must use the level stream.
         loot_tables['minecraft:gameplay/fishing'] = {
             'type': 'minecraft:fishing', 'pools': [{'rolls': 1, 'entries': [
@@ -554,29 +564,45 @@ def main():
         from pufferfish_contact_corpus import advancements as contact_advancements
         advancements.update(contact_advancements())
 
+    try:
+        from .command_exec_groups.crossbow_effects import ENCHANTMENT, GROUP
+    except ImportError:
+        from command_exec_groups.crossbow_effects import ENCHANTMENT, GROUP
+
+    def install_world_fixtures(world, saved_folder):
+        if any(name == template_sources.GROUP for name, _ in groups):
+            template_sources.install(world, jars['server'], saved_folder)
+        if any(name == GROUP for name, _ in groups):
+            functions['crossbow_test:ready'] = 'return 1\n'
+            path = world / 'datapacks/command-selector-fixture/data/crossbow_test/enchantment/volley.json'
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(ENCHANTMENT), encoding='utf-8')
+        install_datapack_fixtures(world, predicates, functions, jars['server'], advancements, loot_tables, recipes=recipes)
+
     run(['javac', '--release', lock['minecraft']['java_major'], '-proc:none', '-cp', str(jars['server']) + os.pathsep + dependency_path, '-d', classes, oracle], 'compile-java')
     vanilla_dir = build / 'vanilla'
     shutil.rmtree(vanilla_dir, ignore_errors=True)
     vanilla_dir.mkdir()
-    install_datapack_fixtures(vanilla_dir / 'universe/harness', predicates, functions, jars['server'], advancements, loot_tables, recipes=recipes)
+    # Use each engine's world-save directory, independent of the data pack path.
+    install_world_fixtures(vanilla_dir / 'universe/harness', 'structure')
     java_options = ['-DMC_DEBUG_ENABLED=true', '-DMC_DEBUG_DEV_COMMANDS=true'] if args.raid_village_fixture else []
     if args.merchant_gate_fixture:
-        java_options.append('-Dmajestic.merchantFixture=true')
+        java_options.append('-Dhorizon.merchantFixture=true')
     if args.merchant_crafted_fixture:
-        java_options.append('-Dmajestic.merchantCraftedFixture=true')
+        java_options.append('-Dhorizon.merchantCraftedFixture=true')
     if args.orb_water_fixture:
         (build / 'orb-water-reference.json').unlink(missing_ok=True)
         direct_input = build / 'orb-water-inputs.json'
         direct_input.write_text(json.dumps(arithmetic_inputs()), encoding='utf-8')
-        java_options = ['-Dmajestic.orbWaterArithmetic=' + str(direct_input)]
+        java_options = ['-Dhorizon.orbWaterArithmetic=' + str(direct_input)]
     if args.merchant_restock_fixture:
-        java_options += ['-Dmajestic.merchantFixture=true']
+        java_options += ['-Dhorizon.merchantFixture=true']
     if args.function_admission_fixture:
-        java_options.append('-Dmajestic.functionAdmissionFixture=true')
+        java_options.append('-Dhorizon.functionAdmissionFixture=true')
     if synced:
         java_options.append(seed_agent.java_option(build, lock['minecraft']['java_major']))
-    run(['java', '-Xmx3G', '-Duser.timezone=UTC', *(['-Dmajestic.loadedFixture=true'] if args.loaded_fixture else []), *java_options, '-cp', os.pathsep.join([str(classes), str(jars['server']), dependency_path]),
-         'dev.majesticlab.parity.VanillaCommandExecOracle', vanilla_dir / 'universe', script_path, build / 'vanilla.jsonl', SEED], 'java', cwd=vanilla_dir)
+    run(['java', '-Xmx3G', '-Duser.timezone=UTC', *(['-Dhorizon.loadedFixture=true'] if args.loaded_fixture else []), *java_options, '-cp', os.pathsep.join([str(classes), str(jars['server']), dependency_path]),
+         'dev.horizonlab.parity.VanillaCommandExecOracle', vanilla_dir / 'universe', script_path, build / 'vanilla.jsonl', SEED], 'java', cwd=vanilla_dir)
 
     if any(op['op'] == 'raid_state' for op in script):
         from raid_village_corpus import validate_java_inputs
@@ -590,9 +616,7 @@ def main():
             sys.exit('Java direct underwater reference prerequisite failed')
     if args.reference_only:
         reference = [json.loads(line) for line in (build / 'vanilla.jsonl').read_text().splitlines()]
-        recorded = [op for op in script if op['op'] in ('player_state', 'player_loop', 'map_state', 'frame_map_state', 'mob_anger', 'projectile_saved_type', 'raid_state', 'menu_state', 'craft_menu_state', 'map_files', 'merchant_state', 'merchant_saved_stats') or
-                    (op['op'] == 'cmd' and op.get('record', True)) or
-                    (op['op'] == 'tick' and op.get('record'))]
+        recorded = [op for op in script if records(op)]
         if len(recorded) != len(reference):
             sys.exit('reference-only record count differs')
         for op, row in zip(recorded, reference):
@@ -613,13 +637,13 @@ def main():
     if args.binary:
         binary = args.binary.resolve(strict=True)
     else:
-        run(fast_bins.command('majestic-client'), 'compile-rust', cwd=lab.ROOT)
+        run(fast_bins.command('horizon-client'), 'compile-rust', cwd=lab.ROOT)
         metadata = json.loads(subprocess.check_output(['cargo', 'metadata', '--no-deps', '--format-version', '1'], cwd=lab.ROOT, text=True))
-        binary = Path(metadata['target_directory']) / 'fast' / ('majestic-client.exe' if os.name == 'nt' else 'majestic-client')
+        binary = Path(metadata['target_directory']) / 'fast' / ('horizon-client.exe' if os.name == 'nt' else 'horizon-client')
     rust_dir = build / 'rust'
     shutil.rmtree(rust_dir, ignore_errors=True)
     rust_dir.mkdir()
-    install_datapack_fixtures(rust_dir / 'saves/harness', predicates, functions, jars['server'], advancements, loot_tables, recipes=recipes)
+    install_world_fixtures(rust_dir / 'saves/harness', 'structures')
     if any(op['op'] == 'crafter_max_map_fixture' for op in script):
         source = vanilla_dir / 'universe/harness/data/minecraft/maps/31.dat'
         target = rust_dir / 'saves/harness/data/minecraft/maps/31.dat'
@@ -627,18 +651,20 @@ def main():
         shutil.copyfile(source, target)
     # The oracle's Services resolve no profile (/fetchprofile fails on the next tick): the game gets no services
     # either, a discovery address that refuses at once, rather than Mojang's over the network.
-    env = lab.game_env(MAJESTIC_PLAYER_NAME="Player", MAJESTIC_COMMAND_SCRIPT=script_path,
-                       MAJESTIC_COMMAND_OUTPUT=build / 'rust.jsonl', MAJESTIC_API_DISCOVERY='http://127.0.0.1:9/')
+    env = lab.game_env(HORIZON_PLAYER_NAME="Player", HORIZON_COMMAND_SCRIPT=script_path,
+                       HORIZON_COMMAND_OUTPUT=build / 'rust.jsonl', HORIZON_API_DISCOVERY='http://127.0.0.1:9/')
+    # Match the vanilla oracle's temporary 5x5 DRAGON ticket area without changing
+    # the simulation distance of other command-script harnesses.
+    env['HORIZON_COMMAND_SIMULATION_DISTANCE'] = '2'
     if synced:
         env.update(seed_agent.ENV)
     if args.raid_village_fixture and not args.raid_release_command_diagnostic:
-        env['MAJESTIC_DEV_COMMANDS'] = '1'
+        env['HORIZON_DEV_COMMANDS'] = '1'
     elif args.raid_release_command_diagnostic:
-        env.pop('MAJESTIC_DEV_COMMANDS', None)
+        env.pop('HORIZON_DEV_COMMANDS', None)
     if args.loaded_fixture:
-        env['MAJESTIC_HARNESS_LOADED_FIXTURE'] = '1'
-        env['MAJESTIC_HARNESS_CLIENT_CONFIG'] = str(build / 'rust-client-config.json')
-    run([binary, '--resources', Path(os.environ.get('MAJESTIC_TEST_RESOURCES', lab.RESOURCES)), '--world', 'harness', '--seed', SEED, '--radius', 2 if args.loaded_fixture else 4], 'rust', game=True, cwd=rust_dir, env=env)
+        env['HORIZON_HARNESS_CLIENT_CONFIG'] = str(build / 'rust-client-config.json')
+    run([binary, '--resources', Path(os.environ.get('HORIZON_TEST_RESOURCES', lab.RESOURCES)), '--world', 'harness', '--seed', SEED, '--radius', 2 if args.loaded_fixture else 4], 'rust', game=True, cwd=rust_dir, env=env)
 
     if any(op['op'] == 'raid_state' for op in script):
         from raid_village_corpus import validate_native_inputs
@@ -655,7 +681,7 @@ def main():
         java = json.loads((build / 'client_config.json').read_text())
         if java.get('server_view') != 2 or java.get('server_simulation') != 2 or not java.get('client_loaded'):
             sys.exit(f'Java server/client-loaded prerequisite failed: {java}')
-        if not args.merchant_gate_fixture:
+        if any(name == 'loaded ticket removal' for name, _ in groups):
             for name in ['java.log', 'rust.log']:
                 waits = re.findall(r'harness paced wait: (\d+) ticks, (\d+) ms', (build / name).read_text())
                 if len(waits) != 2 or any(int(n) != ticks or not ticks * 50 <= int(ms) <= upper
@@ -668,9 +694,7 @@ def main():
     rust = [json.loads(l) for l in (build / 'rust.jsonl').open(encoding='utf-8')]
     if len(vanilla) != len(rust):
         sys.exit(f'record count differs: vanilla {len(vanilla)} rust {len(rust)}')
-    recorded_ops = [op for op in script if op['op'] in ('falling', 'destroy_progress', 'weather_state', 'chunk_ready', 'server_distances', 'map_state', 'frame_map_state', 'light', 'player_state', 'player_loop', 'mob_anger', 'projectile_saved_type', 'raid_state', 'menu_state', 'craft_menu_state', 'map_files', 'merchant_state', 'merchant_saved_stats') or
-                    (op['op'] == 'cmd' and op.get('record', True)) or
-                    (op['op'] == 'tick' and op.get('record'))]
+    recorded_ops = [op for op in script if records(op)]
     if len(recorded_ops) != len(vanilla):
         sys.exit(f'script record count differs: expected {len(recorded_ops)}, got {len(vanilla)}')
     for op, reference in zip(recorded_ops, vanilla):
@@ -696,7 +720,7 @@ def main():
     commands_by_group = []
     index = 0
     for name, lines in groups:
-        n = sum(1 for op in lines if op['op'] in ('falling', 'destroy_progress', 'weather_state', 'chunk_ready', 'server_distances', 'map_state', 'frame_map_state', 'light', 'player_state', 'player_loop', 'mob_anger', 'projectile_saved_type', 'raid_state', 'menu_state', 'craft_menu_state', 'map_files', 'merchant_state', 'merchant_saved_stats') or (op['op'] == 'cmd' and op.get('record', True)) or (op['op'] == 'tick' and op.get('record')))
+        n = sum(1 for op in lines if records(op))
         commands_by_group.append((name, index, index + n))
         index += n
     mismatches = []
@@ -728,17 +752,38 @@ def main():
                    'vanilla_results': v['results'], 'rust_results': r['results']}
                   for op, v, r in zip(recorded_ops, vanilla, rust) if op.get('comparison')],
               'vanilla_help_projection': {
-                  'excluded_native_roots': sorted(MAJESTIC_ONLY_COMMAND_ROOTS),
+                  'excluded_native_roots': sorted(HORIZON_ONLY_COMMAND_ROOTS),
                   'native_count_guard': 'One successful integer callback must equal the complete raw usage-line count before subtracting excluded lines.',
                   'raw_records': ['vanilla.jsonl', 'rust.jsonl']},
-              'scope': 'Feedback and failure messages (text and resolved style), chat lines, and CommandResultCallback results of commands run by the single-player owner of an integrated server; world, entity and item effects through probe commands. Explicit positive_result operations compare presence only; vanilla_help projects only declared Majestic-only native root usage after validating the complete raw callback count. Vanilla expected records are unchanged; unmodified raw counts remain in the records and comparison_overrides.'}
+              'scope': 'Feedback and failure messages (text and resolved style), chat lines, and CommandResultCallback results of commands run by the single-player owner of an integrated server; world, entity and item effects through probe commands. Explicit positive_result operations compare presence only; vanilla_help projects only declared Horizon-only native root usage after validating the complete raw callback count. Vanilla expected records are unchanged; unmodified raw counts remain in the records and comparison_overrides.'}
     for override in report['comparison_overrides']:
         print(f'{override["comparison"]}: {override["cmd"]}: '
-              f'Java {override["vanilla_results"]}, Majestic {override["rust_results"]}', flush=True)
+              f'Java {override["vanilla_results"]}, Horizon {override["rust_results"]}', flush=True)
     lab.write_json(report_path, report)
     if mismatches and not args.allow_gaps:
         sys.exit(f'{len(mismatches)} command execution mismatches; see {build}')
     print(f'Command execution parity report: {report_path}')
+
+
+ALWAYS_RECORDED_OPS = frozenset({
+    'falling', 'destroy_progress', 'weather_state', 'chunk_ready',
+    'server_distances', 'map_state', 'frame_map_state', 'light',
+    'player_state', 'player_loop', 'mob_anger', 'mob_repellent', 'projectile_saved_type',
+    'raid_state', 'menu_state', 'craft_menu_state', 'map_files',
+    'merchant_state', 'merchant_saved_stats',
+})
+
+
+def records(op):
+    """Whether a command-harness script operation writes an output record."""
+    kind = op['op']
+    if kind in ALWAYS_RECORDED_OPS:
+        return True
+    if kind == 'cmd':
+        return op.get('record', True) is not False
+    if kind in ('tick', 'random_tick'):
+        return op.get('record') is True
+    return False
 
 
 def assemble(groups, unsynced_randoms=False):
@@ -933,7 +978,7 @@ def vanilla_help(record):
                 not isinstance(line[0][0], str) or not line[0][0].startswith('/')):
             return None
         root = line[0][0][1:].split(' ', 1)[0]
-        if root in MAJESTIC_ONLY_COMMAND_ROOTS:
+        if root in HORIZON_ONLY_COMMAND_ROOTS:
             if root in excluded:
                 return None
             excluded.add(root)

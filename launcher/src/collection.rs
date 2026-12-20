@@ -1,8 +1,8 @@
 //! Data collection in the window: the question asked once (and again when what is collected
-//! changes), and its section in Settings. Everything goes through `majestic_launcher::telemetry`.
+//! changes), and its section in Settings. Everything goes through `horizon_launcher::telemetry`.
 use super::*;
-use majestic_launcher::telemetry;
-use majestic_telemetry::{Choices, Consent, Kind as DataKind};
+use horizon_launcher::telemetry;
+use horizon_telemetry::{Choices, Consent, Kind as DataKind};
 
 /// What the window keeps about data collection.
 pub(crate) struct Collection {
@@ -133,10 +133,9 @@ impl Launcher {
         ))
     }
 
-    /// Whether the question covers the window: not answered for this consent version, and the
-    /// opening is over.
+    /// Whether the question covers the window: not answered for this consent version.
     pub(crate) fn asking_consent(&self) -> bool {
-        self.opening.is_none() && self.collection.consent.needs_asking()
+        self.collection.consent.needs_asking()
     }
 
     fn answer_consent(&mut self, choices: Choices) {
@@ -255,7 +254,7 @@ impl Launcher {
                     .children(rows),
             )
             .child(text(theme::CAPTION).text_color(t.muted).child(tr(telemetry::NEVER)))
-            .child(
+            .child(crate::keyboard(
                 div()
                     .id("ask-view")
                     .text_size(px(theme::UI.px))
@@ -267,7 +266,8 @@ impl Launcher {
                         this.toggle_view();
                         cx.notify();
                     })),
-            )
+                &t,
+            ))
             .children(self.collection.view.as_ref().map(|v| json_view(v, &t, &self.collection.json_scroll)));
         let answers = div()
             .flex()
@@ -364,7 +364,7 @@ impl Launcher {
             Some(self.ping_switch("data-ping", cx).into_any_element()),
             &t,
         ));
-        let waiting = majestic_telemetry::outbox::pending(&telemetry::home()).len();
+        let waiting = telemetry::waiting_count();
         let id = match consent.install_id.as_str() {
             "" => tr("No install ID: nothing has been collected").to_string(),
             id => trf(
@@ -372,13 +372,13 @@ impl Launcher {
                 &[("prefix", &id[..4]), ("suffix", &id[id.len() - 4..])],
             ),
         };
-        let server = if majestic_telemetry::endpoint().is_some() {
+        let server = if horizon_telemetry::endpoint().is_some() {
             trf(
                 "{count} waiting to be sent",
                 &[("count", &waiting.to_string())],
             )
         } else {
-            tr("Sending is turned off here (MAJESTIC_TELEMETRY_URL=off)").into()
+            tr("Sending is turned off here (HORIZON_TELEMETRY_URL=off)").into()
         };
         let confirm = self.collection.confirm_delete;
         let actions = div()
@@ -456,7 +456,7 @@ impl Launcher {
                     .max_w(px(600.))
                     .text_color(t.muted)
                     .child(trf(
-                        "{opening} What each one sends is below it; the privacy page on majestic.invalid says how long it is kept.",
+                        "{opening} What each one sends is below it; the privacy page on playhorizon.dev says how long it is kept.",
                         &[("opening", tr(telemetry::OPENING))],
                     )),
             )

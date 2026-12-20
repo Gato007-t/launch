@@ -1,17 +1,17 @@
 //! Debug-build previews of the native mod states a real failure or a real build makes, so each
-//! can be screenshotted in the glass look: `MAJESTIC_LAUNCHER_PAGE=mod-…` (see [`NAMES`]). Every
+//! can be screenshotted in the glass look: `HORIZON_LAUNCHER_PAGE=mod-…` (see [`NAMES`]). Every
 //! text comes from the code that says it in a real build (`native_mods`), never from a copy.
 //! Nothing here runs in a release build, and nothing is written to the player's data.
 use super::*;
 use build_mode::ModKind;
-use instance_mods::ModRow;
-use majestic_launcher::native_mods::{
+use horizon_launcher::native_mods::{
     self as nm,
-    fit::{self, Verdict},
+    fit::{self, Age, Verdict},
     sdk_cache::Refusal as Sdk,
     Route, Step,
 };
-use majestic_platform::mod_package::mod_surface::uses::{Change, Misfit};
+use horizon_platform::mod_package::mod_surface::uses::{Change, Misfit};
+use instance_mods::ModRow;
 
 /// What a preview puts in place of what the launcher reads from disk.
 #[derive(Default)]
@@ -32,7 +32,7 @@ const MADE_FOR: &str = "the Nov 10 update";
 
 /// The compiler's download, as the build card and the trust question say it.
 fn compiler_bytes() -> u64 {
-    majestic_launcher::rust_toolchain::host().map_or(0, |host| host.download_bytes())
+    horizon_launcher::rust_toolchain::host().map_or(0, |host| host.download_bytes())
 }
 
 fn misfits(count: usize) -> Vec<Misfit> {
@@ -54,14 +54,6 @@ fn misfits(count: usize) -> Vec<Misfit> {
         .collect()
 }
 
-fn unfit(name: &str, verdict: Verdict) -> Route {
-    Route::Unfit {
-        headline: fit::headline(name, &verdict),
-        line: fit::line(name, &verdict, BUILD),
-        actions: fit::actions(name),
-    }
-}
-
 fn row(name: &str, kind: ModKind, error: Option<&str>) -> ModRow {
     ModRow {
         file: format!("mods/{name}.hmod"),
@@ -75,6 +67,8 @@ fn row(name: &str, kind: ModKind, error: Option<&str>) -> ModRow {
         native: None,
         internals: Vec::new(),
         kind: Some((kind, name.into())),
+        required_by: Vec::new(),
+        missing_deps: Vec::new(),
     }
 }
 
@@ -103,7 +97,7 @@ fn error(key: &str) -> Option<String> {
     let build = BUILD.to_owned();
     let sdk = |refusal: Sdk| refusal.to_string();
     Some(match key {
-        "no-majestic" => tr("Install Majestic first.").to_string(),
+        "no-horizon" => tr("Install Majestic first.").to_string(),
         "no-sdk" => sdk(Sdk::NoSdk { build }),
         "offline-size" => sdk(Sdk::Offline {
             build,
@@ -213,12 +207,12 @@ fn left_out() -> Vec<nm::LeftOut> {
 }
 
 impl Launcher {
-    /// Applies the preview `MAJESTIC_LAUNCHER_PAGE` names, in debug builds only.
+    /// Applies the preview `HORIZON_LAUNCHER_PAGE` names, in debug builds only.
     pub(super) fn mod_preview_from_env(&mut self) {
         if !cfg!(debug_assertions) {
             return;
         }
-        let Ok(page) = std::env::var("MAJESTIC_LAUNCHER_PAGE") else {
+        let Ok(page) = std::env::var("HORIZON_LAUNCHER_PAGE") else {
             return;
         };
         let Some(name) = page.strip_prefix("mod-") else {
@@ -241,8 +235,7 @@ impl Launcher {
         // row before that.
         if matches!(kind, "step" | "error") && key != "no-consent" {
             self.settings.native_mods_allowed_at = Some(1);
-            *self.mods.native_state.borrow_mut() = Some((
-                String::new(),
+            *self.mods.native_state.borrow_mut() = Some(build_mode::NativeStateMemo::preview(
                 native_status::State::Outdated,
                 vec!["fast-ore".into(), "greeter".into()],
             ));
@@ -254,9 +247,30 @@ impl Launcher {
                 self.settings.native_mods_allowed_at = Some(1);
                 self.mod_preview.state = Some(native_status::State::UpToDate);
                 // Built: no mod waits for a build any more.
-                *self.mods.native_state.borrow_mut() =
-                    Some((String::new(), native_status::State::UpToDate, Vec::new()));
+                *self.mods.native_state.borrow_mut() = Some(build_mode::NativeStateMemo::preview(
+                    native_status::State::UpToDate,
+                    Vec::new(),
+                ));
                 self.native_done = step("done").map(|step| step.label());
+            }
+            // The same wait, before preparation starts and during Home's download preview.
+            ("step", "wait" | "prepare") => {
+                let needs = "nightly-2026-11-13".to_owned();
+                if self.preparing {
+                    self.prepare_job =
+                        Some(backend::prepare_job::Preparation::preview(needs.clone()));
+                }
+                self.wait_for_prepare(nm::prepare_first::Waiting {
+                    snapshot: nm::prepare_first::Snapshot::of(
+                        &instances::selected(),
+                        None,
+                        needs.clone(),
+                        false,
+                        true,
+                    ),
+                    needs,
+                    started: false,
+                });
             }
             ("step", "start") => {
                 self.native_step = Some(tr("Starting the build").into());
@@ -291,10 +305,11 @@ impl Launcher {
             }
             ("update", key) => {
                 let to = "nightly-2026-11-13".to_owned();
-                let off = [(
-                    "hitbox-plus".to_owned(),
-                    "it changes the game's own code".to_owned(),
-                )];
+                let off = [nm::LeftOut {
+                    id: "hitbox-plus".into(),
+                    version: "1.2.0".into(),
+                    why: nm::Why::Unfit("it changes the game's own code".into()),
+                }];
                 let (summary, worlds) = match key {
                     "some" => (fit::update_summary(BUILD, 3, &off), Vec::new()),
                     "world" => (
@@ -326,6 +341,7 @@ impl Launcher {
                         "hitbox-plus",
                         Verdict::Exact {
                             made_for: MADE_FOR.into(),
+                            age: Age::Older,
                             why: "native",
                         },
                     ),
@@ -333,6 +349,7 @@ impl Launcher {
                         "deep-tools",
                         Verdict::Exact {
                             made_for: MADE_FOR.into(),
+                            age: Age::Older,
                             why: "internals",
                         },
                     ),
@@ -340,12 +357,15 @@ impl Launcher {
                         "old-greeter",
                         Verdict::NoList {
                             made_for: MADE_FOR.into(),
+                            why: None,
+                            age: Age::Older,
                         },
                     ),
                     (
                         "night-vision",
                         Verdict::DoesNotFit {
                             made_for: MADE_FOR.into(),
+                            age: Age::Older,
                             misfits: misfits(1),
                         },
                     ),
@@ -353,6 +373,7 @@ impl Launcher {
                         "big-update",
                         Verdict::DoesNotFit {
                             made_for: MADE_FOR.into(),
+                            age: Age::Older,
                             misfits: misfits(7),
                         },
                     ),
@@ -364,7 +385,7 @@ impl Launcher {
                         Verdict::Fits { .. } => Route::Fits {
                             line: fit::line(name, &verdict, BUILD),
                         },
-                        _ => unfit(name, verdict),
+                        _ => fit::unfit_route(name, &verdict, BUILD),
                     };
                     mods.push((name.to_owned(), route));
                     rows.push(row(name, ModKind::Native, None));
@@ -399,8 +420,10 @@ impl Launcher {
                 // A build counts the mods it left out as tried (`native_status::built`): the
                 // build is up to date, and only Switch off changes anything.
                 self.mod_preview.state = Some(native_status::State::UpToDate);
-                *self.mods.native_state.borrow_mut() =
-                    Some((String::new(), native_status::State::UpToDate, Vec::new()));
+                *self.mods.native_state.borrow_mut() = Some(build_mode::NativeStateMemo::preview(
+                    native_status::State::UpToDate,
+                    Vec::new(),
+                ));
             }
             ("trust", "registry") => {
                 let (reply, _answer) = std::sync::mpsc::channel();
@@ -412,15 +435,18 @@ impl Launcher {
                 let _ = self.tx.send(Msg::NativeRegistryConsent(inventory, reply));
             }
             ("trust", "generic") => {
-                self.pending_consent = Some(PendingConsent::Build(Vec::new()));
+                self.pending_consent = Some(PendingConsent::Build(Vec::new(), self.mods.home()));
             }
             ("trust", _) => {
                 // Every switched-on native mod, as the real request names them.
-                self.pending_consent = Some(PendingConsent::Build(vec![
-                    "fast-ore".into(),
-                    "greeter".into(),
-                    "hitbox-plus".into(),
-                ]));
+                self.pending_consent = Some(PendingConsent::Build(
+                    vec![
+                        native_consent::NamedMod::new("fast-ore", "fast-ore"),
+                        native_consent::NamedMod::new("greeter", "greeter"),
+                        native_consent::NamedMod::new("hitbox-plus", "hitbox-plus"),
+                    ],
+                    self.mods.home(),
+                ));
             }
             ("log", key) => {
                 // `mod-log-failed`: opened from a build that did not compile.

@@ -5,15 +5,18 @@ Each case opens the chat screen (empty or with "/", a GUI size, the sent
 message history, automatic suggestions on or off, the chat background
 option) and types, presses keys (editing, selection, word moves, select
 all, history up and down, Tab and Shift+Tab through suggestions, Escape)
-and clicks (on the suggestion list, on the input). The Java oracle
+and clicks (on the suggestion list, on the input) and drags (press in the
+input, move, release). The Java oracle
 (VanillaChatScreenOracle) drives a real ChatScreen, whose CommandSuggestions
 parse with vanilla's client command tree and ask the server's dispatcher
 for the suggestions a node leaves to it; examples/probe/chat_screen_fixture runs
-majestic_client::chat::ChatScreen on Majestic's dispatcher. After the actions
+horizon_client::chat::ChatScreen on Horizon's dispatcher. After the actions
 the input's value, cursor, selection and scroll and the screen's GUI calls
 (the input background, the EditBox with its argument colouring, cursor,
 selection and suggestion text, then the suggestion list or the usage lines)
-must agree.
+must agree. The grid cases at the end instead compare
+Minecraft.computeChatAbilities' four permissions across the Chat option,
+multiplayer status and the launcher/profile restrictions.
 
   test_chat_screen_parity.py [--count N] [--detail N]
 """
@@ -32,7 +35,7 @@ except ImportError:
     import test_rust_parity as base
     import test_model_baking_parity as baking
 
-PARITY = lab.ROOT / 'mods/majestic/src/test/java/dev/majesticlab/parity'
+PARITY = lab.ROOT / 'mods/horizon/src/test/java/dev/horizonlab/parity'
 TEXTS = ['/give @p minecraft:dia', '/tp ', '/gamemode cr', 'hello world', '/effect give @s ', '/execute as @a run ',
          '/time set da', '/xyz', '/give Steve stone 64 extra', '/tell Al', '/scoreboard objectives add k dummy',
          '/summon minecraft:zom', '/setblock ~ ~1 ~ minecraft:oak_stairs[facing=', '/team join r', '/kill @e[type=',
@@ -121,6 +124,19 @@ def cases(count):
                 'actions': [{'type': 'type', 'text': 'draft'}, {'type': 'key', 'key': 'up'},
                             {'type': 'key', 'key': 'up'}, {'type': 'key', 'key': 'home'},
                             {'type': 'key', 'key': 'down'}, {'type': 'key', 'key': 'down'}]})
+    # Minecraft.computeChatAbilities over its whole input grid: the Chat
+    # option's visibility, a multiplayer server or not, and the launcher
+    # (--disableChat) and profile (CHAT_ALLOWED) restrictions. The oracle
+    # computes the abilities with the real method and reports the four
+    # permissions; the fixture reports ChatAbilities::compute's.
+    for visibility in ('full', 'system', 'hidden'):
+        for multiplayer in (False, True):
+            for allows_chat in (False, True):
+                for chat_allowed in (False, True):
+                    out.append({'width': 640, 'height': 360, 'initial': '', 'history': [], 'autoSuggest': True,
+                                'chatOnly': True, 'opacity': 0.5, 'mouse': [0, 0], 'blink': 0,
+                                'chatVisibility': visibility, 'multiplayer': multiplayer,
+                                'allowsChat': allows_chat, 'chatAllowed': chat_allowed, 'actions': []})
     # MouseHandler supplies the double-click flag; executing two events quickly
     # must not silently turn the second single click into word selection.
     for double_click in (False, True):
@@ -129,6 +145,43 @@ def cases(count):
                     'mouse': [0, 0], 'blink': 0,
                     'actions': [{'type': 'click', 'x': 48, 'y': 232},
                                 {'type': 'click', 'x': 48, 'y': 232, 'doubleClick': double_click}]})
+    # Dragging in the input box (ChatScreen.mouseDragged -> EditBox.onDrag):
+    # the press in the input starts the drag, each drag moves the selection
+    # end, release ends it, and a drag without a press or after release leaves
+    # the selection alone.
+    def press(x, y=232):
+        return {'type': 'press', 'x': x, 'y': y}
+
+    def drag(x, y=232):
+        return {'type': 'drag', 'x': x, 'y': y}
+
+    def release(x, y=232):
+        return {'type': 'release', 'x': x, 'y': y}
+
+    box = {'width': 320, 'height': 240, 'history': [], 'autoSuggest': False,
+           'chatOnly': True, 'opacity': 0.5, 'mouse': [0, 0], 'blink': 0}
+    drag_cases = [
+        ('forward', 'hello world', [press(20), drag(60), drag(100), release(100)]),
+        ('backward', 'hello world', [press(100), drag(60), drag(20), release(20)]),
+        ('to the left edge', 'hello world', [press(60), drag(0), release(0)]),
+        ('to the right edge', 'hello world', [press(60), drag(319), release(319)]),
+        ('past the text', '/give @p minecraft:diamond 64', [press(20), drag(319), release(319)]),
+        ('after release', 'hello world', [press(20), drag(60), release(60), drag(100)]),
+        ('without a press', 'hello world', [drag(60), drag(100)]),
+        ('outside the input', 'hello world', [press(60, 100), drag(100), release(100)]),
+        ('double click', 'hello world', [{'type': 'press', 'x': 20, 'y': 232, 'doubleClick': True},
+                                         drag(80), release(80)]),
+        ('after a click', 'hello world', [{'type': 'click', 'x': 48, 'y': 232},
+                                          press(20), drag(100), release(100)]),
+        ('two drags', 'hello world', [press(20), drag(60), release(60),
+                                      press(100), drag(20), release(20)]),
+        ('scrolled text', '/say ' + 'x' * 80, [press(200), drag(10), drag(319), release(319)]),
+    ]
+    for _, initial, actions in drag_cases:
+        out.append(dict(box, initial=initial, actions=actions))
+    out.append({'width': 640, 'height': 360, 'initial': 'hello world', 'history': [],
+                'autoSuggest': False, 'chatOnly': True, 'opacity': 0.5, 'mouse': [0, 0], 'blink': 0,
+                'actions': [press(20, 352), drag(120, 352), drag(300, 352), release(300, 352)]})
     return out
 
 
@@ -154,9 +207,9 @@ def main():
          *(PARITY / f'{n}.java' for n in ('ParityData', 'ParityFont', 'VanillaPackScreenOracle', 'VanillaCommandParseOracle',
                                           'VanillaChatScreenOracle'))], 'compile-java')
     java = ['java', '-Xmx2G', '-cp', str(classes) + os.pathsep + dependencies]
-    run([*java, 'dev.majesticlab.parity.VanillaCommandParseOracle', 'registries', build], 'registries')
-    run([*java, 'dev.majesticlab.parity.VanillaChatScreenOracle', inputs, build / 'vanilla.jsonl'], 'vanilla')
-    lib.cargo_example('majestic-client', 'chat_screen_fixture', lib.RESOURCES, build / 'registries.json', inputs, build / 'rust.jsonl')
+    run([*java, 'dev.horizonlab.parity.VanillaCommandParseOracle', 'registries', build], 'registries')
+    run([*java, 'dev.horizonlab.parity.VanillaChatScreenOracle', inputs, build / 'vanilla.jsonl'], 'vanilla')
+    lib.cargo_example('horizon-client', 'chat_screen_fixture', lib.RESOURCES, build / 'registries.json', inputs, build / 'rust.jsonl')
     vanilla = [json.loads(l) for l in (build / 'vanilla.jsonl').read_text().splitlines()]
     rust = [json.loads(l) for l in (build / 'rust.jsonl').read_text().splitlines()]
     assert len(vanilla) == len(rust) == len(chosen), (len(vanilla), len(rust), len(chosen))
@@ -166,14 +219,15 @@ def main():
         print('ORACLE ERROR', e[:1500])
     for c, v, r in bad[:args.detail]:
         print('MISMATCH', json.dumps({k: c[k] for k in c if k != 'history'})[:1500])
-        for k in ('closed', 'value', 'cursor', 'highlight', 'display'):
+        for k in ('closed', 'sendMessages', 'sendCommands', 'receivePlayerMessages',
+                  'receiveSystemMessages', 'value', 'cursor', 'highlight', 'display'):
             if v.get(k) != r.get(k):
-                print(f'   {k}: vanilla {v.get(k)!r} | majestic {r.get(k)!r}')
+                print(f'   {k}: vanilla {v.get(k)!r} | horizon {r.get(k)!r}')
         a, b = v.get('draws', []), r.get('draws', [])
         i = next((i for i in range(max(len(a), len(b))) if i >= len(a) or i >= len(b) or a[i] != b[i]), None)
         if i is not None:
             print(f'   call {i}: vanilla {json.dumps(a[i]) if i < len(a) else None}')
-            print(f'   call {i}: majestic {json.dumps(b[i]) if i < len(b) else None}')
+            print(f'   call {i}: horizon {json.dumps(b[i]) if i < len(b) else None}')
     print(f'{len(chosen) - len(bad) - len(errors)}/{len(chosen)} chat screens match; {len(errors)} oracle errors')
     if bad or errors:
         sys.exit(1)

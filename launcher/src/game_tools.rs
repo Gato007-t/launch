@@ -1,9 +1,9 @@
 //! The running game's tools in the launcher's MCP, so an agent needs one server
-//! (docs/agent-control.md): the selected version's `majestic-ctl mcp` runs as a child, its tools
+//! (docs/agent-control.md): the selected version's `horizon-ctl mcp` runs as a child, its tools
 //! are offered as `game_<name>`, and calls go to it unchanged. `play` starts the game with
 //! the launcher's own control endpoint; a game the player started with Agent Control on answers
 //! on the game's default endpoint instead. The child talks to whichever of them answers.
-use majestic_launcher::backend;
+use horizon_launcher::backend;
 use serde_json::{json, Value};
 use std::ffi::OsString;
 use std::io::{BufRead, BufReader, Write};
@@ -14,17 +14,19 @@ use std::time::Duration;
 
 pub const PREFIX: &str = "game_";
 
-/// majestic-ctl tools the launcher covers itself: `play` starts the game.
+/// horizon-ctl tools the launcher covers itself: `play` starts the game.
 const HIDDEN: &[&str] = &["launch"];
 
 const CTL: &str = if cfg!(windows) {
-    "majestic-ctl.exe"
+    "horizon-ctl.exe"
 } else {
-    "majestic-ctl"
+    "horizon-ctl"
 };
 
 /// The control endpoint of a game started by `play`: a Unix socket, or on Windows the
-/// file naming a localhost port and its token.
+/// file naming a localhost port and its token. The game chmods a Unix socket 0600 on bind
+/// and refuses a data folder others can write to, so neither the socket nor its folder
+/// being merely traversable (0755) exposes it.
 pub fn socket_path() -> PathBuf {
     backend::data_dir().join(if cfg!(unix) {
         "game-control.sock"
@@ -43,9 +45,9 @@ pub fn control_args() -> Vec<String> {
 
 /// The endpoint a game listens on when nothing names one, which is where Agent Control opens it.
 /// The launcher runs whichever version is installed, so this is a contract with every game
-/// rather than shared code: `control::default_path` in majestic-client, and `majestic-ctl help`.
+/// rather than shared code: `control::default_path` in horizon-client, and `horizon-ctl help`.
 /// `shared_uid` is the user's id when `temp` is shared by every user (`/tmp`): the game then
-/// keeps its socket in a folder of that user's own there, `majestic-<uid>`.
+/// keeps its socket in a folder of that user's own there, `horizon-<uid>`.
 fn default_endpoint(
     control: Option<OsString>,
     runtime: Option<OsString>,
@@ -56,30 +58,38 @@ fn default_endpoint(
         return path.into();
     }
     if !cfg!(unix) {
-        return temp.join("majestic-control.json");
+        return temp.join("horizon-control.json");
     }
     match (runtime, shared_uid) {
         (Some(runtime), _) => PathBuf::from(runtime),
-        (None, Some(uid)) => temp.join(format!("majestic-{uid}")),
+        (None, Some(uid)) => temp.join(format!("horizon-{uid}")),
         (None, None) => temp,
     }
-    .join("majestic-control.sock")
+    .join("horizon-control.sock")
+}
+
+/// This process's user: the owner of `/proc/self` where there is one, else of the home folder
+/// (`control::own_uid` in horizon-client).
+#[cfg(unix)]
+fn own_uid() -> Option<u32> {
+    use std::os::unix::fs::MetadataExt;
+    std::fs::metadata("/proc/self")
+        .ok()
+        .or_else(|| std::fs::metadata(std::env::var_os("HOME")?).ok())
+        .map(|m| m.uid())
 }
 
 /// The user's id when the temporary directory is shared by every user (`control::fallback_dir`
-/// in majestic-client): the owner of `/proc/self`, else of the home folder.
+/// in horizon-client): [`own_uid`], when the temporary directory is shared.
 fn shared_temp_uid(temp: &Path) -> Option<u32> {
     #[cfg(unix)]
     {
-        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        use std::os::unix::fs::PermissionsExt;
         let shared = std::fs::metadata(temp).is_ok_and(|m| m.permissions().mode() & 0o002 != 0);
         if !shared {
             return None;
         }
-        std::fs::metadata("/proc/self")
-            .ok()
-            .or_else(|| std::fs::metadata(std::env::var_os("HOME")?).ok())
-            .map(|m| m.uid())
+        own_uid()
     }
     #[cfg(not(unix))]
     {
@@ -102,7 +112,7 @@ fn current_endpoint() -> PathBuf {
     choose_endpoint(
         socket_path(),
         default_endpoint(
-            std::env::var_os("MAJESTIC_CONTROL"),
+            std::env::var_os("HORIZON_CONTROL"),
             std::env::var_os("XDG_RUNTIME_DIR"),
             std::env::temp_dir(),
             shared_temp_uid(&std::env::temp_dir()),
@@ -110,16 +120,31 @@ fn current_endpoint() -> PathBuf {
     )
 }
 
+/// A Unix socket worth mistaking for the game: a real socket, owned by this user (or root) and
+/// not world-writable (`control::check_socket_file` in horizon-client, its client-side
+/// half). A game of an older version leaves its socket 0755 (0775 under a group umask), its
+/// umask: other users cannot write to that, so cannot connect either. A socket anyone can
+/// write to does not answer here, however a shared folder came to hold it.
+#[cfg(unix)]
+fn trusted_socket(path: &Path) -> bool {
+    use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
+    std::fs::symlink_metadata(path).is_ok_and(|meta| {
+        meta.file_type().is_socket()
+            && meta.permissions().mode() & 0o002 == 0
+            && (meta.uid() == 0 || own_uid().is_some_and(|uid| uid == meta.uid()))
+    })
+}
+
 /// Whether a game answers on an endpoint. The file alone says nothing: a crashed game leaves it.
 fn answers(path: &Path) -> bool {
     #[cfg(unix)]
     if path.extension().is_none_or(|e| e != "json") {
-        return std::os::unix::net::UnixStream::connect(path).is_ok();
+        return trusted_socket(path) && std::os::unix::net::UnixStream::connect(path).is_ok();
     }
     tcp_answers(path).unwrap_or(false)
 }
 
-/// The file names a localhost port and its token (`control::connect` in majestic-client): a game
+/// The file names a localhost port and its token (`control::connect` in horizon-client): a game
 /// accepts that token, and whatever took over the port of a game long gone does not.
 fn tcp_answers(path: &Path) -> Option<bool> {
     let endpoint: Value = serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
@@ -140,7 +165,7 @@ pub fn listening() -> bool {
 }
 
 pub struct GameTools {
-    /// The installed version this `majestic-ctl` belongs to.
+    /// The installed version this `horizon-ctl` belongs to.
     tag: String,
     /// The endpoint it talks to.
     endpoint: PathBuf,
@@ -152,7 +177,7 @@ pub struct GameTools {
 }
 
 impl GameTools {
-    /// Start `majestic-ctl mcp` of an installed version and read its tools.
+    /// Start `horizon-ctl mcp` of an installed version and read its tools.
     pub fn start(tag: &str) -> Result<Self, String> {
         Self::start_on(tag, current_endpoint())
     }
@@ -162,7 +187,7 @@ impl GameTools {
         if !ctl.exists() {
             return Err(format!("{tag} has no {CTL}"));
         }
-        let mut child = majestic_launcher::process::command(&ctl)
+        let mut child = horizon_launcher::process::command(&ctl)
             .arg("--socket")
             .arg(&endpoint)
             .arg("mcp")
@@ -183,11 +208,11 @@ impl GameTools {
             tools: Vec::new(),
         };
         tools.rpc(
-            // The child is whichever `majestic-ctl` the player has installed, so open with the
+            // The child is whichever `horizon-ctl` the player has installed, so open with the
             // handshake revision: older versions do not know the stateless one.
             "initialize",
-            json!({ "protocolVersion": majestic_mcp::LEGACY, "capabilities": {},
-                    "clientInfo": { "name": "majestic-launcher", "version": backend::VERSION } }),
+            json!({ "protocolVersion": horizon_mcp::LEGACY, "capabilities": {},
+                    "clientInfo": { "name": "horizon-launcher", "version": backend::VERSION } }),
         )?;
         tools.send(&json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }))?;
         let listed = tools.rpc("tools/list", json!({}))?;
@@ -200,8 +225,8 @@ impl GameTools {
         &self.tools
     }
 
-    /// Call a `game_` tool; the result is majestic-ctl's (text and image content). The game can
-    /// start, stop or turn Agent Control on between two calls, and an installed majestic-ctl keeps
+    /// Call a `game_` tool; the result is horizon-ctl's (text and image content). The game can
+    /// start, stop or turn Agent Control on between two calls, and an installed horizon-ctl keeps
     /// the endpoint it started with, so another endpoint means another child.
     pub fn call(&mut self, name: &str, args: &Value) -> Result<Value, String> {
         let inner = name.strip_prefix(PREFIX).ok_or("not a game tool")?;
@@ -216,7 +241,7 @@ impl GameTools {
     fn send(&mut self, message: &Value) -> Result<(), String> {
         writeln!(self.stdin, "{message}")
             .and_then(|_| self.stdin.flush())
-            .map_err(|e| format!("majestic-ctl stopped: {e}"))
+            .map_err(|e| format!("horizon-ctl stopped: {e}"))
     }
 
     fn rpc(&mut self, method: &str, params: Value) -> Result<Value, String> {
@@ -227,7 +252,7 @@ impl GameTools {
         loop {
             line.clear();
             match self.stdout.read_line(&mut line) {
-                Ok(0) | Err(_) => return Err("majestic-ctl stopped".into()),
+                Ok(0) | Err(_) => return Err("horizon-ctl stopped".into()),
                 Ok(_) => {}
             }
             let Ok(reply) = serde_json::from_str::<Value>(&line) else {
@@ -251,7 +276,7 @@ impl Drop for GameTools {
     }
 }
 
-/// majestic-ctl's tools as the launcher offers them.
+/// horizon-ctl's tools as the launcher offers them.
 fn prefixed(tools: &Value) -> Vec<Value> {
     tools
         .as_array()
@@ -299,7 +324,7 @@ mod tests {
     /// A folder for one test's endpoint files.
     fn scratch(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
-            "majestic-game-endpoint-{name}-{}",
+            "horizon-game-endpoint-{name}-{}",
             std::process::id()
         ));
         let _ = std::fs::remove_dir_all(&dir);
@@ -433,24 +458,44 @@ mod tests {
         if cfg!(unix) {
             assert_eq!(
                 default_endpoint(None, runtime(), temp.clone(), Some(1000)),
-                Path::new("run").join("majestic-control.sock")
+                Path::new("run").join("horizon-control.sock")
             );
             // A temporary directory of the user's own, as macOS's.
             assert_eq!(
                 default_endpoint(None, None, temp.clone(), None),
-                temp.join("majestic-control.sock")
+                temp.join("horizon-control.sock")
             );
             // A shared one: the user's own folder in it.
             assert_eq!(
                 default_endpoint(None, None, temp.clone(), Some(1000)),
-                temp.join("majestic-1000/majestic-control.sock")
+                temp.join("horizon-1000/horizon-control.sock")
             );
         } else {
             assert_eq!(
                 default_endpoint(None, runtime(), temp.clone(), None),
-                temp.join("majestic-control.json")
+                temp.join("horizon-control.json")
             );
         }
+    }
+
+    /// A socket anyone can write to is not this user's game, were it planted in a shared
+    /// folder at the endpoint; owner-only is the game's own bound socket.
+    #[cfg(unix)]
+    #[test]
+    fn a_world_writable_socket_is_not_the_game() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = scratch("sockmode");
+        let path = dir.join("game-control.sock");
+        let _listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o777)).unwrap();
+        assert!(!answers(&path));
+        // An older game's socket under a group umask (0775) is still this user's own.
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o775)).unwrap();
+        assert!(answers(&path));
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+        assert!(answers(&path));
+        drop(_listener);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

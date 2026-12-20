@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""End-to-end check of agent control: play Majestic with majestic-ctl.
+"""End-to-end check of agent control: play Horizon with horizon-ctl.
 
 A script creates a world through the title menus, finds a tree it can walk to, breaks a log,
 checks the inventory, crafts planks in the inventory screen, places one and reads it back. It
-runs through the CLI (one majestic-ctl process per command) and through `majestic-ctl mcp` with a
-small JSON-RPC client, and saves a screenshot of each run. The ui scenario drives the menus by
-widget id instead: the title screen, the options (a slider set by id) and the inventory's slots;
-the options scenario reads and sets options.txt values by key; the events scenario waits for
+runs through the CLI (one horizon-ctl process per command) and through `horizon-ctl mcp` with a
+small JSON-RPC client, and saves a screenshot of each run. The ui scenario checks stable widget
+ids across a live language change and drives the title, options and inventory in Russian.
+The options scenario reads and sets options.txt values by key; the events scenario waits for
 states (wait-for) and reads the event log; the consume scenario eats and drinks consumables (a
 golden apple, milk, honey, chorus fruit) and checks their effects, remainders and teleport, then
 holds an eye of ender in use and the sprint key with and without blindness; the copper-chest
@@ -17,17 +17,17 @@ middle-clicks slots (AbstractContainerScreen's cloning): a full stack in creativ
 and from an item tab, and nothing in survival;
 the suggestions scenario checks slash-command Tab completion on single player's connected client
 after a fresh launch; the no-ai scenario turns No AI on in a scratch game home and checks that
-majestic-ctl, its MCP server and the game's control socket all refuse.
+horizon-ctl, its MCP server and the game's control socket all refuse.
 
     python3 tools/agent_control_e2e.py                 # both modes
     python3 tools/agent_control_e2e.py --mode mcp      # one of them
     python3 tools/agent_control_e2e.py --bin-dir target/fast --out /tmp/agent-e2e
-    python3 tools/agent_control_e2e.py --scenario ui   # menus by widget id only (a minute)
+    python3 tools/agent_control_e2e.py --scenario ui   # widget ids in Russian and English
 
 Needs vscreen on Linux (the desktop); on macOS the game renders offscreen, so it also runs in a
-locked session or over SSH. It needs the prepared resources in .local/majestic-client and a build of
-majestic-client and majestic-ctl (built with the fast profile unless --bin-dir is given). Games
-started here have no audio (MAJESTIC_NO_AUDIO=1).
+locked session or over SSH. It needs the prepared resources in .local/horizon-client and a build of
+horizon-client and horizon-ctl (built with the fast profile unless --bin-dir is given). Games
+started here have no audio (HORIZON_NO_AUDIO=1).
 """
 import argparse
 import base64
@@ -76,11 +76,11 @@ class Failed(Exception):
 
 
 def game_env(screen, home=None):
-    """The environment of a game: lab.game_env with MAJESTIC_HOME `home` (a scratch folder when None),
+    """The environment of a game: lab.game_env with HORIZON_HOME `home` (a scratch folder when None),
     and on Linux the virtual screen `screen` (macOS and Windows have none)."""
     extra = {}
     if home is not None:
-        extra['MAJESTIC_HOME'] = home
+        extra['HORIZON_HOME'] = home
     if sys.platform in ('darwin', 'win32'):
         return lab.game_env(**extra)
     if not shutil.which('vscreen') and os.environ.get('DISPLAY'):
@@ -97,7 +97,7 @@ def game_env(screen, home=None):
 
 
 class Cli:
-    """One majestic-ctl process per command, as a shell script would."""
+    """One horizon-ctl process per command, as a shell script would."""
     name = 'cli'
 
     def __init__(self, ctl, socket, cwd, env):
@@ -134,7 +134,7 @@ class Cli:
 
 
 class Mcp:
-    """`majestic-ctl mcp` driven over JSON-RPC, as an AI agent's client would."""
+    """`horizon-ctl mcp` driven over JSON-RPC, as an AI agent's client would."""
     name = 'mcp'
 
     def __init__(self, ctl, socket, cwd, env):
@@ -144,7 +144,7 @@ class Mcp:
         self.cwd = cwd
         init = self.rpc('initialize', {'protocolVersion': '2025-06-18', 'capabilities': {},
                                        'clientInfo': {'name': 'agent_control_e2e', 'version': '1'}})
-        assert init['serverInfo']['name'] == 'majestic-ctl', init
+        assert init['serverInfo']['name'] == 'horizon-ctl', init
         self.notify('notifications/initialized')
         self.tools = {t['name']: t for t in self.rpc('tools/list', {})['tools']}
         print(f'[mcp] {len(self.tools)} tools: {", ".join(sorted(self.tools))}')
@@ -334,6 +334,23 @@ def widgets(d):
 
 
 def ui_scenario(d, out):
+    # The same title screen in the same process: only its labels change.
+    russian = widgets(d)
+    d('options_set', key='lang', value='en_us')
+    english = widgets(d)
+    assert russian.keys() == english.keys(), (russian, english)
+    for id in ('singleplayer', 'multiplayer', 'options', 'quit-game', 'friends'):
+        assert russian[id]['label'] != english[id]['label'], (russian[id], english[id])
+
+    d('click', id='options')
+    english_options = widgets(d)
+    d('set', id='fov', value=1)
+    assert widgets(d)['fov']['value'] > 0.99
+    d('set', id='fov', value=0.5)
+    d('click', id='done')
+    d('options_set', key='lang', value='ru_ru')
+    assert widgets(d)['singleplayer']['label'] == russian['singleplayer']['label']
+
     # 1. Create a world through the title menus, by widget id.
     tree = widgets(d)
     assert tree['singleplayer']['kind'] == 'button', tree
@@ -350,7 +367,10 @@ def ui_scenario(d, out):
     # 2. Options from the pause menu: a slider set by id moves its value and label.
     d('pause')
     d('click', id='options')
-    fov = widgets(d)['fov']
+    russian_options = widgets(d)
+    for widget_id in ('fov', 'done'):
+        assert russian_options[widget_id]['label'] != english_options[widget_id]['label'], widget_id
+    fov = russian_options['fov']
     assert fov['kind'] == 'slider' and abs(fov['value'] - 0.5) < 0.01, fov
     d('set', id='fov', value=1)
     moved = widgets(d)['fov']
@@ -385,6 +405,17 @@ def ui_scenario(d, out):
     shot = d('screenshot', path=str(out / f'{d.name}-ui.png'))
     if '_image' in shot:
         (out / f'{d.name}-ui.png').write_bytes(shot['_image'])
+
+    # Player-named rows still use their label as the id in a localized UI.
+    d('pause')
+    d('click', id='save-and-quit-to-title')
+    d('wait_for', condition='screen', value='title', timeout=60)
+    d('click', id='singleplayer')
+    row = widgets(d)['ui-world']
+    assert row['kind'] == 'row' and row['label'] == 'UI World', row
+    d('click', id='ui-world')
+    menu = d('screen')['menu']
+    assert menu['selected'] is not None and menu['worlds'][menu['selected']]['name'] == 'UI World', menu
     return {'widgets': len(tree)}
 
 
@@ -839,6 +870,7 @@ def pick_scenario(d, out):
     d('command', command='gamemode creative')
     d('command', command='clear @s')
     d('give', item='oak_log', count=2)
+    d('wait', ticks=2)  # single player's server thread gives them
 
     def carried():
         return d('inventory')['carried']
@@ -853,6 +885,7 @@ def pick_scenario(d, out):
     d('close')
     d('command', command='clear @s')
     d('give', item='oak_log', count=2)
+    d('wait', ticks=2)  # single player's server thread gives them
 
     # 2. The tab's own display slot gives a full stack too, not one item.
     d('open_inventory')
@@ -865,6 +898,7 @@ def pick_scenario(d, out):
     d('command', command='gamemode survival')
     d('command', command='clear @s')
     d('give', item='oak_log', count=2)
+    d('wait', ticks=2)  # single player's server thread gives them
     assert d('open_inventory')['screen'] == 'inventory'
     d('click', id='slot-0', middle=True)
     # The clone of step 2 lived only on this client: ItemPickerMenu's carried stack is the
@@ -956,19 +990,22 @@ def manage_scenario(d, out):
     d('wait_for', condition='loaded', timeout=400)
     assert d('status')['player'] is not None
     d('give', item='bucket')
+    d('wait', ticks=2)  # single player's server thread gives it
     d('select', slot='bucket')
     pos = d('state')['player']['position']
     cow = d('summon', kind='cow', x=pos[0], y=pos[1], z=pos[2] + 2)['id']
     d('wait', ticks=5)
     d('interact_entity', id=cow)
+    d('wait', ticks=2)  # the server thread fills the bucket
     items = {s.get('item') for s in d('inventory')['hotbar'] if s}
     assert 'minecraft:milk_bucket' in items, items
     d('effect', id='speed', seconds=30, amplifier=1)
+    d('wait', ticks=2)  # and gives the effect
     effects = json.dumps(d('effects'))
     assert 'speed' in effects, effects
     d('xp', levels=5)
     assert d('lan', action='status') is not None
-    d('options', page='majestic')
+    d('options', page='horizon')
     assert 'ai-agent' in widgets(d), widgets(d).keys()
     d('close')
     d('pause')
@@ -1025,29 +1062,27 @@ SCENARIOS = {'survival': scenario, 'ui': ui_scenario, 'options': options_scenari
 REFUSAL = "AI features are off: turn off No AI in the launcher's settings"
 
 
-def scratch(mode, resources):
+def scratch(mode, resources, *, lang='en_us'):
     """A scratch game home with the prepared resources, and the game's environment for it."""
     work = Path(tempfile.mkdtemp(prefix=f'hzac-{mode}-'))
     (work / '.local').mkdir()
-    (work / '.local/majestic-client').mkdir()
-    lab.link_dir(resources, work / '.local/majestic-client' / lab.VERSION)
+    (work / '.local/horizon-client').mkdir()
+    lab.link_dir(resources, work / '.local/horizon-client' / lab.VERSION)
     # A first launch shows the accessibility onboarding before the title (Gui.addInitialScreens): these
-    # scenarios start at the title, as a player does after it. The ui scenario clicks the English ids
-    # docs/agent-control.md shows, and an id is a slug of the drawn (translated) label: pin the
-    # language instead of relying on the default.
-    (work / 'options.txt').write_text('onboardAccessibility:false\nlang:en_us\n')
-    # majestic-ctl reads No AI in the game home: this one, not the player's.
+    # scenarios start at the title. Keep English for scenarios that deliberately click by label.
+    (work / 'options.txt').write_text(f'onboardAccessibility:false\nlang:{lang}\n')
+    # horizon-ctl reads No AI in the game home: this one, not the player's.
     env = game_env(os.environ.get('VSCREEN', 'agent-control'), home=work)
     return work, env
 
 
 def no_ai_check(mode, ctl, resources):
-    """No AI on: majestic-ctl refuses (exit 4, kind denied), so does its MCP server, and the game
+    """No AI on: horizon-ctl refuses (exit 4, kind denied), so does its MCP server, and the game
     started with --control-socket never opens it."""
     work, env = scratch(mode, resources)
     socket = work / 'c.sock'
     try:
-        (work / 'majestic-extras.txt').write_text('fps:true\nnoAi:true\n')
+        (work / 'horizon-extras.txt').write_text('fps:true\nnoAi:true\n')
         if mode == 'cli':
             for words in (['state'], ['launch', '--world', 'NoAi'], ['logs']):
                 r = subprocess.run([str(ctl), '--socket', str(socket), *words], cwd=work, env=env,
@@ -1055,9 +1090,9 @@ def no_ai_check(mode, ctl, resources):
                 reply = json.loads(r.stdout.strip().splitlines()[-1])
                 log(mode, words, reply)
                 assert r.returncode == 4 and reply == {'error': REFUSAL, 'kind': 'denied'}, (r.returncode, reply)
-            client = lab.binary(ctl.parent, 'majestic-client')
+            client = lab.binary(ctl.parent, 'horizon-client')
             args = [str(client), '--control-socket', str(socket), '--world', 'NoAi', '--world-frames', '30']
-            if sys.platform == 'darwin' or os.environ.get('MAJESTIC_E2E_HEADLESS'):
+            if sys.platform == 'darwin' or os.environ.get('HORIZON_E2E_HEADLESS'):
                 args.append('--offscreen')
             r = subprocess.run(args, cwd=work, env=env, capture_output=True, text=True, timeout=600)
             text = r.stdout + r.stderr + ''.join(
@@ -1069,11 +1104,11 @@ def no_ai_check(mode, ctl, resources):
             r = subprocess.run([str(ctl), '--socket', str(socket), 'mcp'], cwd=work, env=env, input='',
                                capture_output=True, text=True, timeout=60)
             log(mode, ['mcp'], {'exit': r.returncode, 'stderr': r.stderr.strip()})
-            assert r.returncode == 4 and r.stderr.strip() == f'majestic-ctl mcp: {REFUSAL}', r
+            assert r.returncode == 4 and r.stderr.strip() == f'horizon-ctl mcp: {REFUSAL}', r
             # Turned on during a session: the next call refuses.
-            (work / 'majestic-extras.txt').write_text('noAi:false\n')
+            (work / 'horizon-extras.txt').write_text('noAi:false\n')
             m = Mcp(ctl, socket, work, env)
-            (work / 'majestic-extras.txt').write_text('noAi:true\n')
+            (work / 'horizon-extras.txt').write_text('noAi:true\n')
             try:
                 m('state')
                 raise AssertionError('state ran under No AI')
@@ -1090,14 +1125,14 @@ def no_ai_check(mode, ctl, resources):
 
 
 def setting_check(mode, ctl, out, resources):
-    """Agent Control turned on in Majestic Settings > AI Agent: the game the player starts (no
+    """Agent Control turned on in Horizon Settings > AI Agent: the game the player starts (no
     --control) opens the default endpoint, the page shows the agent connected, Copy Connection
     Details copies the socket, and turning the switch off closes the endpoint at once."""
     work, env = scratch(mode, resources)
     socket = work / 'c.sock'
-    env['MAJESTIC_CONTROL'] = str(socket)  # the default endpoint, this home's
-    (work / 'majestic-extras.txt').write_text('agentControl:true\n')
-    args = [str(lab.binary(ctl.parent, 'majestic-client'))]
+    env['HORIZON_CONTROL'] = str(socket)  # the default endpoint, this home's
+    (work / 'horizon-extras.txt').write_text('agentControl:true\n')
+    args = [str(lab.binary(ctl.parent, 'horizon-client'))]
     if sys.platform == 'darwin':
         args.append('--offscreen')
     game = subprocess.Popen(args, cwd=work, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -1110,10 +1145,10 @@ def setting_check(mode, ctl, out, resources):
             time.sleep(0.5)
         d = (Cli if mode == 'cli' else Mcp)(ctl, socket, work, env)
         assert d('state')['screen'] == 'title'  # the player's own game, at its title screen
-        d('options', page='majestic')
+        d('options', page='horizon')
         tree = widgets(d)
         assert {'ai-agent', 'no-ai'} <= set(tree), sorted(tree)
-        d('screenshot', path=str(out / f'{mode}-majestic-settings.png'))
+        d('screenshot', path=str(out / f'{mode}-horizon-settings.png'))
         d('options', page='agent')
         tree = widgets(d)
         switch = next(w for w in tree.values() if w.get('label', '').startswith('Agent Control'))
@@ -1130,7 +1165,7 @@ def setting_check(mode, ctl, out, resources):
         while socket.exists():
             assert time.time() < deadline, 'Agent Control off, but the socket stayed'
             time.sleep(0.5)
-        assert 'agentControl:false' in (work / 'majestic-extras.txt').read_text()
+        assert 'agentControl:false' in (work / 'horizon-extras.txt').read_text()
         assert game.poll() is None, 'the game exited when Agent Control went off'
         print(f'[{mode}] PASS: setting')
         return True
@@ -1156,13 +1191,13 @@ def run(mode, ctl, out, resources, which='survival'):
         return no_ai_check(mode, ctl, resources)
     if which == 'setting':
         return setting_check(mode, ctl, out, resources)
-    work, env = scratch(mode, resources)
+    work, env = scratch(mode, resources, lang='ru_ru' if which == 'ui' else 'en_us')
     socket = work / 'c.sock'
     driver = (Cli if mode == 'cli' else Mcp)(ctl, socket, work, env)
     started = time.time()
     try:
         driver('launch', wait=False,
-               offscreen=sys.platform == 'darwin' or bool(os.environ.get('MAJESTIC_E2E_HEADLESS')))
+               offscreen=sys.platform == 'darwin' or bool(os.environ.get('HORIZON_E2E_HEADLESS')))
         summary = SCENARIOS[which](driver, out)
         print(f'[{mode}] PASS in {time.time() - started:.0f} s: {summary}')
         return True
@@ -1194,25 +1229,25 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--mode', choices=['cli', 'mcp', 'both'], default='both')
     parser.add_argument('--scenario', choices=[*SCENARIOS, 'no-ai', 'setting', 'all'], default='all')
-    parser.add_argument('--bin-dir', help='prebuilt majestic-client and majestic-ctl (default: build with the fast profile)')
+    parser.add_argument('--bin-dir', help='prebuilt horizon-client and horizon-ctl (default: build with the fast profile)')
     parser.add_argument('--out', default=str(ROOT / '.local/agent-control-e2e'), help='screenshots go here')
     args = parser.parse_args()
     if args.bin_dir:
         bins = Path(args.bin_dir).resolve()
     else:
-        subprocess.run(fast_bins.command('majestic-client', 'majestic-ctl'),
+        subprocess.run(fast_bins.command('horizon-client', 'horizon-ctl'),
                        cwd=ROOT, check=True)
         meta = json.loads(subprocess.run(['cargo', 'metadata', '--format-version', '1', '--no-deps'], cwd=ROOT,
                                          capture_output=True, text=True, check=True).stdout)
         bins = Path(meta['target_directory']) / 'fast'
     resources = (lab.RESOURCES).resolve()
-    if not (resources / 'majestic-resources.json').exists():
+    if not (resources / 'horizon-resources.json').exists():
         sys.exit(f'no prepared resources in {resources}')
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     modes = ['cli', 'mcp'] if args.mode == 'both' else [args.mode]
     scenarios = [*SCENARIOS, 'no-ai', 'setting'] if args.scenario == 'all' else [args.scenario]
-    results = {f'{m}/{s}': run(m, lab.binary(bins, 'majestic-ctl'), out, resources, s) for m in modes for s in scenarios}
+    results = {f'{m}/{s}': run(m, lab.binary(bins, 'horizon-ctl'), out, resources, s) for m in modes for s in scenarios}
     print(json.dumps(results))
     sys.exit(0 if all(results.values()) else 1)
 

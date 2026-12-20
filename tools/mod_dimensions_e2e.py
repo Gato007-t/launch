@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
-"""Levels a data pack or a native mod adds, end to end in the real game (arismoko/majestic#1042).
+"""Levels a data pack or a native mod adds, end to end in the real game (arismoko/horizon#1042).
 
-The game runs headless and majestic-ctl drives it, on single player's server thread: the window is a
+The game runs headless and horizon-ctl drives it, on single player's server thread: the window is a
 client of that server, so a block is read from both sides.
 
 - pack: a world's data pack adds a level of a custom build height. `execute in ... run tp` takes the
   player there, onto terrain; a block below y=0 reaches the client and the server; the level saves and
   the player comes back to it. A second level names a generator nobody registered: the trips into it
   fail, for a player and for an entity, and the game plays on.
-- mod: crates/majestic-mod-dimension-game, built as the launcher's generated `main` is, with one native mod,
-  `dimprobe`, and its `majestic-native-mods/dimprobe` package beside the executable, and no data pack.
+- mod: crates/horizon-mod-dimension-game, built as the launcher's generated `main` is, with one native mod,
+  `dimprobe`, and its `horizon-native-mods/dimprobe` package beside the executable, and no data pack.
   `host.commands().run_command("execute in ... run tp ...")` takes the player into a `register_dimension`
   level from inside a mod's command, then into a `register_chunk_generator` level from a server tick.
   Both save and come back.
 - replace: a data pack puts the mod's level on other terrain.
+- candidates: a native random-spread selector changes one level's generation and `/locate structure`;
+  skipped cells cannot exclude neighboring starts, and a level without opt-in stays vanilla.
 - dedicated: a headless client on a dedicated server is sent to a pack's level from the console, and to
   the level with no generator. Then that player's own level loses its generator: they join in the
   Overworld and the server stays up.
@@ -22,12 +24,13 @@ client of that server, so a block is read from both sides.
     python3 tools/mod_dimensions_e2e.py --scenario mod
     python3 tools/mod_dimensions_e2e.py --bin-dir target/fast
 
-Needs the prepared resources in .local/majestic-client. Each game gets fresh MAJESTIC_HOME, launcher and XDG
+Needs the prepared resources in .local/horizon-client. Each game gets fresh HORIZON_HOME, launcher and XDG
 folders, a scratch game directory and no audio; only the logs in --out outlive the run.
 """
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -38,12 +41,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lab  # noqa: E402
+import world_compare  # noqa: E402
 from integration_env import run_game  # noqa: E402
 from test_dedicated_server_parity import Server  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 SEED = 42
-# majestic-mod-dimension-game: the gold block over each chunk's corner, from the seed.
+# horizon-mod-dimension-game: the gold block over each chunk's corner, from the seed.
 MARKER_Y = 1 + SEED % 16
 PACK_META = {'pack': {'description': 'levels', 'min_format': [121, 0], 'max_format': [121, 0]}}
 NOISE = {'type': 'minecraft:noise', 'settings': 'minecraft:overworld',
@@ -59,8 +63,8 @@ api = '0.2'
 side = 'both'
 capabilities = ['registries']
 [native]
-game = '26.3'
-majestic = '{'a' * 40}'
+game = '{lab.VERSION}'
+horizon = '{'a' * 40}'
 mixins = '{'b' * 40}'
 """
 
@@ -76,24 +80,27 @@ class Session:
         self.root = Path(tempfile.mkdtemp(prefix='mod-dims-'))
         self.game_dir = self.root / 'game'
         self.game_dir.mkdir()
+        runtime = self.root / 'runtime'
+        runtime.mkdir(mode=0o700)
         self.bins, self.out, self.name = bins, out, name
-        self.binary = lab.binary(bins, 'majestic-client')
+        self.binary = lab.binary(bins, 'horizon-client')
         self.socket = self.root / 'ctl.sock'
         self.env = lab.game_env({k: v for k, v in os.environ.items()
-                                 if k not in ('MAJESTIC_HOME', 'MAJESTIC_LAUNCHER_HOME',
-                                              'XDG_DATA_HOME', 'XDG_CONFIG_HOME')})
+                                 if k not in ('HORIZON_HOME', 'HORIZON_LAUNCHER_HOME',
+                                              'XDG_DATA_HOME', 'XDG_CONFIG_HOME')},
+                                XDG_RUNTIME_DIR=runtime, XDG_CACHE_HOME=self.root / 'cache')
         self.failures = []
 
     def run(self, *words, timeout=30):
-        return subprocess.run([str(lab.binary(self.bins, 'majestic-ctl')), '--socket', str(self.socket),
+        return subprocess.run([str(lab.binary(self.bins, 'horizon-ctl')), '--socket', str(self.socket),
                                *map(str, words)],
                               cwd=self.game_dir, env=self.env, capture_output=True, text=True, timeout=timeout)
 
     def ctl(self, *words, timeout=30):
-        """A majestic-ctl command's JSON answer; a refused one raises."""
+        """A horizon-ctl command's JSON answer; a refused one raises."""
         done = self.run(*words, timeout=timeout)
         if done.returncode:
-            raise Failed(f'majestic-ctl {" ".join(map(str, words))}: {done.stdout}{done.stderr}')
+            raise Failed(f'horizon-ctl {" ".join(map(str, words))}: {done.stdout}{done.stderr}')
         return json.loads(done.stdout)
 
     def launch(self):
@@ -106,13 +113,13 @@ class Session:
     def use_mod_game(self):
         """Run the game with the mod, from a scratch folder that holds its package."""
         folder = self.root / 'bin'
-        package = folder / 'majestic-native-mods/dimprobe'
+        package = folder / 'horizon-native-mods/dimprobe'
         (package / 'src').mkdir(parents=True)
-        (package / 'majestic-mod.toml').write_text(MANIFEST)
+        (package / 'horizon-mod.toml').write_text(MANIFEST)
         (package / 'Cargo.toml').write_text("[package]\nname = 'dimprobe'\nversion = '1.0.0'\n")
         (package / 'src/lib.rs').write_text('// Built into the executable.\n')
-        self.binary = lab.binary(folder, 'majestic-client')
-        shutil.copy2(lab.binary(self.bins, 'majestic-mod-dimension-game'), self.binary)
+        self.binary = lab.binary(folder, 'horizon-client')
+        shutil.copy2(lab.binary(self.bins, 'horizon-mod-dimension-game'), self.binary)
 
     def quit(self):
         """Quit, saving, and wait until the game has gone."""
@@ -175,12 +182,12 @@ class Session:
             self.failures.append(what)
 
     def log(self):
-        path = Path(self.env['MAJESTIC_HOME']) / 'logs/latest.log'
+        path = Path(self.env['HORIZON_HOME']) / 'logs/latest.log'
         return path.read_text(errors='replace') if path.is_file() else ''
 
     def close(self):
         self.quit()
-        logs = Path(self.env['MAJESTIC_HOME']) / 'logs'
+        logs = Path(self.env['HORIZON_HOME']) / 'logs'
         if logs.is_dir():
             shutil.copytree(logs, self.out / self.name, dirs_exist_ok=True)
         shutil.rmtree(self.root, ignore_errors=True)
@@ -306,6 +313,74 @@ def replace_scenario(s):
     block_on_both_sides(s, "the mod's dimension type", 8, -128, 8, STONE)
 
 
+def candidates_scenario(s):
+    primary, neighbor = 'test:primary', 'test:neighbor'
+    s.use_mod_game()
+    s.launch()
+    world = s.world()
+    s.quit()
+    generator = dict(NOISE, type='dimprobe:painted')
+    write_pack(world, 'candidates', {
+        'test/dimension/painted.json': {'type': 'minecraft:overworld', 'generator': {
+            **generator, 'horizon:structure_candidates': {'test:primary_set': 'dimprobe:painted'},
+        }},
+        'test/dimension/stock.json': {'type': 'minecraft:overworld', 'generator': generator},
+        **{f'test/worldgen/structure/{name}.json': {
+            'type': 'minecraft:swamp_hut', 'biomes': 'minecraft:plains',
+            'step': 'surface_structures', 'spawn_overrides': {},
+        } for name in ('primary', 'neighbor')},
+        'test/worldgen/structure_set/primary_set.json': {
+            'structures': [{'structure': primary, 'weight': 1}],
+            'placement': {'type': 'minecraft:random_spread', 'spacing': 12, 'separation': 2,
+                          'spread_type': 'triangular', 'salt': 103},
+        },
+        'test/worldgen/structure_set/neighbor_set.json': {
+            'structures': [{'structure': neighbor, 'weight': 1}],
+            'placement': {'type': 'minecraft:random_spread', 'spacing': 7, 'separation': 2,
+                          'salt': 4, 'exclusion_zone': {'other_set': 'test:primary_set', 'chunk_count': 5}},
+        },
+    })
+    s.launch()
+    # Pinned vanilla draws for seed 42: triangular at (3, 5), (16, 2), (-10, 6),
+    # and (-22, 4). The linear set draws (11, 1): outside the skipped cell, but
+    # within five chunks of its vanilla candidate.
+    selected, stock, skipped, near = (1, 2), (3, 5), (16, 2), (11, 1)
+    negative, margin = (-10, 6), (-22, 4)
+    rules = {
+        'painted': [(primary, selected, True), (primary, stock, False), (primary, skipped, False),
+                    (neighbor, near, True), (primary, negative, True), (primary, margin, True)],
+        'stock': [(primary, selected, False), (primary, stock, True), (primary, skipped, True),
+                  (neighbor, near, False)],
+    }
+    queries = {
+        'painted': [(primary, (0, 0), selected), (neighbor, near, near),
+                    (primary, negative, negative), (primary, margin, margin),
+                    (primary, skipped, (2, -11))],
+        'stock': [(primary, (0, 0), stock), (primary, skipped, skipped)],
+    }
+    for level, checks in rules.items():
+        for _, (x, z), _ in checks:
+            bx, bz = x * 16 + 8, z * 16 + 8
+            s.chat(f'execute in test:{level} run tp @s {bx} 80 {bz}')
+            if not s.arrived(f'test:{level}', bx, bz) or not s.wait(
+                    lambda: s.client_block(bx, 0, bz) is not None):
+                raise Failed(f'test:{level} did not generate chunk {(x, z)}: {s.where()}')
+        for structure, (x, z), expected in queries[level]:
+            line = f'execute positioned {x * 16} 80 {z * 16} run locate structure {structure}'
+            answer = s.chat(line)
+            coords = re.search(r'\[(-?\d+), ~, (-?\d+)\]', answer)
+            s.check(f'{level}: {line} -> {answer}',
+                    coords is not None and tuple(map(int, coords.groups())) == tuple(v * 16 for v in expected))
+    s.quit()
+    for level, checks in rules.items():
+        chunks = world_compare.read_chunks(world / f'dimensions/test/{level}/region')
+        for structure, (x, z), expected in checks:
+            chunk = chunks.get((x, z))
+            starts = world_compare.structure_starts(chunk) if chunk is not None else set()
+            s.check(f'{level}: saved chunk {(x, z)} {"has" if expected else "has no"} {structure} start',
+                    chunk is not None and ((structure, x, z) in starts) == expected, starts)
+
+
 def dedicated_scenario(s):
     directory = s.root / 'server'
     directory.mkdir()
@@ -326,7 +401,7 @@ def dedicated_scenario(s):
         with (s.root / 'client.log').open('a') as log:
             run_game([str(s.binary), '--resources', str(lab.RESOURCES), '--render-distance', '2',
                       '--server', f'127.0.0.1:{port}', '--name', PLAYER], cwd=home,
-                     env=dict(os.environ, MAJESTIC_NET_REPORT=str(report), MAJESTIC_NET_QUIET=''),
+                     env=dict(os.environ, HORIZON_NET_REPORT=str(report), HORIZON_NET_QUIET=''),
                      stdout=log, stderr=subprocess.STDOUT, timeout=120, check=False)
         reports.append(json.loads(report.read_text()) if report.is_file() else {'error': 'no report'})
 
@@ -389,24 +464,30 @@ def dedicated_scenario(s):
         shutil.copy2(s.root / f'{name}.log', s.out / f'dedicated-{name}.log')
 
 
-SCENARIOS = {'pack': pack_scenario, 'mod': mod_scenario, 'replace': replace_scenario, 'dedicated': dedicated_scenario}
+SCENARIOS = {
+    'pack': pack_scenario, 'mod': mod_scenario, 'replace': replace_scenario,
+    'candidates': candidates_scenario, 'dedicated': dedicated_scenario,
+}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--bin-dir', help='a build with majestic-client, majestic-ctl and '
-                                          'majestic-mod-dimension-game (default: build them, fast profile)')
+    parser.add_argument('--bin-dir', help='a build with horizon-client, horizon-ctl and '
+                                          'horizon-mod-dimension-game (default: build them, fast profile)')
+    parser.add_argument('--resources', type=Path, default=lab.RESOURCES, help='prepared resource directory')
     parser.add_argument('--scenario', choices=list(SCENARIOS), action='append')
     parser.add_argument('--out', default=str(ROOT / '.local/mod-dimensions-e2e'), help='logs go here')
     args = parser.parse_args()
+    lab.RESOURCES = args.resources.resolve()
     shutil.rmtree(args.out, ignore_errors=True)
     (Path(args.out)).mkdir(parents=True)
     if args.bin_dir:
         bins = Path(args.bin_dir).resolve()
     else:
-        subprocess.run(['cargo', 'build', '--profile', 'fast', '-p', 'majestic-game', '-p', 'majestic-client-lib',
-                        '-p', 'majestic-mod-dimension-game', '--bin', 'majestic-client', '--bin', 'majestic-ctl',
-                        '--bin', 'majestic-mod-dimension-game'], cwd=ROOT, check=True)
+        subprocess.run(['cargo', 'build', '--profile', 'fast', '-p', 'horizon-game', '-p', 'horizon-client-lib',
+                        '-p', 'horizon-mod-dimension-game', '--bin', 'horizon-client',
+                        '-p', 'horizon-ctl', '--bin', 'horizon-ctl',
+                        '--bin', 'horizon-mod-dimension-game'], cwd=ROOT, check=True)
         bins = Path(lab.cargo_target()).resolve() / 'fast'
     failures = []
     for name in args.scenario or SCENARIOS:

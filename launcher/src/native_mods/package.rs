@@ -1,10 +1,16 @@
-//! Validated flat packages and launcher-owned majestic-mixins input.
+//! Validated flat packages and launcher-owned horizon-mixins input.
 use super::{Bundle, MANIFEST};
-use majestic_platform::mod_package::mod_surface::uses::USES_FILE;
-use majestic_platform::mod_package::{manifest, Package};
+use horizon_platform::mod_package::mod_surface::uses::USES_FILE;
+use horizon_platform::mod_package::{manifest, Package};
 use std::{fs, path::Path};
 
+type Files = std::collections::BTreeMap<String, Vec<u8>>;
+
 pub(super) fn read(dir: &Path) -> Result<Option<Bundle>, String> {
+    Ok(read_files(dir)?.map(|(bundle, _)| bundle))
+}
+
+fn read_files(dir: &Path) -> Result<Option<(Bundle, Files)>, String> {
     for old in manifest::LEGACY_PATHS {
         if dir.join(old).exists() {
             return Err(format!("{}: unsupported package path {old}", dir.display()));
@@ -28,11 +34,12 @@ pub(super) fn read(dir: &Path) -> Result<Option<Bundle>, String> {
             &[("mod", &package.manifest.id), ("state", &state.id)],
         ));
     }
-    package.directory_files(dir)?;
-    Ok(Some(Bundle {
+    let files = package.directory_files(dir)?;
+    let bundle = Bundle {
         manifest: package.manifest,
         dir: dir.to_owned(),
-    }))
+    };
+    Ok(Some((bundle, files)))
 }
 
 /// Generate tool input in the build's incoming copy, never in a modder's project.
@@ -48,8 +55,8 @@ pub(super) fn tool_manifest(bundle: &Bundle) -> Result<(), String> {
     manifest.insert(
         "compatibility".into(),
         toml::Value::Table(toml::Table::from_iter([(
-            "majestic_revision".into(),
-            bundle.native().majestic.clone().into(),
+            "horizon_revision".into(),
+            bundle.native().horizon.clone().into(),
         )])),
     );
     for (name, rows) in [
@@ -76,22 +83,48 @@ pub(super) fn tool_manifest(bundle: &Bundle) -> Result<(), String> {
 }
 
 /// The copied package and its compatibility metadata must identify the same installed build.
-fn checked_files(bundle: &Bundle) -> Result<std::collections::BTreeMap<String, Vec<u8>>, String> {
-    let mut files = Package::read(&bundle.dir)?.directory_files(&bundle.dir)?;
-    if let Ok(table) = fs::read(bundle.dir.join(USES_FILE)) {
-        files.insert(USES_FILE.to_owned(), table);
-    }
-    Ok(files)
+pub(super) fn checked_files(bundle: &Bundle) -> Result<Files, String> {
+    let files = Package::read(&bundle.dir)?.directory_files(&bundle.dir)?;
+    Ok(with_uses(&bundle.dir, files))
 }
 
-pub(super) fn files(bundle: &Bundle) -> Result<Vec<(String, std::path::PathBuf)>, String> {
-    Ok(checked_files(bundle)?
-        .into_keys()
-        .map(|name| {
-            let path = bundle.dir.join(&name);
-            (name, path)
-        })
-        .collect())
+fn with_uses(dir: &Path, mut files: Files) -> Files {
+    if let Ok(table) = fs::read(dir.join(USES_FILE)) {
+        files.insert(USES_FILE.to_owned(), table);
+    }
+    files
+}
+
+/// Consent and the build record cover precisely the source bytes written here. Compatibility
+/// metadata belongs to the installed version key, but not the Mods page's source digest.
+pub(super) fn source_digest(files: &Files) -> String {
+    super::digest(
+        files
+            .iter()
+            .filter(|(name, _)| name.as_str() != USES_FILE)
+            .map(|(name, bytes)| (name.as_str(), bytes.as_slice())),
+    )
+}
+
+/// Consume the validated package one mod at a time; don't keep whole packs in memory.
+pub(super) fn snapshot(
+    dir: &Path,
+    copy_to: Option<&Path>,
+    digests: &mut std::collections::HashMap<String, String>,
+) -> Result<Option<Bundle>, String> {
+    let Some((mut bundle, files)) = read_files(dir)? else {
+        return Ok(None);
+    };
+    let id = &bundle.manifest.id;
+    if digests.contains_key(id) {
+        return Err(format!("Duplicate native mod id {id:?}."));
+    }
+    digests.insert(id.clone(), source_digest(&files));
+    if let Some(root) = copy_to {
+        bundle.dir = root.join(id);
+        copy_files(&bundle.dir, with_uses(dir, files))?;
+    }
+    Ok(Some(bundle))
 }
 
 /// The package's files and its uses table, which is no source file: a copy is judged against
@@ -129,34 +162,34 @@ fn copy_files(to: &Path, files: impl IntoIterator<Item = (String, Vec<u8>)>) -> 
 /// an installed `.hmod` in the format from before the SDK, which [`super::stage_installed`] leaves
 /// out with a warning in the build log: it can never build.
 pub(super) fn checked_bundles(folder: &Path) -> Result<Vec<Bundle>, String> {
-    let paths = majestic_platform::mod_package::find(folder)
+    let paths = horizon_platform::mod_package::find(folder)
         .into_iter()
-        .chain(majestic_platform::mod_package::find(
+        .chain(horizon_platform::mod_package::find(
             &folder
                 .parent()
                 .unwrap_or(folder)
-                .join(majestic_platform::mod_package::mod_list::DIR),
+                .join(horizon_platform::mod_package::mod_list::DIR),
         ));
-    if let Some((id, error)) = majestic_platform::mod_package::selection::package_errors(paths)
+    if let Some((id, error)) = horizon_platform::mod_package::selection::package_errors(paths)
         .into_iter()
         .next()
     {
         return Err(format!("{id}: {error}"));
     }
     let found = super::scan_bundles(folder)?;
-    let wasm: Vec<_> = majestic_platform::mod_package::find(folder)
+    let wasm: Vec<_> = horizon_platform::mod_package::find(folder)
         .into_iter()
-        .chain(majestic_platform::mod_package::find(
+        .chain(horizon_platform::mod_package::find(
             &folder
                 .parent()
                 .unwrap_or(folder)
-                .join(majestic_platform::mod_package::mod_list::DIR),
+                .join(horizon_platform::mod_package::mod_list::DIR),
         ))
-        .filter_map(|path| majestic_platform::mod_package::Package::read(&path).ok())
+        .filter_map(|path| horizon_platform::mod_package::Package::read(&path).ok())
         .filter(|package| package.manifest.wasm.is_some())
         .collect();
     for bundle in &found {
-        let dependent = majestic_platform::mod_package::Package::read(&bundle.dir)?;
+        let dependent = horizon_platform::mod_package::Package::read(&bundle.dir)?;
         for library in &wasm {
             if !dependent
                 .manifest
@@ -217,21 +250,21 @@ mod mixed_tests {
         fs::write(
             addon.join(manifest::MANIFEST),
             format!(
-                "{}[dependencies]\nlib='*'\n[native]\ngame='26.3'\nmajestic='{}'\nmixins='{}'\n",
+                "{}[dependencies]\nlib='*'\n[native]\ngame='26.3'\nhorizon='{}'\nmixins='{}'\n",
                 header("addon"),
                 "a".repeat(40),
                 "b".repeat(40)
             ),
         )
         .unwrap();
-        let module = b"\x00\x61\x73\x6d\x01\x00\x00\x00\x00\x0f\x08\x64\x79\x6c\x69\x6e\x6b\x2e\x30\x01\x04\x00\x00\x00\x00\x01\x04\x01\x60\x00\x00\x03\x02\x01\x00\x07\x31\x03\x0f\x6d\x61\x6a\x65\x73\x74\x69\x63\x5f\x6c\x61\x79\x6f\x75\x74\x00\x00\x0b\x6d\x61\x6a\x65\x73\x74\x69\x63\x5f\x69\x6e\x00\x00\x0d\x6d\x61\x6a\x65\x73\x74\x69\x63\x5f\x68\x6f\x6f\x6b\x00\x00\x0a\x04\x01\x02\x00\x0b";
+        let module = b"\x00\x61\x73\x6d\x01\x00\x00\x00\x00\x0f\x08\x64\x79\x6c\x69\x6e\x6b\x2e\x30\x01\x04\x00\x00\x00\x00\x01\x04\x01\x60\x00\x00\x03\x02\x01\x00\x07\x2e\x03\x0e\x68\x6f\x72\x69\x7a\x6f\x6e\x5f\x6c\x61\x79\x6f\x75\x74\x00\x00\x0a\x68\x6f\x72\x69\x7a\x6f\x6e\x5f\x69\x6e\x00\x00\x0c\x68\x6f\x72\x69\x7a\x6f\x6e\x5f\x68\x6f\x6f\x6b\x00\x00\x0a\x04\x01\x02\x00\x0b";
         fs::write(library.join("mod.wasm"), module).unwrap();
         fs::write(
             library.join(manifest::MANIFEST),
             format!(
                 "{}[wasm]\nsha512='{}'\ntoolchain='t'\nbuilt_with='t'\n",
                 header("lib"),
-                majestic_platform::mod_package::manifest::sha512_of(module),
+                horizon_platform::mod_package::manifest::sha512_of(module),
             ),
         )
         .unwrap();
@@ -272,7 +305,7 @@ mod state_tests {
     fn native_state_is_refused_before_staging() {
         let dir = super::super::tests::dir("state-refusal");
         super::super::tests::write_bundle(&dir, "stateful", "");
-        let path = dir.join(majestic_platform::mod_package::manifest::MANIFEST);
+        let path = dir.join(horizon_platform::mod_package::manifest::MANIFEST);
         let mut text = std::fs::read_to_string(&path).unwrap();
         text.push_str("\n[[native.state]]\nid='autosave'\ntarget='game::Game'\nty='u32'\ninitial='0'\nconstructor=[]\n");
         std::fs::write(path, text).unwrap();

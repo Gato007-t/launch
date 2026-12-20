@@ -167,10 +167,10 @@ def main():
     commands = list(corpus())
     inputs = build / "inputs.txt"
     inputs.write_text("\n".join(commands) + "\n", encoding="utf-8")
-    source = lab.ROOT / "mods/majestic/src/test/java/dev/majesticlab/parity/VanillaNoiseOracle.java"
+    source = lab.ROOT / "mods/horizon/src/test/java/dev/horizonlab/parity/VanillaNoiseOracle.java"
     sources = [source, Path(__file__), lab.ROOT / "tools/test_rust_parity.py", lab.ROOT / "tools/lab.py",
-               *sorted((lab.ROOT / "crates/majestic-core").rglob("*.rs")),
-               lab.ROOT / "crates/majestic-core/Cargo.toml", lab.ROOT / "Cargo.toml", lab.ROOT / "Cargo.lock"]
+               *sorted((lab.ROOT / "crates/horizon-core").rglob("*.rs")),
+               lab.ROOT / "crates/horizon-core/Cargo.toml", lab.ROOT / "Cargo.toml", lab.ROOT / "Cargo.lock"]
     tested_sources = test_rust_parity.source_hashes(sources)
     classes = build / "classes"
     classes.mkdir(exist_ok=True)
@@ -178,9 +178,9 @@ def main():
     run = test_rust_parity.run
     run(["javac", "--release", str(lock["minecraft"]["java_major"]), "-proc:none",
          "-cp", os.pathsep.join([str(jars["server"]), dependency_path]), "-d", str(classes), str(source)])
-    run(["cargo", "build", "--profile", "fast", "--bin", "majestic-noise-parity"])
+    run(["cargo", "build", "--profile", "fast", "--bin", "horizon-noise-parity"])
     metadata = json.loads(subprocess.check_output(["cargo", "metadata", "--no-deps", "--format-version", "1"], cwd=lab.ROOT, text=True))
-    binary = Path(metadata["target_directory"]) / "fast" / ("majestic-noise-parity.exe" if os.name == "nt" else "majestic-noise-parity")
+    binary = Path(metadata["target_directory"]) / "fast" / ("horizon-noise-parity.exe" if os.name == "nt" else "horizon-noise-parity")
     candidate = build / "rust.txt"
     with inputs.open("rb") as stdin, candidate.open("wb") as stdout:
         run([str(binary)], stdin=stdin, stdout=stdout)
@@ -188,7 +188,7 @@ def main():
     for side, jar in jars.items():
         reference = build / f"vanilla-{side}.txt"
         run(["java", "-Xmx512M", "-cp", os.pathsep.join([str(classes), str(jar), dependency_path]),
-             "dev.majesticlab.parity.VanillaNoiseOracle", str(inputs), str(reference)])
+             "dev.horizonlab.parity.VanillaNoiseOracle", str(inputs), str(reference)])
         matched = test_rust_parity.compare(reference, candidate)
         references.append({"side": side, "jar_sha256": lab.digest(jar, "sha256"),
                            "output_sha256": lab.digest(reference, "sha256"), "matched_output_lines": matched})

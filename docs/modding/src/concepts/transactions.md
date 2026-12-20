@@ -102,7 +102,7 @@ Closing requires a separate `TransactionSeal`. The `host.transaction` guard hold
 that seal; its closure receives only the write token. If you use the raw
 `transaction_open` method, you receive the seal and must close it with
 `transaction_close`. The game refuses a seal that does not match an open
-transaction and logs `Majestic: refused to close a transaction the seal does not end`.
+transaction and logs `Horizon: refused to close a transaction the seal does not end`.
 
 ## Inspecting a transaction
 
@@ -131,6 +131,6 @@ NeoForge's `Capabilities.Item.ENTITY`. Read and write it like any other item pla
 Reading or writing a minecart's slots unpacks its loot table without a player,
 as vanilla's `getChestVehicleItem` does.
 
-The player `set_inventory_slot`, `set_ender_chest_slot`, `give_stack` and
+The player `set_inventory_slot`, `update_inventory_slot`, `set_ender_chest_slot`, `give_stack` and
 `set_persistent_data` writes use the open transaction journal. Aborting restores
 the old values; equipment effects and given-stack overflow wait for root commit.

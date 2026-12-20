@@ -79,7 +79,7 @@ impl Need {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Source {
-    /// Mojang's, downloaded by Majestic.
+    /// Mojang's, downloaded by Horizon.
     Mojang,
     /// Installed on this computer (JAVA_HOME, the PATH, the usual folders).
     Installed,
@@ -133,14 +133,14 @@ fn runtime(home: PathBuf, source: Source) -> Option<Runtime> {
     found.java().is_file().then_some(found)
 }
 
-/// Mojang's runtimes Majestic downloaded.
+/// Mojang's runtimes Horizon downloaded.
 pub fn runtimes_dir() -> PathBuf {
     backend::data_dir().join("minecraft").join("runtime")
 }
 
 /// The runtimes in a Mojang `runtime` folder.
 pub fn mojang_runtimes(dir: &Path) -> Vec<Runtime> {
-    majestic_platform::prepare::java::minecraft_runtimes(dir)
+    horizon_platform::prepare::java::minecraft_runtimes(dir)
         .into_iter()
         .filter_map(|home| runtime(home, Source::Mojang))
         .collect()
@@ -154,16 +154,7 @@ pub fn installed() -> Vec<Runtime> {
     if let Some(path) = var("PATH") {
         homes.extend(homes_from_path(&path));
     }
-    for parent in parents() {
-        for entry in fs::read_dir(parent).into_iter().flatten().flatten() {
-            let bundle = entry.path().join("Contents/Home");
-            homes.push(if bundle.is_dir() {
-                bundle
-            } else {
-                entry.path()
-            });
-        }
-    }
+    homes.extend(parent_homes(&parents()));
     let mut found: Vec<Runtime> = Vec::new();
     for home in homes {
         let home = fs::canonicalize(&home).unwrap_or(home);
@@ -177,6 +168,30 @@ pub fn installed() -> Vec<Runtime> {
 /// The Java homes a `PATH` names: each entry that is a `bin` folder holding the `java` program,
 /// taken as the home above it. Windows spells that program `java.exe`, so a plain `java` finds
 /// nothing there and the runtime would be missed.
+/// The homes one level below the installer `parents` (a macOS bundle's home
+/// is its `Contents/Home`), newest name first and deduped — like
+/// `horizon-prepare`'s discovery, so same-major patch releases resolve to
+/// the newest folder instead of whichever `read_dir` yields first.
+fn parent_homes(parents: &[PathBuf]) -> Vec<PathBuf> {
+    let mut homes: Vec<PathBuf> = parents
+        .iter()
+        .filter_map(|parent| fs::read_dir(parent).ok())
+        .flatten()
+        .flatten()
+        .map(|entry| {
+            let bundle = entry.path().join("Contents/Home");
+            if bundle.is_dir() {
+                bundle
+            } else {
+                entry.path()
+            }
+        })
+        .collect();
+    homes.sort_by(|a, b| b.cmp(a));
+    homes.dedup();
+    homes
+}
+
 fn homes_from_path(path: &OsStr) -> Vec<PathBuf> {
     std::env::split_paths(path)
         .filter(|dir| dir.file_name().is_some_and(|n| n == "bin"))

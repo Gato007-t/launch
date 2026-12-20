@@ -70,26 +70,57 @@ impl Environment {
     }
 }
 
-/// A search's filters. Empty: the browser's defaults (what runs in Majestic).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+/// A search's filters. Empty: the browser's defaults (what runs in Horizon).
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Filters {
     /// Every one of these categories (`decoration`, `worldgen`...).
     pub categories: Vec<String>,
-    /// Every one of these tags: Majestic's registry only, a project's own words (`zoom`, `pvp`...).
+    /// Every one of these tags: Horizon's registry only, a project's own words (`zoom`, `pvp`...).
     pub tags: Vec<String>,
     /// One loader (`neoforge`, `fabric`...), in place of the kind's defaults.
     pub loader: Option<String>,
-    /// One Minecraft version, in place of the one Majestic plays.
+    /// One Minecraft version, in place of the one Horizon plays.
     pub game_version: Option<String>,
     pub environment: Option<Environment>,
     /// None: by relevance with search text, else by downloads.
     pub sort: Option<Sort>,
-    /// Only what works on the selected instance: Majestic's registry leaves out the native mods
-    /// with no version that builds on it.
+    /// Match the selected instance's native build and supported shader APIs.
     pub works_on: bool,
 }
 
+impl Default for Filters {
+    fn default() -> Self {
+        Self {
+            categories: Vec::new(),
+            tags: Vec::new(),
+            loader: None,
+            game_version: None,
+            environment: None,
+            sort: None,
+            works_on: true,
+        }
+    }
+}
+
 impl Filters {
+    /// The choices shown as removable filter chips.
+    pub fn picked(&self) -> usize {
+        self.categories.len()
+            + self.tags.len()
+            + usize::from(self.loader.is_some())
+            + usize::from(self.game_version.is_some())
+            + usize::from(self.environment.is_some())
+    }
+
+    /// Clears the choices shown as chips, keeping the sort and instance constraint.
+    pub fn clear_picked(&mut self) {
+        *self = Self {
+            sort: self.sort,
+            works_on: self.works_on,
+            ..Self::default()
+        };
+    }
+
     /// The sort a search uses.
     pub fn sort(&self, text: &str) -> Sort {
         self.sort.unwrap_or(if text.is_empty() {
@@ -98,7 +129,7 @@ impl Filters {
             Sort::Relevance
         })
     }
-    /// A game version other than the one Majestic plays was asked for.
+    /// A game version other than the one Horizon plays was asked for.
     pub fn other_version(&self) -> bool {
         self.game_version.as_deref().is_some_and(|v| v != GAME)
     }
@@ -116,14 +147,14 @@ pub struct Tag {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Tags {
     pub categories: Vec<Tag>,
-    /// Majestic's registry only: the tags its projects of the kind carry, the most used first.
+    /// Horizon's registry only: the tags its projects of the kind carry, the most used first.
     pub tags: Vec<String>,
     pub loaders: Vec<String>,
     /// Release versions, newest first.
     pub game_versions: Vec<String>,
 }
 
-/// A category as majestic.invalid names it (`categoryLabel` in the site's `mods-logic.ts`):
+/// A category as playhorizon.dev names it (`categoryLabel` in the site's `mods-logic.ts`):
 /// `game-mechanics` reads "Game mechanics", `gui` "GUI". English: the launcher translates the
 /// names its tables have.
 pub fn category_label(slug: &str) -> String {
@@ -168,6 +199,33 @@ pub struct GitHub {
     pub stars: u64,
 }
 
+/// How a project relates to another project.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum DependencyKind {
+    Required,
+    Optional,
+    Incompatible,
+}
+
+impl DependencyKind {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Required => crate::i18n::tr("Required"),
+            Self::Optional => crate::i18n::tr("Optional"),
+            Self::Incompatible => crate::i18n::tr("Incompatible"),
+        }
+    }
+}
+
+/// A dependency declared by a project or version.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Dependency {
+    pub id: String,
+    pub name: Option<String>,
+    pub kind: DependencyKind,
+    pub version_req: Option<String>,
+}
+
 /// A project's page.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Details {
@@ -186,6 +244,7 @@ pub struct Details {
     /// `required`, `optional`, `unsupported` or `unknown`.
     pub client_side: String,
     pub server_side: String,
+    pub dependencies: Vec<Dependency>,
 }
 
 fn strings(v: &Value) -> Vec<String> {
@@ -201,7 +260,7 @@ fn text(v: &Value) -> String {
 }
 
 /// Only `https://` links are kept: a page never opens another scheme.
-fn https(url: &str) -> Option<String> {
+pub(crate) fn https(url: &str) -> Option<String> {
     url.starts_with("https://").then(|| url.to_owned())
 }
 
@@ -270,6 +329,7 @@ pub fn modrinth_details(project: &Value, members: &Value) -> Details {
         client_side: text(&project["client_side"]),
         server_side: text(&project["server_side"]),
         github: None,
+        dependencies: Vec::new(),
     }
 }
 
@@ -360,6 +420,26 @@ pub fn default_loaders(kind: Kind) -> Vec<&'static str> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn picked_counts_only_removable_filters() {
+        assert_eq!(Filters::default().picked(), 0);
+        let ordering_and_compatibility = Filters {
+            sort: Some(Sort::Newest),
+            works_on: true,
+            ..Filters::default()
+        };
+        assert_eq!(ordering_and_compatibility.picked(), 0);
+        let picked = Filters {
+            categories: vec!["decoration".into(), "utility".into()],
+            tags: vec!["zoom".into(), "pvp".into()],
+            loader: Some("fabric".into()),
+            game_version: Some("1.21.1".into()),
+            environment: Some(Environment::Client),
+            ..ordering_and_compatibility
+        };
+        assert_eq!(picked.picked(), 7);
+    }
 
     #[test]
     fn a_modrinth_page() {
@@ -453,6 +533,31 @@ mod tests {
         assert_eq!(category_label("gui"), "GUI");
         assert_eq!(category_label("16x"), "16x");
         assert_eq!(category_label(""), "");
+    }
+
+    #[test]
+    fn clearing_picked_filters_keeps_sort_and_instance_constraint() {
+        let mut filters = Filters {
+            categories: vec!["decoration".into()],
+            tags: vec!["pvp".into()],
+            loader: Some("fabric".into()),
+            game_version: Some("1.21.1".into()),
+            environment: Some(Environment::Client),
+            sort: Some(Sort::Updated),
+            works_on: true,
+        };
+
+        filters.clear_picked();
+
+        assert_eq!(
+            filters,
+            Filters {
+                sort: Some(Sort::Updated),
+                works_on: true,
+                ..Filters::default()
+            }
+        );
+        assert_eq!(filters.picked(), 0);
     }
 
     #[test]

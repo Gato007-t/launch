@@ -1,13 +1,15 @@
 //! The glass look's controls ("Glass" in `docs/design-system.md`): the parts of the mockup's
 //! `components/launcher/launcher-ui.tsx` and its shell (`launcher-app.tsx`), at its sizes. White
 //! text and fills at a few opacities over [`glass`](crate::glass) plates; Geist throughout.
-use crate::{hover_fade, hover_is, keyboard, note_hover, theme::Theme, track_hover, Kind};
+use crate::{
+    hover_fade, hover_is, keyboard, note_hover, theme::Theme, track_hover, track_press, Kind,
+};
 use gpui::{
     canvas, div, prelude::*, px, rgb, rgba, svg, AnimationExt, AnyElement, App, ClickEvent, Div,
     ElementId, FontWeight, Hsla, Pixels, SharedString, Stateful, Svg, TextRun, Window,
 };
-use majestic_launcher::effects::Effects;
-use majestic_theme::glass::{fill, ink, radius, Glass};
+use horizon_launcher::effects::Effects;
+use horizon_theme::glass::{fill, ink, radius, Glass};
 use std::cell::Cell;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -33,7 +35,7 @@ thread_local! {
 
 /// The light appearance's ink: the mockup's text on white (`#100a1f`), at the opacities the dark
 /// look gives white.
-const INK: u32 = majestic_theme::glass::ON_LIGHT;
+const INK: u32 = horizon_theme::glass::ON_LIGHT;
 
 /// Set as each frame's pages start being built: whether the appearance is light.
 pub fn set_light(light: bool) {
@@ -68,7 +70,7 @@ pub fn live() -> Hsla {
     color(if light() {
         0x15803d
     } else {
-        majestic_theme::glass::LIVE
+        horizon_theme::glass::LIVE
     })
 }
 
@@ -77,7 +79,7 @@ pub fn warn() -> Hsla {
     color(if light() {
         0xb45309
     } else {
-        majestic_theme::glass::WARN
+        horizon_theme::glass::WARN
     })
 }
 
@@ -86,7 +88,7 @@ pub fn danger() -> Hsla {
     color(if light() {
         0xdc2626
     } else {
-        majestic_theme::glass::DANGER
+        horizon_theme::glass::DANGER
     })
 }
 
@@ -196,7 +198,7 @@ pub fn wide_field(field: Stateful<Div>, focused: bool) -> Stateful<Div> {
         .border_0()
         .rounded(px(radius::ROW))
         .bg(white(if focused { 0.11 } else { 0.07 }))
-        .font_family(majestic_theme::glass::FONT)
+        .font_family(horizon_theme::glass::FONT)
         .text_size(px(14.))
         .relative()
         .when(focused, |d| d.child(focus_ring(radius::ROW)))
@@ -287,11 +289,25 @@ pub fn color(c: u32) -> Hsla {
 /// Text at `size` px in Geist, white at `a`, at `weight`.
 pub fn text(size: f32, weight: FontWeight, a: f32) -> Div {
     div()
-        .font_family(majestic_theme::glass::FONT)
+        .font_family(horizon_theme::glass::FONT)
         .text_size(px(size))
         .line_height(px((size * 1.4).round()))
         .font_weight(weight)
         .text_color(white(a))
+}
+
+/// OpenType tabular figures (`tnum`): gives digits `0`–`9` equal advance width in bundled
+/// fonts that support it so live numbers do not shift surrounding text.
+pub fn tabular_nums() -> gpui::FontFeatures {
+    static TNUM: std::sync::OnceLock<gpui::FontFeatures> = std::sync::OnceLock::new();
+    TNUM.get_or_init(|| gpui::FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)])))
+        .clone()
+}
+
+/// Enables OpenType tabular figures (`tnum`) on an element and its descendants without
+/// switching away from the UI font family.
+pub fn tabular<E: Styled>(el: E) -> E {
+    el.font_features(tabular_nums())
 }
 
 /// The widths text was laid out in, by key, as [`room`] recorded them on the last frame: what
@@ -404,7 +420,7 @@ fn hover_back(inset: f32, r: f32, paint: impl Fn(Div, f32) -> Div + 'static) -> 
     // pointer moves over it; give the callers ids if that shows.
     let id = SharedString::from(format!("hover-back-{n}"));
     let state = BACK_HOVER.with_borrow(|all| all.get(&id).copied());
-    let shown = back_phase(state, majestic_theme::QUICK.duration()).map(|(on, at)| {
+    let shown = back_phase(state, horizon_theme::QUICK.duration()).map(|(on, at)| {
         static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
         let start = *START.get_or_init(std::time::Instant::now);
         let key = ElementId::named_usize(
@@ -420,7 +436,7 @@ fn hover_back(inset: f32, r: f32, paint: impl Fn(Div, f32) -> Div + 'static) -> 
             .rounded(px(r))
             .with_animation(
                 key,
-                crate::motion::eased(majestic_theme::QUICK),
+                crate::motion::eased(horizon_theme::QUICK),
                 move |d, t| paint(d, if on { t } else { 1. - t }),
             )
     });
@@ -488,7 +504,7 @@ fn lift_glow(t: f32) -> Vec<gpui::BoxShadow> {
 
 /// The accent's lighter end, for the primary button's gradient (the mockup's `--accent2`).
 pub fn accent2() -> u32 {
-    majestic_theme::glass::mix_oklab(look().accent, 0xffffff, 0.25)
+    horizon_theme::glass::mix_oklab(look().accent, 0xffffff, 0.25)
 }
 
 /// `d`, a card built by [`card`] with its children in, wrapped to rise [`crate::motion::LIFT`] px
@@ -563,7 +579,7 @@ pub fn sheen(id: &SharedString) -> AnyElement {
     let key =
         gpui::ElementId::named_usize(format!("{id}-sheen"), (at - start).as_micros() as usize);
     // One slow pass of light, as the site plays it (750 ms on a long ease-in-out).
-    const SHEEN: majestic_theme::Motion = majestic_theme::Motion {
+    const SHEEN: horizon_theme::Motion = horizon_theme::Motion {
         name: "sheen",
         ms: 750,
         curve: [0.3, 0.7, 0.2, 1.],
@@ -791,7 +807,7 @@ pub fn nav_tab(
                 .px(px(13.))
                 .rounded(px(radius::CONTROL))
                 .cursor_pointer()
-                .font_family(majestic_theme::glass::FONT)
+                .font_family(horizon_theme::glass::FONT)
                 .text_size(px(14.5))
                 .line_height(px(20.))
                 .font_weight(FontWeight::MEDIUM)
@@ -815,7 +831,7 @@ const POPOVER_PADDING: f32 = 6.;
 
 /// Width needed to fit the longest translated row, including the icon and both paddings.
 pub fn menu_content_width(window: &Window, labels: &[&str]) -> f32 {
-    let font = gpui::font(majestic_theme::glass::FONT);
+    let font = gpui::font(horizon_theme::glass::FONT);
     let widest = labels
         .iter()
         .map(|&label| {
@@ -856,7 +872,7 @@ pub fn menu_row(
         (white(ink::FULL), white(ink::NOTE))
     };
     let hover_color = if danger {
-        rgba(majestic_theme::glass::DANGER_HOVER << 8 | 0x1f).into()
+        rgba(horizon_theme::glass::DANGER_HOVER << 8 | 0x1f).into()
     } else {
         white(0.07)
     };
@@ -908,7 +924,7 @@ pub fn scrim_backdrop() -> impl IntoElement {
 /// The scrim over [`scrim_backdrop`]: 50 % in the dark look, 20 % in light, so the dimmed
 /// launcher stays day-lit.
 pub fn scrim() -> Hsla {
-    color(majestic_theme::glass::SCRIM).opacity(if light() { 0.2 } else { 0.5 })
+    color(horizon_theme::glass::SCRIM).opacity(if light() { 0.2 } else { 0.5 })
 }
 
 /// A dialog's plate, round at `radius` (`hzl-glass` over the scrim): its piece of the scene
@@ -926,9 +942,9 @@ pub fn dialog_plate(radius: f32) -> Div {
     crate::glass::plate(radius)
         // Light plates are already day-lit: no dimming under them.
         .child(layer(
-            color(majestic_theme::glass::SCRIM).opacity(if light() { 0. } else { 0.5 }),
+            color(horizon_theme::glass::SCRIM).opacity(if light() { 0. } else { 0.5 }),
         ))
-        .child(layer(white(majestic_theme::glass::TINT)))
+        .child(layer(white(horizon_theme::glass::TINT)))
 }
 
 /// Text on a white button (`SOLID`): `#100a1f`, medium.
@@ -969,7 +985,7 @@ pub fn solid(
                 }])
             })
             .active(|s| s.opacity(0.85))
-            .font_family(majestic_theme::glass::FONT)
+            .font_family(horizon_theme::glass::FONT)
             .text_size(px(size))
             .font_weight(FontWeight::MEDIUM)
             .text_color(on_paper())
@@ -1127,7 +1143,7 @@ pub fn quiet_icon(
         .border_color(white(edge::REST))
         .active(|s| s.bg(white(0.18)))
         .cursor_pointer()
-        .font_family(majestic_theme::glass::FONT)
+        .font_family(horizon_theme::glass::FONT)
         .text_size(px(14.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(white(ink::FULL))
@@ -1225,21 +1241,26 @@ pub fn list_head(note: impl Into<SharedString>) -> Div {
 }
 
 /// A link in a line of text (`font-medium text-white underline-offset-4 hover:underline`).
-pub fn link(id: impl Into<SharedString>, label: impl Into<SharedString>) -> Stateful<Div> {
-    div()
+pub fn link(
+    id: impl Into<SharedString>,
+    label: impl Into<SharedString>,
+    t: &Theme,
+) -> Stateful<Div> {
+    let d = div()
         .id(id.into())
         .font_weight(FontWeight::MEDIUM)
         .text_color(white(ink::FULL))
         .cursor_pointer()
         .hover(|s| s.underline())
-        .child(label.into())
+        .child(label.into());
+    keyboard(d, t)
 }
 
 /// A field (`WIDE_FIELD`): 44 px, round at 12, white at 7 %, 11 % with the focus, 14 px. Red at
 /// 12 % while what it holds is refused.
 pub fn field(focused: bool, invalid: bool) -> Div {
     let bg: Hsla = if invalid {
-        rgba(majestic_theme::glass::DANGER_HOVER << 8 | 0x1f).into()
+        rgba(horizon_theme::glass::DANGER_HOVER << 8 | 0x1f).into()
     } else {
         white(if focused {
             fill::FIELD_FOCUS
@@ -1258,14 +1279,14 @@ pub fn field(focused: bool, invalid: bool) -> Div {
         .bg(bg)
         .border_1()
         .border_color(if invalid {
-            color(majestic_theme::glass::DANGER_HOVER).opacity(0.6)
+            color(horizon_theme::glass::DANGER_HOVER).opacity(0.6)
         } else if focused {
             color(look().accent_soft).opacity(0.7)
         } else {
             white(edge::REST)
         })
         .child(back_edge(radius::ROW, 0., true))
-        .font_family(majestic_theme::glass::FONT)
+        .font_family(horizon_theme::glass::FONT)
         .text_size(px(14.))
 }
 
@@ -1278,6 +1299,16 @@ pub fn toggle(
     on_accent: u32,
     t: &Theme,
 ) -> Stateful<Div> {
+    keyboard(toggle_face(id, on, accent, on_accent), t)
+}
+
+/// The switch without a tab stop, for use inside a focusable label.
+pub(super) fn toggle_face(
+    id: impl Into<SharedString>,
+    on: bool,
+    accent: u32,
+    on_accent: u32,
+) -> Stateful<Div> {
     let id = id.into();
     let knob = div()
         .absolute()
@@ -1286,23 +1317,59 @@ pub fn toggle(
         .rounded_full()
         .bg(if on { color(on_accent) } else { white(0.7) });
     let knob = crate::motion::knob(&id, on, knob, 4., 16.);
-    keyboard(
-        div()
-            .id(id)
-            .relative()
-            .flex_none()
-            .w(px(40.))
-            .h(px(24.))
-            .rounded_full()
-            .bg(if on {
-                color(accent)
-            } else {
-                white(fill::BUTTON_HOVER)
-            })
-            .cursor_pointer()
-            .child(knob),
-        t,
-    )
+    div()
+        .id(id)
+        .relative()
+        .flex_none()
+        .w(px(40.))
+        .h(px(24.))
+        .rounded_full()
+        .bg(if on {
+            color(accent)
+        } else {
+            white(fill::BUTTON_HOVER)
+        })
+        .cursor_pointer()
+        .child(knob)
+}
+
+/// A glass button's fill and edge alphas at rest and under the pointer. Both states draw the
+/// same 1 px outline (`border_1` in [`button`]), so hovering never changes the button's size:
+/// a size change under a still pointer flips hover off, the size flips back, and the button
+/// flickers (#23838). The hover fill and edge therefore ride GPUI's own `:hover` styles, like
+/// `Primary`'s shadow, not a tracked overlay layer that is only drawn while tracked hover
+/// says the pointer is on the button.
+#[derive(Clone, Copy)]
+struct ButtonPaint {
+    fill: f32,
+    edge: f32,
+}
+
+fn button_paint(kind: Kind) -> (ButtonPaint, ButtonPaint) {
+    match kind {
+        Kind::Secondary => (
+            ButtonPaint {
+                fill: fill::BUTTON,
+                edge: edge::REST,
+            },
+            ButtonPaint {
+                fill: fill::BUTTON_HOVER,
+                edge: edge::HOVER,
+            },
+        ),
+        Kind::Ghost => (
+            ButtonPaint { fill: 0., edge: 0. },
+            ButtonPaint {
+                fill: 0.06,
+                edge: edge::HOVER,
+            },
+        ),
+        // Primary's hover is its shadow, painted in `button`.
+        Kind::Primary => (
+            ButtonPaint { fill: 0., edge: 0. },
+            ButtonPaint { fill: 0., edge: 0. },
+        ),
+    }
 }
 
 /// The generic [`button`](crate::button) in the glass look, 36 px: `Primary` is the mockup's
@@ -1311,7 +1378,6 @@ pub fn toggle(
 pub fn button(id: SharedString, label: SharedString, kind: Kind, t: &Theme) -> Stateful<Div> {
     let look = look();
     let d = div()
-        .id(id.clone())
         .relative()
         .flex()
         .flex_none()
@@ -1321,8 +1387,7 @@ pub fn button(id: SharedString, label: SharedString, kind: Kind, t: &Theme) -> S
         .h(px(36.))
         .px(px(14.))
         .rounded(px(radius::CONTROL))
-        .cursor_pointer()
-        .font_family(majestic_theme::glass::FONT)
+        .font_family(horizon_theme::glass::FONT)
         .text_size(px(14.))
         .line_height(px(20.))
         .font_weight(FontWeight::MEDIUM);
@@ -1378,23 +1443,61 @@ pub fn button(id: SharedString, label: SharedString, kind: Kind, t: &Theme) -> S
                         },
                     ]))
                 })
-                .active(|s| s.opacity(0.92).shadow(Vec::new()))
                 .child(sheen(&id2))
         }
-        Kind::Secondary => d
-            .bg(white(fill::BUTTON))
-            .border_1()
-            .border_color(white(edge::REST))
-            .text_color(white(ink::FULL))
-            .active(|s| s.bg(white(0.18)))
-            .child(hover_edge(&id, radius::CONTROL, 0.06, true)),
-        Kind::Ghost => d
-            .text_color(white(ink::BODY))
-            .hover(|s| s.text_color(white(ink::FULL)))
-            .active(|s| s.bg(white(0.1)))
-            .child(hover_edge(&id, radius::CONTROL, 0.06, false)),
+        Kind::Secondary => {
+            let (rest, hovered) = button_paint(kind);
+            d.bg(white(rest.fill))
+                .border_1()
+                .border_color(white(rest.edge))
+                .text_color(white(ink::FULL))
+                .hover(move |s| s.bg(white(hovered.fill)).border_color(white(hovered.edge)))
+        }
+        Kind::Ghost => {
+            let (rest, hovered) = button_paint(kind);
+            d.border_1()
+                .border_color(white(rest.edge))
+                .text_color(white(ink::BODY))
+                .hover(move |s| {
+                    s.bg(white(hovered.fill))
+                        .border_color(white(hovered.edge))
+                        .text_color(white(ink::FULL))
+                })
+        }
     };
-    keyboard(track_hover(d.child(div().relative().child(label)), id), t)
+    let face = d.child(div().relative().child(label));
+    let face = crate::press_fade(&id, face, move |d, p| {
+        d.top(px(crate::motion::PRESS * p)).opacity(1. - 0.08 * p)
+    });
+    let base = div()
+        .id(id.clone())
+        .relative()
+        .flex()
+        .flex_none()
+        .cursor_pointer()
+        .child(face);
+    keyboard(track_hover(track_press(base, id.clone()), id), t)
+}
+
+#[cfg(test)]
+mod button_paint_tests {
+    use super::{button_paint, edge, fill, Kind};
+
+    #[test]
+    fn hovering_a_glass_button_changes_only_paint() {
+        // Fill and edge brighten under the pointer; the outline `button` draws is
+        // `border_1` in both states, so the button's size never changes on hover.
+        let (rest, hovered) = button_paint(Kind::Secondary);
+        assert_eq!(rest.fill, fill::BUTTON);
+        assert_eq!(hovered.fill, fill::BUTTON_HOVER);
+        assert_eq!(rest.edge, edge::REST);
+        assert_eq!(hovered.edge, edge::HOVER);
+
+        let (rest, hovered) = button_paint(Kind::Ghost);
+        assert_eq!((rest.fill, rest.edge), (0., 0.));
+        assert_eq!(hovered.fill, 0.06);
+        assert_eq!(hovered.edge, edge::HOVER);
+    }
 }
 
 /// A pill's resting place (left, width) and the slide it plays: when it began, and from where.
@@ -1410,7 +1513,7 @@ thread_local! {
 
 /// The pill's slide between a segmented control's options (the site's, a hair short of the
 /// card spring).
-const SEG_SLIDE: majestic_theme::Motion = majestic_theme::Motion {
+const SEG_SLIDE: horizon_theme::Motion = horizon_theme::Motion {
     name: "seg-slide",
     ms: 280,
     curve: [0.22, 0.9, 0.3, 1.12],
@@ -1519,7 +1622,7 @@ pub fn pill_tab(id: impl Into<SharedString>, on: bool, h: f32, t: &Theme) -> Sta
                 .px(px(12.))
                 .rounded(px(radius::CONTROL))
                 .cursor_pointer()
-                .font_family(majestic_theme::glass::FONT)
+                .font_family(horizon_theme::glass::FONT)
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(white(if on { ink::FULL } else { ink::BODY }))
                 .when(!on, |d| {
@@ -1619,7 +1722,7 @@ pub fn segments<T: Copy + PartialEq + 'static>(
             .px(px(12.))
             .rounded(px(radius::CONTROL - 1.))
             .cursor_pointer()
-            .font_family(majestic_theme::glass::FONT)
+            .font_family(horizon_theme::glass::FONT)
             .text_size(px(13.5))
             .line_height(px(20.))
             .font_weight(FontWeight::MEDIUM)
@@ -1667,7 +1770,7 @@ pub fn page_head(title: impl Into<SharedString>, note: impl Into<SharedString>) 
         .child(
             // A compact title: the page's content, not its name, gets the height.
             div()
-                .font_family(majestic_theme::glass::DISPLAY_FONT)
+                .font_family(horizon_theme::glass::DISPLAY_FONT)
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_size(px(32.))
                 .line_height(px(36.))
@@ -1712,7 +1815,7 @@ impl Render for Tip {
             .bg(rgb(look().base))
             .border_1()
             .border_color(white(0.12))
-            .font_family(majestic_theme::glass::FONT)
+            .font_family(horizon_theme::glass::FONT)
             .text_size(px(13.))
             .text_color(white(ink::FULL))
             .child(self.0.clone())
@@ -1740,5 +1843,70 @@ mod hover_back_tests {
         let old = now - Duration::from_secs(1);
         assert!(back_phase(Some((true, old)), len).is_some());
         assert_eq!(back_phase(Some((false, old)), len), None);
+    }
+}
+
+/// Verifies GPUI's OpenType `tnum` pipeline end-to-end through the real OS font shaper rather
+/// than `NoopTextSystem` (which gives all glyphs equal width) or hand-rolled font table parsing.
+/// Custom fonts without `tnum` simply render unmodded; macOS is skipped because `MacPlatform`
+/// panics off the main thread in standard `cargo test` worker threads.
+#[cfg(all(
+    test,
+    any(target_os = "linux", target_os = "freebsd", target_os = "windows")
+))]
+mod tabular_shaping_tests {
+    use super::tabular_nums;
+    use gpui::{
+        px, Font, FontFeatures, FontWeight, SharedString, TextRun, TextSystem, WindowTextSystem,
+    };
+    use std::borrow::Cow;
+    use std::sync::Arc;
+
+    fn verify_shaping() {
+        let platform = gpui_platform::current_platform(cfg!(not(target_os = "windows")));
+        let text_system = Arc::new(TextSystem::new(platform.text_system()));
+        text_system
+            .add_fonts(vec![Cow::Borrowed(horizon_theme::fonts::GEIST_SEMIBOLD)])
+            .expect("load Geist SemiBold");
+        let shaper = WindowTextSystem::new(text_system);
+
+        let width_for = |text: &'static str, features: FontFeatures| {
+            let mut font = Font {
+                weight: FontWeight::SEMIBOLD,
+                ..gpui::font(horizon_theme::glass::FONT)
+            };
+            font.features = features;
+            let runs = [TextRun {
+                len: text.len(),
+                font,
+                ..Default::default()
+            }];
+            shaper
+                .shape_line(SharedString::from(text), px(16.), &runs, None)
+                .width
+        };
+
+        let prop_ones = width_for("1111%", FontFeatures::default());
+        let prop_eights = width_for("8888%", FontFeatures::default());
+        assert!(
+            prop_ones < prop_eights,
+            "expected proportional '1111%' ({prop_ones:?}) < '8888%' ({prop_eights:?})"
+        );
+
+        let tab_ones = width_for("1111%", tabular_nums());
+        let tab_eights = width_for("8888%", tabular_nums());
+        assert!(
+            (tab_ones - tab_eights).abs() < px(0.1),
+            "expected tabular '1111%' ({tab_ones:?}) == '8888%' ({tab_eights:?})"
+        );
+    }
+
+    #[test]
+    fn tabular_numbers_equalize_digit_widths_on_platform_text_system() {
+        if cfg!(target_os = "windows") {
+            std::thread::spawn(verify_shaping).join().unwrap();
+        } else {
+            verify_shaping();
+        }
     }
 }

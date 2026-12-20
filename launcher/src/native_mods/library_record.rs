@@ -12,6 +12,18 @@ pub(super) struct Library {
     pub identity: String,
 }
 
+pub(super) fn identity(build: &str, id: &str, version: &str) -> String {
+    format!("{build} {id} {version} {}", crate::rust_toolchain::VERSION)
+}
+
+pub(super) fn sha256(path: &Path) -> Result<String, String> {
+    use sha2::{Digest, Sha256};
+    let mut hash = Sha256::new();
+    let mut file = fs::File::open(path).map_err(|e| e.to_string())?;
+    std::io::copy(&mut file, &mut hash).map_err(|e| e.to_string())?;
+    Ok(format!("{:x}", hash.finalize()))
+}
+
 pub(super) fn stamp(
     path: &Path,
     build: &str,
@@ -28,7 +40,7 @@ pub(super) fn stamp(
         sha256: String::new(),
         kind: if patch { "patch" } else { "mod" }.into(),
         mod_id: id.into(),
-        identity: format!("{build} {id} {version} {}", crate::rust_toolchain::VERSION),
+        identity: identity(build, id, version),
     };
     fs::write(
         path.with_extension("identity.json"),
@@ -69,7 +81,6 @@ fn refuse_exports(id: &str, count: usize) -> Result<(), String> {
 }
 
 pub(super) fn collect(paths: &[std::path::PathBuf]) -> Result<Vec<Library>, String> {
-    use sha2::{Digest, Sha256};
     let mut rows = Vec::new();
     for path in paths {
         let stamp = path.with_extension("identity.json");
@@ -78,10 +89,7 @@ pub(super) fn collect(paths: &[std::path::PathBuf]) -> Result<Vec<Library>, Stri
         }
         let mut row: Library = serde_json::from_slice(&fs::read(stamp).map_err(|e| e.to_string())?)
             .map_err(|e| e.to_string())?;
-        row.sha256 = format!(
-            "{:x}",
-            Sha256::digest(fs::read(path).map_err(|e| e.to_string())?)
-        );
+        row.sha256 = sha256(path)?;
         rows.push(row);
     }
     // Stable partition keeps dependency order within the mod libraries.
@@ -112,7 +120,7 @@ mod tests {
             stamp(
                 p,
                 "build",
-                ["dependency", "majestic_patch", "dependent"][i],
+                ["dependency", "horizon_patch", "dependent"][i],
                 "1",
                 i == 1,
             )
@@ -121,7 +129,7 @@ mod tests {
         let rows = collect(&paths).unwrap();
         assert_eq!(
             rows.iter().map(|r| r.mod_id.as_str()).collect::<Vec<_>>(),
-            ["dependency", "dependent", "majestic_patch"]
+            ["dependency", "dependent", "horizon_patch"]
         );
         assert_eq!(
             rows[0].sha256,

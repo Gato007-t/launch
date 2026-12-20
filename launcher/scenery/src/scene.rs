@@ -1,5 +1,5 @@
-//! The pixel sunset behind the glass look: a port of the website's `MajesticScene`
-//! (horizon-site `components/majestic-scene.tsx`, as the launcher mockup draws it with
+//! The pixel sunset behind the glass look: a port of the website's `HorizonScene`
+//! (horizon-site `components/horizon-scene.tsx`, as the launcher mockup draws it with
 //! `wideSun={{ x: 0.72, scale: 1.1, rise: 0.1 }}`), with its seeds, its random draws in the same
 //! order and its colour sums, so the same window size gives the same picture.
 //!
@@ -177,7 +177,7 @@ pub struct Model {
     px: f64,
     w: i32,
     h: i32,
-    majestic: i32,
+    horizon: i32,
     fog_top: i32,
     fog_bottom: i32,
     sun: (i32, i32, i32),
@@ -239,14 +239,14 @@ impl Model {
         let w = (width / px).ceil() as i32;
         let h = (height / px).ceil() as i32;
         let land = land_height / px;
-        let majestic = round(h as f64 - land * 0.55) as i32;
+        let horizon = round(h as f64 - land * 0.55) as i32;
         let r = round(land * 0.4 * sun_scale) as i32;
         let sun = (
             round(w as f64 * sun_x) as i32,
-            round(majestic as f64 - r as f64 * (0.45 + sun_rise)) as i32,
+            round(horizon as f64 - r as f64 * (0.45 + sun_rise)) as i32,
             r,
         );
-        let fog_top = round(majestic as f64 - land * 0.18) as i32;
+        let fog_top = round(horizon as f64 - land * 0.18) as i32;
         let glow = (0..w)
             .map(|x| {
                 let d = (x - sun.0) as f64 / (w as f64 * 0.3);
@@ -254,13 +254,13 @@ impl Model {
             })
             .collect::<Vec<_>>();
         let sky_at = |y: f64| {
-            let f = clamp(y / majestic as f64, 0., 1.).powf(2.3) * SKY_STEPS as f64;
+            let f = clamp(y / horizon as f64, 0., 1.).powf(2.3) * SKY_STEPS as f64;
             let i = f.floor() as usize;
             mix(SKY[i], SKY[(i + 1).min(SKY.len() - 1)], f - i as f64)
         };
 
         let mut rand = Rng(7);
-        let sky_height = majestic as f64 * px;
+        let sky_height = horizon as f64 * px;
         let star_count = round(width * sky_height / 5200.) as usize;
         let mut stars = Vec::with_capacity(star_count);
         for _ in 0..star_count {
@@ -291,7 +291,7 @@ impl Model {
         let mut clouds = Vec::new();
         let mut add_cloud = |rand: &mut Rng, y: f64, cw: f64, ch: f64, speed: f64, depth: f64| {
             let t = clamp(
-                (y - majestic as f64 * 0.45) / (majestic as f64 * 0.55),
+                (y - horizon as f64 * 0.45) / (horizon as f64 * 0.55),
                 0.,
                 1.,
             );
@@ -311,13 +311,13 @@ impl Model {
         };
         for _ in 0..3 {
             let cw = (120. + rand.next() * 140.) / px;
-            let y = majestic as f64 - land * (0.45 + rand.next() * 0.25);
+            let y = horizon as f64 - land * (0.45 + rand.next() * 0.25);
             let ch = cw * (0.2 + rand.next() * 0.06);
             let speed = 0.5 + rand.next() * 0.8;
             add_cloud(&mut rand, y, cw, ch, speed, 0.4);
         }
         for _ in 0..5 {
-            let y = majestic as f64 - 5. - rand.next() * land * 0.4;
+            let y = horizon as f64 - 5. - rand.next() * land * 0.4;
             let cw = w as f64 * (0.08 + rand.next() * 0.12);
             let ch = 3. + rand.next() * 3.;
             let speed = 1. + rand.next() * 1.6;
@@ -361,7 +361,7 @@ impl Model {
                 trees: Vec::new(),
             }
         };
-        let hz = majestic as f64;
+        let hz = horizon as f64;
         let mut ridges = vec![
             ridge(
                 11,
@@ -421,7 +421,7 @@ impl Model {
             px,
             w,
             h,
-            majestic,
+            horizon,
             fog_top,
             fog_bottom: round(hz + land * 0.26) as i32,
             sun,
@@ -436,8 +436,8 @@ impl Model {
     /// The static sky (`paintStaticSky`) at a point in logical pixels, as straight RGB in 0..=1:
     /// the gradient to the horizon, the sun's glow on it and the haze over the land.
     fn sky_rgb(&self, x: f64, y: f64) -> [f64; 3] {
-        let majestic = self.majestic as f64 * self.px;
-        let t = clamp(y / majestic, 0., 1.);
+        let horizon = self.horizon as f64 * self.px;
+        let t = clamp(y / horizon, 0., 1.);
         let stops = &*SKY_STOPS;
         let stop = |i: usize| stops[i];
         let mut i = 0;
@@ -447,9 +447,9 @@ impl Model {
         let f = clamp((t - stop(i)) / (stop(i + 1) - stop(i)), 0., 1.);
         let mut c = lerp(rgb(SKY[i]), rgb(SKY[i + 1]), f);
         // The glow: a radial gradient squeezed to an ellipse `width * 0.6` wide.
-        let ry = majestic * 0.32;
+        let ry = horizon * 0.32;
         let u = (x - self.sun.0 as f64 * self.px) * ry / (self.width * 0.6);
-        let d = (u * u + (y - majestic).powi(2)).sqrt() / ry;
+        let d = (u * u + (y - horizon).powi(2)).sqrt() / ry;
         if d < 1. {
             let stops = [
                 (0., SKY[14], 0.9),
@@ -461,7 +461,7 @@ impl Model {
         }
         let fog_top = self.fog_top as f64 * self.px;
         if y >= fog_top {
-            let t = clamp((y - fog_top) / (majestic - fog_top), 0., 1.);
+            let t = clamp((y - fog_top) / (horizon - fog_top), 0., 1.);
             c = over(c, (rgb(FOG), 0.3 * t));
         }
         c
@@ -554,10 +554,10 @@ impl Model {
         if y < self.fog_top.max(0) || y >= self.fog_bottom.min(self.h) {
             return c;
         }
-        let t = if y < self.majestic {
-            (y - self.fog_top) as f64 / (self.majestic - self.fog_top) as f64
+        let t = if y < self.horizon {
+            (y - self.fog_top) as f64 / (self.horizon - self.fog_top) as f64
         } else {
-            1. - (y - self.majestic) as f64 / (self.fog_bottom - self.majestic) as f64
+            1. - (y - self.horizon) as f64 / (self.fog_bottom - self.horizon) as f64
         };
         let g = self.glow[(x.clamp(0, self.w - 1)) as usize];
         mix(c, FOG, t * t * (0.16 + 0.3 * g))
@@ -840,7 +840,7 @@ impl Scene {
             last: None,
             waking: false,
             tint: None,
-            blur: majestic_theme::glass::BLUR,
+            blur: horizon_theme::glass::BLUR,
             backdrop_for: None,
             baking: false,
             blurring: false,
@@ -1045,7 +1045,7 @@ impl Render for Scene {
         let halo_strength = (0.9 + 0.1 * (time * 0.9).sin()) as f32;
 
         // The sky's moving parts (`renderSky`): stars and the odd meteor, in logical pixels.
-        let sky_height = m.majestic as f64 * m.px;
+        let sky_height = m.horizon as f64 * m.px;
         let shift = -view.0 * 4.;
         let tint = self.tint;
         let (star_cool, star_warm) = (tinted_u32(STAR_COOL, tint), tinted_u32(STAR_WARM, tint));
@@ -1107,7 +1107,7 @@ impl Render for Scene {
             .left_0()
             .size_full()
             .overflow_hidden()
-            .bg(gpui::rgb(majestic_theme::glass::PAGE))
+            .bg(gpui::rgb(horizon_theme::glass::PAGE))
             .child(layer(baked.sky.clone(), None))
             .child(
                 div()
@@ -1304,20 +1304,32 @@ impl Backdrop {
         blur: f64,
         fast: bool,
     ) -> Backdrop {
-        let blurred = |sigma: f64| -> Vec<[f32; 3]> {
-            let texels = if fast {
+        let float_blur = if blur <= 0. { 0. } else { blur + 24. };
+        let (glass, float) = if fast {
+            let blurred = |sigma: f64| -> Vec<[f32; 3]> {
                 box_blur_rgb(base, w, h, sigma / px)
-            } else {
-                gaussian_blur_rgb(base, w, h, sigma / px)
+                    .into_iter()
+                    .map(|c| c.map(|v| v as f32))
+                    .collect()
             };
-            texels.into_iter().map(|c| c.map(|v| v as f32)).collect()
+            (blurred(blur), blurred(float_blur))
+        } else {
+            // One scratch pair serves both blurs and is dropped on return: the passes write
+            // the same sums as the f64 buffers they replace (the last pass casts each
+            // finished sum to f32 exactly as storing then converting it did), so the texels
+            // are unchanged.
+            let mut scratch: Vec<[f64; 3]> = Vec::new();
+            let mut kernel: Vec<f64> = Vec::new();
+            let glass = gaussian_blur_f32(base, w, h, blur / px, &mut scratch, &mut kernel);
+            let float = gaussian_blur_f32(base, w, h, float_blur / px, &mut scratch, &mut kernel);
+            (glass, float)
         };
         Backdrop {
             w,
             h,
             px,
-            glass: blurred(blur),
-            float: blurred(if blur <= 0. { 0. } else { blur + 24. }),
+            glass,
+            float,
             tint: None,
             sharp: blur <= 0.,
         }
@@ -1397,39 +1409,53 @@ fn tinted_u32(c: u32, tint: Option<u32>) -> u32 {
 }
 
 /// A Gaussian blur of standard deviation `sigma` texels, its edges held (CSS blurs a backdrop
-/// with its edge pixels repeated).
-fn gaussian_blur_rgb(src: &[[f64; 3]], w: usize, h: usize, sigma: f64) -> Vec<[f64; 3]> {
+/// with its edge pixels repeated), written straight to f32 texels. `horiz` is the horizontal
+/// pass's scratch (its length set here, its capacity kept for the caller's next blur) and
+/// `kernel` the weights' scratch, filled in the same order as a fresh kernel was.
+fn gaussian_blur_f32(
+    src: &[[f64; 3]],
+    w: usize,
+    h: usize,
+    sigma: f64,
+    horiz: &mut Vec<[f64; 3]>,
+    kernel: &mut Vec<f64>,
+) -> Vec<[f32; 3]> {
     if sigma <= 0. {
-        return src.to_vec();
+        return src.iter().map(|c| c.map(|v| v as f32)).collect();
     }
     let radius = (sigma * 3.).ceil() as i64;
-    let kernel: Vec<f64> = (-radius..=radius)
-        .map(|i| (-(i * i) as f64 / (2. * sigma * sigma)).exp())
-        .collect();
+    kernel.clear();
+    kernel.extend((-radius..=radius).map(|i| (-(i * i) as f64 / (2. * sigma * sigma)).exp()));
     let sum: f64 = kernel.iter().sum();
-    let pass = |src: &[[f64; 3]], horizontal: bool| -> Vec<[f64; 3]> {
-        let mut out = vec![[0.; 3]; w * h];
-        for y in 0..h {
-            for x in 0..w {
-                let mut acc = [0.; 3];
-                for (k, wgt) in kernel.iter().enumerate() {
-                    let d = k as i64 - radius;
-                    let (sx, sy) = if horizontal {
-                        ((x as i64 + d).clamp(0, w as i64 - 1) as usize, y)
-                    } else {
-                        (x, (y as i64 + d).clamp(0, h as i64 - 1) as usize)
-                    };
-                    let c = src[sy * w + sx];
-                    for i in 0..3 {
-                        acc[i] += c[i] * wgt;
-                    }
+    horiz.resize(w * h, [0.; 3]);
+    for y in 0..h {
+        for x in 0..w {
+            let mut acc = [0.; 3];
+            for (k, wgt) in kernel.iter().enumerate() {
+                let sx = (x as i64 + k as i64 - radius).clamp(0, w as i64 - 1) as usize;
+                let c = src[y * w + sx];
+                for i in 0..3 {
+                    acc[i] += c[i] * wgt;
                 }
-                out[y * w + x] = acc.map(|v| v / sum);
             }
+            horiz[y * w + x] = acc.map(|v| v / sum);
         }
-        out
-    };
-    pass(&pass(src, true), false)
+    }
+    let mut out = vec![[0f32; 3]; w * h];
+    for y in 0..h {
+        for x in 0..w {
+            let mut acc = [0.; 3];
+            for (k, wgt) in kernel.iter().enumerate() {
+                let sy = (y as i64 + k as i64 - radius).clamp(0, h as i64 - 1) as usize;
+                let c = horiz[sy * w + x];
+                for i in 0..3 {
+                    acc[i] += c[i] * wgt;
+                }
+            }
+            out[y * w + x] = acc.map(|v| (v / sum) as f32);
+        }
+    }
+    out
 }
 
 /// A Gaussian blur of standard deviation `sigma` texels, as three box blurs (their widths add
@@ -1518,7 +1544,7 @@ fn saturate([r, g, b]: [f64; 3], s: f64) -> [f64; 3] {
 mod tests {
     use super::*;
 
-    /// The website's own code (majestic-scene.tsx's `rng`, `buildScene`, `renderPixels`, run in
+    /// The website's own code (horizon-scene.tsx's `rng`, `buildScene`, `renderPixels`, run in
     /// Node at 1280 × 772) gave these: the first draws of seed 7, the scene's measures, each cloud's
     /// row, size and mask sum, and an FNV-1a hash of its whole pixel buffer at 0 s and 5.3 s.
     #[test]
@@ -1531,7 +1557,7 @@ mod tests {
         );
         let m = Model::new(1280., 772.);
         assert_eq!(
-            (m.px, m.w, m.h, m.majestic, m.sun),
+            (m.px, m.w, m.h, m.horizon, m.sun),
             (4., 320, 193, 161, (230, 147, 25))
         );
         assert_eq!(m.stars.len(), 159);
@@ -1629,7 +1655,7 @@ mod tests {
         // Luminance is kept, darks stay dark and a grey tint makes the scene grey.
         let lum = |c: [f64; 3]| 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
         let night = rgb(SKY[1]);
-        let teal = rgb(majestic_theme::glass::mix_oklab(0x0f766e, 0x767676, 0.58));
+        let teal = rgb(horizon_theme::glass::mix_oklab(0x0f766e, 0x767676, 0.58));
         assert!((lum(color_blend(night, teal)) - lum(night)).abs() < 1e-9);
         let grey = color_blend(rgb(SUN[0]), [0.4; 3]);
         assert!(grey[0] == grey[1] && grey[1] == grey[2]);
@@ -1648,7 +1674,7 @@ mod tests {
         let m = Model::new(1280., 772.);
         assert_eq!(m.px, 4.);
         assert!(m.sun.0 > m.w / 2);
-        assert!(m.majestic > m.h / 2 && m.majestic < m.h);
+        assert!(m.horizon > m.h / 2 && m.horizon < m.h);
         // Every column of the nearest ridge reaches the bottom.
         let (texels, cols, rows, _) = m.ridge_texels(2, 0);
         assert!((0..cols).all(|c| texels[((rows - 1) * cols + c) as usize][3] == 255));

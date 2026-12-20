@@ -4,7 +4,8 @@ name: launcher-windows
 # después de pasar sus pruebas: la Release `majestic-launcher`, con MajesticLauncher.exe:
 #   https://github.com/Gato007-t/launch/releases/download/majestic-launcher/MajesticLauncher.exe
 # Sale de los pasos de Windows del launcher.yml de Horizon (el proyecto original), sin firmar ni publicar versiones, y sin su
-# prueba de humo, que descarga juegos de las Releases de horizon-rust (ese GitHub ya no existe).
+# prueba de humo, que descarga los juegos de Horizon. El programa se llama horizon-launcher.exe por dentro (los nombres
+# internos son los de Horizon, tools/majestic/LEEME.md) y se publica como MajesticLauncher.exe.
 # En un repo público, las máquinas normales de GitHub (windows-latest) no gastan minutos.
 
 on:
@@ -28,7 +29,7 @@ concurrency:
 
 env:
   # Las pruebas nunca hablan con el servidor de telemetría de Horizon.
-  MAJESTIC_TELEMETRY_URL: "off"
+  HORIZON_TELEMETRY_URL: "off"
   # El runtime de C dentro del .exe: sin esto pide VCRUNTIME140.dll (el redistribuible de Visual C++).
   # (También sustituye las banderas de .cargo/config.toml, como en las compilaciones de Horizon.)
   RUSTFLAGS: -C target-feature=+crt-static
@@ -64,19 +65,21 @@ jobs:
           # launcher dice que el inicio de sesión aún no está activado. Nunca el de Horizon ni el oficial.
           MAJESTIC_MSA_CLIENT_ID: ${{ vars.MAJESTIC_MSA_CLIENT_ID }}
       - name: El .exe es de Windows x64
-        run: python ../tools/check_pe_arch.py x64 target/release/majestic-launcher.exe
+        run: python ../tools/check_pe_arch.py x64 target/release/horizon-launcher.exe
       - name: Solo usa bibliotecas del sistema
-        run: python ../tools/check_imports.py target/release/majestic-launcher.exe
+        run: python ../tools/check_imports.py target/release/horizon-launcher.exe
+      - name: Ninguna DLL ajena se cuela al arrancar
+        run: python ../tools/test_launcher_dll_search.py target/release/horizon-launcher.exe
       - name: Arranca y dice su versión
         run: |
-          out=$(target/release/majestic-launcher.exe --version)
+          out=$(target/release/horizon-launcher.exe --version)
           echo "$out"
-          expected="majestic-launcher $(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          expected="horizon-launcher $(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
           [[ "$out" == "$expected" ]] || { echo "::error::esperaba $expected"; exit 1; }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: majestic-launcher-windows-x64
-          path: launcher/target/release/majestic-launcher.exe
+          path: launcher/target/release/horizon-launcher.exe
           if-no-files-found: error
 
   pruebas:
@@ -112,15 +115,15 @@ jobs:
           PY
           )
           trap 'rm -rf "$scratch"' EXIT
-          export MAJESTIC_LAUNCHER_HOME="$scratch/launcher"
-          export MAJESTIC_HOME="$scratch/game"
-          export MAJESTIC_LAUNCHER_LOCATION_FILE="$scratch/location.json"
+          export HORIZON_LAUNCHER_HOME="$scratch/launcher"
+          export HORIZON_HOME="$scratch/game"
+          export HORIZON_LAUNCHER_LOCATION_FILE="$scratch/location.json"
           export XDG_DATA_HOME="$scratch/data"
           export XDG_CONFIG_HOME="$scratch/config"
-          export MAJESTIC_LAUNCHER_TRASH="$scratch/trash"
-          export MAJESTIC_LAUNCHER_CLIPBOARD="$scratch/clipboard"
-          export MAJESTIC_LAUNCHER_DESKTOP="$scratch/desktop"
-          export MAJESTIC_LAUNCHER_NO_SELF_UPDATE=1 MAJESTIC_NO_AUDIO=1
+          export HORIZON_LAUNCHER_TRASH="$scratch/trash"
+          export HORIZON_LAUNCHER_CLIPBOARD="$scratch/clipboard"
+          export HORIZON_LAUNCHER_DESKTOP="$scratch/desktop"
+          export HORIZON_LAUNCHER_NO_SELF_UPDATE=1 HORIZON_NO_AUDIO=1
           cargo test --release --locked
 
   publicar:
@@ -143,7 +146,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          mv dist/majestic-launcher.exe dist/MajesticLauncher.exe
+          mv dist/horizon-launcher.exe dist/MajesticLauncher.exe
           sha256sum dist/MajesticLauncher.exe | tee dist/MajesticLauncher.exe.sha256
           cat > notas.md <<EOF
           Majestic Launcher para Windows, compilado de \`${GITHUB_SHA}\`.

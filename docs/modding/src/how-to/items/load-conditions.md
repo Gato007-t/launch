@@ -32,6 +32,10 @@ A recipe can use the registered name alongside the built-in conditions:
 }
 ```
 
+The built-in `neoforge:feature_flags_enabled` condition accepts a nonempty
+`flags` array of feature IDs. Every flag must be enabled in the world whose
+data is loading. Preparation without a world uses only `minecraft:vanilla`.
+
 The handler receives a borrowed raw JSON value: the condition's object without
 `type`. It reads and validates its own arguments, retaining JSON booleans,
 numbers, strings, lists and objects. Invalid mod input must return
@@ -63,7 +67,7 @@ extra entries within one candidate reload. The vanilla view used outside a
 candidate reload has no per-file store, so it logs once per evaluation.
 
 The public [NeoForge data load condition documentation](https://docs.neoforged.net/docs/resources/server/conditions/)
-describes `ICondition` and the top-level `neoforge:conditions` array. Majestic's
-owned-namespace refusal is the Majestic-specific addition described above.
+describes `ICondition` and the top-level `neoforge:conditions` array. Horizon's
+owned-namespace refusal is the Horizon-specific addition described above.
 Foreign unknown ids leave the file absent and produce an error-level diagnostic;
 they do not themselves refuse the whole reload.

@@ -1,6 +1,6 @@
 //! The Wardrobe page (top bar, between Servers and Versions), in the glass look, shown when the
-//! cosmetics service has a founder set to show (`majestic_launcher::shop`, `watch_shop`), or with
-//! `MAJESTIC_COSMETICS=1`: the signed-in Microsoft account's skin wearing its items in 3D
+//! cosmetics service has a founder set to show (`horizon_launcher::shop`, `watch_shop`), or with
+//! `HORIZON_COSMETICS=1`: the signed-in Microsoft account's skin wearing its items in 3D
 //! (`viewer`: drag to turn, scroll to zoom, a hovered card tries its item on), a
 //! row per slot, what the account owns for the chosen slot, the purchase history, one plain button
 //! to the Shop tab ("Get more cosmetics"; `shop.rs`: browsing, prices, the
@@ -8,18 +8,18 @@
 //! `Claim::here`, decided by the service), and three switches:
 //! Show my cosmetics (the account's, on the service), Hide
 //! other players' cosmetics and Hide other players' trails and auras (the game's
-//! `majestic-extras.txt`, `majestic_cosmetics::prefs`, also in its settings).
+//! `horizon-extras.txt`, `horizon_cosmetics::prefs`, also in its settings).
 //!
 //! It opens on the outfit kept on disk (`wardrobe::Saved`), so it shows offline and when the
 //! service fails; a change shows at once and waits on disk until the service takes it. The talking
-//! is `majestic_launcher::wardrobe`'s, on a background thread.
+//! is `horizon_launcher::wardrobe`'s, on a background thread.
 use super::*;
 use crate::glass_ui as ui;
 use gpui::RenderImage;
-use majestic_cosmetics::prefs::{self, Others, Prefs};
-use majestic_cosmetics::{Item, Slot, Texture};
-use majestic_launcher::wardrobe::{Catalogue, Change, ClaimState, Error, Saved, Service, Session};
-use majestic_theme::glass::{fill, ink, radius};
+use horizon_cosmetics::prefs::{self, Others, Prefs};
+use horizon_cosmetics::{Item, Slot, Texture};
+use horizon_launcher::wardrobe::{Catalogue, Change, ClaimState, Error, Saved, Service, Session};
+use horizon_theme::glass::{fill, ink, radius};
 use servers_page::Field;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -84,7 +84,12 @@ pub(super) struct Wardrobe {
 
 /// What a background trip to the service brings back.
 struct Trip {
+    /// The account it was started for: a reply for another one is not this page's.
+    uuid: String,
     saved: Saved,
+    /// The changes already waiting when it started, which its own sync takes care
+    /// of; only what was added after them must be put back.
+    started_with: Vec<Change>,
     items: HashMap<String, Arc<Item>>,
     session: Option<Arc<Session>>,
     result: Result<(), Error>,
@@ -97,7 +102,7 @@ fn dir() -> std::path::PathBuf {
 
 /// The game language whose item names the launcher's language reads.
 fn game_language() -> &'static str {
-    match majestic_launcher::i18n::current().code() {
+    match horizon_launcher::i18n::current().code() {
         "fr" => "fr_fr",
         "de" => "de_de",
         _ => "en_us",
@@ -110,11 +115,11 @@ fn game_language() -> &'static str {
 fn skin(account: &account::Account, resources: &std::path::Path) -> Option<(Arc<Texture>, bool)> {
     let own = account.skin.as_ref().and_then(|(url, model)| {
         let cache = backend::data_dir().join("profile-heads");
-        let png = majestic_launcher::heads::cached_skin(url, &cache)?;
+        let png = horizon_launcher::heads::cached_skin(url, &cache)?;
         Some((skin_texture(&png)?, model == "slim"))
     });
     own.or_else(|| {
-        let (file, slim) = majestic_launcher::heads::default_skin_file(resources, &account.uuid)?;
+        let (file, slim) = horizon_launcher::heads::default_skin_file(resources, &account.uuid)?;
         Some((skin_texture(&std::fs::read(file).ok()?)?, slim))
     })
 }
@@ -150,7 +155,7 @@ fn plain() -> Texture {
     }
 }
 
-/// Majestic's stand-in player, the website shop's own (`standInSkin` in horizon-site's
+/// Horizon's stand-in player, the website shop's own (`standInSkin` in horizon-site's
 /// `components/shop/model.ts`): original art painted from rows, not Mojang's. The Shop dresses it
 /// when the account has no skin the preview can read, so its pictures match the website's.
 fn stand_in() -> Texture {
@@ -442,8 +447,11 @@ impl Launcher {
         });
         let task = cx.background_executor().spawn(async move {
             let service = Service::live();
+            let (uuid, started_with) = (account.uuid.clone(), saved.pending.clone());
             let mut trip = Trip {
+                uuid,
                 saved,
+                started_with,
                 items: HashMap::new(),
                 session,
                 result: Ok(()),
@@ -480,8 +488,8 @@ impl Launcher {
             .and_then(|w| w.saved.me.as_ref())
             .map(|m| &m.claim)
             .or(self.shop_kept.as_ref());
-        majestic_launcher::shop::in_top_bar(
-            majestic_cosmetics::forced(),
+        horizon_launcher::shop::in_top_bar(
+            horizon_cosmetics::forced(),
             self.shop_status.as_ref(),
             own,
         )
@@ -536,12 +544,24 @@ impl Launcher {
         let Some(w) = self.wardrobe.as_mut() else {
             return;
         };
+        // The player switched accounts while it was away: its outfit is not this
+        // page's, and its changes were saved under its own account already.
+        if w.uuid != trip.uuid {
+            return;
+        }
         w.busy = false;
         if !trip.items.is_empty() {
             w.items = trip.items;
         }
         w.session = trip.session;
-        w.saved = trip.saved;
+        // A change made while the service was answering is not in the trip's
+        // clone; it waits for the next sync instead of being reverted.
+        let mut saved = trip.saved;
+        saved.absorb(&w.saved, &trip.started_with);
+        if let Err(e) = saved.save(&dir(), &w.uuid) {
+            eprintln!("Majestic: the outfit is not saved: {e}");
+        }
+        w.saved = saved;
         if trip.result.is_ok() {
             tell_the_game(&w.uuid, &w.saved);
         }
@@ -627,13 +647,16 @@ impl Launcher {
         }
         w.busy = true;
         let (uuid, mut saved) = (w.uuid.clone(), w.saved.clone());
+        let started_with = saved.pending.clone();
         let task = cx.background_executor().spawn(async move {
             let result = Service::live().sync(&session, &mut saved);
             if let Err(e) = saved.save(&dir(), &uuid) {
                 eprintln!("Majestic: the outfit is not saved: {e}");
             }
             Trip {
+                uuid,
                 saved,
+                started_with,
                 items: HashMap::new(),
                 session: None,
                 result,
@@ -677,8 +700,11 @@ impl Launcher {
                 Ok(()) => tr("The Founder Set is yours.").to_string(),
                 Err(e) => e.message(),
             };
+            let started_with = saved.pending.clone();
             let trip = Trip {
+                uuid,
                 saved,
+                started_with,
                 items: HashMap::new(),
                 session: None,
                 // The page itself still stands when the service refuses: say why instead.
@@ -712,14 +738,14 @@ impl Launcher {
         .detach();
     }
 
-    /// `MAJESTIC_LAUNCHER_PAGE=wardrobe` (or `shop`) in a development build: the page for a made-up account
-    /// that owns the items of `MAJESTIC_COSMETICS_LOCAL` and wears the first of each slot, for
+    /// `HORIZON_LAUNCHER_PAGE=wardrobe` (or `shop`) in a development build: the page for a made-up account
+    /// that owns the items of `HORIZON_COSMETICS_LOCAL` and wears the first of each slot, for
     /// screenshots. Nothing is asked of Mojang or the service, and nothing is saved.
-    /// `MAJESTIC_WARDROBE_STATE=offline|failed|empty|no_paddle` shows that state instead, and
-    /// `MAJESTIC_COSMETICS_CATALOGUE=<file>` the shop of a saved `GET /v1/catalogue`.
+    /// `HORIZON_WARDROBE_STATE=offline|failed|empty|no_paddle` shows that state instead, and
+    /// `HORIZON_COSMETICS_CATALOGUE=<file>` the shop of a saved `GET /v1/catalogue`.
     pub(super) fn wardrobe_preview(&mut self) {
-        use majestic_launcher::wardrobe::{Claim, Entry, Me, Purchase};
-        let Some(dir) = std::env::var_os("MAJESTIC_COSMETICS_LOCAL") else {
+        use horizon_launcher::wardrobe::{Claim, Entry, Me, Purchase};
+        let Some(dir) = std::env::var_os("HORIZON_COSMETICS_LOCAL") else {
             return;
         };
         let mut items: Vec<Item> = std::fs::read_dir(dir)
@@ -730,33 +756,33 @@ impl Launcher {
             .collect();
         // The founder set's order: head, shirt, back, name tag.
         let order = |i: &Item| {
-            use majestic_cosmetics::Slot::*;
+            use horizon_cosmetics::Slot::*;
             [Head, Torso, Back, Shoulder, Companion, Trail, Aura, NameTag]
                 .iter()
                 .position(|s| *s == i.slot)
         };
         items.sort_by(|a, b| order(a).cmp(&order(b)).then(a.id.cmp(&b.id)));
         let slot = |i: &Item| match i.slot {
-            majestic_cosmetics::Slot::Head => "head",
-            majestic_cosmetics::Slot::Back => "back",
-            majestic_cosmetics::Slot::Torso => "torso",
-            majestic_cosmetics::Slot::Shoulder => "shoulder",
-            majestic_cosmetics::Slot::NameTag => "name_tag",
-            majestic_cosmetics::Slot::Emote => "emote",
-            majestic_cosmetics::Slot::Companion => "companion",
-            majestic_cosmetics::Slot::Trail => "trail",
-            majestic_cosmetics::Slot::Aura => "aura",
+            horizon_cosmetics::Slot::Head => "head",
+            horizon_cosmetics::Slot::Back => "back",
+            horizon_cosmetics::Slot::Torso => "torso",
+            horizon_cosmetics::Slot::Shoulder => "shoulder",
+            horizon_cosmetics::Slot::NameTag => "name_tag",
+            horizon_cosmetics::Slot::Emote => "emote",
+            horizon_cosmetics::Slot::Companion => "companion",
+            horizon_cosmetics::Slot::Trail => "trail",
+            horizon_cosmetics::Slot::Aura => "aura",
         };
-        let state = std::env::var("MAJESTIC_WARDROBE_STATE").unwrap_or_default();
+        let state = std::env::var("HORIZON_WARDROBE_STATE").unwrap_or_default();
         let mut equipped = std::collections::BTreeMap::new();
         for i in &items {
             equipped
                 .entry(slot(i).to_owned())
                 .or_insert_with(|| i.id.clone());
         }
-        // `MAJESTIC_COSMETICS_CATALOGUE=<file>`: a catalogue as the service answers it (prices,
+        // `HORIZON_COSMETICS_CATALOGUE=<file>`: a catalogue as the service answers it (prices,
         // sets, collections), the account owning only its founder set.
-        let sold: Option<Catalogue> = std::env::var_os("MAJESTIC_COSMETICS_CATALOGUE")
+        let sold: Option<Catalogue> = std::env::var_os("HORIZON_COSMETICS_CATALOGUE")
             .and_then(|f| serde_json::from_slice(&std::fs::read(f).ok()?).ok());
         let mut ids: Vec<String> = items.iter().map(|i| i.id.clone()).collect();
         if let Some(c) = &sold {
@@ -843,8 +869,8 @@ impl Launcher {
             });
         }
         // A page switch reads accounts.json again, which doesn't hold this one: switch first.
-        // `MAJESTIC_LAUNCHER_PAGE=shop`: the Shop, the founder set tried on.
-        let shop = std::env::var("MAJESTIC_LAUNCHER_PAGE").as_deref() == Ok("shop");
+        // `HORIZON_LAUNCHER_PAGE=shop`: the Shop, the founder set tried on.
+        let shop = std::env::var("HORIZON_LAUNCHER_PAGE").as_deref() == Ok("shop");
         self.go(if shop { Page::Shop } else { Page::Wardrobe });
         if shop {
             self.shop.preview();
@@ -860,14 +886,14 @@ impl Launcher {
                 .collect(),
             session: (state != "empty")
                 .then(|| Arc::new(Session::preview(&account.uuid, &account.name))),
-            // `MAJESTIC_COSMETICS_SKIN=<png>`: a skin to wear.
-            skin: std::env::var_os("MAJESTIC_COSMETICS_SKIN")
+            // `HORIZON_COSMETICS_SKIN=<png>`: a skin to wear.
+            skin: std::env::var_os("HORIZON_COSMETICS_SKIN")
                 .and_then(|f| skin_texture(&std::fs::read(f).ok()?))
                 .map(|s| (s, false)),
             status: match state.as_str() {
                 "offline" => Status::Offline,
                 "failed" => {
-                    Status::Failed("cosmetics.majestic.invalid · 503 · 2026-11-02 21:40".into())
+                    Status::Failed("cosmetics.playhorizon.dev · 503 · 2026-11-02 21:40".into())
                 }
                 _ => Status::Ready,
             },
@@ -1071,13 +1097,13 @@ impl Launcher {
                 .get_or_bake(id, hash, scale, || Self::wardrobe_mark(i, scale))
                 .clone()
         });
-        // As the game draws it: Majestic's mark before the name (unless the game's "Show me as a
-        // Majestic player" is off), the style's badge after it.
-        let majestic = prefs::listed(&backend::game_home()).then(|| {
+        // As the game draws it: Horizon's mark before the name (unless the game's "Show me as a
+        // Horizon player" is off), the style's badge after it.
+        let horizon = prefs::listed(&backend::game_home()).then(|| {
             let scale = self.scale;
             self.wardrobe_marks
-                .get_or_bake("majestic", "mark", scale, || {
-                    art::bake(&majestic_cosmetics::mark::texels(), 8, 8, 2., scale)
+                .get_or_bake("horizon", "mark", scale, || {
+                    art::bake(&horizon_cosmetics::mark::texels(), 8, 8, 2., scale)
                 })
                 .clone()
         });
@@ -1088,7 +1114,7 @@ impl Launcher {
             .px(px(8.))
             .py(px(3.))
             .bg(gpui::rgba(0x0000_0066))
-            .children(majestic.map(|m| gpui::img(m).size(px(16.))))
+            .children(horizon.map(|m| gpui::img(m).size(px(16.))))
             .child(
                 div()
                     .font_family(theme::MONO)
@@ -1318,7 +1344,7 @@ impl Launcher {
     }
 
     /// The Wardrobe's one way to the Shop tab, a plain secondary button (the Shop has the
-    /// cosmetics to try on and buy; paying happens on majestic.invalid).
+    /// cosmetics to try on and buy; paying happens on playhorizon.dev).
     fn shop_link(&self, id: &'static str, cx: &mut Context<Self>) -> Stateful<Div> {
         let label = "Get more cosmetics";
         button(id, label, Kind::Secondary, &self.theme).on_click(cx.listener(

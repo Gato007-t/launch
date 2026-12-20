@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare persistent enchantment levels and display names with vanilla 26.3."""
+"""Compare persistent enchantment levels, display names, the trident_sound pick and `EnchantmentHelper.hasTag` with vanilla 26.3."""
 import json
 import os
 from pathlib import Path
@@ -65,16 +65,16 @@ def main():
     report_path = build / 'report.json'
     report_path.unlink(missing_ok=True)
     lock, jars, libraries = base.verify_artifacts()
-    oracle = lab.ROOT / 'mods/majestic/src/test/java/dev/majesticlab/parity/VanillaEnchantmentComponentsOracle.java'
-    probe = lab.ROOT / 'crates/majestic-items/examples/enchantment_components_probe.rs'
+    oracle = lab.ROOT / 'mods/horizon/src/test/java/dev/horizonlab/parity/VanillaEnchantmentComponentsOracle.java'
+    probe = lab.ROOT / 'crates/horizon-items/examples/enchantment_components_probe.rs'
     sources = [Path(__file__), Path(lab.__file__), Path(base.__file__), oracle,
                oracle.with_name('ParityData.java'), probe, lab.ROOT / 'Cargo.lock',
-               lab.ROOT / 'crates/majestic-items/src/item_nbt.rs',
-               lab.ROOT / 'crates/majestic-core/src/nbt.rs',
-               lab.ROOT / 'crates/majestic-world/src/datafix/dynamic.rs',
-               lab.ROOT / 'crates/majestic-client-core/src/lang.rs',
-               lab.ROOT / 'crates/majestic-items/src/item_data.rs',
-               lab.ROOT / 'crates/majestic-items/src/enchant.rs']
+               lab.ROOT / 'crates/horizon-items/src/item_nbt.rs',
+               lab.ROOT / 'crates/horizon-core/src/nbt.rs',
+               lab.ROOT / 'crates/horizon-world/src/datafix/dynamic.rs',
+               lab.ROOT / 'crates/horizon-client-core/src/lang.rs',
+               lab.ROOT / 'crates/horizon-items/src/item_data.rs',
+               lab.ROOT / 'crates/horizon-items/src/enchant.rs']
     tested = base.source_hashes(sources)
     inputs = build / 'inputs.txt'
     fixtures = list(corpus())
@@ -88,18 +88,18 @@ def main():
             base.run(list(map(str, command)), stdout=log, stderr=subprocess.STDOUT, **kwargs)
 
     run(['javac', '--release', lock['minecraft']['java_major'], '-proc:none',
-         '-sourcepath', lab.ROOT / 'mods/majestic/src/test/java', '-cp', str(jars['server']) + os.pathsep + deps,
+         '-sourcepath', lab.ROOT / 'mods/horizon/src/test/java', '-cp', str(jars['server']) + os.pathsep + deps,
          '-d', classes, oracle], 'compile-java')
     os.environ.setdefault('CARGO_TARGET_DIR', str(lab.LOCAL / 'parity-target'))
     env = dict(os.environ)
-    run(['cargo', 'build', '--locked', '--profile', 'fast', '-p', 'majestic-items',
+    run(['cargo', 'build', '--locked', '--profile', 'fast', '-p', 'horizon-items',
          '--example', 'enchantment_components_probe'], 'compile-rust', env=env)
     binary = lab.cargo_target() / 'fast/examples' / ('enchantment_components_probe.exe' if os.name == 'nt' else 'enchantment_components_probe')
     run([binary, lab.RESOURCES, inputs, build / 'rust.txt'], 'rust')
     references = []
     for side, jar in jars.items():
         run(['java', '-Xmx1G', '-cp', os.pathsep.join(map(str, [classes, jar, *libraries])),
-             'dev.majesticlab.parity.VanillaEnchantmentComponentsOracle', inputs, build / f'{side}.txt'], side)
+             'dev.horizonlab.parity.VanillaEnchantmentComponentsOracle', inputs, build / f'{side}.txt'], side)
         matched = base.compare(build / f'{side}.txt', build / 'rust.txt')
         references.append({'side': side, 'jar_sha256': lab.digest(jar, 'sha256'), 'matched_lines': matched})
         print(f'{side}: {matched} enchantment component lines match Rust', flush=True)
@@ -108,7 +108,12 @@ def main():
                                 'references': references, 'sources_sha256': tested,
                                 'scope': 'ItemStack.CODEC partial decoding of enchantments and stored_enchantments; '
                                          'numeric NBT conversions, invalid entries, unrelated components, '
-                                         'and Enchantment.getFullname including untranslated high levels.'})
+                                         'Enchantment.getFullname including untranslated high levels, and '
+                                          'EnchantmentHelper.pickHighestLevel for minecraft:trident_sound '
+                                          '(empty without a provider, the level-indexed entry otherwise, '
+                                          'clamped past the provider list end), and '
+                                          'EnchantmentHelper.hasTag for #prevents_bee_spawns_when_mining '
+                                          '(the enchantments component only, never stored_enchantments).'})
     print(f'Enchantment component parity passed: {report_path}')
 
 

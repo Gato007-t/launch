@@ -13,12 +13,12 @@ from tools import check_addresses
 
 
 REL = "crates/synthetic/src/lib.rs"
-HOST = "play.majestic.invalid"
-DECODED_URL = "https://play.majestic.invalid/ping"
-ESCAPED_URL = r"https://play\x2eplaymajestic\x2edev/ping"
+HOST = "play.playhorizon.dev"
+DECODED_URL = "https://play.playhorizon.dev/ping"
+ESCAPED_URL = r"https://play\x2eplayhorizon\x2edev/ping"
 ERROR = [
-    "crates/synthetic/src/lib.rs: play.majestic.invalid is a built-in address outside the address list. "
-    "A vanilla endpoint goes in 'vanilla', anything else in the Majestic layer's address home "
+    "crates/synthetic/src/lib.rs: play.playhorizon.dev is a built-in address outside the address list. "
+    "A vanilla endpoint goes in 'vanilla', anything else in the Horizon layer's address home "
     "(docs/layers.md#built-in-addresses)"
 ]
 CONFIG = {"homes": [], "vanilla": {}, "not_addresses": {}, "allowed": []}
@@ -42,29 +42,29 @@ class RustStringEscapeTests(unittest.TestCase):
              f'const U: &str = "{DECODED_URL}";\n',
              [DECODED_URL], [HOST], ERROR),
             ("ASCII \\xNN escapes",
-             'const U: &str = "https://play\\x2eplaymajestic\\x2edev/ping";\n',
+             'const U: &str = "https://play\\x2eplayhorizon\\x2edev/ping";\n',
              [DECODED_URL], [HOST], ERROR),
             ("\\u{...} escapes",
-             'const U: &str = "https://play\\u{2e}playmajestic\\u{2e}dev/ping";\n',
+             'const U: &str = "https://play\\u{2e}playhorizon\\u{2e}dev/ping";\n',
              [DECODED_URL], [HOST], ERROR),
             ("\\u{...} with underscores between hex digits",
-             'const U: &str = "https://play\\u{00_2e}playmajestic\\u{00_2e}dev/ping";\n',
+             'const U: &str = "https://play\\u{00_2e}playhorizon\\u{00_2e}dev/ping";\n',
              [DECODED_URL], [HOST], ERROR),
             ("\\u{...} with six hex digits and several underscores",
-             'const U: &str = "https://play\\u{0_0_0_0_2_e}majestic.invalid/ping";\n',
+             'const U: &str = "https://play\\u{0_0_0_0_2_e}playhorizon.dev/ping";\n',
              [DECODED_URL], [HOST], ERROR),
             ("\\u{...} with multiple internal underscores (rustc-valid)",
-             'const U: &str = "https://play\\u{00__2e}majestic.invalid/ping";\n',
+             'const U: &str = "https://play\\u{00__2e}playhorizon.dev/ping";\n',
              [DECODED_URL], [HOST], ERROR),
             ("\\u{...} with a trailing underscore (rustc-valid)",
-             'const U: &str = "https://play\\u{2e_}majestic.invalid/ping";\n',
+             'const U: &str = "https://play\\u{2e_}playhorizon.dev/ping";\n',
              [DECODED_URL], [HOST], ERROR),
             ("mixed \\xNN and \\u{...}",
-             'const U: &str = "https://play\\x2eplaymajestic\\u{2e}dev/ping";\n',
+             'const U: &str = "https://play\\x2eplayhorizon\\u{2e}dev/ping";\n',
              [DECODED_URL], [HOST], ERROR),
             ("backslash-newline ASCII whitespace continuation",
              'const U: &str = "https://play\\\n'
-             '    .majestic.invalid/ping";\n',
+             '    .playhorizon.dev/ping";\n',
              [DECODED_URL], [HOST], ERROR),
             ("raw string keeps escape spellings literal",
              f'const U: &str = r"{ESCAPED_URL}";\n',
@@ -79,8 +79,8 @@ class RustStringEscapeTests(unittest.TestCase):
              f'#[cfg(test)]\nmod tests {{\n    const U: &str = "{DECODED_URL}";\n}}\n',
              [], [], []),
             ("unrecognized escape is kept visible, not decoded away",
-             'const U: &str = "https://play\\qmajestic.invalid";\n',
-             ["https://play\\qmajestic.invalid"], [], []),
+             'const U: &str = "https://play\\qplayhorizon.dev";\n',
+             ["https://play\\qplayhorizon.dev"], [], []),
         ]
         for label, source, kept, found, problems in matrix:
             with self.subTest(label):
@@ -92,8 +92,8 @@ class RustStringEscapeTests(unittest.TestCase):
 
     def test_scan_of_files_with_only_escaped_spellings_reports_the_same_host_and_policy(self):
         """Whole-file gate: scan()'s prefilter must not skip a file whose only host spelling is escaped."""
-        escaped_url = r"https\x3a\x2f\x2fplay\x2eplaymajestic\x2edev\x2fping"
-        escaped_host = r"\x70lay.majestic.invalid"
+        escaped_url = r"https\x3a\x2f\x2fplay\x2eplayhorizon\x2edev\x2fping"
+        escaped_host = r"\x70lay.playhorizon.dev"
         cases = [
             ("plain control", f'const U: &str = "{DECODED_URL}";', {(REL, HOST)}, ERROR),
             ("fully escaped URL, no literal :// and no plain host",

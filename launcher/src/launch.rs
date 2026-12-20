@@ -7,7 +7,7 @@
 //! exit, Stop). The game's words never pass through a shell: they can hold a server address or
 //! a world's name, and a shell would read its special characters as commands.
 //!
-//! - Unix: `/bin/sh -c '(<pre-launch>) || exit; exec "$@"' majestic <wrapper…> <game> <args…>`.
+//! - Unix: `/bin/sh -c '(<pre-launch>) || exit; exec "$@"' horizon <wrapper…> <game> <args…>`.
 //!   The pre-launch command is the player's own shell line, run in the instance's folder; the
 //!   game's words go through `"$@"`, so they are never parsed by the shell. `exec` makes the
 //!   shell become the wrapper (or the game).
@@ -143,9 +143,9 @@ pub struct Found {
     pub nvidia: bool,
 }
 
-/// `MAJESTIC_LAUNCHER_LINUX_TOOLS=gamemode,mangohud,gpu,nvidia`: what [`Found::here`] says is
+/// `HORIZON_LAUNCHER_LINUX_TOOLS=gamemode,mangohud,gpu,nvidia`: what [`Found::here`] says is
 /// installed, on any system (for tests and screenshots).
-pub const TOOLS_ENV: &str = "MAJESTIC_LAUNCHER_LINUX_TOOLS";
+pub const TOOLS_ENV: &str = "HORIZON_LAUNCHER_LINUX_TOOLS";
 
 pub(crate) fn on_path(program: &str) -> bool {
     std::env::var_os("PATH").is_some_and(|path| {
@@ -306,14 +306,33 @@ pub fn parse_env(text: &str) -> Result<BTreeMap<String, String>, String> {
 /// The variables as [`parse_env`] reads them back.
 pub fn env_line(env: &BTreeMap<String, String>) -> String {
     env.iter()
-        .map(
-            |(k, v)| match v.is_empty() || v.contains([' ', '"', '\'', '\\']) {
-                true => format!("{k}=\"{}\"", v.replace('\\', "\\\\").replace('"', "\\\"")),
-                false => format!("{k}={v}"),
-            },
-        )
+        .map(|(k, v)| {
+            if v.is_empty() || v.contains(needs_quotes) {
+                // Single quotes keep backslashes literal (and a trailing one
+                // safe); double quotes, escaping only the quote itself, when
+                // the value holds a single quote — with any trailing
+                // backslash run emitted outside the quotes, where it cannot
+                // escape the closing one. `parse_env` reads both back
+                // exactly (see `split_args`).
+                if v.contains('\'') {
+                    let run = v.len() - v.trim_end_matches('\\').len();
+                    let (core, tail) = v.split_at(v.len() - run);
+                    format!("{k}=\"{}\"{tail}", core.replace('"', "\\\""))
+                } else {
+                    format!("{k}='{v}'")
+                }
+            } else {
+                format!("{k}={v}")
+            }
+        })
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+/// A character [`split_args`] does not keep as it is outside quotes: it ends a word at any
+/// whitespace (a tab, a no-break space, a line break), not only at a space.
+fn needs_quotes(c: char) -> bool {
+    c.is_whitespace() || matches!(c, '"' | '\'' | '\\')
 }
 
 /// The instance's variables for the game and the commands around it, named as Prism Launcher
@@ -401,7 +420,7 @@ fn cmd_line(line: &str) -> Command {
 }
 
 #[path = "launch/hook.rs"]
-mod hook;
+pub(crate) mod hook;
 
 /// The hand-off of a start whose pre-launch command could be stopped: once Stop was pressed
 /// (`stop`), the game does not start, even when the command had already succeeded.
@@ -460,7 +479,7 @@ pub fn refused(launch: &Launch, words: &[OsString], windows: bool) -> Option<&'s
 pub enum Plan {
     /// Run as given (`words[0]` is the program).
     Direct(Vec<OsString>),
-    /// `/bin/sh -c <script> majestic <words…>`.
+    /// `/bin/sh -c <script> horizon <words…>`.
     Shell {
         script: String,
         words: Vec<OsString>,
@@ -545,7 +564,7 @@ pub fn wrap_stoppable(
         Plan::Direct(words) => direct(&words),
         Plan::Shell { script, words } => {
             let mut c = Command::new("/bin/sh");
-            c.arg("-c").arg(script).arg("majestic").args(words);
+            c.arg("-c").arg(script).arg("horizon").args(words);
             c
         }
         Plan::Cmd { line, words } => {

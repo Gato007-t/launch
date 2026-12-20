@@ -1,7 +1,7 @@
 //! Ajustes: general, la cuenta, descargas y versiones, y «acerca de» (qué es Minecraft Rust y por
 //! qué la versión es 26.3). Cada interruptor cambia el ajuste de verdad y se guarda solo.
 use super::*;
-use majestic_launcher::backend::WhilePlaying;
+use horizon_launcher::backend::WhilePlaying;
 
 const SECCIONES: [(&str, &str, &str); 4] = [
     ("filtro", "General", "Cómo se comporta el launcher."),
@@ -240,7 +240,7 @@ impl Launcher {
                             }))
                     }));
                 // Sin la app de Microsoft propia, una sesión guardada no se renueva (dura 24 h).
-                let sin_app = majestic_launcher::account::client_id().is_none();
+                let sin_app = horizon_launcher::account::client_id().is_none();
                 let aviso = sin_app.then(|| {
                     plano().px(px(20.)).py(px(16.)).child(
                         texto(13.5, FontWeight::BOLD, c(LILA))

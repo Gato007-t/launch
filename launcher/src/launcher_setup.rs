@@ -2,10 +2,17 @@
 //! launcher's own updates and the release list.
 use super::*;
 
+/// Whether a launcher download page may be offered: a package-managed copy updates through
+/// its package manager, and a blank website is "hide the link" (see `Links`): no page.
+fn download_page_offered(website: &str, package_managed: bool) -> bool {
+    !package_managed && !website.trim().is_empty()
+}
+
 impl Launcher {
     pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        majestic_launcher::game_shader_api::draws_here();
-        majestic_launcher::storage::eviction::cleanup_after_start();
+        let migration_error = instances::absorb_held_selection().err();
+        horizon_launcher::game_shader_api::draws_here();
+        horizon_launcher::storage::eviction::cleanup_after_start();
         let (tx, rx) = channel();
         let appearance = cx.observe_window_appearance(window, |this, window, cx| {
             this.theme = this.settings_theme(window);
@@ -13,9 +20,10 @@ impl Launcher {
         });
         let window_handle = window.window_handle();
         cx.spawn(async move |this, cx| loop {
-            cx.background_executor()
-                .timer(Duration::from_millis(80))
-                .await;
+            // Every 80 ms, or at once when a start hands the game over (`play_step::send_now`).
+            let tick = cx.background_executor().timer(Duration::from_millis(80));
+            let woken = play_step::waker().notified();
+            futures_util::future::select(std::pin::pin!(tick), std::pin::pin!(woken)).await;
             if this
                 .update(cx, |this, cx| this.drain(window_handle, cx))
                 .is_err()
@@ -25,48 +33,92 @@ impl Launcher {
         })
         .detach();
         // Counts the time a partner banner is on screen, until it may be hidden.
-        cx.spawn(async move |this, cx| loop {
-            cx.background_executor()
-                .timer(Duration::from_secs(10))
-                .await;
-            let counting = this.update(cx, |this, cx| {
-                let s = &mut this.settings;
-                if s.partner_hidden || s.partner_seen_secs >= partner::SEEN_BEFORE_HIDE {
-                    return false;
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_secs(10))
+                    .await;
+                let counting = this.update(cx, |this, cx| {
+                    let s = &mut this.settings;
+                    if s.partner_hidden || s.partner_seen_secs >= partner::SEEN_BEFORE_HIDE {
+                        return false;
+                    }
+                    // On screen on every page: the card in the sidebar, the banner on Servers.
+                    s.partner_seen_secs += 10;
+                    if s.partner_seen_secs % 60 == 0
+                        || s.partner_seen_secs >= partner::SEEN_BEFORE_HIDE
+                    {
+                        this.save_settings();
+                        cx.notify();
+                    }
+                    true
+                });
+                if !matches!(counting, Ok(true)) {
+                    break;
                 }
-                // On screen on every page: the card in the sidebar, the banner on Servers.
-                s.partner_seen_secs += 10;
-                if s.partner_seen_secs % 60 == 0 || s.partner_seen_secs >= partner::SEEN_BEFORE_HIDE
-                {
-                    this.save_settings();
-                    cx.notify();
-                }
-                true
-            });
-            if !matches!(counting, Ok(true)) {
-                break;
             }
         })
         .detach();
         let mut settings = Settings::load();
+        startup::after_first_frame(window, startup::cleanup_updates);
+        if migration_error.is_some() {
+            settings.instance_versions_migrated = false;
+        }
         i18n::set(settings.language());
         if settings.minecraft_dir.is_none() {
             settings.minecraft_dir = backend::default_minecraft_dir();
         }
         // Release builds on Linux put their entry back in the applications menu when there is
         // none or it starts a program that is gone (a moved or deleted binary), never over one
-        // that works; `MAJESTIC_LAUNCHER_DESKTOP_ENTRY=1` does it in a development build.
+        // that works; `HORIZON_LAUNCHER_DESKTOP_ENTRY=1` does it in a development build.
         if cfg!(target_os = "linux")
             && settings.desktop_entry()
             && (!cfg!(debug_assertions)
-                || std::env::var_os("MAJESTIC_LAUNCHER_DESKTOP_ENTRY").is_some())
+                || std::env::var_os("HORIZON_LAUNCHER_DESKTOP_ENTRY").is_some())
         {
             std::thread::spawn(|| {
-                let _ = majestic_launcher::desktop::repair(backend::exe_path());
+                let _ = horizon_launcher::desktop::repair(backend::exe_path());
+            });
+        }
+        // macOS: the .dmg only puts Horizon.app in Applications, so Terminal can't find
+        // `horizon-launcher`. Link it into ~/.local/bin and the shell's PATH (`cli_path`),
+        // unless the player turned that off. Only from the app bundle: a test or development
+        // binary leaves the real home alone.
+        #[cfg(target_os = "macos")]
+        if settings.cli_path() && backend::app_bundle(backend::exe_path()).is_some() {
+            std::thread::spawn(|| {
+                if !Settings::load().cli_path() {
+                    // Turned off since this start read it: install nothing.
+                    return;
+                }
+                if let Ok(installed) = horizon_launcher::cli_path::install(backend::exe_path()) {
+                    if !Settings::load().cli_path() {
+                        // Turned off while this worker ran: the player's last choice wins.
+                        let _ = horizon_launcher::cli_path::remove();
+                        return;
+                    }
+                    if installed.startup.is_some() {
+                        crate::glass_toast::say(tr(
+                            "horizon-launcher is now in Terminal: turn it off in Settings › About.",
+                        ));
+                    }
+                }
             });
         }
         let installed = backend::installed();
+        let installed_minecraft = installed
+            .iter()
+            .filter_map(|tag| {
+                horizon_launcher::version_groups::installed_minecraft(&backend::version_dir(tag))
+                    .map(|mc| (tag.clone(), mc))
+            })
+            .collect();
         settings.keep_installed_selection(&installed);
+        // The one-time migration from the global native permission: mods turned on now are
+        // grandfathered per-mod, so only a new or changed native mod asks again.
+        if horizon_launcher::native_status::migrate_native_consents(&mut settings) {
+            let _ = settings.save();
+        }
         // Pin the window's chrome (macOS title bar) to the choice before the theme reads
         // `window.appearance()`, so both draw the same look.
         titlebar::apply_appearance(window, settings.appearance);
@@ -81,42 +133,41 @@ impl Launcher {
             behind: Page::Play,
             switches: 0,
             content_scroll: Scrollbar::default(),
+            sheet_scroll: Scrollbar::default(),
             nav_strip: nav_strip::NavStrip::default(),
             settings_pane: gpui::ScrollHandle::new(),
             settings_query: line_edit::LineEdit::new(String::new(), 80, 40),
             settings_query_focus: cx.focus_handle(),
             settings_query_focused: false,
             whats_new_open: None,
+            versions_open: HashMap::new(),
             settings_marked: 0,
+            blocks_updates_top: std::rc::Rc::new(std::cell::Cell::new(None)),
             version_menu: false,
+            minecraft_menu: false,
             sheet_size: None,
             mods_sticky: sticky::Sticky::default(),
             long_list: cull::Cull::default(),
-            opening: (!settings.skip_opening).then(|| {
-                let focus = cx.focus_handle();
-                window.focus(&focus, cx);
-                Opening {
-                    started: None,
-                    reveal: None,
-                    focus,
-                }
-            }),
             updates: Updates::default(),
             checked: None,
+            checking_updates: false,
             update_error: None,
             // The installer the last Update or close started could not put the new launcher in place.
-            self_update: majestic_launcher::update_handoff::take_failure()
+            self_update: horizon_launcher::update_handoff::take_failure()
                 .map_or(SelfUpdate::Idle, |e| SelfUpdate::Stuck(Some(e))),
             self_update_hidden: false,
-            min_restart_tried: majestic_launcher::update_handoff::min_restarted(),
+            min_restart_tried: horizon_launcher::update_handoff::min_restarted(),
             update_install: None,
             instance_install: None,
-            install_next: None,
+            manual_install_for: None,
+            install_queue: VecDeque::new(),
             stable_install: None,
             stable_failed: None,
             bar: (0., 0.),
             releases: Load::Loading,
+            stale_list: None,
             installed,
+            installed_minecraft,
             installing: None,
             removing: Vec::new(),
             disk: Vec::new(),
@@ -136,6 +187,14 @@ impl Launcher {
             install_error: None,
             importing_build: false,
             import_error: None,
+            pending_build_import: None,
+            deferred_play_after_build: None,
+            active_build_import_route: None,
+            build_import_origin: None,
+            build_import_dropped: false,
+            build_import_focus: cx.focus_handle(),
+            build_import_cancel_focus: cx.focus_handle().tab_stop(true),
+            build_import_trust_focus: cx.focus_handle().tab_stop(true),
             native_step: None,
             native_stopping: false,
             native_prepare_first: None,
@@ -149,6 +208,8 @@ impl Launcher {
             pending_consent: None,
             consent_error: None,
             native_for: None,
+            native_failed_request: None,
+            native_tools_install: None,
             native_built_mods: Vec::new(),
             rooms: Default::default(),
             native_builds: Default::default(),
@@ -167,7 +228,7 @@ impl Launcher {
             row_menu: Default::default(),
             rail: Default::default(),
             sheet_tab: Default::default(),
-            look: majestic_theme::glass::Glass::default_look(),
+            look: horizon_theme::glass::Glass::default_look(),
             menu_closed_at: None,
             wardrobe: None,
             wardrobe_marks: Default::default(),
@@ -179,6 +240,7 @@ impl Launcher {
             restyle: true,
             background_error: None,
             location_target: None,
+            location_real_target: horizon_launcher::data_location::linked_data_folder_target(),
             location_error: location_page::startup_error(),
             location_note: location_page::startup_note(),
             args_input: line_edit::LineEdit::new(settings.game_args.clone(), 1024, 38),
@@ -192,7 +254,7 @@ impl Launcher {
             proxy_focused: false,
             proxy_focus: cx.focus_handle(),
             settings,
-            settings_save_error: None,
+            settings_save_error: migration_error,
             links: backend::Links::default(),
             preparing: false,
             prepare_log: VecDeque::new(),
@@ -203,7 +265,10 @@ impl Launcher {
             client_error: None,
             client_started: None,
             client_home: None,
+            client_build: None,
+            api_notice: Default::default(),
             crash: None,
+            client_stop_pressed: false,
             servers: servers_page::Servers::new(),
             internet: internet::Internet::new(),
             root_focus: cx.focus_handle(),
@@ -217,6 +282,7 @@ impl Launcher {
             sign_in_target: None,
             auth_busy: HashMap::new(),
             auth_next: 0,
+            pending_recheck: None,
             sign_in: None,
             sign_in_state: None,
             keychain: None,
@@ -226,6 +292,7 @@ impl Launcher {
             starting_instance: None,
             pre_launch_stop: None,
             play_when_prepared: None,
+            auto_prepared: None,
             friend_code: line_edit::LineEdit::new(String::new(), 256, 32),
             friend_focused: false,
             window_width: 0.,
@@ -243,11 +310,11 @@ impl Launcher {
             tx,
             rx,
             _appearance: appearance,
-            _activation: cx.observe_window_activation(window, |_, _, cx| cx.notify()),
+            _activation: observe_window_focus(window, cx, Launcher::reload_instances),
             perf: perf::Perf::new("session"),
             install_started: None,
             prepare_started: None,
-            prepare_tag: None,
+            prepare_job: None,
             download_seen: None,
             home_tab: home_tabs::HomeTab::from_env(),
             home_menu: Default::default(),
@@ -255,11 +322,14 @@ impl Launcher {
             list_hover: None,
             list_menu: None,
             home_strip: Default::default(),
-            client_since: None,
             instance_mods: Default::default(),
             mod_preview: Default::default(),
             project_icons: Default::default(),
             play_pressed: None,
+            play_spawned: None,
+            registry_after_exit: false,
+            drained_at: std::time::SystemTime::now(),
+            renew_checked: None,
             play_step: Default::default(),
             bench: perf::Bench::from_env(),
             packs: Vec::new(),
@@ -295,7 +365,7 @@ impl Launcher {
             majestic: Default::default(),
             aside: while_playing::Aside::new(window.window_handle()),
             shortcuts: Default::default(),
-            side_servers: majestic_launcher::servers::list(),
+            side_servers: horizon_launcher::servers::list(),
             sky,
             scene,
             rain,
@@ -310,68 +380,82 @@ impl Launcher {
         if this.bench.is_some() {
             this.perf.keep_local_log(false);
         }
-        let tx = this.tx.clone();
-        let keychain_tx = this.tx.clone();
-        // Asking the keychain can block (D-Bus), so not on this thread.
-        let accounts = this.accounts.clone();
-        std::thread::spawn(move || {
-            let store = account::store();
-            let _ = keychain_tx.send(Msg::Keychain(account::no_keychain()));
-            let _ = keychain_tx.send(Msg::Owner(accounts.has_owner(store)));
-        });
-        std::thread::spawn(move || {
-            let reused = backend::reuse_prepared_everywhere();
-            if !reused.is_empty() {
-                let _ = tx.send(Msg::Reused(reused));
+        // The motion specimen is a local UI check; skip startup network, keychain and
+        // background install work while it is open.
+        if !specimen::wanted() {
+            let tx = this.tx.clone();
+            let keychain_tx = this.tx.clone();
+            // Asking the keychain can block (D-Bus), so not on this thread.
+            let accounts = this.accounts.clone();
+            std::thread::spawn(move || {
+                let store = account::store();
+                let _ = keychain_tx.send(Msg::Keychain(account::no_keychain()));
+                let _ = keychain_tx.send(Msg::Owner(accounts.has_owner(store)));
+            });
+            std::thread::spawn(move || {
+                let reused = backend::reuse_prepared_everywhere();
+                if !reused.is_empty() {
+                    let _ = tx.send(Msg::Reused(reused));
+                }
+            });
+            this.load_profile_heads();
+            this.load_auth_statuses(true);
+            this.fetch_startup_releases();
+            this.mods_auto_update();
+            this.fetch_links();
+            this.watch_shop(cx);
+            if home::getting_ready_preview() {
+                this.preparing = true;
+                this.play_when_prepared = this
+                    .selected()
+                    .cloned()
+                    .zip(this.selected_instance().map(|i| i.id.clone()));
             }
-        });
-        this.load_profile_heads();
-        this.load_auth_statuses(true);
-        this.fetch_startup_releases();
-        this.mods_auto_update();
-        this.fetch_links();
-        this.watch_shop(cx);
-        if home::getting_ready_preview() {
-            this.preparing = true;
-            this.play_when_prepared = this
-                .selected()
-                .cloned()
-                .zip(this.selected_instance().map(|i| i.id.clone()));
+            // `HORIZON_LAUNCHER_PAGE=new-instance`: the dialog open on Modded, for screenshots
+            // (`new-instance-horizon`, `new-instance-vanilla`: on those).
+            let kind = match std::env::var("HORIZON_LAUNCHER_PAGE").as_deref() {
+                Ok("new-instance") => Some(new_instance::NewKind::Modded),
+                Ok("new-instance-horizon") => Some(new_instance::NewKind::Horizon),
+                Ok("new-instance-vanilla") => Some(new_instance::NewKind::Vanilla),
+                _ => None,
+            };
+            if let Some(kind) = kind {
+                this.open_instance_dialog(None);
+                this.pick_kind(kind, cx);
+            }
+            if std::env::var("HORIZON_LAUNCHER_PAGE").as_deref() == Ok("edit-instance") {
+                this.sheet_tab = glass_sheet::SheetTab::from_env().unwrap_or_default();
+                this.open_instance_dialog(this.selected_instance().cloned());
+            }
+            if cfg!(debug_assertions)
+                && matches!(
+                    std::env::var("HORIZON_LAUNCHER_PAGE").as_deref(),
+                    Ok("wardrobe" | "shop")
+                )
+            {
+                this.wardrobe_preview();
+            }
+            // What the game and the launcher kept, if the player allows it and there is a server.
+            this.mod_preview_from_env();
+            telemetry::send_in_background();
+            telemetry::watch_playing(this.tx.clone());
+            telemetry::watch_official(this.tx.clone());
         }
-        // `MAJESTIC_LAUNCHER_PAGE=new-instance`: the dialog open on Modded, for screenshots
-        // (`new-instance-majestic`, `new-instance-vanilla`: on those).
-        let kind = match std::env::var("MAJESTIC_LAUNCHER_PAGE").as_deref() {
-            Ok("new-instance") => Some(new_instance::NewKind::Modded),
-            Ok("new-instance-majestic") => Some(new_instance::NewKind::Majestic),
-            Ok("new-instance-vanilla") => Some(new_instance::NewKind::Vanilla),
-            _ => None,
-        };
-        if let Some(kind) = kind {
-            this.open_instance_dialog(None);
-            this.pick_kind(kind, cx);
-        }
-        if std::env::var("MAJESTIC_LAUNCHER_PAGE").as_deref() == Ok("edit-instance") {
-            this.sheet_tab = glass_sheet::SheetTab::from_env().unwrap_or_default();
-            this.open_instance_dialog(this.selected_instance().cloned());
-        }
-        if cfg!(debug_assertions)
-            && matches!(
-                std::env::var("MAJESTIC_LAUNCHER_PAGE").as_deref(),
-                Ok("wardrobe" | "shop")
-            )
-        {
-            this.wardrobe_preview();
-        }
-        // What the game and the launcher kept, if the player allows it and there is a server.
-        this.mod_preview_from_env();
-        telemetry::send_in_background();
-        telemetry::watch_playing(this.tx.clone());
-        telemetry::watch_official(this.tx.clone());
+        Self::read_controllers(window, cx);
         this
     }
 
     /// Keeps the current choices in memory if writing fails; every page offers the same retry.
     pub(crate) fn save_settings(&mut self) -> bool {
+        if !self.settings.instance_versions_migrated {
+            if let Err(error) = instances::absorb_held_selection() {
+                self.settings_save_error = Some(error);
+                return false;
+            }
+            self.settings.selection_from(&Settings::load());
+            self.settings.instance_versions_migrated = true;
+            self.reload_instances();
+        }
         self.settings_save_error = self.settings.save().err();
         self.settings_save_error.is_none()
     }
@@ -396,8 +480,13 @@ impl Launcher {
                                 .flex_1()
                                 .min_w_0()
                                 .child(
-                                    shell::text(theme::night::UI, t.danger)
-                                        .child(tr("Settings were not saved.")),
+                                    shell::text(theme::night::UI, t.danger).child(tr(
+                                        if self.settings.instance_versions_migrated {
+                                            "Settings were not saved."
+                                        } else {
+                                            "Majestic cannot start until instance settings are saved."
+                                        },
+                                    )),
                                 )
                                 .child(
                                     shell::text(theme::night::CAPTION, t.ink_soft).child(trf(
@@ -428,7 +517,7 @@ impl Launcher {
             .is_none_or(|t| t.elapsed() >= Duration::from_secs(60))
             || (self.accounts.accounts.iter()).any(|a| !self.auth_status.contains_key(&a.uuid))
         {
-            self.load_auth_statuses(false);
+            self.load_auth_statuses(true);
         }
         self.load_profile_heads();
         // A Turn off question left open isn't still asked the next time Settings opens.
@@ -465,10 +554,67 @@ impl Launcher {
         self.account_menu = false;
     }
 
+    /// Opens Settings straight on the Updates section (in both Glass and Blocky), clearing any
+    /// active Settings search so Updates is always visible and scrolling after layout completes.
+    pub(crate) fn open_settings_updates(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.settings_query.set(String::new());
+        self.go(Page::Settings);
+        if self.theme.glass {
+            self.settings_pane
+                .scroll_to_top_of_item(glass_settings::UPDATES_SECTION);
+            cx.notify();
+            // Next-frame callbacks run before that frame paints: two frames ensures Settings has
+            // laid out its sections before scrolling, then a third refreshes the active nav tab.
+            cx.on_next_frame(window, |_, window, cx| {
+                cx.on_next_frame(window, |this, window, cx| {
+                    if this.theme.glass && this.page == Page::Settings {
+                        this.settings_pane
+                            .scroll_to_top_of_item(glass_settings::UPDATES_SECTION);
+                        cx.notify();
+                        cx.on_next_frame(window, |this, _, cx| {
+                            if this.theme.glass
+                                && this.page == Page::Settings
+                                && this.settings_section(glass_settings::SECTION_COUNT)
+                                    != this.settings_marked
+                            {
+                                cx.notify();
+                            }
+                        });
+                    }
+                });
+            });
+        } else {
+            self.blocks_updates_top.set(None);
+            cx.notify();
+            cx.on_next_frame(window, |_, window, cx| {
+                cx.on_next_frame(window, |this, _, cx| {
+                    if !this.theme.glass && this.page == Page::Settings {
+                        if let Some(top) = this.blocks_updates_top.get() {
+                            let pane = this.content_scroll.handle.bounds();
+                            let scrolled = -this.content_scroll.handle.offset().y;
+                            let target = (top - pane.top() + scrolled - px(20.)).max(px(0.));
+                            let clamped = target.min(this.content_scroll.handle.max_offset().y);
+                            this.content_scroll
+                                .handle
+                                .set_offset(gpui::point(px(0.), -clamped));
+                            cx.notify();
+                        }
+                    }
+                });
+            });
+        }
+    }
+
     /// The periodic check: as at startup, the release list (which Stable reads) is refreshed with
     /// the updates, but a failed read keeps the list shown.
     pub(crate) fn check_updates(&mut self) {
+        // One check at a time: a second start would let the first answer
+        // clear `checking_updates` while this one is still running.
+        if self.checking_updates {
+            return;
+        }
         self.checked = Some(Instant::now());
+        self.checking_updates = true;
         let tx = self.tx.clone();
         // A failed Stable download is offered again only after a list read from the network.
         let failed = self.stable_failed.is_some();
@@ -490,7 +636,7 @@ impl Launcher {
 
     /// A downloaded launcher update's line in both sidebar styles: when it goes in.
     pub(crate) fn launcher_ready_note(&self, version: &str) -> String {
-        if majestic_launcher::update_handoff::installs_on_close() {
+        if horizon_launcher::update_handoff::installs_on_close() {
             trf(
                 "Launcher {version} installs when you close Majestic",
                 &[("version", version)],
@@ -518,7 +664,7 @@ impl Launcher {
     }
 
     pub(crate) fn launcher_download_available(&self) -> bool {
-        !backend::package_managed_launcher()
+        download_page_offered(&self.links.website, backend::package_managed_launcher())
     }
 
     pub(crate) fn update_launcher(&mut self, release: Release) {
@@ -558,7 +704,7 @@ impl Launcher {
     /// `for_minimum`: the restart for links.json's `min_launcher`, which the launcher it starts
     /// doesn't repeat (`update_handoff::MIN_RESTARTED_ENV`).
     fn hand_over_launcher_update(&mut self, for_minimum: bool, cx: &mut App) {
-        match majestic_launcher::update_handoff::start_now(for_minimum) {
+        match horizon_launcher::update_handoff::start_now(for_minimum) {
             Ok(true) => {
                 servers_page::keep_running_through_update();
                 shut_down(cx)
@@ -572,7 +718,7 @@ impl Launcher {
     /// as soon as it is ready, once per start, unless a game it started runs or a version installs
     /// (`min_launcher`).
     pub(crate) fn follow_min_launcher(&mut self, cx: &mut App) {
-        use majestic_launcher::min_launcher::{self, Activity, Now};
+        use horizon_launcher::min_launcher::{self, Activity, Now};
         let now = Now {
             self_update_allowed: backend::self_update_allowed(),
             package_managed: backend::package_managed_launcher(),
@@ -591,17 +737,19 @@ impl Launcher {
         self.hand_over_launcher_update(true, cx);
     }
 
-    /// Installs the Majestic version the last check found, keeping the player's choice of
+    /// Installs the Horizon version the last check found, keeping the player's choice of
     /// version unless they were on the newest one.
     pub(crate) fn install_update(&mut self) {
-        let Some(release) = self.updates.majestic.clone() else {
+        let Some(release) = self.updates.horizon.clone() else {
             return;
         };
-        if self.installing.is_some() || self.removing.contains(&release.tag) {
+        if self.installing.is_some()
+            || !self.install_queue.is_empty()
+            || self.removing.contains(&release.tag)
+        {
             return;
         }
-        self.update_install = Some(release.tag.clone());
-        self.install(&release);
+        self.queue_install(release, InstallSource::Update);
     }
 
     /// What installed native build `version` was made from (`native_status::Build`), read once.
@@ -626,7 +774,11 @@ impl Launcher {
     }
 
     pub(crate) fn fetch_startup_releases(&mut self) {
+        if self.checking_updates {
+            return;
+        }
         self.checked = Some(Instant::now());
+        self.checking_updates = true;
         let tx = self.tx.clone();
         std::thread::spawn(move || {
             let updates = backend::releases_and_updates(|releases| {
@@ -641,5 +793,101 @@ impl Launcher {
         std::thread::spawn(move || {
             let _ = tx.send(Msg::Links(backend::links()));
         });
+    }
+}
+
+/// Observes window activation changes: runs `on_active` whenever the window becomes active
+/// (used to reload the profile list after external edits) and notifies the view on every
+/// transition so inactive chrome repaints.
+fn observe_window_focus<T: 'static>(
+    window: &mut Window,
+    cx: &mut Context<T>,
+    mut on_active: impl FnMut(&mut T) + 'static,
+) -> gpui::Subscription {
+    cx.observe_window_activation(window, move |this, window, cx| {
+        if window.is_window_active() {
+            on_active(this);
+        }
+        cx.notify();
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[gpui::test]
+    async fn window_regaining_focus_reloads_and_notifies(cx: &mut gpui::TestAppContext) {
+        struct FocusProbe {
+            reloads: usize,
+            _activation: gpui::Subscription,
+        }
+
+        impl Render for FocusProbe {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div()
+            }
+        }
+
+        let (view, window) = cx.add_window_view(|window, cx| FocusProbe {
+            reloads: 0,
+            _activation: observe_window_focus(window, cx, |probe: &mut FocusProbe| {
+                probe.reloads += 1;
+            }),
+        });
+        let notifications = std::rc::Rc::new(std::cell::Cell::new(0usize));
+        let notifications_seen = notifications.clone();
+        let _observe = window.update(|_, cx| {
+            cx.observe(&view, move |_, _| {
+                notifications_seen.set(notifications_seen.get() + 1);
+            })
+        });
+
+        window.update(|window, _| window.activate_window());
+        window.run_until_parked();
+        let reloads_before = view.read_with(window, |probe, _| probe.reloads);
+        let notifications_before = notifications.get();
+
+        // Losing focus repaints the window without reloading profiles.
+        window.deactivate_window();
+        assert_eq!(
+            view.read_with(window, |probe, _| probe.reloads),
+            reloads_before,
+            "deactivating the window should not reload profiles"
+        );
+        assert!(
+            notifications.get() > notifications_before,
+            "deactivating the window should still notify to repaint"
+        );
+
+        let notifications_after_blur = notifications.get();
+
+        // Regaining focus reloads profiles and notifies to repaint.
+        window.update(|window, _| window.activate_window());
+        window.run_until_parked();
+        assert_eq!(
+            view.read_with(window, |probe, _| probe.reloads),
+            reloads_before + 1,
+            "reactivating the window should reload profiles"
+        );
+        assert!(
+            notifications.get() > notifications_after_blur,
+            "reactivating the window should notify to repaint"
+        );
+    }
+
+    #[test]
+    fn a_blank_website_offers_no_download_page() {
+        assert!(!download_page_offered("", false), "no website, no page");
+        assert!(
+            !download_page_offered("   ", false),
+            "whitespace hides the link too"
+        );
+        assert!(download_page_offered("https://example.com", false));
+        assert!(download_page_offered("  https://example.com  ", false));
+        assert!(
+            !download_page_offered("https://example.com", true),
+            "package-managed copies update through their package manager"
+        );
     }
 }

@@ -1,12 +1,13 @@
 # Third-party notices
 
 Majestic is based on [Horizon](https://github.com/horizon-rust/horizon) (Copyright (c) 2026 Ludovic
-Marie and the Horizon contributors). These notices are Horizon's, with the paths of this repository:
-its `crates/horizon-*` are our `crates/majestic-*`. Where they tell Horizon's history, it is Horizon's.
+Marie and the Horizon contributors). These notices are Horizon's, and its paths are this repository's
+(Majestic keeps Horizon's crate names, `crates/horizon-*`). Where they tell Horizon's history, it is
+Horizon's.
 
 ## cap-std / cap-fs-ext
 
-`majestic-client` directly uses `cap-std` and `cap-fs-ext` 3.4.6 from
+`horizon-client` directly uses `cap-std` and `cap-fs-ext` 3.4.6 from
 [the cap-std project](https://github.com/bytecodealliance/cap-std) for confined mod file access.
 Copyrights are retained by their contributors. Both crates offer Apache-2.0 WITH LLVM-exception,
 Apache-2.0 or MIT; the MIT option is reproduced here:
@@ -37,10 +38,10 @@ DEALINGS IN THE SOFTWARE.
 
 ## horizon-mixins
 
-The raw injection schema in `crates/majestic-mod-package/src/manifest.rs` is adapted from
+The raw injection schema in `crates/horizon-mod-package/src/manifest.rs` is adapted from
 [horizon-mixins](https://github.com/horizon-rust/horizon-mixins/tree/ddd9700b21997c95d95ac6ee5ecafe3830cf622a),
 Copyright (c) 2026 levzzz, under the MIT license
-(`crates/majestic-mod-package/MAJESTIC_MIXINS_LICENSE`).
+(`crates/horizon-mod-package/HORIZON_MIXINS_LICENSE`).
 
 ## Code removed for its license
 
@@ -49,23 +50,23 @@ three are gone from main. They are listed here for anyone who holds an older com
 versions, that code is not covered by Horizon's MIT license. It stays under its authors' copyright and its original
 license.
 
-- **Shader packs written from Iris's source.** `crates/majestic-shaderpack` and the render stages that used it were
+- **Shader packs written from Iris's source.** `crates/horizon-shaderpack` and the render stages that used it were
   written from the source of [Iris](https://github.com/IrisShaders/Iris) (LGPL-3.0, copyright the Iris contributors).
   They were added from 15 October 2026 (`b22583d057`), shipped in the game releases `v2026.10.16.02` to `v0.2.46`,
   and were removed on 24 October 2026 ([#1561](https://github.com/horizon-rust/horizon/pull/1561)) after a developer
-  of Iris showed us. Shader packs came back in `crates/majestic-shaders`, first written from a description of the
+  of Iris showed us. Shader packs came back in `crates/horizon-shaders`, first written from a description of the
   pack format.
-- **Math functions translated from OpenJDK.** In `crates/majestic-core/src/jmath.rs`, `fdlibm::{log, log10, cbrt,
+- **Math functions translated from OpenJDK.** In `crates/horizon-core/src/jmath.rs`, `fdlibm::{log, log10, cbrt,
   hypot}` were translated from OpenJDK's `java/lang/FdLibm.java` and `round_f32` from its `java/lang/Math.java`
   (GPL-2.0 with the Classpath Exception), and `aarch64::{sin, cos}` from HotSpot's `macroAssembler_aarch64_trig.cpp`
   (GPL-2.0); copyright Oracle and/or its affiliates, and Cavium for that file. The `fdlibm` and `aarch64` functions
   were added on 13 October 2026 (`558d140fca`, first released in `v2026.10.13`). `round_f32` was added on 14 October
-  2026 as `java_round` in `crates/majestic-client/src/mipmap.rs` (`95db0fce9d`) and moved into `jmath.rs` on 3
+  2026 as `java_round` in `crates/horizon-client/src/mipmap.rs` (`95db0fce9d`) and moved into `jmath.rs` on 3
   November ([#7770](https://github.com/horizon-rust/horizon/pull/7770)). All of them were replaced in
   [#11944](https://github.com/horizon-rust/horizon/pull/11944) by code written without OpenJDK's sources, from Sun's
   fdlibm C sources, the Java SE API documentation and a description of the behaviour, and checked against a JVM
   ([#6741](https://github.com/horizon-rust/horizon/issues/6741)).
-- **Java's `HashMap` translated from OpenJDK.** `crates/majestic-world/src/java_hash_map.rs`, which reproduces the
+- **Java's `HashMap` translated from OpenJDK.** `crates/horizon-world/src/java_hash_map.rs`, which reproduces the
   iteration order of `java.util.HashMap`, was translated from OpenJDK's `java/util/HashMap.java` (GPL-2.0 with the
   Classpath Exception; copyright Oracle and/or its affiliates). It was added on 7 October 2026 (`118e93ea51` and
   `194db0dbb4`, first released in `v2026.10.12`). It was replaced in
@@ -75,49 +76,60 @@ license.
 
 ## Catnip / Ponder
 
-`crates/majestic-client-render/src/fluid_render.rs` translates the still-fluid face tiling and
+`crates/horizon-client-render/src/fluid_render.rs` translates the still-fluid face tiling and
 UV rules of Catnip's `FluidRenderHelper` from Ponder 1.0.82 for Minecraft 1.21.1
 (`net.createmod.ponder:ponder-neoforge:1.0.82+mc1.21.1`). Copyright (c) 2022 The Create Team,
 licensed under MIT (`LICENSE_Ponder` in that artifact); the full license heads the Rust file.
-The native renderer uses its own block-sprite arrays (Horizon's), pose and light packing. The
+The native renderer uses Horizon's own block-sprite arrays, pose and light packing. The
 development-only oracle calls the unchanged helper from the player's local artifact. No
 original classes, game shaders, textures or prepared resources are distributed here.
 
 ## wgpu-hal
 
-`third_party/wgpu-hal` is [wgpu-hal](https://github.com/gfx-rs/wgpu) 30.0.1 by the gfx-rs
-developers, with upstream fixes applied
-([gfx-rs/wgpu#10124](https://github.com/gfx-rs/wgpu/pull/10124),
-[gfx-rs/wgpu#10714](https://github.com/gfx-rs/wgpu/pull/10714)). On NVIDIA with a Wayland surface
-its Vulkan backend also waits for each swapchain image on the CPU (an acquire fence), so no frame
-waits on the GPU for an image the compositor still holds. On Windows with VSync, the renderer can
-have that wait made right before the frame's submission instead of inside the acquire, so a GPU
-slower than the display isn't left idle while the frame is recorded. Its GL backend also reports
+`third_party/wgpu-hal` is [wgpu-hal](https://github.com/gfx-rs/wgpu) 31.0.1 by the gfx-rs
+developers. On NVIDIA with a Wayland surface
+its Vulkan backend waits for each swapchain image on the CPU (an acquire fence), by default in
+every present mode but Immediate, so no frame waits on the GPU for an image the compositor still
+holds (`HORIZON_ACQUIRE_FENCE=0` or `=1` turns it off or on in any mode). Majestic's own: on
+Windows with VSync, the renderer can have that wait made right before the frame's submission
+instead of inside the acquire, so a GPU slower than the display isn't left idle while the frame
+is recorded, and its samplers labelled `... [material]` take a mip bias the renderer sets.
+Its GL backend also reports
 the context's sampled textures and samplers per shader stage (usually 32 on desktop GL,
 where WebGL2's minimum 16 was reported before), so a pipeline layout the driver accepts is
 not refused. Its GL backend copies depth and stencil textures with a framebuffer blit, where
 `glCopyTexSubImage` read only colour and left the copy empty. Its DirectX 12 backend leaves out
 an adapter that offers neither `IDXGIAdapter4` nor `IDXGIAdapter3`, where an `unwrap` ended the
-program. It is licensed under MIT or
+program. Its Vulkan backend answers a device poll on a lost device with unfinished work, where
+wgpu panicked on the error. It is licensed under MIT or
 Apache-2.0; both licenses are in that folder
 (`LICENSE.MIT`, `LICENSE.APACHE`).
 
 ## naga
 
-`third_party/naga` is [naga](https://github.com/gfx-rs/wgpu) 30.0.1 by the gfx-rs developers, with
-fixes to its GLSL frontend that shader packs need, each applied in the commit that needed it. It is licensed under MIT or Apache-2.0; both licenses
+`third_party/naga` is [naga](https://github.com/gfx-rs/wgpu) 31.0.1 by the gfx-rs developers, with
+fixes to its GLSL frontend and dead override branch pruning in its pipeline-constants pass, each applied in the commit that needed it. It is licensed under MIT or Apache-2.0; both licenses
 are in that folder (`LICENSE.MIT`, `LICENSE.APACHE`).
 
 The GLSL frontend also resets the common type for each comma-separated declarator so one
 variable's array specifier does not change later variables.
+
+The HLSL backend also avoids emitting a duplicate `SV_GroupIndex` parameter and call argument in
+nested mesh/task shader wrappers when the entry point already declares `@builtin(local_invocation_index)`.
 It also reads a struct member outside a constant expression through a pointer to the member,
 not out of a loaded copy of the whole struct, so a member an atomic function uses can be read.
+It limits recursive parsing and lowering of GLSL after preprocessing and reports a source diagnostic
+when the nesting limit is exceeded.
 The HLSL backend writes an ordinary level-zero texture sample as `SampleLevel(..., 0.0)`, while
 comparison textures keep `SampleCmpLevelZero`; HLSL has no ordinary `SampleLevelZero` method.
 The shared interpolation defaults also compile with `glsl-in` alone, without needing the
 SPIR-V or WGSL frontend to enable them.
 The HLSL backend's texture-sampling offset cast preserves the offset's scalar or vector width,
 including `int` for 1D and `int3` for 3D textures instead of always using `int2`.
+The SPIR-V and MSL backends leave out the counter and exit they add to every loop
+(`force_loop_bounding`) where `back/bounded_loop.rs`, a module of Horizon's, proves that the loop
+ends by itself: a local integer counter that only the loop's own step changes, compared with a
+bound it cannot wrap past.
 
 ## DirectX Shader Compiler
 
@@ -126,9 +138,10 @@ The Windows x64 game folder holds `dxcompiler.dll`, Microsoft's DirectX Shader C
 `bin/x64/dxcompiler.dll` of `dxc_2026_09_29.zip` (zip SHA-256
 `ad31b1fc8443175d204f77a611fdb3ef2ec42759bdc2f1167368de24a4a7e7f1`, DLL SHA-256
 `0689e2fee0a1c9df8662a59680469f24e2a3ad7ce6bbbcc9284f7a83172bfc59`, 22,274,872 bytes). The release build downloads
-it and checks both checksums (`tools/ci/fetch_dxc.py`); it is not in this repository. DirectX 12 loads it only on
-integrated GPUs (`crates/majestic-client-render/src/gfx/dx12_compiler.rs`,
-[#8513](https://github.com/horizon-rust/horizon/issues/8513)); every other GPU compiles with FXC, part of Windows.
+it and checks both checksums (`tools/ci/fetch_dxc.py`); it is not in this repository. DirectX 12 loads it on
+integrated GPUs, and on a discrete GPU only when ray tracing or mesh shaders ask for Shader Model 6.5
+(`crates/horizon-client-render/src/gfx/dx12_compiler.rs`,
+[#8513](https://github.com/horizon-rust/horizon/issues/8513)); otherwise the GPU compiles with FXC, part of Windows.
 
 Copyright (c) Microsoft Corporation. It is not covered by Horizon's MIT license. It is distributed under the
 "Microsoft Software License Terms, Microsoft DirectX Shader Compiler" (`LICENSE-MS.txt` of that release). Its
@@ -154,36 +167,58 @@ bundles (Copyright (c) 2018-2025 Microsoft Corporation, Daan Leijen), both under
 change: `mi_popcount` in `include/mimalloc/bits.h` uses mimalloc's portable bit count on MSVC
 x86/x64 instead of the POPCNT instruction, which CPUs before Nehalem lack (#7264).
 
+## KEMAR headphone measurements
+
+`crates/horizon-client-render/src/audio/kemar.mhr` is the unmodified
+[default HRTF from OpenAL Soft 1.25.2](https://github.com/kcat/openal-soft/blob/b2c48f7718ef3fcf67921a8b6534c4914e328970/hrtf/Default%20HRTF.mhr)
+(LGPL-2.0-or-later), derived from Bill Gardner and Keith Martin's
+[KEMAR measurements](https://sound.media.mit.edu/resources/KEMAR.html),
+Copyright 1994 by the MIT Media Laboratory. The data is provided free with no restrictions
+on use, provided the authors are cited when the data is used in any research or commercial
+application. See `kemar.LICENSE` beside the data for attribution, terms and checksum.
+
 ## Pixelify Sans
 
-`crates/majestic-theme/fonts/PixelifySans-*.ttf` is [Pixelify Sans](https://github.com/eifetx/Pixelify-Sans)
+`crates/horizon-theme/fonts/PixelifySans-*.ttf` is [Pixelify Sans](https://github.com/eifetx/Pixelify-Sans)
 by The Pixelify Sans Project Authors, licensed under the SIL Open Font License 1.1
-(`crates/majestic-theme/fonts/OFL-PixelifySans.txt`).
+(`crates/horizon-theme/fonts/OFL-PixelifySans.txt`).
+
+## GreatDocBrown controller glyphs
+
+`crates/horizon-client/assets/horizon/textures/gui/controller/{xb,psx,nx}_*.png` adapt
+[GreatDocBrown's Gamepad UI / Controller Prompts Pack](https://greatdocbrown.itch.io/gamepad-ui),
+released by its author under
+[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Atreus171 directed and
+curated the Horizon variants, including the platform-specific D-pads, shared stick-click glyphs,
+sizing and placement. The controller and platform names identify layouts only; their owners do
+not endorse Horizon. The `gdb-playstation-2.png` reference sheet was modified and supplied by
+Atreus171 from that CC0 pack; its selection, arrangement and crops are the Horizon adaptation,
+not a separate third-party asset or license. See `CREDITS-GreatDocBrown.txt` beside the textures.
 
 ## Pixelarticons
 
-`crates/majestic-theme/icons/pixel/*.svg` are icons from
+`crates/horizon-theme/icons/pixel/*.svg` are icons from
 [Pixelarticons](https://github.com/halfmage/pixelarticons) by Gerrit Halfmann, under the MIT
-license (`crates/majestic-theme/icons/pixel/LICENSE-pixelarticons.txt`). `star.svg` is Horizon's own, drawn on
+license (`crates/horizon-theme/icons/pixel/LICENSE-pixelarticons.txt`). `star.svg` is Horizon's own, drawn on
 the same grid.
 
 ## Hugeicons
 
-`crates/majestic-theme/icons/glass/*.svg` are icons from the free set of
+`crates/horizon-theme/icons/glass/*.svg` are icons from the free set of
 [Hugeicons](https://github.com/hugeicons/hugeicons) (`@hugeicons/core-free-icons` 4.4.0), under
-the MIT license (`crates/majestic-theme/icons/glass/LICENSE-hugeicons.txt`), exported with a 1.6
+the MIT license (`crates/horizon-theme/icons/glass/LICENSE-hugeicons.txt`), exported with a 1.6
 stroke in `currentColor`.
 
-`crates/majestic-theme/icons/glass/discord.svg` is Discord's logo as drawn by
+`crates/horizon-theme/icons/glass/discord.svg` is Discord's logo as drawn by
 [Simple Icons](https://github.com/simple-icons/simple-icons) 13.21.0 (CC0 1.0). The logo is Discord's
-trademark, used only on the button that opens Majestic's community page.
+trademark, used only on the button that opens Horizon's Discord server.
 
 ## NVIDIA DLSS and dlss_wgpu
 
 Majestic Edition's Windows build can upscale with NVIDIA DLSS Super Resolution
-(`crates/majestic-client-render/src/gfx/dlss.rs`, the `dlss` feature) through
-[dlss_wgpu](https://github.com/bevyengine/dlss_wgpu) 6.0.1, MIT OR Apache-2.0. The NVIDIA DLSS SDK
-v310.9.1 is downloaded when the game is built and never committed; only `nvngx_dlss.dll` ships beside
+(`crates/horizon-client-render/src/gfx/dlss.rs`, the `dlss` feature) through
+[dlss_wgpu](https://github.com/bevyengine/dlss_wgpu) 7.0.0, MIT OR Apache-2.0. The NVIDIA DLSS SDK
+v310.9.16 is downloaded when the game is built and never committed; only `nvngx_dlss.dll` ships beside
 the game, with NVIDIA's licence (`NVIDIA-DLSS-LICENSE.txt`) and `packaging/windows/DLSS-NOTICE.txt`.
 NVIDIA, GeForce RTX and DLSS are trademarks of NVIDIA Corporation.
 
@@ -191,8 +226,8 @@ NVIDIA, GeForce RTX and DLSS are trademarks of NVIDIA Corporation.
 
 With Frame Generation set to DLSS x2, x3 or x4, the Windows build runs NVIDIA DLSS Frame Generation
 through [NVIDIA Streamline](https://github.com/NVIDIA-RTX/Streamline) 2.14.16, MIT
-(`crates/majestic-streamline`, which mirrors the C ABI of its headers, and
-`crates/majestic-client-render/src/gfx/dlss_g.rs`). Its signed DLLs (`sl.interposer.dll`, `sl.common.dll`,
+(`crates/horizon-streamline`, which mirrors the C ABI of its headers, and
+`crates/horizon-client-render/src/gfx/dlss_g.rs`). Its signed DLLs (`sl.interposer.dll`, `sl.common.dll`,
 `sl.dlss_g.dll`, `sl.reflex.dll`, `sl.pcl.dll`, `nvngx_dlssg.dll`, `NvLowLatencyVk.dll`) come from
 NVIDIA's release when the game is built, are never committed, and ship beside the game with their
 licences and `packaging/windows/DLSS-G-NOTICE.txt`. NVIDIA, GeForce RTX, DLSS and Reflex are
@@ -202,13 +237,13 @@ trademarks of NVIDIA Corporation.
 
 Majestic Edition's shader pack loader says it is compatible with
 [Iris Shaders](https://www.irisshaders.dev) (LGPL-3.0): it defines `IS_IRIS`, `IRIS_VERSION` and
-`IRIS_FEATURE_*` for the features it has (`crates/majestic-shaders/src/macros.rs`), so packs written
+`IRIS_FEATURE_*` for the features it has (`crates/horizon-shaders/src/macros.rs`), so packs written
 for Iris take their Iris path. No Iris code is included; the format is Iris's and OptiFine's, and
 the credit for it is theirs.
 
 ## AMD FidelityFX SDK (FSR 3.1 frame generation)
 
-`crates/majestic-client-render/src/gfx/frame_gen/optical_flow.wgsl` and `interpolation.wgsl` are
+`crates/horizon-client-render/src/gfx/frame_gen/optical_flow.wgsl` and `interpolation.wgsl` are
 ports to WGSL of the optical flow and frame interpolation shaders of the
 [AMD FidelityFX SDK](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK) 1.1.4
 (`sdk/include/FidelityFX/gpu/{opticalflow,frameinterpolation}`, at commit
@@ -217,7 +252,7 @@ and `optical_flow.rs` and `interpolation.rs` follow the SDK's
 `sdk/src/components/{opticalflow/ffx_opticalflow.cpp,frameinterpolation/ffx_frameinterpolation.cpp}`
 (their passes, their order and their dispatch sizes). Copyright (C) 2024 Advanced Micro Devices,
 Inc., under the MIT license, whose text heads each file. AMD and FidelityFX are AMD's
-trademarks; Majestic (like Horizon) is not affiliated with AMD.
+trademarks; Horizon is not affiliated with AMD.
 
 ## Mod loader logos
 
@@ -234,7 +269,7 @@ instance icons.
   [Minecraft Forge](https://minecraftforge.net/). They name the loader an instance runs.
 
 Each logo belongs to its project. Showing it says which loader an instance runs; it does not mean
-the project endorses Majestic or Horizon.
+the project endorses Horizon.
 
 ## Sign in with Microsoft
 
@@ -243,11 +278,11 @@ with Microsoft accounts
 ([Sign in with Microsoft branding](https://learn.microsoft.com/en-us/entra/identity-platform/howto-add-branding-in-apps)).
 The four-square Microsoft symbol in `launcher/src/microsoft.rs` reproduces the squares, positions and
 colours of Microsoft's official `ms-symbollockup_mssymbol_19.svg` from that page, unmodified. Microsoft
-and its logo are trademarks of the Microsoft group of companies; Majestic (like Horizon) is not endorsed by Microsoft.
+and its logo are trademarks of the Microsoft group of companies; Horizon is not endorsed by Microsoft.
 
 ## CIT Resewn
 
-`crates/majestic-optifine/src/cit.rs` and `crates/majestic-client-render/src/cit.rs` follow the
+`crates/horizon-optifine/src/cit.rs` and `crates/horizon-client-render/src/cit.rs` follow the
 condition semantics of [CIT Resewn Continuation](https://github.com/EthanVisagie/CIT-Resewn-Continuation-1.21.11)
 (at `b792f9a`), a continuation of [CIT Resewn](https://github.com/SHsuperCM/CITResewn) by SHsuperCM: the
 1.21 component paths, enchantment levels, percent damage, text matching and rule ordering. It is
@@ -272,7 +307,7 @@ licensed under the MIT license:
 
 ## FusionExamples
 
-The tile tables in `crates/majestic-optifine/src/fusion/layout.rs` were read off the connecting
+The tile tables in `crates/horizon-optifine/src/fusion/layout.rs` were read off the connecting
 texture templates (`templates/template <layout>.png`) of
 [FusionExamples](https://github.com/SuperMartijn642/FusionExamples) (at `8c9c56e`), which is
 licensed under the MIT license:
@@ -296,8 +331,8 @@ licensed under the MIT license:
 
 ## JOML
 
-`crates/majestic-client-render/src/camera.rs` (`joml::Mat4::rotation`, `invert_orthonormal`) and
-`crates/majestic-client-render/src/gfx/pack_uniforms.rs` (`invert_generic`, `invert_affine`, the
+`crates/horizon-client-render/src/camera.rs` (`joml::Mat4::rotation`, `invert_orthonormal`) and
+`crates/horizon-client-render/src/gfx/pack_uniforms.rs` (`invert_generic`, `invert_affine`, the
 formulas of `pack_projection` and `shadow_ortho`) adapt the float arithmetic of
 `Matrix4f.rotation(Quaternionfc)`, `invertOrthonormal`, `invertGenericNonThis`, `invertAffine`,
 `setPerspective` and `setOrtho` from
@@ -338,7 +373,7 @@ THE SOFTWARE.
 
 ## Just Enough Items
 
-The Recipes GUI sprites and settings icon under `crates/majestic-client-render/src/jei_recipes` are from
+The Recipes GUI sprites and settings icon under `crates/horizon-client-render/src/jei_recipes` are from
 [Just Enough Items 31.17.0.108](https://github.com/mezz/JustEnoughItems/tree/0371fa6fafa14635a356019e4604f5580b26a34f)
 by mezz and contributors, under the MIT license in that directory (`LICENSE.txt`).
 
@@ -372,14 +407,14 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ## fdlibm
 
-`crates/majestic-core/src/jmath/fdlibm.rs` and the `fdlibm_asin`, `fdlibm_atan` and
-`fdlibm_atan2` functions in `crates/majestic-core/src/geometry/trig.rs` are Rust ports of
+`crates/horizon-core/src/jmath/fdlibm.rs` and the `fdlibm_asin`, `fdlibm_atan` and
+`fdlibm_atan2` functions in `crates/horizon-core/src/geometry/trig.rs` are Rust ports of
 [fdlibm](https://www.netlib.org/fdlibm/) 5.3, Sun's freely distributable math library, whose
 results the Java SE API specifies for `StrictMath`. `fdlibm.rs` ports `e_log.c`, `e_log10.c`,
 `s_cbrt.c` and `e_hypot.c`, and, with fused multiply-adds, `s_sin.c`, `s_cos.c`, `k_sin.c`,
 `k_cos.c` and `e_rem_pio2.c`; `trig.rs` ports `e_asin.c`, `s_atan.c` and `e_atan2.c`.
 
-The strict additions in `crates/majestic-core/src/jmath/fdlibm/strict_exp_pow.rs`
+The strict additions in `crates/horizon-core/src/jmath/fdlibm/strict_exp_pow.rs`
 adapt netlib's original `e_exp.c` 1.6 (2004-04-22), `e_pow.c` 1.5
 (2004-04-22) and `s_scalbn.c` 1.3 (1995-01-18), preserving their ordered
 double arithmetic and Sun permission notices. Their public-JDK reference
@@ -406,32 +441,35 @@ is preserved.
 
 ## Starling
 
-`crates/majestic-client-render/src/touch/layout.rs` and `crates/majestic-client-render/src/touch/aim.rs`
+`crates/horizon-client-render/src/touch/layout.rs` and `crates/horizon-client-render/src/touch/aim.rs`
 are adapted from the touch layout and touch helpers of
 [Starling](https://github.com/starling-client/starling), an Android port of Horizon, at commit
 [150a414b09a1](https://github.com/starling-client/starling/tree/150a414b09a18c900489d9462a7fc035dae744b7)
 (`android` branch), written mostly by Vasysik. Starling is licensed under the same MIT license as
 Horizon (Copyright (c) 2026 Ludovic Marie and the Horizon contributors).
 
-`crates/majestic-client-render/src/keypad.rs` is adapted from Starling's keypad profile
+`crates/horizon-client-render/src/keypad.rs` is adapted from Starling's keypad profile
 (`crates/horizon-client-render/src/keypad.rs`) at the same commit.
 
-`crates/majestic-client-render/src/android_gamepad.rs` is adapted from Starling's controller decoder
+`crates/horizon-client-render/src/android_gamepad.rs` is adapted from Starling's controller decoder
 (`crates/horizon-client-render/src/android_gamepad.rs`) and the input-mode part of its
 `android_runtime.rs`, at the same commit.
 
-`crates/majestic-client-render/src/touch.rs` and `touch/tests/` are adapted from the touch input
+`crates/horizon-client-render/src/touch.rs` and `touch/tests/` are adapted from the touch input
 state of Starling's `crates/horizon-client-render/src/touch.rs` at the same commit.
 
-`crates/majestic-client-render/src/touch/draw.rs` is adapted from the touch control drawing in
+`crates/horizon-client-render/src/touch/custom.rs` is adapted from the custom buttons of Starling's
+`crates/horizon-client-render/src/touch.rs` at the same commit.
+
+`crates/horizon-client-render/src/touch/draw.rs` is adapted from the touch control drawing in
 Starling's `crates/horizon-client-render/src/touch.rs` at the same commit.
 
-`crates/majestic-client-render/src/android_runtime.rs` and `android_runtime/tests/` are adapted from the
+`crates/horizon-client-render/src/android_runtime.rs` and `android_runtime/tests/` are adapted from the
 input part of Starling's `crates/horizon-client-render/src/android_runtime.rs` at the same commit.
 
 ## PCG3D hash
 
-`hash3` in `crates/majestic-client-render/src/hdr.wgsl`, the noise HDR10 output's dither is made from, is the
+`hash3` in `crates/horizon-client-render/src/hdr.wgsl`, the noise HDR10 output's dither is made from, is the
 `pcg3d` hash of Mark Jarzynski and Marc Olano ("Hash Functions for GPU Rendering", Journal of Computer Graphics
 Techniques 9(3), 2020), from <https://github.com/markjarzynski/PCG3D>. Copyright 2020 Mark Jarzynski & Marc Olano,
 licensed under MIT:

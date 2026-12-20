@@ -1,21 +1,21 @@
 [package]
-name = "majestic-launcher"
+name = "horizon-launcher"
 version = "0.2.0"
 edition = "2021"
 license = "LGPL-3.0-or-later"
-description = "Downloads, prepares and starts Majestic builds"
+description = "Downloads, prepares and starts Horizon builds"
 
 [workspace]
 
 [dependencies]
-majestic-addresses = { path = "../crates/majestic-addresses" }
+horizon-addresses = { path = "../crates/horizon-addresses" }
 # Reads the object members out of the mods' rlibs for the API route's C link (`native_mods/api_route.rs`).
-object = { version = "0.39", default-features = false, features = ["read_core", "archive", "pe", "std"] }
+object = { version = "0.39", default-features = false, features = ["read_core", "archive", "elf", "pe", "std"] }
 # The catalog and mod-owned trait injections share their generation rules.
 # GPUI Fast (longbridge/gpui-fast): Zed's GPUI with retained views and cached scroll layers, under
 # its own name. wgpu renders on Linux, not blade (#3812).
-gpui = { package = "gpui-fast", version = "0.1.13" }
-gpui_platform = { package = "gpui-fast-platform", version = "0.1.13", features = ["wayland", "x11", "font-kit"] }
+gpui = { package = "gpui-fast", version = "0.1.15" }
+gpui_platform = { package = "gpui-fast-platform", version = "0.1.15", features = ["wayland", "x11", "font-kit"] }
 ureq = { version = "2", features = ["json", "tls"], default-features = false }
 # Majestic Launcher: the roots of `SSL_CERT_FILE` beside the built-in ones, for players behind a
 # proxy that signs its own certificates (`majestic/web.rs`). The versions ureq already uses.
@@ -34,6 +34,10 @@ sha1 = "0.10"
 tokio = { version = "1", features = ["rt-multi-thread", "fs", "io-util", "sync", "time", "macros", "net"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "socks", "stream"] }
 futures-util = "0.3"
+# A controller drives the launcher (`gamepad.rs`): the gilrs the game reads controllers with, and
+# the channel that hands its presses to the window (already in the lockfile through gpui).
+gilrs = "0.11"
+async-channel = "2"
 httpdate = "1"
 # The mod browser checks Modrinth's SHA-512 before a pack reaches the game folder (browser/download.rs).
 sha2 = "0.10"
@@ -51,27 +55,27 @@ dirs = "5"
 sys-locale = "0.3"
 clap = { version = "4", features = ["derive"] }
 clap_complete = "4"
-majestic-server-launch = { path = "../crates/majestic-server-launch" }
-majestic-theme = { path = "../crates/majestic-theme" }
+horizon-server-launch = { path = "../crates/horizon-server-launch" }
+horizon-theme = { path = "../crates/horizon-theme" }
 # The sunset scene, painted skies, rain and frosted glass (`scenery/`).
-majestic-launcher-scenery = { path = "scenery" }
+horizon-launcher-scenery = { path = "scenery" }
 # The engine, through the platform's public API (docs/layers.md): the pinned version, No AI, the preparer,
 # level.dat and servers.dat (the worlds and server lists of instances), and the official server's SRV record.
-majestic-platform = { path = "../crates/majestic-platform", features = ["prepare", "protocol", "world", "mod-build", "mod-index", "mod-prebuilt", "mod-runtime-process"] }
-majestic-cosmetics = { path = "../crates/majestic-cosmetics" }
+horizon-platform = { path = "../crates/horizon-platform", features = ["prepare", "protocol", "world", "mod-build", "mod-index", "mod-prebuilt", "mod-runtime-process"] }
+horizon-cosmetics = { path = "../crates/horizon-cosmetics" }
 glam = "0.30"
-# `majestic-launcher mcp`: the Model Context Protocol, shared with majestic-ctl and majestic-server.
-majestic-mcp = { path = "../crates/majestic-mcp" }
+# `horizon-launcher mcp`: the Model Context Protocol, shared with horizon-ctl and horizon-server.
+horizon-mcp = { path = "../crates/horizon-mcp" }
 # Join a friend: invite codes (the game does the joining).
-majestic-friends = { path = "../crates/majestic-friends" }
+horizon-friends = { path = "../crates/horizon-friends" }
 # Import modpack: the porting pipeline, run on the player's own files (docs/modpacks.md).
-majestic-port-pack = { path = "../crates/majestic-port-pack" }
+horizon-port-pack = { path = "../crates/horizon-port-pack" }
 # Use the game's manifest validation for native shader identities.
-majestic-shader-api = { path = "../crates/majestic-shader-api" }
+horizon-shader-api = { path = "../crates/horizon-shader-api" }
 # Signed updates: archives are checked against the release's signed checksums (docs/security.md).
-majestic-release-sign = { path = "../crates/majestic-release-sign" }
+horizon-release-sign = { path = "../crates/horizon-release-sign" }
 # Opt-in data collection: the consent, the outbox and its upload (docs/telemetry.md).
-majestic-telemetry = { path = "../crates/majestic-telemetry" }
+horizon-telemetry = { path = "../crates/horizon-telemetry" }
 # Deleting a world moves it to the system's trash
 trash = "5"
 # Backup names carry the local time, as vanilla's do
@@ -98,6 +102,9 @@ libc = "0.2"
 wgpu = { version = "=30.0.1", default-features = false, features = ["std", "vulkan", "gles"] }
 oo7 = { version = "0.6", default-features = false, features = ["async-std", "native_crypto"] }
 futures-lite = "2"
+# Steam's Game Mode: gamescope's monitor and its width, read before GPUI starts (`gamescope`). The
+# x11rb GPUI itself uses.
+x11rb = { version = "0.13", default-features = false, features = ["randr"] }
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3", features = ["apple-native"] }
 # Decode Keychain OSStatus errors without matching localized error strings (account.rs).
@@ -125,8 +132,8 @@ winresource = "0.1"
 
 [dev-dependencies]
 # The mod inventory's `Side` in tests (`mod_api::Side`, which the launcher does not depend on).
-majestic-mod-vocab = { path = "../crates/majestic-mod-vocab" }
-majestic-mod-api-gen = { path = "../crates/majestic-mod-api-gen" }
+horizon-mod-vocab = { path = "../crates/horizon-mod-vocab" }
+horizon-mod-api-gen = { path = "../crates/horizon-mod-api-gen" }
 libc = "0.2"
 # Tokenize source strings for the translation completeness test, including multiline calls.
 syn = "2"
@@ -134,10 +141,21 @@ syn = "2"
 # NoopTextSystem shapes deterministically (glass_server_dialog.rs's foot tests).
 gpui = { package = "gpui-fast", version = "0.1.13", features = ["test-support"] }
 
+# Same vendored mimalloc as the game workspace (see the root Cargo.toml): the registry
+# 0.1.49 build counts bits without POPCNT under MSVC, and `horizon-threads`' heap-owner
+# report uses the vendored `mi_thread_id` export.
+[patch.crates-io]
+libmimalloc-sys = { path = "../third_party/libmimalloc-sys" }
+
 [profile.release]
 strip = true
 
+# Debug builds keep line tables only: enough for a backtrace to name a file and line, without the
+# type and variable debug info that made the launcher's dev artifacts several times larger.
+[profile.dev]
+debug = "line-tables-only"
+
 # The scenery's pixel loops (blurring a sky, baking the frosted plates) are optimised in debug
 # builds too: unoptimised, one Blur step took 0.7-1 s and one Glass step 70 ms.
-[profile.dev.package.majestic-launcher-scenery]
+[profile.dev.package.horizon-launcher-scenery]
 opt-level = 3

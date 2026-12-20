@@ -22,7 +22,7 @@ class GeometryRunnerTests(unittest.TestCase):
                 self.assertFalse(report.exists())
 
     def test_collision_counts_reject_missing_partial_and_inconsistent_coverage(self):
-        for output in ["", "MAJESTIC_COLLISION_RESULT {}", 'MAJESTIC_COLLISION_RESULT {"registry_states":35723,"cached_states":1,"uncached_states":1,"queries":6,"unique_shapes":1}']:
+        for output in ["", "HORIZON_COLLISION_RESULT {}", 'HORIZON_COLLISION_RESULT {"registry_states":35723,"cached_states":1,"uncached_states":1,"queries":6,"unique_shapes":1}']:
             with self.subTest(output=output), self.assertRaises((AssertionError, KeyError)):
                 collision.counts(output)
 
@@ -30,8 +30,8 @@ class GeometryRunnerTests(unittest.TestCase):
         # Turned on from the environment (JDK_JAVA_OPTIONS=@file, whose content the oracle folder's digest can't see),
         # `generate` would exit 0 without inputs.txt and leave the last run's corpus to be compared.
         command = collision.oracle_command("classes", "generate", Path("folder"))
-        self.assertIn("-Dmajestic.prepare.reuse=false", command)
-        self.assertLess(command.index("-Dmajestic.prepare.reuse=false"), command.index("dev.majesticlab.parity.VanillaCollisionOracle"))
+        self.assertIn("-Dhorizon.prepare.reuse=false", command)
+        self.assertLess(command.index("-Dhorizon.prepare.reuse=false"), command.index("dev.horizonlab.parity.VanillaCollisionOracle"))
 
     def test_geometry_inputs_are_repeatable_and_include_ieee_boundaries(self):
         commands = list(geometry.corpus())

@@ -19,7 +19,6 @@ VERSION = lab.VERSION
 
 # Files that name a version on purpose, and why.
 ALLOWED = {
-    "tools/datapack_upgrade_fidelity.py": "compares 26.2 with 26.3 on purpose",
     "tests/test_lab.py": "builds a lock file with a version of its own",
     "tests/test_port_regen.py": "builds a lock file with a version of its own",
     "tests/test_compare_prepare_contract.py": "builds fake prepared trees with versioned directories on purpose",
@@ -32,10 +31,10 @@ ALLOWED = {
 # as a segment of it, and has no spaces (a path has no spaces). Prose such as "vanilla 26.3" in a
 # docstring is not a path.
 PATH_LITERAL = re.compile(r"""['"][^'"]*/[^'"]*""" + re.escape(VERSION) + r"""[^'"]*['"]""")
-# The version on its own, next to a path: `'majestic-client' / '26.3'`.
+# The version on its own, next to a path: `'horizon-client' / '26.3'`.
 VERSION_ALONE = re.compile(r"""['"]""" + re.escape(VERSION) + r"""['"]""")
 # The words that make a literal a path rather than prose.
-PATH_WORDS = re.compile(r"local|minecraft|majestic-client|resources|\.jar|vanilla-")
+PATH_WORDS = re.compile(r"local|minecraft|horizon-client|resources|\.jar|vanilla-")
 
 
 def path_literal(line):
@@ -56,12 +55,12 @@ def sources():
     for path in sorted(list((ROOT / "tools").rglob("*.py")) + list((ROOT / "tests").rglob("*.py"))):
         if path == Path(__file__).resolve():
             continue                   # this file names the version in its own comments
-        yield path, path.read_text().splitlines()
+        yield path, path.read_text(encoding="utf-8").splitlines()
 
 
 class VersionPathsTests(unittest.TestCase):
     def test_the_lock_file_names_the_pinned_version(self):
-        pinned = json.loads((ROOT / "research-lock.json").read_text())["minecraft"]["version"]
+        pinned = json.loads((ROOT / "research-lock.json").read_text(encoding="utf-8"))["minecraft"]["version"]
         self.assertEqual(lab.VERSION, pinned)
 
     def test_no_tool_writes_the_pinned_version_in_a_path(self):

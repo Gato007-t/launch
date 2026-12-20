@@ -24,6 +24,7 @@ fn version(id: &str, games: &[&str], loaders: &[&str]) -> Version {
         }],
         required: Vec::new(),
         optional: Vec::new(),
+        dependencies: Vec::new(),
         blocked: None,
     }
 }
@@ -439,7 +440,7 @@ fn curseforge_answers() {
 }
 
 fn scratch(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("majestic-browser-{name}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("horizon-browser-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     dir
 }
@@ -481,6 +482,43 @@ fn a_download_is_kept_only_when_its_checksum_matches() {
     assert!(long.contains("larger"), "{long}");
     assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_download_keeps_only_its_own_checked_bytes_while_another_of_its_name_runs() {
+    // A source whose first read runs a whole other download of the same name into the same
+    // folder, as two installs at once do.
+    struct Interleaved<'a> {
+        body: &'a [u8],
+        other: Option<Box<dyn FnOnce() + 'a>>,
+    }
+    impl std::io::Read for Interleaved<'_> {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            if let Some(other) = self.other.take() {
+                other();
+            }
+            let n = self.body.len().min(buf.len());
+            buf[..n].copy_from_slice(&self.body[..n]);
+            self.body = &self.body[n..];
+            Ok(n)
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let (first, second): (&[u8], &[u8]) = (b"the first version", b"another version");
+    let reader = Interleaved {
+        body: first,
+        other: Some(Box::new(|| {
+            let path = download::save(&file_for(second, true), second, dir.path(), &|_| {});
+            assert_eq!(std::fs::read(path.unwrap()).unwrap(), second);
+        })),
+    };
+    let path = download::save(&file_for(first, true), reader, dir.path(), &|_| {}).unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), first);
+    let names: Vec<_> = std::fs::read_dir(dir.path())
+        .unwrap()
+        .map(|e| e.unwrap().file_name())
+        .collect();
+    assert_eq!(names, ["pack.zip"]);
 }
 
 #[test]
@@ -549,6 +587,29 @@ fn live_modrinth_search_pick_and_download() {
 #[test]
 fn curseforge_is_coming_soon_and_never_searched() {
     let ids: Vec<SourceId> = sources().iter().map(|s| s.id()).collect();
-    assert_eq!(ids, [SourceId::Modrinth, SourceId::Majestic]);
+    assert_eq!(ids, [SourceId::Modrinth, SourceId::Horizon]);
     assert!(source(SourceId::CurseForge).is_none());
+}
+
+#[test]
+fn a_curseforge_page_that_is_not_https_is_dropped() {
+    let page = |url: &str| {
+        curseforge::parse_mod(&json!({
+            "id": 1, "classId": 6, "links": {"websiteUrl": url}
+        }))
+        .unwrap()
+        .page
+    };
+    assert_eq!(
+        page("https://www.curseforge.com/x"),
+        "https://www.curseforge.com/x"
+    );
+    for bad in [
+        "file:///etc/hosts",
+        "smb://host/share",
+        "http://x.y",
+        "custom://run",
+    ] {
+        assert_eq!(page(bad), "", "{bad}");
+    }
 }

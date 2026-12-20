@@ -37,6 +37,15 @@ def corpus():
     for _ in range(12000):
         value=lambda:rng.choice(values) if rng.randrange(4)==0 else rng.uniform(-10000,10000)
         yield dict(mode='blocking',source=vec([value(),value(),value()]),position=vec([value(),value(),value()]),yaw=single(rng.choice(values) if rng.randrange(4)==0 else rng.uniform(-10000,10000)))
+    for pitch in [-90, -16.72, 0, 37.42, 90]:
+        for yaw in [-270.1, -37.42, 0, 37.42, 90, 179.99]:
+            for strength in [1.5, 2.25, 3]:
+                yield dict(mode='riptide', pitch=single(pitch), yaw=single(yaw), strength=single(strength))
+    cutoff = struct.unpack('>f', struct.pack('>f', 1e-5))[0]
+    for z in [math.nextafter(cutoff, 0), cutoff, math.nextafter(cutoff, 1)]:
+        yield dict(mode='blocking', source=vec([0, 1, -z]), position=vec([0, 0, 0]), yaw=single(0))
+    for z in [0.76515, 0.7652]:
+        yield dict(mode='blocking', source=vec([1, 0, z]), position=vec([0, 0, 0]), yaw=single(37.42))
     yield dict(mode='fallback')
 
 
@@ -46,19 +55,19 @@ def main():
     report_path=build/'report.json';report_path.unlink(missing_ok=True)
     if args.prepare:lab.prepare()
     lock,jars,libraries=base.verify_artifacts()
-    oracle=lab.ROOT/'mods/majestic/src/test/java/dev/majesticlab/parity/VanillaViewDirectionOracle.java'
-    sources=[oracle,Path(__file__),lab.ROOT/'tools/test_rust_parity.py',lab.ROOT/'tools/lab.py',lab.ROOT/'Cargo.toml',lab.ROOT/'Cargo.lock',lab.ROOT/'crates/majestic-core/Cargo.toml',lab.ROOT/'crates/majestic-world/Cargo.toml',*sorted((lab.ROOT/'crates/majestic-core/src').rglob('*.rs')),*sorted((lab.ROOT/'crates/majestic-world/src').rglob('*.rs')),lab.ROOT/'crates/majestic-world/examples/probe/view_direction_fixture.rs']
+    oracle=lab.ROOT/'mods/horizon/src/test/java/dev/horizonlab/parity/VanillaViewDirectionOracle.java'
+    sources=[oracle,Path(__file__),lab.ROOT/'tools/test_rust_parity.py',lab.ROOT/'tools/lab.py',lab.ROOT/'Cargo.toml',lab.ROOT/'Cargo.lock',lab.ROOT/'crates/horizon-core/Cargo.toml',lab.ROOT/'crates/horizon-world/Cargo.toml',*sorted((lab.ROOT/'crates/horizon-core/src').rglob('*.rs')),*sorted((lab.ROOT/'crates/horizon-world/src').rglob('*.rs')),lab.ROOT/'crates/horizon-world/examples/probe/view_direction_fixture.rs']
     tested_sources=base.source_hashes(sources)
     classes=build/'classes';classes.mkdir(exist_ok=True)
     def run(command,name):
         with (build/(name+'.log')).open('w',encoding='utf-8') as log:base.run(list(map(str,command)),stdout=log,stderr=subprocess.STDOUT)
     dependency_path=os.pathsep.join(map(str,libraries))
-    run(['javac','--release',lock['minecraft']['java_major'],'-proc:none','-sourcepath',str(lab.ROOT/'mods/majestic/src/test/java'),'-cp',str(jars['server'])+os.pathsep+dependency_path,'-d',classes,oracle],'compile-java')
+    run(['javac','--release',lock['minecraft']['java_major'],'-proc:none','-sourcepath',str(lab.ROOT/'mods/horizon/src/test/java'),'-cp',str(jars['server'])+os.pathsep+dependency_path,'-d',classes,oracle],'compile-java')
     def java(side,mode,path):
-        run(['java','-Xmx512M','-cp',os.pathsep.join([str(classes),str(jars[side]),dependency_path]),'dev.majesticlab.parity.VanillaViewDirectionOracle',mode,path],side+'-'+mode)
+        run(['java','-Xmx512M','-cp',os.pathsep.join([str(classes),str(jars[side]),dependency_path]),'dev.horizonlab.parity.VanillaViewDirectionOracle',mode,path],side+'-'+mode)
     fixtures=list(corpus());inputs=build/'inputs.txt';inputs.write_text(''.join(json.dumps(value,separators=(',',':'))+'\n' for value in fixtures),encoding='utf-8')
     fixture_paths=[inputs];tested_fixtures=base.source_hashes(fixture_paths)
-    run(['cargo','build','--profile','fast','-p','majestic-world','--example','world_probe'],'compile-rust')
+    run(['cargo','build','--profile','fast','-p','horizon-world','--example','world_probe'],'compile-rust')
     metadata=json.loads(subprocess.check_output(['cargo','metadata','--no-deps','--format-version','1'],cwd=lab.ROOT,text=True))
     binary=Path(metadata['target_directory'])/'fast/examples'/('world_probe.exe' if os.name=='nt' else 'world_probe')
     run([binary,'view_direction_fixture',build],'rust');references=[]

@@ -2,5 +2,5 @@
 #[derive(Default)]
 struct Mod;
 
-#[mod_api::majestic_mod]
+#[mod_api::horizon_mod]
 impl mod_api::Hooks for Mod {}

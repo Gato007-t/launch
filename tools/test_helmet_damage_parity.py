@@ -13,18 +13,18 @@ except ImportError:
     import lab, test_rust_parity as base, integration_env
 
 PARITY_RUST_SCOPE = [
-    'crates/majestic-world/src/living_hurt.rs',
-    'crates/majestic-world/src/player_hurt.rs',
-    'crates/majestic-world/src/living_damage.rs',
-    'crates/majestic-world/src/server_player_combat.rs',
-    'crates/majestic-world/src/server_player_damage.rs',
-    'crates/majestic-client/src/health',
-    'crates/majestic-client/src/health.rs',
-    'crates/majestic-client/src/game.rs',
-    'crates/majestic-client/src/game/mobs/creatures',
-    'crates/majestic-client/src/game/items/potions.rs',
-    'crates/majestic-client/src/game/entities/falling_damage',
-    'crates/majestic-client/src/game/entities/falling_damage.rs',
+    'crates/horizon-world/src/living_hurt.rs',
+    'crates/horizon-world/src/player_hurt.rs',
+    'crates/horizon-world/src/living_damage.rs',
+    'crates/horizon-world/src/server_player_combat.rs',
+    'crates/horizon-world/src/server_player_damage.rs',
+    'crates/horizon-client/src/health',
+    'crates/horizon-client/src/health.rs',
+    'crates/horizon-client/src/game.rs',
+    'crates/horizon-client/src/game/mobs/creatures',
+    'crates/horizon-client/src/game/items/potions.rs',
+    'crates/horizon-client/src/game/entities/falling_damage',
+    'crates/horizon-client/src/game/entities/falling_damage.rs',
 ]
 TEST = 'game::falling_damage::helmet_tests::falling_impacts_wear_the_helmet_before_normal_armor_and_reduction'
 
@@ -35,13 +35,13 @@ def main():
     build.mkdir(parents=True, exist_ok=True)
     report = build / 'report.json'
     report.unlink(missing_ok=True)
-    oracle_root = lab.ROOT / 'mods/majestic/src/test/java'
-    oracle = oracle_root / 'dev/majesticlab/parity/VanillaHelmetDamageOracle.java'
+    oracle_root = lab.ROOT / 'mods/horizon/src/test/java'
+    oracle = oracle_root / 'dev/horizonlab/parity/VanillaHelmetDamageOracle.java'
     fixtures = lab.ROOT / 'tests/fixtures/helmet_damage.json'
     sources = [Path(__file__), lab.ROOT / 'tools/lab.py', lab.ROOT / 'tools/test_rust_parity.py',
                lab.ROOT / 'tools/integration_env.py', oracle, fixtures,
-               oracle_root / 'dev/majesticlab/parity/ParityData.java',
-               oracle_root / 'dev/majesticlab/parity/VanillaBlockUpdateOracle.java',
+               oracle_root / 'dev/horizonlab/parity/ParityData.java',
+               oracle_root / 'dev/horizonlab/parity/VanillaBlockUpdateOracle.java',
                lab.ROOT / 'Cargo.toml', lab.ROOT / 'Cargo.lock']
     for entry in PARITY_RUST_SCOPE:
         path = lab.ROOT / entry
@@ -58,13 +58,13 @@ def main():
 
     run(['javac', '--release', lock['minecraft']['java_major'], '-proc:none', '-sourcepath',
          oracle_root, '-cp', dependencies, '-d', classes, oracle], 'compile-java')
-    with tempfile.TemporaryDirectory(prefix='majestic-helmet-parity-') as scratch:
+    with tempfile.TemporaryDirectory(prefix='horizon-helmet-parity-') as scratch:
         env = integration_env.game_environment(os.environ, scratch)
-        env['MAJESTIC_TEST_RESOURCES'] = str(Path(os.environ.get('MAJESTIC_TEST_RESOURCES', lab.RESOURCES)).resolve())
+        env['HORIZON_TEST_RESOURCES'] = str(Path(os.environ.get('HORIZON_TEST_RESOURCES', lab.RESOURCES)).resolve())
         run(['java', '-Xmx768m', '-Djava.awt.headless=true', '-cp',
-             str(classes) + os.pathsep + dependencies, 'dev.majesticlab.parity.VanillaHelmetDamageOracle',
+             str(classes) + os.pathsep + dependencies, 'dev.horizonlab.parity.VanillaHelmetDamageOracle',
              fixtures, build / 'server.txt'], 'server', cwd=scratch, env=env)
-        run(['cargo', 'test', '--locked', '-p', 'majestic-client', '--lib',
+        run(['cargo', 'test', '--locked', '-p', 'horizon-client', '--lib',
              TEST, '--', '--exact', '--ignored', '--nocapture'], 'rust', env=env)
     records = [line for line in (build / 'rust.log').read_text(encoding='utf-8').splitlines()
                if re.fullmatch(r'HELMET \d+ -?\d+ -?\d+ [0-9a-f]{8} -?\d+', line)]

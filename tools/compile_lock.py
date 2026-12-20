@@ -42,10 +42,25 @@ and be read-only to the job: they are opened as they are, and made only where mi
 The `holder` file is display only: who holds the turn and since when, for the waiters' log lines. Nothing is
 decided from it. Its reader caps it at INFO_MAX bytes and passes it through an allow-list of characters.
 
+Slots (env HORIZON_COMPILE_LOCK_SLOTS, default 1): with more than one slot the turn files are `turn`, `turn1`..
+`turnN-1`, and a job takes whichever slot is free, so N compiles run side by side on one machine. The first slot
+stays plain `turn` at every slot count, so a job from an older checkout (which locks only `turn`) always shares a
+file with a multi-slot job: the compiles running at once never exceed the largest configured slot count.
+`priority` and `waiting` stay shared, so the admission order above is unchanged: a pull request job is admitted
+only while no priority job is here, and gives a slot back when a priority job waits. The bound is per role as
+before, and every wait still fails open. Measured 2026-12-15 on a 16-core Linux box (standing in for the Mac's
+CPUs), 8 concurrent `cargo check -p horizon-core` workers in separate target dirs through this lock: wall
+31.6 s at 1 slot, 22.6 s at 2 and 16.7 s at 3 (every interleaved pair faster, beyond the within-config spread),
+at peak summed cargo+rustc RSS 1.9 / 3.9 / 5.5 GB respectively, roughly 1.9 GB per concurrent compile of that
+crate. The default stays 1: a large crate's single compile already fills the cores (cargo's own -j, and
+-Zthreads=8 in `.cargo/config.toml`), and several such compiles at once multiply peak memory. Setting the env
+to 2 or 3 is for a machine with the RAM and the small compiles to spare; the Mac's setting is the runner's to
+make, deliberately, not this file's to assume.
+
 If a lock file is replaced while held, two compiles can overlap, as before this change.
 
 Active only where RUNNER_ENVIRONMENT is self-hosted on macOS (the runner sets it for every job), or where
-MAJESTIC_COMPILE_LOCK_DIR names a folder (tests). The role `off` leaves a job out.
+HORIZON_COMPILE_LOCK_DIR names a folder (tests). The role `off` leaves a job out.
 
 Usage as a wrapper (game-build.yml and tools/ci/vanilla-data.sh, through tools/ci/compile-lock.sh): this process
 holds the turn and runs the command as a child in its own process group, which never inherits the lock's
@@ -62,14 +77,14 @@ import sys
 import threading
 import time
 
-LOCK_DIR = "/Users/Shared/majestic-compile-lock"
+LOCK_DIR = "/Users/Shared/horizon-compile-lock"
 # Each role's longest wait, in seconds: for a priority role, all of a job's waits together (BUDGET_FILE); for a pull
 # request, all waits of one Turn (a prebuild's first and those after giving the turn back). parity-main 20 min of its
 # job's 360; a Mac build job 60 (Mac build legs 180, exporters 150, the launcher's Mac leg on main 90); a pull
 # request's parity job 60 per prebuild of its 240 (the frame_identity step is a second prebuild).
 WAIT = {"main": 20 * 60, "build": 60 * 60, "pr": 60 * 60}
 PRIORITY = {"main", "build"}
-BUDGET_FILE = "majestic-compile-lock-waited"  # under RUNNER_TEMP: the seconds this job's priority waits took
+BUDGET_FILE = "horizon-compile-lock-waited"  # under RUNNER_TEMP: the seconds this job's priority waits took
 BUDGET_MAX = 16  # bytes a budget record may have
 PROBE_TIMEOUT = 5.0  # seconds a ps listing of a process group may take
 HURRIED_KILL_WAIT = 2.0  # seconds a hurried group stop waits after SIGKILL, its probes included
@@ -126,6 +141,8 @@ def open_entry(folder, name, write=False):
     """A descriptor on folder/name, a regular file with one link, opened as it is, or made (0666) only where
     missing and the folder allows it. Never follows a link and never blocks (a FIFO opens at once and is refused).
     Odd for anything else. Every check is on the open descriptor, never on the path."""
+    if folder is None:  # dir_fd=None would mean the current directory
+        raise Odd(f"no lock folder is open for `{name}`")
     access = (os.O_WRONLY if write else os.O_RDONLY) | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
     try:
         descriptor = os.open(name, access, dir_fd=folder)
@@ -160,7 +177,7 @@ class Turn:
         self.role = role
         temp = environ.get("RUNNER_TEMP")
         self.budget_file = os.path.join(temp, BUDGET_FILE) if temp and role in PRIORITY else None
-        folder = folder or environ.get("MAJESTIC_COMPILE_LOCK_DIR")
+        folder = folder or environ.get("HORIZON_COMPILE_LOCK_DIR")
         self.on = role != "off" and bool(folder or active(environ, platform or sys.platform))
         self.path = folder or LOCK_DIR
         self.clock, self.sleep = clock, sleep
@@ -170,6 +187,13 @@ class Turn:
                         f"run {environ.get('GITHUB_RUN_ID') or '?'} runner {environ.get('RUNNER_NAME') or '?'} pid "
                         f"{os.getpid()}", 200)
         self.fcntl = self.folder = self.turn = self.priority = self.waiting = None
+        self.turns = []  # one descriptor per slot; `turn` is the first, kept for readers of the old shape
+        self.slot = None  # which slot this job took, while it holds one
+        try:
+            slot_count = int(environ.get("HORIZON_COMPILE_LOCK_SLOTS") or 1)
+        except ValueError:
+            slot_count = 1
+        self.slots = max(1, min(16, slot_count))
         self.held = self.arrived = self.ahead = self.waiting_held = False
         self.complained = False
         self.taken_at = None
@@ -234,7 +258,10 @@ class Turn:
         import fcntl  # here: Windows has none, and importing tools/parity.py there must keep working
         self.fcntl = fcntl
         self.folder = open_folder(self.path)
-        self.turn = open_entry(self.folder, "turn")
+        names = ["turn", *(f"turn{i}" for i in range(1, self.slots))]
+        for name in names:  # appended as opened, so close() tidies a folder that fails part-way
+            self.turns.append(open_entry(self.folder, name))
+        self.turn = self.turns[0]
         self.priority = open_entry(self.folder, "priority")
         try:
             self.waiting = open_entry(self.folder, "waiting")
@@ -247,19 +274,26 @@ class Turn:
         self.arrived = self.lock(self.priority, self.fcntl.LOCK_SH)
         return self.arrived
 
+    def try_slots(self):
+        """One attempt at any slot's turn file: True, with `slot` set, when one was free."""
+        for slot, descriptor in enumerate(self.turns):
+            if self.lock(descriptor, self.fcntl.LOCK_EX):
+                self.slot = slot
+                self.taken_at = self.clock()
+                return True
+        return False
+
     def try_turn(self):
         """One attempt at `turn`. A pull request's job only while no priority job is here (see the module's text)."""
         self.ahead = False
         if self.role in PRIORITY:
-            self.held = self.lock(self.turn, self.fcntl.LOCK_EX)
-            self.taken_at = self.clock()
+            self.held = self.try_slots()
             return self.held
         if not self.lock(self.priority, self.fcntl.LOCK_EX):
             self.ahead = True
             return False
         try:
-            self.held = self.lock(self.turn, self.fcntl.LOCK_EX)
-            self.taken_at = self.clock()
+            self.held = self.try_slots()
         finally:
             self.fcntl.flock(self.priority, self.fcntl.LOCK_UN)
         return self.held
@@ -307,8 +341,8 @@ class Turn:
                 return False
             held_for = self.clock() - self.taken_at
             self.clear_holder()
-            self.fcntl.flock(self.turn, self.fcntl.LOCK_UN)
-            self.held = False
+            self.fcntl.flock(self.turns[self.slot], self.fcntl.LOCK_UN)
+            self.held, self.slot = False, None
             self.say(f"gave the turn back after {held_for / 60:.1f} min: a job ahead of pull requests is waiting")
             started = self.clock()
             try:
@@ -397,7 +431,15 @@ class Turn:
 
     def close(self):
         self.waiting_held = False
-        for name in ("turn", "priority", "waiting", "folder"):
+        for descriptor in self.turns:
+            try:
+                os.close(descriptor)  # closing also unlocks
+            except OSError:
+                pass
+        self.turns = []
+        self.slot = None
+        self.turn = None
+        for name in ("priority", "waiting", "folder"):
             descriptor = getattr(self, name)
             setattr(self, name, None)
             if descriptor is not None:

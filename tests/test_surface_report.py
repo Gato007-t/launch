@@ -11,6 +11,7 @@ import tempfile
 import unittest
 import urllib.error
 from unittest import mock
+from tests.environment import patched_environment
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("surface_report", ROOT / "tools/ci/surface_report.py")
@@ -28,6 +29,20 @@ SINGLE = "tree t\nparent aaaa\nauthor x\n\nA commit\n"
 
 
 class BaseCommitTests(unittest.TestCase):
+    def test_previous_sdk_is_the_nearest_published_ancestor(self):
+        answers = {
+            ("for-each-ref", "--merged", "base", "--format=%(refname:strip=2)", "refs/tags/sdk-*"): "sdk-a\nsdk-b\n",
+            ("rev-parse", "sdk-a^{}"): "a\n",
+            ("rev-parse", "sdk-b^{}"): "b\n",
+            ("rev-list", "--count", "a..base"): "4\n",
+            ("rev-list", "--count", "b..base"): "2\n",
+        }
+
+        def git(*args):
+            return answers[args]
+
+        self.assertEqual(surface_report.previous_sdk("base", git), "b")
+
     def test_a_pull_request_compares_against_its_merge_commits_first_parent(self):
         sha, _ = surface_report.base_commit("pull_request", "", lambda *a: MERGE, None)
         self.assertEqual(sha, "aaaa")
@@ -69,50 +84,56 @@ class GateTests(unittest.TestCase):
 
 @unittest.skipUnless(POSIX_BASH, "needs a POSIX bash for the stub tool")
 class ReportTests(unittest.TestCase):
-    """report() against a stub majestic-stage whose behaviour each test sets."""
+    """report() against a stub horizon-stage whose behaviour each test sets."""
 
-    def run_report(self, base_export=0, diff_exit=0, gate_on=False, head_export=0, diff_err="", layouts=None):
+    def run_report(self, base_export=0, diff_exit=0, gate_on=False, head_export=0, diff_err="", layouts=None,
+                   subdir=""):
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
-            stub = work / "majestic-stage"
+            stub_dir = work / subdir if subdir else work
+            stub_dir.mkdir(parents=True, exist_ok=True)
+            stub = stub_dir / "horizon-stage"
             # LF endings and a forward-slash path: bash reads a CR as part of each line, and a backslash as an escape.
             stub.write_text(f"""#!/bin/bash
 echo "$@" >> {shlex.quote(work.as_posix() + "/calls")}
 if [ "$1" = surface ]; then
-  case "$2" in *base) [ {base_export} = 0 ] || {{ echo 'unclassified: x' >&2; echo 'majestic-stage surface: unknown key `access`' >&2; exit 1; }};; esac
-  case "$2" in *head) [ {head_export} = 0 ] || {{ echo 'majestic-stage surface: a.rs: parse error' >&2; exit 1; }};; esac
+  case "$2" in *base) [ {base_export} = 0 ] || {{ echo 'unclassified: x' >&2; echo 'horizon-stage surface: unknown key `access`' >&2; exit 1; }};; esac
+  case "$2" in *head) [ {head_export} = 0 ] || {{ echo 'horizon-stage surface: a.rs: parse error' >&2; exit 1; }};; esac
   echo '{{}}' > "$3"; [ -n "$5" ] && echo '{{}}' > "$5"; exit 0
 fi
 echo "Surface: report"; [ -z "{diff_err}" ] && [ {diff_exit} != 0 ] && echo "breaking change without a change note: fn:a" >&2
-[ -n "{diff_err}" ] && echo "majestic-stage: $2: {diff_err}" >&2
+[ -n "{diff_err}" ] && echo "horizon-stage: $2: {diff_err}" >&2
 exit {diff_exit}
 """, newline="\n")
             stub.chmod(0o755)
-            tool = stub
-            if os.name == "nt":
-                # Windows starts programs and batch files, not a script with a shebang: a batch file hands the stub
-                # to the bash on PATH, as the real majestic-stage would be started.
-                tool = work / "majestic-stage.bat"
-                tool.write_text(f'@"{BASH}" "{stub}" %*\n')
+            # On Windows, pass Git Bash + stub path directly as argv rather than wrapping in a .bat file
+            # so cmd.exe never splits temp paths containing '&'.
+            tool: str | list[str] = [BASH, stub.as_posix()] if os.name == "nt" else str(stub)
             (work / "base").mkdir()
-            code, text = surface_report.report(str(tool), work / "base", work / "head", work, gate_on, layouts)
+            code, text = surface_report.report(tool, work / "base", work / "head", work, gate_on, layouts)
             return code, text, (work / "calls").read_text()
+
+    def test_a_stub_path_with_shell_metacharacters_runs_without_cmd_splitting(self):
+        code, text, calls = self.run_report(subdir="a&b")
+        self.assertEqual(code, 0)
+        self.assertIn("Surface: report", text)
+        self.assertIn("surface-diff", calls)
 
     def test_a_base_the_head_tool_cannot_read_passes_with_one_line_and_fails_the_gate(self):
         code, text, calls = self.run_report(base_export=1)
         self.assertEqual(code, 0)
-        self.assertEqual(text, "No surface report: the head's majestic-stage cannot read the base tree "
-                               "(majestic-stage surface: unknown key `access`).\n")
+        self.assertEqual(text, "No surface report: the head's horizon-stage cannot read the base tree "
+                               "(horizon-stage surface: unknown key `access`).\n")
         self.assertNotIn("surface-diff", calls)
         code, text, _ = self.run_report(base_export=1, gate_on=True)
         self.assertEqual(code, 1)
-        self.assertEqual(text, "No surface comparison: the head's majestic-stage cannot read the base tree "
-                               "(majestic-stage surface: unknown key `access`). The gate fails without one.\n")
+        self.assertEqual(text, "No surface comparison: the head's horizon-stage cannot read the base tree "
+                               "(horizon-stage surface: unknown key `access`). The gate fails without one.\n")
 
     def test_a_base_surface_of_another_schema_passes_with_one_line_and_fails_the_gate(self):
         code, text, _ = self.run_report(diff_exit=2, diff_err="surface schema 1, this tool reads 2")
         self.assertEqual(code, 0)
-        self.assertTrue(text.startswith("No surface report: the head's majestic-stage cannot read the base surface "), text)
+        self.assertTrue(text.startswith("No surface report: the head's horizon-stage cannot read the base surface "), text)
         self.assertIn("surface schema 1, this tool reads 2", text)
         code, text, _ = self.run_report(diff_exit=2, diff_err="surface schema 1, this tool reads 2", gate_on=True)
         self.assertEqual(code, 1)
@@ -122,7 +143,7 @@ exit {diff_exit}
         for base_export in (0, 1):
             code, text, calls = self.run_report(head_export=1, base_export=base_export)
             self.assertEqual(code, 1)
-            self.assertEqual(text, "The surface export of this tree failed: majestic-stage surface: a.rs: parse error.\n")
+            self.assertEqual(text, "The surface export of this tree failed: horizon-stage surface: a.rs: parse error.\n")
             self.assertNotIn("surface-diff", calls)
 
     def test_the_diff_decides_and_the_gate_is_passed_on(self):
@@ -298,11 +319,11 @@ class LayoutsTests(unittest.TestCase):
         store = self.dir / "kept"
         for event in ({}, {"GITHUB_EVENT_NAME": "pull_request", "GITHUB_REF": "refs/pull/1/merge"},
                       {"GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/heads/feature"}):
-            with mock.patch.dict(os.environ, event, clear=True), self.assertRaises(SystemExit):
+            with patched_environment(event, clear=True), self.assertRaises(SystemExit):
                 surface_report.store_layouts(store, build=lambda: LAYOUTS, run_git=lambda *args: "a\n")
         self.assertFalse(store.exists())
         main = {"GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/heads/main"}
-        with mock.patch.dict(os.environ, main), mock.patch.object(surface_report, "LAYOUTS_KEPT", 2):
+        with patched_environment(main), mock.patch.object(surface_report, "LAYOUTS_KEPT", 2):
             for sha in ("a", "b", "c"):
                 surface_report.store_layouts(store, build=lambda: LAYOUTS, run_git=lambda *args: f"{sha}\n")
                 os.utime(store / f"{sha}.json", (ord(sha), ord(sha)))
@@ -325,9 +346,9 @@ class GateChangedTests(unittest.TestCase):
         return surface_report.gate_changed("base", run_git=git)
 
     def test_a_change_to_the_gates_code_is_flagged(self):
-        self.assertEqual(self.changed(["crates/majestic-world/src/a.rs", ".github/workflows/ci.yml"]), "")
-        for path in ["tools/ci/surface_report.py", "crates/majestic-mod-surface/src/boundary.rs",
-                     "crates/majestic-mod-api/examples/wire_layouts.rs", "tools/ci/surface.toml"]:
+        self.assertEqual(self.changed(["crates/horizon-world/src/a.rs", ".github/workflows/ci.yml"]), "")
+        for path in ["tools/ci/surface_report.py", "crates/horizon-mod-surface/src/boundary.rs",
+                     "crates/horizon-mod-api/examples/wire_layouts.rs", "tools/ci/surface.toml"]:
             with self.subTest(path=path):
                 line = self.changed(["README.md", path])
                 self.assertTrue(line.startswith(f"Warning: this pull request changes the gate's own code ({path}), "),
@@ -374,9 +395,9 @@ class MainTests(unittest.TestCase):
     def run_main(self, event="pull_request", pr="", **patches):
         with tempfile.TemporaryDirectory() as directory:
             summary_file = Path(directory) / "summary.md"
-            env = {"MAJESTIC_STAGE_TOOL": "/no/tool", "EVENT": event, "PR": pr,
+            env = {"HORIZON_STAGE_TOOL": "/no/tool", "EVENT": event, "PR": pr,
                    "GITHUB_STEP_SUMMARY": str(summary_file), "RUNNER_TEMP": directory}
-            with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(io.StringIO()) as out, \
+            with patched_environment(env), contextlib.redirect_stdout(io.StringIO()) as out, \
                     contextlib.ExitStack() as stack:
                 for name, value in patches.items():
                     stack.enter_context(mock.patch.object(surface_report, name, value))

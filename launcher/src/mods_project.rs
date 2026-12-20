@@ -1,4 +1,4 @@
-//! The Mods page's project page, search filters and project icons (`majestic_launcher::browser`:
+//! The Mods page's project page, search filters and project icons (`horizon_launcher::browser`:
 //! `details` for the data, `images` for the icons and gallery). Drawn only with the launcher's
 //! shared components, so a restyle of those restyles this.
 //!
@@ -11,12 +11,14 @@
 //!   a placeholder stands in until one arrives.
 use super::mods_page::{Checking, Event};
 use super::*;
+use crate::glass_ui::{self as ui, white};
 use gpui::img;
-use majestic_launcher::browser::{
+use horizon_launcher::browser::{
     self,
-    details::{self, Details, Environment, Filters, Image, Sort, Tags},
+    details::{self, Dependency, DependencyKind, Details, Environment, Filters, Image, Sort, Tags},
     images, java, Kind as PackKind, Project, SourceId, Support, Version,
 };
+use horizon_theme::glass::{fill, ink, radius};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -63,7 +65,7 @@ const CATEGORY_NAMES: &[&str] = &[
 ];
 
 /// A category's name in the launcher's language: the tables' translation of its words where they
-/// have one (Modrinth's names), else the name majestic.invalid gives it.
+/// have one (Modrinth's names), else the name playhorizon.dev gives it.
 fn category_name(slug: &str) -> String {
     if slug
         .strip_suffix("x-")
@@ -111,7 +113,7 @@ pub(super) struct Opened {
     versions: Option<Result<Arc<[ProjectVersion]>, String>>,
     pub(super) pack_review: Option<Result<browser::installed::PackReview, String>>,
     version_list: cull::Cull,
-    checked_versions: HashMap<String, majestic_port_pack::check::Verdict>,
+    checked_versions: HashMap<String, horizon_port_pack::check::Verdict>,
     /// The gallery image shown large.
     shot: usize,
 }
@@ -120,7 +122,7 @@ pub(super) struct Opened {
 #[derive(Clone)]
 pub(super) struct ProjectVersion {
     version: Version,
-    verdict: Option<majestic_port_pack::check::Verdict>,
+    verdict: Option<horizon_port_pack::check::Verdict>,
 }
 
 /// The project page, filters and images' share of the Mods page's state.
@@ -137,9 +139,25 @@ pub(super) struct Browse {
     /// Images on disk, by URL and size; `None` while they load or when they failed.
     images: HashMap<(String, u32), Option<PathBuf>>,
     image_queue: Option<std::sync::mpsc::Sender<(String, u32)>>,
+    /// Cached project details (for sidebar dependency preview & reopening).
+    details_cache: HashMap<(SourceId, String), Result<Arc<Details>, String>>,
+    details_asked: HashSet<(SourceId, String)>,
 }
 
 impl Browse {
+    pub(super) fn cached_details(&self, source: SourceId, id: &str) -> Option<&Arc<Details>> {
+        self.details_cache
+            .get(&(source, id.to_owned()))
+            .and_then(|r| r.as_ref().ok())
+    }
+
+    pub(super) fn details_failed(&self, source: SourceId, id: &str) -> bool {
+        matches!(
+            self.details_cache.get(&(source, id.to_owned())),
+            Some(Err(_))
+        )
+    }
+
     fn load_versions(&mut self, request: u64, versions: Result<Vec<ProjectVersion>, String>) {
         if let Some(open) = self.open.as_mut().filter(|o| o.request == request) {
             open.versions = Some(versions.map(Arc::from));
@@ -157,7 +175,7 @@ pub(super) enum Loaded {
     Checked(
         (SourceId, String),
         String,
-        majestic_port_pack::check::Verdict,
+        horizon_port_pack::check::Verdict,
     ),
     Image((String, u32), Option<PathBuf>),
     Tags((SourceId, PackKind), Result<Tags, String>),
@@ -165,6 +183,52 @@ pub(super) enum Loaded {
 
 /// Images fetched at once.
 const IMAGE_WORKERS: usize = 4;
+
+#[derive(Debug, Default, PartialEq, Eq)]
+struct FilterSections {
+    loader: bool,
+    game_version: bool,
+    environment: bool,
+    tags: bool,
+    group_categories: bool,
+    hide_modded: bool,
+}
+
+impl FilterSections {
+    fn for_browse(source: SourceId, kind: PackKind, java: bool, everything: bool) -> Self {
+        match (source, kind) {
+            (SourceId::Horizon, _) => Self {
+                tags: true,
+                ..Self::default()
+            },
+            (_, _) if java => Self {
+                environment: kind == PackKind::Mod,
+                group_categories: kind == PackKind::ResourcePack,
+                ..Self::default()
+            },
+            (SourceId::Modrinth, PackKind::ResourcePack) => Self {
+                game_version: everything,
+                group_categories: true,
+                hide_modded: !everything,
+                ..Self::default()
+            },
+            (SourceId::Modrinth, PackKind::Shader) => Self {
+                group_categories: true,
+                ..Self::default()
+            },
+            (SourceId::Modrinth, PackKind::DataPack) => Self {
+                game_version: everything,
+                ..Self::default()
+            },
+            _ => Self {
+                loader: true,
+                game_version: true,
+                environment: true,
+                ..Self::default()
+            },
+        }
+    }
+}
 
 impl Launcher {
     pub(super) fn mods_loaded(&mut self, loaded: Loaded) {
@@ -176,6 +240,7 @@ impl Launcher {
         }
         match loaded {
             Loaded::Details(key, d) => {
+                b.details_cache.insert(key.clone(), d.clone());
                 if let Some(o) = open(b, &key) {
                     o.details = Some(d);
                 }
@@ -203,6 +268,41 @@ impl Launcher {
             }
             Loaded::Tags(_, Err(_)) => {}
         }
+    }
+
+    /// Fetches project details once in the background (for sidebar dependency previews).
+    pub(super) fn mods_ensure_details(&mut self, project: &Project) {
+        let key = (project.source, project.id.clone());
+        if self.mods.browse.details_cache.contains_key(&key)
+            || !self.mods.browse.details_asked.insert(key.clone())
+        {
+            return;
+        }
+        let tx = self.mods.tx.clone();
+        let p = project.clone();
+        std::thread::spawn(move || {
+            let Some(source) = browser::source(p.source) else {
+                return;
+            };
+            let d = source.details(&p).map(Arc::new);
+            let _ = tx.send(Event::Loaded(Loaded::Details(key, d)));
+        });
+    }
+
+    /// Retries a previously failed project details preview fetch.
+    pub(super) fn mods_retry_details(&mut self, project: &Project) {
+        let key = (project.source, project.id.clone());
+        self.mods.browse.details_cache.remove(&key);
+        self.mods.browse.details_asked.remove(&key);
+        self.mods_ensure_details(project);
+    }
+
+    /// Whether a dependency id is already installed in the current instance for `source`.
+    pub(super) fn dependency_is_installed(&self, source: SourceId, dep_id: &str) -> bool {
+        self.mods.installed.iter().any(|e| {
+            (e.source == source && (e.project == dep_id || e.slug == dep_id))
+                || (source == SourceId::Horizon && browser::horizon::mod_id(e) == Some(dep_id))
+        })
     }
 
     /// Opens a project's page and asks its source for the rest of it.
@@ -287,9 +387,7 @@ impl Launcher {
                 for _ in 0..IMAGE_WORKERS {
                     let (receive, tx, home) = (receive.clone(), tx.clone(), home.clone());
                     std::thread::spawn(move || loop {
-                        let Ok(next) = receive.lock().map(|r| r.recv()) else {
-                            break;
-                        };
+                        let next = receive.lock().unwrap_or_else(|e| e.into_inner()).recv();
                         let Ok((url, size)) = next else {
                             break;
                         };
@@ -340,9 +438,9 @@ impl Launcher {
 
     /// The orders the current source can sort by, "Best match" first.
     pub(super) fn mods_sorts(&self) -> Vec<(Option<Sort>, &'static str)> {
-        let own = self.mods.source() == SourceId::Majestic;
+        let own = self.mods.source() == SourceId::Horizon;
         let all: &[Sort] = if own {
-            &browser::majestic::SORTS
+            &browser::horizon::SORTS
         } else {
             &Sort::ALL
         };
@@ -451,56 +549,116 @@ impl Launcher {
         wrap
     }
 
-    /// The filter bar: sort always (Majestic's registry has its own bar); loader, version,
-    /// environment and categories when shown, only categories and tags for the registry. While
-    /// the panel is closed, what is picked stays in view as chips that each remove theirs.
+    /// The Blocks filter bar. Horizon's registry has its own sort control.
     pub(super) fn mods_filters(&mut self, cx: &mut Context<Self>) -> Div {
-        let t = self.theme;
-        let f = self.mods.browse.filters.clone();
-        let sorts = self.mods_sorts();
-        let source = self.mods.source();
-        let registry = source == SourceId::Majestic;
-        let resource = source == SourceId::Modrinth && self.mods.kind == PackKind::ResourcePack;
-        let shader = source == SourceId::Modrinth && self.mods.kind == PackKind::Shader;
-        let hide_modded = resource && !self.mods.everything && self.mods.java.is_none();
-        let sort = (!t.glass && !registry).then(|| self.mods_sort_dropdown(&sorts, f.sort, cx));
-        let shown = self.mods.browse.show_filters;
-        let active = f.categories.len()
-            + f.tags.len()
-            + f.loader.is_some() as usize
-            + f.game_version.is_some() as usize
-            + f.environment.is_some() as usize;
-        let toggle = button(
-            "mods-filters",
-            if active > 0 {
-                trf("Filters ({count})", &[("count", &active.to_string())])
-            } else {
-                tr("Filters").to_string()
-            },
-            if shown { Kind::Secondary } else { Kind::Ghost },
-            &t,
+        let sort = (self.mods.source() != SourceId::Horizon).then(|| {
+            self.mods_sort_dropdown(&self.mods_sorts(), self.mods.browse.filters.sort, cx)
+        });
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(px(12.))
+                    .children(sort)
+                    .child(self.mods_filters_trigger(cx)),
+            )
+            .children(self.mods_filters_body(cx))
+    }
+
+    pub(super) fn glass_mods_control(&self, id: &'static str, open: bool) -> Stateful<Div> {
+        keyboard(
+            div()
+                .id(id)
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(8.))
+                .h(px(44.))
+                .px(px(14.))
+                .rounded(px(radius::ROW))
+                .bg(white(if open { fill::FIELD_FOCUS } else { fill::FIELD }))
+                .hover(|s| s.bg(white(fill::FIELD_FOCUS)))
+                .cursor_pointer()
+                .font_family(horizon_theme::glass::FONT)
+                .text_size(px(14.))
+                .text_color(white(ink::FULL)),
+            &self.theme,
         )
-        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+    }
+
+    pub(super) fn mods_filters_trigger(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let t = self.theme;
+        let active = self.mods.browse.filters.picked();
+        let shown = self.mods.browse.show_filters;
+        let toggle = if t.glass {
+            let icon = div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .size(px(20.));
+            let icon = if active == 0 {
+                icon.child(ui::icon("sliders-horizontal", 16., white(ink::NOTE)))
+            } else {
+                icon.child(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .justify_center()
+                        .min_w(px(20.))
+                        .h(px(20.))
+                        .rounded_full()
+                        .bg(white(fill::ACTIVE))
+                        .text_size(px(12.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(active.to_string()),
+                )
+            };
+            self.glass_mods_control("mods-filters", shown)
+                .child(icon)
+                .child(tr("Filters"))
+        } else {
+            button(
+                "mods-filters",
+                if active > 0 {
+                    trf("Filters ({count})", &[("count", &active.to_string())])
+                } else {
+                    tr("Filters").to_string()
+                },
+                if shown { Kind::Secondary } else { Kind::Ghost },
+                &t,
+            )
+        };
+        toggle.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
             this.mods.browse.show_filters = !this.mods.browse.show_filters;
             cx.notify();
-        }));
-        let mut bar = div().flex().flex_col().gap(px(12.)).child(
-            div()
-                .flex()
-                .flex_wrap()
-                .items_center()
-                .gap(px(12.))
-                .children(sort)
-                .child(toggle),
-        );
-        if !shown {
-            if active > 0 {
-                bar = bar.child(self.mods_picked_filters(&f, cx));
-            }
-            return bar;
+        }))
+    }
+
+    /// The open drawer, or the removable chips for picked filters when closed.
+    pub(super) fn mods_filters_body(&mut self, cx: &mut Context<Self>) -> Option<Div> {
+        let t = self.theme;
+        let f = &self.mods.browse.filters;
+        let active = f.picked();
+        if !self.mods.browse.show_filters {
+            return (active > 0).then(|| self.mods_picked_filters(f, cx));
         }
+        let f = f.clone();
+        let kind = self.mods.kind;
+        let sections = FilterSections::for_browse(
+            self.mods.source(),
+            kind,
+            self.mods.java_for(kind).is_some(),
+            self.mods.everything,
+        );
         let Some(tags) = self.mods_tags().cloned() else {
-            return bar.child(caps(tr("Loading filters")).text_color(t.muted));
+            return Some(caps(tr("Loading filters")).text_color(t.muted));
         };
         // A chip: on or off, one value of a filter.
         let chip = |id: String, label: String, on: bool| {
@@ -563,7 +721,7 @@ impl Launcher {
                 ),
             );
         }
-        let grouped = resource || shader;
+        let grouped = sections.group_categories;
         let mut category_rows = Vec::new();
         for group in tags
             .categories
@@ -573,13 +731,13 @@ impl Launcher {
                 "features" if grouped => tr("Features"),
                 "resolutions" if grouped => tr("Resolutions"),
                 "performance impact" if grouped => tr("Performance"),
-                "categories" if shader => tr("Style"),
+                "categories" if grouped && kind == PackKind::Shader => tr("Style"),
                 _ => tr("Categories"),
             };
             let mut categories = div().flex().flex_wrap().gap(px(4.));
             for c in group
                 .iter()
-                .filter(|c| !(hide_modded && c.name == "modded"))
+                .filter(|c| !(sections.hide_modded && c.name == "modded"))
             {
                 let on = f.categories.contains(&c.name);
                 let value = c.name.clone();
@@ -629,24 +787,23 @@ impl Launcher {
         }
         let clear = button("mods-clear", "Clear filters", Kind::Ghost, &t).on_click(cx.listener(
             |this, _: &ClickEvent, _, cx| {
-                this.mods_filter(|f| *f = Filters::default());
+                this.mods_filter(Filters::clear_picked);
                 cx.notify();
             },
         ));
-        if !registry {
-            bar = bar
-                .children((!resource && !tags.loaders.is_empty()).then_some(loaders))
-                .children((!shader).then_some(versions))
-                .children((!grouped).then_some(environment));
-        }
-        bar = bar.children(category_rows);
-        if registry && !tags.tags.is_empty() {
-            bar = bar.child(tag_row);
-        }
+        let mut bar = div()
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .children((sections.loader && !tags.loaders.is_empty()).then_some(loaders))
+            .children(sections.game_version.then_some(versions))
+            .children(sections.environment.then_some(environment))
+            .children(category_rows)
+            .children((sections.tags && !tags.tags.is_empty()).then_some(tag_row));
         if active > 0 {
             bar = bar.child(div().flex().child(clear));
         }
-        bar
+        Some(bar)
     }
 
     /// What the filters pick, each a chip with a cross that removes it, then Clear filters.
@@ -712,13 +869,7 @@ impl Launcher {
         row.child(
             button("mods-picked-clear", "Clear filters", Kind::Ghost, &t).on_click(cx.listener(
                 |this, _: &ClickEvent, _, cx| {
-                    // The sort has its own control: only what filters goes.
-                    this.mods_filter(|f| {
-                        *f = Filters {
-                            sort: f.sort,
-                            ..Filters::default()
-                        }
-                    });
+                    this.mods_filter(Filters::clear_picked);
                     cx.notify();
                 },
             )),
@@ -768,7 +919,7 @@ impl Launcher {
         if let Some(Ok(d)) = &details {
             // A registry project has no followers: its source repository's stars stand beside its
             // rating instead, as a star and a number (`mods_page::stars`).
-            if p.source != SourceId::Majestic {
+            if p.source != SourceId::Horizon {
                 meta.push(trf(
                     "{count} followers",
                     &[("count", &thousands(d.followers))],
@@ -878,8 +1029,8 @@ impl Launcher {
             .child(head);
         // Registry projects are rated on the site, signed in with GitHub (one rating per account),
         // and starred on their source repository, which the player does there themselves.
-        if p.source == SourceId::Majestic {
-            let url = browser::majestic::rate_url(&p.id);
+        if p.source == SourceId::Horizon {
+            let url = browser::horizon::rate_url(&p.id);
             let repo = match &details {
                 Some(Ok(d)) => d.github.as_ref().map(|g| g.url.clone()),
                 _ => None,
@@ -944,6 +1095,41 @@ impl Launcher {
             page = page.child(what);
         }
         if let Some(Ok(d)) = &details {
+            // For Java instances, prefer the dependencies of the version the instance will
+            // actually install once versions have loaded, enriching names from `d.dependencies`.
+            let effective_deps: Vec<Dependency> = if let (Some(target), Some(Ok(list))) =
+                (self.mods.java.as_ref(), versions.as_ref())
+            {
+                let raw: Vec<browser::Version> = list.iter().map(|v| v.version.clone()).collect();
+                if let Some(picked) = target.pick(p.kind, &raw) {
+                    picked
+                        .dependencies
+                        .iter()
+                        .map(|dep| {
+                            let mut dep = dep.clone();
+                            if dep.name.is_none() {
+                                dep.name = d
+                                    .dependencies
+                                    .iter()
+                                    .find(|known| known.id == dep.id)
+                                    .and_then(|known| known.name.clone());
+                            }
+                            dep
+                        })
+                        .collect()
+                } else {
+                    d.dependencies.clone()
+                }
+            } else {
+                d.dependencies.clone()
+            };
+            if !effective_deps.is_empty() {
+                page = page.child(self.mods_dependencies_section(
+                    p.source,
+                    &effective_deps,
+                    installed,
+                ));
+            }
             let mut links = div().flex().flex_wrap().gap(px(8.));
             let page_url = p.page.clone();
             if !page_url.is_empty() {
@@ -965,6 +1151,55 @@ impl Launcher {
                 );
             }
             page = page.child(links);
+        }
+        if p.source == SourceId::Horizon {
+            let companions = browser::horizon::companion_projects(&p.id);
+            if !companions.is_empty() {
+                let mut section = div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.))
+                    .child(caps(tr("Components")).text_color(t.muted));
+                for c in &companions {
+                    let mut row = div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .child(div().flex_1().child(text(theme::UI).child(c.title.clone())));
+                    if self.mods.entry(c).is_some() {
+                        row = row.child(caps(tr("Installed")).text_color(t.muted));
+                    } else if self.mods.support(c).installable() {
+                        let mut install = button(
+                            format!("mods-companion-install-{}", c.id),
+                            "Install",
+                            Kind::Secondary,
+                            &t,
+                        );
+                        if self.mods.busy.is_some() {
+                            install = disabled(install);
+                        } else {
+                            let known = c.clone();
+                            install = install.on_click(cx.listener(
+                                move |this, _: &ClickEvent, _, cx| {
+                                    this.mods_install(crate::mods_page::InstallRequest::Companion(
+                                        Box::new(known.clone()),
+                                    ));
+                                    cx.notify();
+                                },
+                            ));
+                        }
+                        row = row.child(install);
+                    }
+                    section = section.child(row);
+                }
+                page = page.child(section);
+            } else if let Some(primary) = browser::horizon::companion_primary(&p.id) {
+                page = page.child(
+                    text(theme::UI)
+                        .text_color(t.ink_soft)
+                        .child(trf("Part of {title}", &[("title", &primary.title)])),
+                );
+            }
         }
         let this = cx.entity().downgrade();
         // No Gallery tab for a project without images.
@@ -1037,6 +1272,68 @@ impl Launcher {
             },
         };
         Some(page.child(body))
+    }
+
+    /// Dependencies section for the full project page, grouped by Required / Optional / Incompatible.
+    fn mods_dependencies_section(
+        &self,
+        source: SourceId,
+        deps: &[Dependency],
+        project_installed: bool,
+    ) -> Div {
+        let t = self.theme;
+        let groups = [
+            (DependencyKind::Required, t.accent),
+            (DependencyKind::Optional, t.muted),
+            (DependencyKind::Incompatible, t.danger),
+        ];
+        let has_uninstalled_required = !project_installed
+            && deps.iter().any(|d| {
+                d.kind == DependencyKind::Required && !self.dependency_is_installed(source, &d.id)
+            });
+        let mut section = div()
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .child(caps(tr("Dependencies")).text_color(t.muted));
+        if has_uninstalled_required {
+            section = section.child(
+                text(theme::CAPTION)
+                    .text_color(t.ink_soft)
+                    .child(tr("Required dependencies are installed automatically.")),
+            );
+        }
+        let mut list = div().flex().flex_wrap().gap(px(8.));
+        for (kind, color) in groups {
+            for dep in deps.iter().filter(|d| d.kind == kind) {
+                let is_installed = self.dependency_is_installed(source, &dep.id);
+                let label = dep.name.as_deref().unwrap_or(&dep.id).to_owned();
+                let mut chip = plate(&t)
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .px(px(10.))
+                    .py(px(6.))
+                    .child(text(theme::LABEL).text_color(t.ink).child(label))
+                    .children(dep.version_req.as_ref().map(|ver| {
+                        text(theme::CAPTION)
+                            .font_family(theme::MONO)
+                            .text_color(t.muted)
+                            .child(ver.clone())
+                    }))
+                    .child(blocks::badge(kind.label(), color, &t));
+                if is_installed {
+                    let (status_label, status_color) = if kind == DependencyKind::Incompatible {
+                        (tr("Installed (conflict)"), t.danger)
+                    } else {
+                        (tr("Installed"), t.success)
+                    };
+                    chip = chip.child(blocks::badge(status_label, status_color, &t));
+                }
+                list = list.child(chip);
+            }
+        }
+        section.child(list)
     }
 }
 
@@ -1169,6 +1466,60 @@ mod tests {
     use super::*;
 
     #[test]
+    fn filter_sections_match_each_browse_context() {
+        let registry = FilterSections {
+            tags: true,
+            ..FilterSections::default()
+        };
+        let external = FilterSections {
+            loader: true,
+            game_version: true,
+            environment: true,
+            ..FilterSections::default()
+        };
+        for everything in [false, true] {
+            let grouped = FilterSections {
+                group_categories: true,
+                ..FilterSections::default()
+            };
+            let resource_packs = FilterSections {
+                game_version: everything,
+                hide_modded: !everything,
+                ..grouped
+            };
+            let data_packs = FilterSections {
+                game_version: everything,
+                ..FilterSections::default()
+            };
+            let java_mods = FilterSections {
+                environment: true,
+                ..FilterSections::default()
+            };
+            for (kind, modrinth, java_instance) in [
+                (PackKind::Mod, &external, &java_mods),
+                (PackKind::Modpack, &external, &FilterSections::default()),
+                (PackKind::ResourcePack, &resource_packs, &grouped),
+                (PackKind::Shader, &grouped, &FilterSections::default()),
+                (PackKind::DataPack, &data_packs, &FilterSections::default()),
+            ] {
+                for (source, horizon, java_instance) in [
+                    (SourceId::Horizon, &registry, &registry),
+                    (SourceId::Modrinth, modrinth, java_instance),
+                    (SourceId::CurseForge, &external, java_instance),
+                ] {
+                    for (java, expected) in [(false, horizon), (true, java_instance)] {
+                        assert_eq!(
+                            &FilterSections::for_browse(source, kind, java, everything),
+                            expected,
+                            "{source:?} {kind:?}, Java={java}, Show everything={everything}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn reopening_the_same_project_rejects_the_old_versions_response() {
         let project = Project {
             source: SourceId::Modrinth,
@@ -1184,6 +1535,7 @@ mod tests {
             kind: PackKind::ResourcePack,
             game_versions: Vec::new(),
             loaders: Vec::new(),
+            built_for: None,
             blocked: None,
         };
         let mut browse = Browse {

@@ -12,10 +12,10 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 REQUIRED = {
-    "majestic-linux-x86_64.tar.gz", "majestic-windows-x64.zip", "majestic-macos-arm64.zip",
-    "majestic-server-linux-x86_64.tar.gz", "majestic-source.tar.gz", "sdk.json",
+    "horizon-linux-x86_64.tar.gz", "horizon-windows-x64.zip", "horizon-macos-arm64.zip",
+    "horizon-server-linux-x86_64.tar.gz", "horizon-source.tar.gz", "sdk.json",
 }
-OPTIONAL = ("majestic-windows-arm64.zip", "majestic-linux-musl-x86_64.tar.gz", "majestic-macos-x64.zip")
+OPTIONAL = ("horizon-windows-arm64.zip", "horizon-linux-musl-x86_64.tar.gz", "horizon-macos-x64.zip")
 # The bash on PATH, as in test_pr_ready: Windows' CreateProcess looks in System32 before PATH, so a bare "bash"
 # there is WSL's, which gets none of the steps' env and none of the host's paths. WSL from the Microsoft Store puts
 # its bash on PATH as an app alias in WindowsApps instead (#16860).
@@ -123,7 +123,7 @@ gh() {
                     signatures.append((also_for, "SHA256SUMS.v2.sig"))
                 for signed_tag, filename in signatures:
                     message, signature = root / "message", root / "signature"
-                    message.write_bytes(f"majestic release {signed_tag}\n".encode() + sums)
+                    message.write_bytes(f"horizon release {signed_tag}\n".encode() + sums)
                     signature.write_bytes(base64.b64decode((root / filename).read_bytes()))
                     verified = subprocess.run(
                         ["openssl", "pkeyutl", "-verify", "-rawin", "-pubin", "-keyform", "DER",

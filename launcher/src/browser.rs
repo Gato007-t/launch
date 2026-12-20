@@ -1,30 +1,31 @@
 //! The mod browser's sources: search Modrinth (CurseForge support is coming soon) for what
-//! Majestic loads, say how well each result runs, and download a file only after its checksum
+//! Horizon loads, say how well each result runs, and download a file only after its checksum
 //! matches (docs/mod-browser.md).
 //!
-//! Offered: Java mods (Fabric, NeoForge, Forge), whose content Majestic ports and whose jar is
+//! Offered: Java mods (Fabric, NeoForge, Forge), whose content Horizon ports and whose jar is
 //! checked before install ([`java`]), modpacks (imported and ported), resource packs
 //! (`resourcepacks/`) and data packs (into a world, [`installed::install_datapack`]). Java code
-//! itself doesn't run in Majestic (docs/modding/src/how-to/content-mods.md).
+//! itself doesn't run in Horizon (docs/modding/src/how-to/content-mods.md).
 pub mod curseforge;
 pub mod details;
 pub mod download;
+pub mod horizon;
 pub mod images;
 pub mod installed;
 pub mod java;
 pub mod java_instance;
-pub mod majestic;
 pub mod modrinth;
 
-pub use majestic_platform::mod_package::install_lock::{lock_home, try_lock_home, HomeLockGuard};
+pub use details::{Dependency, DependencyKind};
+pub use horizon_platform::mod_package::install_lock::{lock_home, try_lock_home, HomeLockGuard};
 
 use serde::{Deserialize, Serialize};
 
-/// The Minecraft version Majestic plays: the pinned version, so a port's regenerated
-/// `crates/majestic-core/src/version.rs` moves it with everything else (docs/version-ports.md).
-pub const GAME: &str = majestic_platform::version::VERSION_ID;
+/// The Minecraft version Horizon plays: the pinned version, so a port's regenerated
+/// `crates/horizon-core/src/version.rs` moves it with everything else (docs/version-ports.md).
+pub const GAME: &str = horizon_platform::version::VERSION_ID;
 
-/// What a project is, as far as Majestic is concerned.
+/// What a project is, as far as Horizon is concerned.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Kind {
@@ -32,7 +33,7 @@ pub enum Kind {
     Modpack,
     /// A Java mod: its content is ported ([`java`]).
     Mod,
-    /// A native Majestic shader pack (`.hshader`) or an Iris/OptiFine shader pack.
+    /// A native Horizon shader pack (`.hshader`) or an Iris/OptiFine shader pack.
     Shader,
     /// A data pack: it goes into one world's `datapacks/` (`crate::datapacks`).
     DataPack,
@@ -74,8 +75,8 @@ impl Kind {
 pub enum SourceId {
     Modrinth,
     CurseForge,
-    /// Majestic's own registry of reviewed mods, modpacks and resource packs ([`majestic`]).
-    Majestic,
+    /// Horizon's own registry of reviewed mods, modpacks and resource packs ([`horizon`]).
+    Horizon,
 }
 
 impl SourceId {
@@ -83,29 +84,29 @@ impl SourceId {
         match self {
             SourceId::Modrinth => "Modrinth",
             SourceId::CurseForge => "CurseForge",
-            SourceId::Majestic => "Majestic",
+            SourceId::Horizon => "Majestic",
         }
     }
 
     /// The source a list names after the author ("from {source}") for project `id`: Modrinth and
-    /// CurseForge always, Majestic's registry only for Majestic's own projects
-    /// ([`majestic::official`]), so a contributor's project reads "by <author>" alone.
+    /// CurseForge always, Horizon's registry only for Horizon's own projects
+    /// ([`horizon::official`]), so a contributor's project reads "by <author>" alone.
     pub fn shown_for(self, id: &str) -> Option<&'static str> {
         match self {
-            SourceId::Majestic if !majestic::is_official(id) => None,
+            SourceId::Horizon if !horizon::is_official(id) => None,
             _ => Some(self.label()),
         }
     }
 }
 
-/// How well a project runs in Majestic.
+/// How well a project runs in Horizon.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Support {
-    /// Made for the version Majestic plays, and Majestic reads everything it uses.
+    /// Made for the version Horizon plays, and Horizon reads everything it uses.
     Works,
     /// It loads, with the limit said.
     Partial(String),
-    /// It can't run in Majestic: never offered for install.
+    /// It can't run in Horizon: never offered for install.
     No(String),
 }
 
@@ -148,6 +149,8 @@ pub struct Project {
     /// The Minecraft versions its files list, and the loaders (`fabric`, `neoforge`, `minecraft`...).
     pub game_versions: Vec<String>,
     pub loaders: Vec<String>,
+    /// The build or API targeted by the registry version offered for installation.
+    pub built_for: Option<String>,
     /// Why no version of it can be installed here, when its source says so (a registry project
     /// whose versions for this game were taken down or made for the earlier mod system).
     pub blocked: Option<String>,
@@ -186,7 +189,7 @@ pub struct FileRef {
     pub name: String,
     pub size: u64,
     pub sha512: Option<String>,
-    /// What Majestic's registry lists.
+    /// What Horizon's registry lists.
     pub sha256: Option<String>,
     pub sha1: Option<String>,
     pub primary: bool,
@@ -217,6 +220,8 @@ pub struct Version {
     /// Required dependencies, as project ids on the same source.
     pub required: Vec<String>,
     pub optional: Vec<modrinth::OptionalDependency>,
+    /// Structured dependencies (required, optional, incompatible).
+    pub dependencies: Vec<Dependency>,
     /// Why this version can't be downloaded from here (CurseForge authors can forbid it).
     pub blocked: Option<String>,
 }
@@ -242,6 +247,8 @@ pub struct Query {
     pub offset: usize,
     pub limit: usize,
     pub filters: details::Filters,
+    /// Resolved once on the search worker, when the instance's native build is known.
+    pub plays: Option<crate::native_fit::Plays>,
 }
 
 impl Query {
@@ -253,14 +260,44 @@ impl Query {
             offset: 0,
             limit: 20,
             filters: details::Filters::default(),
+            plays: None,
         }
     }
+
+    pub fn for_instance(&mut self, source: SourceId, instance: &crate::instances::Instance) {
+        if source == SourceId::Horizon
+            && self.kind == Kind::Mod
+            && self.filters.works_on
+            && !self.everything
+        {
+            self.plays = crate::native_fit::plays(instance);
+        }
+    }
+}
+
+/// A page can consume source hits that the launcher cannot turn into projects.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SearchPage {
+    pub projects: Vec<Project>,
+    pub next_offset: Option<usize>,
+    pub total: Option<usize>,
 }
 
 /// A place projects come from.
 pub trait Source: Send + Sync {
     fn id(&self) -> SourceId;
     fn search(&self, query: &Query) -> Result<Vec<Project>, String>;
+    fn search_page(&self, query: &Query) -> Result<SearchPage, String> {
+        let projects = self.search(query)?;
+        let count = projects.len();
+        let next_offset = (count > 0 && count == query.limit).then_some(query.offset + count);
+        Ok(SearchPage {
+            projects,
+            next_offset,
+            total: None,
+        })
+    }
+
     fn project(&self, id: &str) -> Result<Project, String>;
     /// Versions, newest first.
     fn versions(&self, project: &Project) -> Result<Vec<Version>, String>;
@@ -288,16 +325,16 @@ pub trait Source: Send + Sync {
 
 /// What the launcher says wherever CurseForge would be.
 pub const CURSEFORGE_SOON: &str = "CurseForge support is coming soon.";
-/// What another source answers for shader packs: Majestic's own are on its registry only.
-pub const SHADERS_ON_MAJESTIC: &str =
+/// What another source answers for shader packs: Horizon's own are on its registry only.
+pub const SHADERS_ON_HORIZON: &str =
     "Majestic's shader packs are on Majestic's registry: pick Majestic.";
 const SHADER_LOADERS: [&str; 2] = ["iris", "optifine"];
 
-/// The sources this launcher uses: Modrinth and Majestic's registry. CurseForge support is coming
+/// The sources this launcher uses: Modrinth and Horizon's registry. CurseForge support is coming
 /// soon: its API needs a paid key, so no search or install goes to it; `curseforge` is kept for
 /// then.
 pub fn sources() -> Vec<Box<dyn Source>> {
-    vec![Box::new(modrinth::Modrinth), Box::new(majestic::Registry)]
+    vec![Box::new(modrinth::Modrinth), Box::new(horizon::Registry)]
 }
 
 /// The source of that id, when this launcher can use it.
@@ -305,10 +342,10 @@ pub fn source(id: SourceId) -> Option<Box<dyn Source>> {
     sources().into_iter().find(|s| s.id() == id)
 }
 
-/// How well a project of `kind` made for `game_versions` and `loaders` runs in Majestic.
+/// How well a project of `kind` made for `game_versions` and `loaders` runs in Horizon.
 pub fn support(kind: Kind, game_versions: &[String], loaders: &[String]) -> Support {
-    if loaders.iter().any(|l| l == majestic::LOADER) {
-        // Made for Majestic and reviewed: it runs when it is for the version Majestic plays.
+    if loaders.iter().any(|l| l == horizon::LOADER) {
+        // Made for Horizon and reviewed: it runs when it is for the version Horizon plays.
         return match newest_release(game_versions)
             .filter(|_| !game_versions.iter().any(|v| v == GAME))
         {
@@ -370,7 +407,7 @@ pub fn support(kind: Kind, game_versions: &[String], loaders: &[String]) -> Supp
     }
 }
 
-/// What a data pack does in Majestic today, said before install; the install says it for the
+/// What a data pack does in Horizon today, said before install; the install says it for the
 /// pack's own files (`crate::datapacks::coverage`).
 pub fn datapack_support() -> &'static str {
     crate::i18n::tr(
@@ -413,7 +450,7 @@ pub fn pick(kind: Kind, versions: &[Version], everything: bool) -> Option<&Versi
         .filter(|v| v.blocked.is_none() && v.file().is_some());
     if versions
         .iter()
-        .any(|v| v.loaders.iter().any(|l| l == majestic::LOADER))
+        .any(|v| v.loaders.iter().any(|l| l == horizon::LOADER))
     {
         return usable.find(|v| v.game_versions.iter().any(|g| g == GAME));
     }

@@ -4,21 +4,23 @@
 The Java oracle bakes each vanilla model layer, builds the model's own render
 state class with the generated walk/age/head/attack inputs (plus per-species
 state fields), runs the real `setupAnim` and writes every part's pose.
-`examples/probe/entity_anim_fixture` replays the same inputs through Majestic's
+`examples/probe/entity_anim_fixture` replays the same inputs through Horizon's
 `mobs::anim::setup` and the loaded model tree; the two must agree on every part
-pose and on the baked polygon count and vertex sums.
+pose and on the baked polygon count and vertex sums. Walk samples and part
+scales compare as Java floats, baked sums as doubles. Animated translations
+and rotations still allow small differences in pose arithmetic.
 
 Both sides then draw the posed model under LivingEntityRenderer's root transform
 (vanilla: ModelPart.render's PoseStack walk and Cube.compile into a capturing
-VertexConsumer; Majestic: `mobs::render::draw`) and compare every vertex's normal
+VertexConsumer; Horizon: `mobs::render::draw`) and compare every vertex's normal
 as the signed bytes each puts in its vertex buffer: vanilla's BufferBuilder.setNormal
 truncates clamp(c) * 127 toward zero (normalIntValue) for the entity format's byte
-normal, Majestic packs its RGBA8_SNORM `Vertex.normal` the same way. A one-step
+normal, Horizon packs its RGBA8_SNORM `Vertex.normal` the same way. A one-step
 difference is accepted only where vanilla's float lies within --normal-edge of a
 truncation step (float rounding); any other difference fails. A checksum of each
 drawn part's posed positions is compared too.
 
-  test_entity_model_parity.py [--filter SUBSTRING] [--detail LAYER] [--tolerance EPS]
+  test_entity_model_parity.py [--filter SUBSTRING] [--detail LAYER]
                               [--normal-edge EPS] [--position-tolerance EPS]
 """
 import argparse
@@ -125,7 +127,7 @@ PART_SCALES = [[-1.0, -1.0, -1.0], [-1.0, 1.0, 1.0], [1.0, -1.0, 1.0], [-0.75, 1
 
 
 def scaled_part(model):
-    """A part with cubes, preferably with children, whose name is unique in the tree (Majestic's
+    """A part with cubes, preferably with children, whose name is unique in the tree (Horizon's
     poses are keyed by name)."""
     names, found = {}, []
     def walk(name, node, depth):
@@ -285,6 +287,21 @@ def species_cases(layer, base_cases):
     for extra in SPECIES.get(name, []):
         for index in (2, 3, 6):
             yield {**base_cases[index], **extra}
+    if name in ('piglin', 'piglin_brute'):
+        # Live arm-pose selection, not an injected armPose. Include a replacement
+        # item tag and ensure neither an active hand nor a main-hand ingot suffices.
+        for offhand, loved, ticks in [
+                ('gold_ingot', 'gold_ingot', 0), ('gold_ingot', 'gold_ingot', 12), ('stone', 'gold_ingot', 12),
+                ('gold_ingot', 'emerald', 0), ('emerald', 'emerald', 0), (None, 'gold_ingot', 0)]:
+            yield {**base_cases[2], 'isBrute': name == 'piglin_brute',
+                   '@piglinLoved': 'minecraft:' + loved, 'ticksUsingItem': ticks,
+                   '@offhand': 'minecraft:' + offhand if offhand else None,
+                   '@mainhand': 'minecraft:gold_ingot'}
+        if name == 'piglin':
+            for dancing in (False, True):
+                yield {**base_cases[2], '@piglinLoved': 'minecraft:gold_ingot',
+                       '@offhand': 'minecraft:gold_ingot', '@mainhand': 'minecraft:crossbow',
+                       '@dancing': dancing, '@charging': True}
     if name == 'bat':
         # Entity clocks, rather than injected render clocks: flight, rest, transitions and
         # unrelated flag bits. Exercise the server's tick and the client's visual update.
@@ -297,18 +314,18 @@ def species_cases(layer, base_cases):
 
 def compare_vertices(v, r, args, stats):
     """The posed model's per-vertex normals, as the signed bytes both clients put in the vertex
-    buffer (BufferBuilder.setNormal's normalIntValue; Majestic's RGBA8_SNORM `Vertex.normal`), and
+    buffer (BufferBuilder.setNormal's normalIntValue; Horizon's RGBA8_SNORM `Vertex.normal`), and
     a checksum of each drawn part's posed positions."""
     bad = []
     vanilla, rust = v.get('vertices', {}), r.get('vertices', {})
     for path, ve in vanilla.items():
         ru = rust.get(path)
         if ru is None:
-            # Majestic does not draw a part scaled to zero: vanilla's vertices all collapse there.
+            # Horizon does not draw a part scaled to zero: vanilla's vertices all collapse there.
             if ve['d']:
                 stats['degenerate'] += len(ve['n']) // 3
             else:
-                bad.append((path, 'drawn by vanilla, not by Majestic'))
+                bad.append((path, 'drawn by vanilla, not by Horizon'))
             continue
         if len(ve['n']) != len(ru['n']):
             bad.append((path, f'{len(ve["n"]) // 3} vertices != {len(ru["n"]) // 3}'))
@@ -341,7 +358,7 @@ def compare_vertices(v, r, args, stats):
             bad.append((path, f'posed position sum {ve["p"]!r} != {ru["p"]!r}'))
     for path in rust:
         if path not in vanilla:
-            bad.append((path, 'drawn by Majestic, not by vanilla'))
+            bad.append((path, 'drawn by Horizon, not by vanilla'))
     return bad
 
 
@@ -349,7 +366,6 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--filter', default='')
     parser.add_argument('--detail', default='')
-    parser.add_argument('--tolerance', type=float, default=5e-7)
     parser.add_argument('--normal-edge', type=float, default=1e-4,
                         help='accept a one-byte normal step when vanilla\'s float * 127 is this close to an integer')
     parser.add_argument('--position-tolerance', type=float, default=1e-5,
@@ -371,7 +387,7 @@ def main():
             lines.append(f'{layer} {cls}|{json.dumps(case)}')
     inputs = build / 'inputs.txt'; inputs.write_text('\n'.join(lines) + '\n')
     classes = build / 'classes'; classes.mkdir(exist_ok=True)
-    oracle = lab.ROOT / 'mods/majestic/src/test/java/dev/majesticlab/parity/VanillaEntityAnimOracle.java'
+    oracle = lab.ROOT / 'mods/horizon/src/test/java/dev/horizonlab/parity/VanillaEntityAnimOracle.java'
     dependencies = os.pathsep.join(map(str, [jars['client'], *libraries]))
     def run(command, name):
         with (build / (name + '.log')).open('w') as log:
@@ -379,15 +395,16 @@ def main():
         if result.returncode:
             print((build / (name + '.log')).read_text()[-4000:]); sys.exit(f'{name} failed')
     run(['javac', '--release', lock['minecraft']['java_major'], '-proc:none', '-cp', dependencies, '-d', classes, oracle], 'compile-java')
-    run(['java', '-Xmx1G', '-cp', str(classes) + os.pathsep + dependencies, 'dev.majesticlab.parity.VanillaEntityAnimOracle',
+    run(['java', '-Xmx1G', '-cp', str(classes) + os.pathsep + dependencies, 'dev.horizonlab.parity.VanillaEntityAnimOracle',
          inputs, build / 'vanilla.jsonl', jars['client']], 'vanilla')
-    run(['cargo', 'run', '--quiet', '--profile', 'fast', '-p', 'majestic-client-lib', '--example', 'client_probe', '--',
+    run(['cargo', 'run', '--quiet', '--profile', 'fast', '-p', 'horizon-client-lib', '--example', 'client_probe', '--',
          'entity_anim_fixture', resources, build / 'vanilla.jsonl', build / 'rust.jsonl'], 'rust')
     vanilla = [json.loads(l) for l in (build / 'vanilla.jsonl').read_text().splitlines()]
     rust = [json.loads(l) for l in (build / 'rust.jsonl').read_text().splitlines()]
     assert len(vanilla) == len(rust), (len(vanilla), len(rust))
     errors, skipped, mismatched, checked = {}, set(), {}, 0
     stats = dict.fromkeys(['parts', 'vertices', 'exact', 'edge', 'degenerate', 'max_bytes'], 0)
+    names = ('x', 'y', 'z', 'xRot', 'yRot', 'zRot', 'xScale', 'yScale', 'zScale', 'visible', 'polys', 'vsum')
     for v, r in zip(vanilla, rust):
         layer = v['layer']
         if 'error' in v:
@@ -396,28 +413,29 @@ def main():
             skipped.add(layer); continue
         checked += 1
         bad = []
-        if 'walk' in v:
-            for a, b in zip(v['walk'], r['walk']):
-                if abs(a - b) > args.tolerance * (1.0 + abs(a)):
-                    bad.append(('@walk', f'{v["walk"]} != {r["walk"]}'))
+        if 'walk' in v and (len(v['walk']) != len(r['walk']) or
+                            any(lab.fbits(a) != lab.fbits(b) for a, b in zip(v['walk'], r['walk']))):
+            bad.append(('@walk', f'{v["walk"]} != {r["walk"]}'))
         for path, expected in v['parts'].items():
             got = r['parts'].get(path)
             if got is None:
-                bad.append((path, 'missing in Majestic')); continue
-            names = ['x', 'y', 'z', 'xRot', 'yRot', 'zRot', 'xScale', 'yScale', 'zScale', 'visible', 'polys', 'vsum']
-            for i, (a, b) in enumerate(zip(expected, got)):
-                if i == 11 and abs(a - b) <= 1e-3 * max(1, abs(a)):
-                    continue
-                if i == 9:
-                    a, b = bool(a), bool(b)
-                    if a != b:
-                        bad.append((path, f'visible {a} != {b}'))
-                    continue
-                if abs(a - b) > args.tolerance * (1.0 + abs(a)):
-                    bad.append((path, f'{names[i]} {a!r} != {b!r}'))
+                bad.append((path, 'missing in Horizon')); continue
+            if len(expected) != len(got):
+                bad.append((path, f'{len(expected)} part fields != {len(got)}')); continue
+            for name, a, b in zip(names, expected, got, strict=True):
+                if name == 'vsum':
+                    same = lab.dbits(a) == lab.dbits(b)
+                elif name.endswith('Scale'):
+                    same = lab.fbits(a) == lab.fbits(b)
+                elif name in ('visible', 'polys'):
+                    same = a == b
+                else:
+                    same = abs(a - b) <= 5e-7 * (1.0 + abs(a))
+                if not same:
+                    bad.append((path, f'{name} {a!r} != {b!r}'))
         for path in r['parts']:
             if path not in v['parts']:
-                bad.append((path, 'extra in Majestic'))
+                bad.append((path, 'extra in Horizon'))
         bad += compare_vertices(v, r, args, stats)
         if bad:
             mismatched.setdefault(layer, []).append((v['case'], bad))
@@ -429,7 +447,7 @@ def main():
     if errors:
         print('oracle errors:'); [print(' ', k, v) for k, v in sorted(errors.items())]
     if skipped:
-        print('layers without a Majestic species:', ', '.join(sorted(skipped)))
+        print('layers without a Horizon species:', ', '.join(sorted(skipped)))
     for layer, items in sorted(mismatched.items()):
         parts = {}
         for case, bad in items:

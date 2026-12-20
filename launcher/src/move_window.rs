@@ -12,10 +12,10 @@ use gpui::{
     div, prelude::*, px, size, App, Bounds, Context, QuitMode, Render, Window, WindowBounds,
     WindowHandle, WindowOptions,
 };
-use majestic_launcher::backend::Appearance;
-use majestic_launcher::i18n::{tr, trf};
-use majestic_launcher::relocation::{Progress, Step, Worker};
-use majestic_launcher::themes::Accent;
+use horizon_launcher::backend::Appearance;
+use horizon_launcher::i18n::{tr, trf};
+use horizon_launcher::relocation::{Progress, Step, Worker};
+use horizon_launcher::themes::Accent;
 use std::cell::{Cell, RefCell};
 use std::io::Write;
 use std::path::PathBuf;
@@ -134,7 +134,7 @@ fn open(
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             is_resizable: false,
-            app_id: Some("majestic-launcher".into()),
+            app_id: Some("horizon-launcher".into()),
             ..Default::default()
         },
         |window, cx| {

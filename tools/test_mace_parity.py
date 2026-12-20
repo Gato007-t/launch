@@ -10,6 +10,9 @@ attacker), other mobs and armor stands around it, and a player near the target h
 Density, Breach, Wind Burst and Unbreaking in any mix, or a sword, an axe, a
 stick or nothing. The player has fallen some distance (sometimes gliding or
 flying), moves, and may still have the impact point of an earlier impulse.
+Sometimes the player attacking with a mace has a scoreboard team and one mob
+around the target is on it (`attack.team`, that mob's `team`): a smash spares
+that mob (`knockbackPredicate`'s `isAlliedTo`) and pushes the unteamed ones.
 
 Vanilla runs, over the headless level of the dispenser harness
 (`VanillaDispenserOracle.attack`), the steps of `Player.attack` after the
@@ -23,10 +26,10 @@ event and the knockback around the target), the post-attack enchantments
 (the target's Thorns first: the player's hurt, its knockback and sounds, the
 piece's wear, then Wind Burst's `ExplodeEffect` on the player) and
 `postHurtEnemy` (the fall reset and the weapon's wear with Unbreaking).
-Majestic runs the same steps
+Horizon runs the same steps
 through the helpers `Game::attack` uses (`smash_damage_bonus`,
 `hurt_by_player`, `weapon_hit`) in a headless game
-(`MAJESTIC_DISPENSE_FIXTURE`). Both print every target's health and
+(`HORIZON_DISPENSE_FIXTURE`). Both print every target's health and
 velocity, the first target's worn pieces, the player's health, velocity,
 fall distance, impulse impact and grace time and its landing-particle flag,
 sounds, level and game events, the used and damage_taken statistics, the held
@@ -184,6 +187,13 @@ def cases(facts, count, seed):
         if rng.random() < 0.3:
             attack['impact'] = [px + rng.uniform(-1, 1), py + rng.choice([-3.0, -0.5, 0.0, 2.0]), pz + rng.uniform(-1, 1)]
         case['attack'] = attack
+        if 'minecraft:mace' in item and fall > 1.5 and not attack['fall_flying'] and rng.random() < 0.25:
+            mates = [e for e in entities[1:] if e['type'] != 'minecraft:armor_stand']
+            if mates:
+                # The player and one mob around the target share a team; the
+                # smash spares the teamed mob and pushes the unteamed ones.
+                attack['team'] = 'red'
+                rng.choice(mates)['team'] = 'red'
         case['items'] = []
         case['mode'] = 'dispense'
         yield case
@@ -199,6 +209,8 @@ def kind(case):
             name += ' with wind burst'
     if case['entities'][0]['type'] == 'minecraft:armor_stand':
         name += ' on an armor stand'
+    if 'team' in case['attack']:
+        name += ' on a team'
     if 'thorns' in json.dumps(case['entities'][0].get('equip')):
         name += ' on thorns'
     return name
@@ -209,7 +221,7 @@ def weapon_part(lines):
 
     The weapon's part is what this harness compares: the smash, Wind Burst
     and the wear. The stand's wobble and break have their own effects, which
-    Majestic does not copy yet: the `entity_damage` / `entity_die` game events,
+    Horizon does not copy yet: the `entity_damage` / `entity_die` game events,
     the hit sound (vanilla's client plays it for entity event 32), the stand
     item the break pops (place, motion and random draws) and so the random
     stream after a break, which Unbreaking's roll for the weapon's wear
@@ -237,7 +249,7 @@ def main():
         args.count = 3000
     lock, jars, libraries = base.verify_artifacts()
     facts = h.load_facts()
-    resources = lab.LOCAL / 'majestic-client' / lock['minecraft']['version']
+    resources = lab.LOCAL / 'horizon-client' / lock['minecraft']['version']
     work = lab.LOCAL / 'mace-parity'
     work.mkdir(parents=True, exist_ok=True)
     all_cases = list(cases(facts, args.count, args.seed))
@@ -245,15 +257,15 @@ def main():
     classes = work / 'classes'
     classes.mkdir(exist_ok=True)
     dependencies = os.pathsep.join(map(str, [jars['server'], *libraries]))
-    java_root = lab.ROOT / 'mods/majestic/src/test/java'
+    java_root = lab.ROOT / 'mods/horizon/src/test/java'
     d.run(['javac', '--release', str(lock['minecraft']['java_major']), '-proc:none', '-sourcepath', str(java_root), '-nowarn',
-           '-cp', dependencies, '-d', str(classes), str(java_root / 'dev/majesticlab/parity/VanillaDispenserOracle.java')])
-    d.run(['java', '-Xmx3G', '-cp', str(classes) + os.pathsep + dependencies, 'dev.majesticlab.parity.VanillaDispenserOracle',
+           '-cp', dependencies, '-d', str(classes), str(java_root / 'dev/horizonlab/parity/VanillaDispenserOracle.java')])
+    d.run(['java', '-Xmx3G', '-cp', str(classes) + os.pathsep + dependencies, 'dev.horizonlab.parity.VanillaDispenserOracle',
            str(resources), str(work / 'cases.jsonl'), str(work / 'native.txt')])
-    d.run([*fast_bins.command('majestic-client'), '-q'], cwd=lab.ROOT,
+    d.run([*fast_bins.command('horizon-client'), '-q'], cwd=lab.ROOT,
           env={**os.environ, 'CARGO_BUILD_JOBS': os.environ.get('CARGO_BUILD_JOBS', '3')})
-    d.run([str(lab.cargo_target() / 'fast/majestic-client'), '--resources', str(resources)], cwd=work,
-          env=lab.game_env(MAJESTIC_DISPENSE_FIXTURE=f'{work / "cases.jsonl"},{work / "rust.txt"}'))
+    d.run([str(lab.cargo_target() / 'fast/horizon-client'), '--resources', str(resources)], cwd=work,
+          env=lab.game_env(HORIZON_DISPENSE_FIXTURE=f'{work / "cases.jsonl"},{work / "rust.txt"}'))
     ignore = tuple(prefix + ' ' for prefix in args.ignore.split(',') if prefix) + ('D ',)
     native = h.split_cases((work / 'native.txt').read_text(), ignore)
     rust = h.split_cases((work / 'rust.txt').read_text(), ignore)

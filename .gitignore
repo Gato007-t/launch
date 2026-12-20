@@ -14,7 +14,7 @@
 /run/
 /logs/
 /dist/
-/mods/majestic/build/
+/mods/horizon/build/
 /saves/
 /backups/
 /tools/logs/
@@ -23,17 +23,17 @@
 /options.txt
 /command_history.txt
 /debug-profile.json
-/majestic.txt
-/majestic-graphics.txt
-/majestic-controller.txt
-/majestic-extras.txt
-/majestic-player.txt
+/horizon.txt
+/horizon-graphics.txt
+/horizon-controller.txt
+/horizon-extras.txt
+/horizon-player.txt
 /servers.dat
 /screenshots/
-/.majestic-cache/
+/.horizon-cache/
 # The same cache real-Game tests write, from the crate's own directory.
-/crates/majestic-client/.majestic-cache/
-/crates/majestic-client/majestic-player.txt
+/crates/horizon-client/.horizon-cache/
+/crates/horizon-client/horizon-player.txt
 /crash-reports/
 /debug/
 
@@ -44,3 +44,6 @@
 
 # Visual Studio editor state.
 .vs/
+
+# Crowdin's export, read by tools/crowdin_import.py: the lang files are the copy that ships.
+/l10n/

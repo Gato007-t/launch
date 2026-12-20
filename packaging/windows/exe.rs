@@ -1,8 +1,8 @@
 //! Windows executables' resources, shared by the build scripts of the game's executables
-//! (`crates/majestic-client/build.rs`, `crates/majestic-official/build.rs`, which include it with
-//! `#[path]`). Embeds Majestic's icon (`packaging/icons/majestic.ico`) as icon resource 1: Explorer
+//! (`crates/horizon-client/build.rs`, `crates/horizon-official/build.rs`, which include it with
+//! `#[path]`). Embeds Horizon's icon (`packaging/icons/horizon.ico`) as icon resource 1: Explorer
 //! and the task bar show it, and the window takes it as its icon. The optional Segment Heap
-//! manifest (`crates/majestic-client/windows-segment-heap.manifest`, the package's
+//! manifest (`crates/horizon-client/windows-segment-heap.manifest`, the package's
 //! `windows-segment-heap` feature) is embedded in the same resource compilation.
 
 #[path = "../executable_link.rs"]
@@ -14,7 +14,7 @@ pub fn resources(bin: &str) {
     let manifest_dir = std::path::PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap());
     let ico = manifest_dir
         .join("../..")
-        .join("packaging/icons/majestic.ico");
+        .join("packaging/icons/horizon.ico");
     let target_os =
         std::env::var("CARGO_CFG_TARGET_OS").expect("Cargo must provide the build target OS");
     println!("cargo:rerun-if-changed={}", ico.display());
@@ -27,7 +27,7 @@ pub fn resources(bin: &str) {
     println!(
         "cargo:rerun-if-changed={}",
         manifest_dir
-            .join("../majestic-guest-stack/src/guest_stack_constants.rs")
+            .join("../horizon-guest-stack/src/guest_stack_constants.rs")
             .display()
     );
     let target_env = std::env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default();
@@ -48,15 +48,18 @@ pub fn resources(bin: &str) {
             // on a volume without 8.3 names, still builds (the launcher's native mod builds use
             // that toolchain), without the icon. CI never does.
             Err(e) if std::env::var_os("CI").is_none() => {
-                println!("cargo:warning=building without Majestic's icon: {e}");
+                println!("cargo:warning=building without Horizon's icon: {e}");
                 return;
             }
             Err(e) => panic!("{e}"),
         };
         let mut resource = winresource::WindowsResource::new();
         resource.set_icon(&resource_icon);
+        // What Explorer's Details and the Task Manager call the game.
+        resource.set("FileDescription", "Majestic Edition");
+        resource.set("ProductName", "Majestic Edition");
         if std::env::var_os("CARGO_FEATURE_WINDOWS_SEGMENT_HEAP").is_some() {
-            let manifest = manifest_dir.join("../majestic-client/windows-segment-heap.manifest");
+            let manifest = manifest_dir.join("../horizon-client/windows-segment-heap.manifest");
             println!("cargo:rerun-if-changed={}", manifest.display());
             let resource_manifest =
                 resource_path(&manifest, &target_env).unwrap_or_else(|e| panic!("{e}"));
@@ -76,7 +79,7 @@ pub fn resources(bin: &str) {
         if cfg!(windows) && target_env == "gnu" {
             unsafe { std::env::set_var("CARGO_MANIFEST_DIR", original_manifest_dir) };
         }
-        result.expect("embedding Majestic's icon in Windows resources");
+        result.expect("embedding Horizon's icon in Windows resources");
     }
 }
 

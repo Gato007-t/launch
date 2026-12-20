@@ -1,4 +1,6 @@
-# Majestic Rust rewrite status
+# Horizon Rust rewrite status
+
+> For current parity status, see [Horizon status](status.md), [known issues](known-issues.md), the [port ledger](port-ledger.md) and the [parity workflow](parity-workflow.md). This page preserves the chronological subsystem parity log from the rewrite; the early October 2026 scoped JSON reports and retired single-stage notes were removed once the live harnesses replaced them.
 
 The behavior target is the repository's pinned **Minecraft Java Edition 26.3**.
 One-to-one parity with vanilla gameplay is the acceptance criterion. It has **not**
@@ -31,9 +33,9 @@ families now have native differential coverage. Full simulation callbacks,
 complete chunk generation, entity behavior, networking, rendering and playable
 integration remain unfinished. The linked subsystem documents and hashed reports
 record the exact tested scope and remaining gaps.
-The `majestic-assets` crate now decodes pinned cuboid models, with all 2,883 bundled
+The `horizon-assets` crate now decodes pinned cuboid models, with all 2,883 bundled
 block-model JSON files and 2,457 synthetic cases compared against the actual
-client parser. [Decoder scope and validation](native-client.md#validation)
+client parser. [Decoder scope and validation](native-client.md)
 also include parent/texture resolution over 5,648 roots and cuboid baking over
 7,100 roots with identity blockstate transforms. Blockstate resource decoding now
 matches all 1,288 bundled definitions and 1,351 synthetic cases; registry
@@ -49,7 +51,7 @@ yet simulated gameplay blocks. Resident chunk meshing now preserves weighted
 variants and UV orientation when greedily merging matching cube faces, and uses
 native-checked neighbor visibility. Full block-catalog material support, lighting
 and chunk streaming remain unfinished.
-[Neighbor face visibility](face-visibility.md) now matches both reference JARs
+Neighbor face visibility now matches both reference JARs
 across 1,441,816 state pairs, including all pinned suppression-rule families.
 Animation metadata, frame sequences and tick-state selection now have native
 differential coverage, including all bundled animated texture metadata. GPU
@@ -57,12 +59,11 @@ interpolation and game-loop synchronization remain unfinished.
 
 ## Completion criteria and playable builds
 
-The final deliverable is the complete Majestic Rust game with one-to-one parity
-with pinned Java Edition 26.3, plus a playable **Linux** build that the user can
-download and test. The target platform is a Linux x86-64 desktop with an NVIDIA
-GPU (Vulkan) on Wayland. macOS and Windows are out of scope. The build must include a packaged native
-executable, required runtime resources, launch instructions, artifact checksums,
-and the tested OS/CPU/GPU configuration.
+The target is one-to-one parity with pinned Java Edition 26.3. The
+[nightly game releases](https://github.com/horizon-rust/horizon/releases/tag/nightly)
+already publish packages for Windows x64 and ARM64, macOS x64 and ARM64, and Linux x86-64,
+with signed artifact checksums. Package availability does not certify complete parity or
+play on every OS, CPU and GPU combination.
 
 The build is complete only after its packaged Rust game is launched and tested on the target machine:
 create/load a world, render terrain, use keyboard/mouse controls, move and interact,
@@ -78,7 +79,7 @@ verified development checkpoints regularly.
 
 ## Implemented foundation
 
-`crates/majestic-core` is a dependency-free Rust library with no unsafe code.
+`crates/horizon-core` is a dependency-free Rust library with no unsafe code.
 It uses small integer position values, exclusively owned RNG state, and packed
 64-bit storage. These choices avoid Java object overhead in this slice; no
 whole-game memory, FPS, or render-distance gain has been measured.
@@ -184,22 +185,22 @@ resident sections after repeated mutation. The corresponding
 scoped report
 records client/server reference hashes and the tested source hashes.
 
-The [scheduled-tick suite](scheduled-ticks.md) adds 25,815 commands including
+The scheduled-tick suite adds 25,815 commands including
 2,096 tick invocations, producing 97,776 matching output lines per reference.
 It also verifies block/fluid tick save codecs and a persisted region chunk.
-The [geometry and cached-collision suites](collision-geometry.md) check numerical
+The geometry and cached-collision suites check numerical
 boundaries and runtime block-state shape data, with separate
 geometry and
 cached-collision
 metadata reports. All differential runners reject changed source hashes during a run before publishing
 a success report. Historic reports describe their own recorded source versions.
 
-The [noise suite](noise-generation.md) checks base sampling, derivative and bulk
+The noise suite checks base sampling, derivative and bulk
 arithmetic, nested/flattened stacks, normal-noise normalization and both modern
 and legacy Nether initialization. Its scoped report
 records the tested sources and both reference artifacts.
 
-The [density suite](density-functions.md) checks compiled scalar and bulk samplers,
+The density suite checks compiled scalar and bulk samplers,
 including gradients, nested shifted noise, arithmetic, caching, axis slicing and
 coarse-grid interpolation, surface searches and nested splines with range analysis;
 it also compares the initial graph compiler with vanilla's compiler. Its
@@ -233,51 +234,51 @@ replacement and bounded dependency resolution are compared across all 300 bundle
 block tags and synthetic missing-reference/cycle fixtures. Complete terrain
 integration remains pending.
 
-The [heightmap suite](heightmaps.md) records **1,671,668 matching output lines per
+The heightmap suite records **1,671,668 matching output lines per
 reference JAR** across all 35,723 block states and 100 chunk fixtures. Rust resolves
 tag membership; block air/fluid facts are private, independently verified imports.
 Actual vanilla heightmaps compare predicates, mutations, packed words, priming and
 selected ordered block reads. Chunk-lifecycle integration remains pending.
 
-The [noise-fill suite](terrain-filling.md) now compares **7,950,873 output lines per
+The noise-fill suite now compares **7,950,873 output lines per
 reference JAR** across 114 fixtures and 200 fills. Final density, aquifers, resident
 sections, world-generation heightmaps and fluid postprocessing are integrated for
 this stage. The surface stage has a separate comparison; biome, feature and
 structure stages remain pending.
 
-The [structure-density sampler](structure-density.md) matches **1,360,095 output
+The structure-density sampler matches **1,360,095 output
 lines per reference JAR**, including ordered rigid-piece/junction contributions
 and scalar/bulk clipping. Live placement of a start in a running level is ported
 (`/place structure`, through `StructureStart.placeInChunk`); structure discovery
 during chunk generation is compared by the structure-layout suite.
 
-The [vertical-anchor suite](vertical-anchors.md) matches **181,632 output lines per
+The vertical-anchor suite matches **181,632 output lines per
 reference JAR**, including four anchor codecs, runtime overflow, nested exclusive
 fields and generation bounds.
 
-The [material-surface primitives](material-surfaces.md) match **122,988 output
+The material-surface primitives match **122,988 output
 lines per reference JAR** for seeded terracotta bands, band lookup and surface
 noise queries. Subsequent suites cover rule evaluation and surface application.
 
-The [numeric material-condition suite](material-conditions.md) matches **5,627,426
+The numeric material-condition suite matches **5,627,426
 output lines per reference JAR** for eleven condition forms and their column/block
 cache transitions, including codecs, all eight bundled condition definitions and
 block/sequence/conditional/terracotta-band rule composition.
 The chunk surface comparison below integrates these rules.
 
-The [biome-temperature suite](biome-temperatures.md) matches **836,659 output lines
+The biome-temperature suite matches **836,659 output lines
 per reference JAR** for temperature modifiers, precipitation decisions and ordered
 cache behavior, including thread isolation and climate fields from all 67 bundled
 biome definitions. Full weather placement remains pending.
 
-The [surface-extension suite](material-surfaces.md#biome-specific-column-extensions)
+The surface-extension suite
 matches **233,100 output lines per reference JAR** for badlands pillars and
 frozen-ocean icebergs, including ordered column reads/writes and both random modes.
 
-The [bundled material-rule suite](material-rule-libraries.md) matches **678,174
+The bundled material-rule suite matches **678,174
 output lines per reference JAR**, including 665,712 rule applications across all
 42 bundled definitions and the pinned biome, noise and density registries.
-The [chunk surface stage](material-surfaces.md#chunk-surface-stage) matches
+The chunk surface stage matches
 **6,733,382 output lines per reference JAR** across 79 fixtures, 42 terrain fills
 and 106 surface builds, followed by 158 carving-mask passes, including 21,757,952 block values, heightmaps, fluid
 postprocessing and ordered biome queries. It tests all seven bundled terrain
@@ -285,50 +286,50 @@ settings through both stages with shared density contexts and vanilla fuzzy
 biome lookup against 378 generated neighbor biome chunks (400,896 stored cells).
 Preset builders and complete generated worlds remain pending.
 
-The [biome-lookup suite](biome-lookup.md) matches **256,933 output lines per
+The biome-lookup suite matches **256,933 output lines per
 reference JAR** for seed obfuscation, eight-corner fuzzy selection, direct quart
 queries and source replacement. Seed hashes also match an independent SHA-256
-implementation. [Chunk biome storage](biome-lookup.md#chunk-biome-storage) matches
+implementation. Chunk biome storage matches
 **478,340 lines per JAR** across 160 fills, including section-atomic failure
-behavior and clamped reads. [Chunk biome generation](biome-lookup.md#chunk-biome-generation)
+behavior and clamped reads. Chunk biome generation
 matches **383,072 lines per JAR** across 322 fills, including both imported
 multi-noise presets and fixed/checkerboard/End sources through all seven terrain
 routers. Preset builders and complete world generation remain pending.
 
-The [fixed/checkerboard/End source suite](biome-lookup.md#fixed-checkerboard-and-end-sources)
+The fixed/checkerboard/End source suite
 matches **1,306,096 lines per JAR**, including 1,147,984 biome queries and ordered
-End erosion sampling. [Registry-bound source codecs](biome-lookup.md#registry-bound-source-codecs)
+End erosion sampling. Registry-bound source codecs
 match **363,121 lines per JAR** across 40,481 inputs, including canonical encoding,
 possible-biome sets and resolved queries. Chunk generation and surface integration
 share the resolved-source API. Inline biome definitions and complete registry
 lifecycle behavior remain pending.
 
-The [carving-mask suite](carving.md) matches **45,742 lines per JAR** across
+The carving-mask suite matches **45,742 lines per JAR** across
 28 fixtures, including packed column ranges, coordinate wrapping and mutations
 retained after failing traversal callbacks. Mask application is included in the
-surface-stage suite. [Shared carving geometry](carving.md#shared-shape-primitives)
+surface-stage suite. Shared carving geometry
 matches **106,699 lines per JAR**, including 690 ellipsoids and 5,536 reachability
-queries. [Seeded cave/canyon paths](carving.md#seeded-cave-and-canyon-paths) match
+queries. Seeded cave/canyon paths match
 **882,005** and **1,094,517 lines per JAR**, respectively. The combined stage suite
 also covers 42 procedural carving passes, including neighboring biome selection
 and ordinal carver seeds. Full-world integration remains pending.
 
-The [feature-placement primitives](feature-placement.md) match **1,268,600 lines per
+The feature-placement primitives match **1,268,600 lines per
 JAR** across seventeen modifier kinds, including callback failures and shared random
-state. [Modifier-chain execution](feature-placement.md#modifier-chains) matches
+state. Modifier-chain execution matches
 **548,461 lines per JAR**, including feature callback failures and reused pending
-buffers. [Initial block-writing features](feature-placement.md#initial-block-writing-features)
+buffers. Initial block-writing features
 match **1,820,614 lines per JAR** for the void platform, End islands and End arrival
 platform. Remaining feature algorithms and complete world integration remain pending.
 
-The [scalar value-provider suite](value-providers.md) matches **429,920 lines per
+The scalar value-provider suite matches **429,920 lines per
 JAR** across 504 definitions and 5,040 seeded fixtures, including exact random
-stream consumption. [Anchored height providers](value-providers.md#anchored-height-providers)
+stream consumption. Anchored height providers
 match **507,660 lines per JAR**, including all four anchors and overflowing contexts.
 Weighted lists include zero weights, nested choices and maximum totals. Gaussian
 distributions and provider encoding remain pending.
 
-The [block-state JSON codec suite](block-state-codecs.md) matches **221,261 output
+The block-state JSON codec suite matches **221,261 output
 lines per reference JAR**, covering every registered state and compact/full
 encoding plus malformed-property fallback. Block gameplay remains pending.
 
@@ -345,7 +346,7 @@ encoding plus malformed-property fallback. Block gameplay remains pending.
 | Dimensions, portals, weather and game rules | Not implemented | Cross-dimension state, transitions, time/weather and rule-dependent behavior |
 | Multiplayer, protocol, authentication and commands | Not implemented | Packet/codec fixtures, vanilla interoperability, reconnects and command behavior |
 | Rendering, resources, sound, UI and input | Native inspection client with selected block models, neighbor visibility, greedy meshing and a free camera; gameplay rendering/audio/UI incomplete | Resource compatibility, render/culling correctness, controls and playable interaction tests |
-| Performance and platform support | Registered-attribute allocation reduction measured on Linux; whole-game performance and playable platform packages pending | Repeated matched gameplay workloads, frame/tick distributions, memory and physical GPU tests |
+| Performance and platform support | Registered-attribute allocation reduction measured on Linux; packages are available, but whole-game performance and platform play coverage remain incomplete | Repeated matched gameplay workloads, frame/tick distributions, memory and physical GPU tests |
 
 The next simulation milestone is integrating the checked scheduler and
 registry-backed sections with actual block behavior and neighbor updates. World
@@ -363,77 +364,77 @@ version-specific differential suites and playable integration checks. The
 project will report implemented/validated scope rather than label a partial
 port as 100% parity.
 
-The [pre-light chunk-stage comparison](terrain-filling.md#block-writes-across-generation-stages)
+The pre-light chunk-stage comparison
 adds **8,090,090 matching lines per JAR** for stage-dependent block mutation and
 heightmap selection, including insertion/removal of every pinned state. This does
 not establish the complete chunk lifecycle or region integration.
 
-The [resident feature-region comparison](feature-placement.md#resident-feature-regions)
+The resident feature-region comparison
 adds **28,922,634 matching lines per JAR** for basic features, configured fill layers, replacements and scattered ore sharing
 modifier chains and resident neighboring chunks, including live heightmap updates.
 World-region side effects and complete feature generation remain pending.
 
-The [inline feature-graph comparison](feature-placement.md#inline-feature-composition)
+The inline feature-graph comparison
 adds **1,146,057 matching lines per JAR** for nested sequences, overlays and random selectors,
 including short-circuit results, shared randomness and partial mutations.
 
-The [named feature-resource comparison](feature-placement.md#named-feature-resources)
+The named feature-resource comparison
 adds **2,528,704 matching lines per JAR** for registry-aware feature/placed-feature
 holders, ordered tags and subsequent nested execution. Complete registry loading,
 reloads and remaining feature algorithms are still pending.
 
-The [configured fill-layer comparison](feature-placement.md#configured-fill-layers)
+The configured fill-layer comparison
 adds **1,305,274 matching lines per JAR** for block-state binding and ordered
 column placement, including decoding every pinned block state. Complete feature
 generation and gameplay remain pending.
 
-The [replacement-rule comparison](feature-placement.md#replacement-rules) adds
+The replacement-rule comparison adds
 **1,890,716 matching lines per JAR** for all ten native predicate kinds, bound
 state/tag identities and ordered random evaluation. Complete ore and structure
 generation remain pending.
 
-The [single-block replacement comparison](feature-placement.md#single-block-replacement)
+The single-block replacement comparison
 adds **303,678 matching lines per JAR** for ordered rule-driven block mutations,
 rejected writes, failures and subsequent random state.
 
-The [scattered-ore comparison](feature-placement.md#scattered-ore) adds
+The scattered-ore comparison adds
 **758,484 matching lines per JAR** for attempt offsets, ordered air-exposure checks,
 rule evaluation and block mutations. Ordinary ore veins and complete biome
 decoration remain pending.
 
-The [bulk-section comparison](feature-placement.md#bulk-section-access) adds
+The bulk-section comparison adds
 **959,640 matching lines per JAR** for cached raw section access, every block state,
 all-air reads and unchanged heightmaps. This supplies storage behavior needed by
 ordinary ore generation; vein geometry and concurrent ownership remain pending.
 
-The [biome feature-order comparison](feature-placement.md#biome-feature-ordering)
+The biome feature-order comparison
 adds **411,751 matching lines per JAR** for identity-based ordering, cycles and
 step index mappings, including every bundled biome's feature lists. This does
 not yet execute complete chunk decoration.
 
-The [world-generation random-adapter comparison](feature-placement.md#world-generation-random-streams)
+The world-generation random-adapter comparison
 adds **238,800 matching lines per JAR** for native bit sampling, counters, forks,
 nested wrappers and decoration/feature seeding. Gaussian sampling and complete
 chunk decoration remain pending.
 
-The [biome-placement comparison](feature-placement.md#biome-placement-filtering)
+The biome-placement comparison
 adds **121,423 matching lines per JAR** for top-feature contexts, native generation
 settings membership, query order, nested ordinary placers and partial failures.
 Complete biome sampling integration and chunk decoration remain pending.
 
-The [decoration scheduler comparison](feature-placement.md#decoration-feature-scheduling)
+The decoration scheduler comparison
 adds **337,398 matching lines per JAR** through the native chunk-decoration entry
 point, with structures disabled and traced feature sinks. It covers resident
 biome selection, global ordering, per-feature seeds and failure/progress state;
 complete feature algorithms and chunk lifecycle remain pending.
 
-The [resident decoration comparison](feature-placement.md#decoration-over-resident-chunks)
+The resident decoration comparison
 adds **36,173,951 matching lines per JAR** for native chunk decoration combining
 biome storage/zoom, generation-stage guards, scheduling, implemented feature
 graphs, block writes and live heightmaps. It compares complete final resident
 sections; structures, lighting and the full generation lifecycle remain pending.
 
-The [block-state provider comparison](feature-placement.md#block-state-providers)
+The block-state provider comparison
 adds **257,299,719 matching lines per JAR** for ten state-provider kinds, including
 all eight bundled provider definitions. It includes every state under six
 directions, property transforms, nested draw order and empty selections. Rule-based
@@ -441,7 +442,7 @@ selection includes twelve predicate kinds, ordered conditions, empty results and
 query failures. Named holder references are resolved through immutable resource
 snapshots. Additional predicates, complete registry loading and complete feature placement remain pending.
 
-The [contained-fluid comparison](world-data.md#contained-fluid-states) adds
+The [contained-fluid comparison](world-data.md#validation) adds
 **243,331 matching lines per JAR** for fluid-state mapping, liquid-block conversion
 and surface/camera height queries. It covers every pinned block state and query
 failures; fluid spreading, entity interactions and rendering remain pending.
@@ -787,6 +788,10 @@ features and rejects bindings from a different block registry. Feature access
 forwards fluid, water-tag and block-tag queries against current resident storage.
 Missing tags have no members; missing chunks remain query errors.
 
+Level behavior also resolves its fixed hot block tags when it loads the
+behavior table, including when restoring a cached table. An absent tag stays
+absent; commands and mods can still look up arbitrary tag names.
+
 The resident query comparison
 matches **29,312,766 lines per reference JAR**, retaining the 192 multi-chunk
 feature/tick fixtures and adding insertion/removal probes for **all 35,723 block
@@ -1004,7 +1009,7 @@ automatic scheduling or complete saved-world integration.
 
 ## Retained biomes during below-zero generation
 
-The [biome-retention implementation](biome-lookup.md#below-zero-biome-retention)
+The biome-retention implementation
 now preserves the pinned three cave-biome candidates and otherwise reads the old
 column at quart Y = 0. The resolver captures upgrade activation at construction;
 candidate failures precede fallback reads. Section fills preserve native commit
@@ -1079,8 +1084,8 @@ hashes can change iteration order and subsequent callback paths between JVMs.
 The checks execute inherited native entity and instance methods, native maps,
 synchronized data and both RNG implementations. Library and fixture Clippy pass.
 Registered effect bodies, attribute/packet notification side effects and random
-position methods are still controlled. Complete entity ticking, gameplay and
-playable platform builds remain pending.
+position methods are still controlled. The results do not establish complete entity
+ticking, gameplay or platform-specific play coverage.
 
 ## Pending-attribute set storage
 
@@ -1233,8 +1238,8 @@ prototypes, reference-sharing modifiers, alias/null lookup entries, prototype
 and instance cache state, nonfinite arithmetic and dirty callback failures.
 Library and fixture Clippy pass. Present supplier prototypes are non-null;
 custom virtual prototype methods, registered ranged-attribute integration and
-combined health/dimension consequences remain outside this gate. Complete
-gameplay and playable platform builds remain unfinished.
+combined health/dimension consequences remain outside this gate. The results establish
+neither complete gameplay parity nor play coverage across the packaged platforms.
 
 ## Live registered attribute component
 
@@ -1264,7 +1269,7 @@ attribute queries. Healing, health and base absorption limits, synchronized
 health storage and hunger regeneration therefore share its stored values and
 modifier engine. The health integration comparison
 matches **666,082 lines per reference JAR for each storage backend**, including
-all 93 entity suppliers and observer failure prefixes. All `majestic-world`
+all 93 entity suppliers and observer failure prefixes. All `horizon-world`
 targets compile, and library/affected fixture Clippy checks pass. This borrowed
 binding keeps its selected attribute map fixed; entity virtual dispatch,
 attribute refresh, player absorption synchronization and starvation damage
@@ -1329,7 +1334,7 @@ separate phase from `tickEffects`.
 ## Scoreboards, teams and subtitles
 
 `tools/test_scoreboard_parity.py` runs vanilla's own `Scoreboard` (what
-`ServerScoreboard` extends) and `majestic_client::scoreboard` on 500 scripted
+`ServerScoreboard` extends) and `horizon_client::scoreboard` on 500 scripted
 cases, about 81,000 operations: objectives with every kind of criteria (custom,
 team kill, and statistics in every spelling `ObjectiveCriteria.byName` accepts,
 which resolve to their canonical names), display names, render types,
@@ -1373,7 +1378,7 @@ expiry, the fade by age, the direction arrows and the box width. The overlay
 listens to the sound engine from the frame that renders it with the option on
 until one renders with it off, as vanilla's does.
 
-Not covered yet: the player's air supply (Majestic does not track drowning, so
+Not covered yet: the player's air supply (Horizon does not track drowning, so
 the `air` criteria stays at 300); displays auto-updated with the player's name
 carry the team formatting but not the click, hover and insertion of
 `Player.getDisplayName`; there is no attack sweep for allies to be spared from;
@@ -1385,7 +1390,7 @@ which the client does not handle yet.
 The loom, the crafter and the recipe book run on code checked against
 vanilla's own classes, and the game uses that code:
 
-- **Menus.** `majestic_client::menu` runs `LoomMenu` (selectable patterns,
+- **Menus.** `horizon_client::menu` runs `LoomMenu` (selectable patterns,
   `clickMenuButton`, the six-layer limit, quick moves, the result's `onTake`)
   and the server's `CrafterMenu` over the block entity (the result following
   the grid, `setSlotState`, a filled disabled slot enabling itself) besides the
@@ -1399,7 +1404,7 @@ vanilla's own classes, and the game uses that code:
   with disabled slots and containers, other crafters or air in front, comparing
   block changes, container contents, the animation ticks, triggered flag,
   comparator signal, shot items, level events and the level random.
-- **Recipe placement.** `majestic_client::menu::place` ports `ServerPlaceRecipe`
+- **Recipe placement.** `horizon_client::menu::place` ports `ServerPlaceRecipe`
   with `StackedContents`' recipe picker for the inventory, crafting table and
   furnaces. Vanilla counts the available items in a hash map ordered by
   identity hash codes, an order that changes between runs and decides which
@@ -1450,7 +1455,7 @@ output is taken, and the limited crafting game rule. Tooltips in general lack
 the lines `item_tooltip` writes for recipe results (the game's hover tooltips
 do not show attribute modifiers yet).
 
-`majestic_client::hotbar` reads the creative toolbars of an older `hotbar.nbt`
+`horizon_client::hotbar` reads the creative toolbars of an older `hotbar.nbt`
 through the `HOTBAR` data fixers (`EmptyItemInHotbarFix`, every item stack
 fixer): `tools/test_hotbar_parity.py` loads generated files of 34 versions with
 the real `HotbarManager`. The creative screen's Saved Hotbars tab shows its
@@ -1459,7 +1464,7 @@ rows, and the save and load keys write and read it
 
 ## Player list and world border rendering
 
-`majestic_client::tab_list` lays out vanilla's `PlayerTabOverlay` as draw calls:
+`horizon_client::tab_list` lays out vanilla's `PlayerTabOverlay` as draw calls:
 the listed players in `PLAYER_COMPARATOR` order (higher list order first,
 spectators last, team name, profile name ignoring case), at most 80 of them in
 columns of 20 rows; heads with the default skin for the UUID, flipped for
@@ -1481,11 +1486,11 @@ held, from the local player and scoreboard in single player and from
 `PlayerInfoUpdate`, the tab list header and footer, `onlineMode` and the
 objective, score, display-slot and team packets on a server (checked live
 against the 26.3 server jar). Real skins are not downloaded: every head uses
-its default skin. Majestic has no "chat background only" option, so the row
+its default skin. Horizon has no "chat background only" option, so the row
 background is vanilla's default.
 
-The client `WorldBorder` wraps `majestic_core::geometry::border` (checked by
-`test_world_border_parity.py`) and `majestic_client::border_render` ports
+The client `WorldBorder` wraps `horizon_core::geometry::border` (checked by
+`test_world_border_parity.py`) and `horizon_client::border_render` ports
 `WorldBorderRenderer`: `extract`'s fade (`(1 - distance / render distance)^4`)
 and status colour (growing, shrinking, stationary), the wall buffer that is only
 rebuilt when the border moves, the model offset and the texture scroll of
@@ -1502,7 +1507,7 @@ dimensions.
 
 ## Resource pack screen and chat input
 
-`majestic_client::pack_screen` is `PackSelectionScreen` as a state machine: the
+`horizon_client::pack_screen` is `PackSelectionScreen` as a state machine: the
 header, the two `TransferableSelectionList`s (rows, header entries, scroll,
 selection outline, focus, the hover overlay and its arrows, incompatible packs'
 tint and text), the search box filtering both lists, the footer buttons and
@@ -1514,7 +1519,7 @@ the break). `tools/test_pack_screen_parity.py` drives a real
 `PackSelectionScreen` (`VanillaPackScreenOracle`) through 3,000 random sessions
 of clicks, typing and the mouse wheel and compares every call.
 
-`majestic_client::chat::ChatScreen` ports `ChatScreen`, its `EditBox` and
+`horizon_client::chat::ChatScreen` ports `ChatScreen`, its `EditBox` and
 `CommandSuggestions`: argument colouring, usage lines and parse errors, the
 suggestion list (sorting, hover, Tab and Shift+Tab, clicks), history and the
 input's editing keys. `tools/test_chat_screen_parity.py` runs a real
@@ -1525,7 +1530,12 @@ suggestions the server's dispatcher answers as
 input's state and every call. Not compared: the mouse wheel over the
 suggestion list and clipboard keys.
 
-`majestic_client::creative` is the creative inventory. Its tabs come from
+The command parser comparison also checks completion replacement ranges, parse
+errors and their cursors at permission levels 4, 2, and 0. Brigadier's empty
+completion has range `(0, 0)`; a mod's server-side completion hook still
+receives the token range so it can supply the first match.
+
+`horizon_client::creative` is the creative inventory. Its tabs come from
 `creative-inventory.json`, which `VanillaCreativeTabsExporter` writes from
 vanilla's own `CreativeModeTabs.tryRebuildTabContents` over the vanilla data
 pack's registries: every stack with its components, and for each stack of the
@@ -1547,7 +1557,7 @@ search stacks, 6,845 searches). Not compared: the saved hotbars tab.
 
 ## Pillager patrols and raids
 
-`majestic_client::patrol` ports `PatrolSpawner` and `majestic_client::raid` ports
+`horizon_client::patrol` ports `PatrolSpawner` and `horizon_client::raid` ports
 `Raid` and `Raids`; the game runs both through them. `tools/test_raid_parity.py`
 runs vanilla's own classes in `VanillaRaidOracle`, on a stand-in `ServerLevel`
 built from boxes of blocks and light, a biome, village sections, village points

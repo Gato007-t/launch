@@ -14,7 +14,7 @@ use mod_api::{
 struct MyMod;
 struct Gauge;
 
-#[mod_api::majestic_part]
+#[mod_api::horizon_part]
 impl BlockPart for Gauge {
     fn has_analog_output(&self, _: &dyn LevelHost, event: &mut HasAnalogOutputEvent) {
         event.output = true;
@@ -24,7 +24,7 @@ impl BlockPart for Gauge {
     }
 }
 
-#[mod_api::majestic_mod]
+#[mod_api::horizon_mod]
 impl Hooks for MyMod {
     fn register(&self, r: &mut dyn Registrar, _: &RegistrationContext) {
         let stone = r.block_key("minecraft:stone");
@@ -44,10 +44,14 @@ impl Hooks for MyMod {
 | `FluidPart` | A mod world fluid type |
 | `EntityPart` | An entity type, your own or vanilla's; registered through `Registrar::entity_part` on native builds |
 
-- Annotate each part trait implementation with `#[mod_api::majestic_part]`. For scoped hooks, the
+- Annotate each part trait implementation with `#[mod_api::horizon_part]`. For scoped hooks, the
   attribute subscribes the part only to the methods you implement.
 - `BlockEntityPart` extends `BlockPart`: provide a separate `BlockPart` implementation and annotate
   both implementations.
 - Parts implement `Send + Sync + 'static`.
 - In `has_analog_output`, answer from the block state alone. In `analog_output`, do not change the
   world. The game clamps the comparator signal to the range 0 to 15.
+- `entity_inside` runs on the client for its own player when the part is installed there, so the
+  client can predict movement (including `StuckIn`). Use `host.is_client_side()` to skip code that
+  requires server attachments or randomness. Block writes, damage, fire, and status effects remain
+  server-owned.

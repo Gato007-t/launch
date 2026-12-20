@@ -1,37 +1,48 @@
 # Your first native mod
 
-A native mod is a Rust crate that implements hooks from the mod API. The launcher compiles it on your machine
-against the exact Majestic build an instance plays, then runs that instance with your mod in it. In this page you
+A native mod is a Rust crate that implements hooks from the mod API. `cargo horizon-mod` compiles it on your machine
+against the exact Horizon build it pins, then runs that build with your mod loaded. In this page you
 make a mod that greets every player who joins.
 
-You need the Majestic launcher (`majestic-launcher`) with an instance, and the `cargo majestic-mod` tool, which you
-install with Rust's `cargo` ([as in the content mod tutorial](first-content-mod.md#1-install-the-mod-tool)). The
-native build itself uses the launcher's own pinned Rust toolchain, not yours.
+With Rust 1.95 or newer, [install the mod tool from Git](first-content-mod.md#1-install-the-mod-tool).
+If you already have a Horizon checkout, you can instead install from its root:
+
+```sh
+cargo install --locked --path crates/cargo-horizon-mod
+```
+
+You don't need the launcher. Make the mod outside the Horizon checkout. Choose a build with
+[SDK](../reference/sdk.md) files for your platform. The compiler must match that SDK: if the tool
+reports a Rust version mismatch, run `rustup toolchain install VERSION` with the version it requests.
 
 ## 1. Make the project
 
 ```sh
-cargo majestic-mod new greeter --template native
+cargo horizon-mod new greeter --template native
 cd greeter
 ```
 
-This writes a flat project, pinned to the build of the current Nightly (or to `--majestic <build>`), and fetches
-that build's [SDK](../reference/sdk.md):
+By default `new` pins the current Nightly. If it reports that Nightly has no SDK, choose a
+[signed SDK release](../reference/sdk/01-release.md) with client files for your platform.
+Run `cargo horizon-mod new greeter --template native --horizon BUILD` instead, replacing `BUILD`
+with the full commit after `sdk-` in the release tag.
+
+The tool writes a flat project and fetches the pinned SDK:
 
 ```text
 greeter/
-├── majestic-mod.toml     # the manifest; [native] pins the exact Majestic build
-├── Cargo.toml           # depends on majestic-mod-api in .majestic/sdk/, never on the game
+├── horizon-mod.toml     # the manifest; [native] pins the exact Horizon build
+├── Cargo.toml           # depends on horizon-mod-api in .horizon/sdk/, never on the game
 ├── src/lib.rs           # the hooks
 ├── assets/
 ├── data/
-└── .majestic/sdk/        # the pinned SDK: fetched by the tool, never committed or packed
+└── .horizon/sdk/        # the pinned SDK: fetched by the tool, never committed or packed
 ```
 
-After a fresh clone, run any `cargo majestic-mod` command once before opening the project in an editor: it fetches
-`.majestic/sdk/` again.
+After cloning a mod, run `cargo horizon-mod build` before opening the project in an editor to restore
+`.horizon/sdk/`.
 
-`cargo majestic-mod update` moves the pin to a newer Majestic later.
+`cargo horizon-mod update` moves the pin to a newer Horizon later.
 
 ## 2. Read the hook
 
@@ -43,7 +54,7 @@ After a fresh clone, run any `cargo majestic-mod` command once before opening th
 
 - Each method of `Hooks` is one moment in the game. You implement only the ones you need; the game calls
   your mod only for those.
-- `#[mod_api::majestic_mod]` marks the one `impl Hooks` at the crate root and subscribes the mod to exactly the
+- `#[mod_api::horizon_mod]` marks the one `impl Hooks` at the crate root and subscribes the mod to exactly the
   methods it implements.
 - The `host` is your handle on the game. A server hook gets a `ServerHost`, a client hook a `ClientHost`, so a call
   on the wrong side does not compile.
@@ -54,18 +65,33 @@ After a fresh clone, run any `cargo majestic-mod` command once before opening th
 ## 3. Build and play
 
 ```sh
-majestic-launcher native-build . --instance "My Instance" --trust-native-code
+cargo horizon-mod build
 ```
 
-Install the instance's Majestic build first, then choose **Prepare & play** in the launcher or run
-`majestic-launcher prepare --version <version>`. The launcher fetches any missing SDK slices for the pinned build
-and installs its managed Rust and linker tools as needed; with an empty cache, that can be several hundred MB of
-downloads. It compiles your crate against the SDK and makes the resulting build the one the instance plays. `--trust-native-code` records that you allow native code on this
-install: a native mod runs with your rights, outside any sandbox. Start the instance and join a world; the
-greeting appears in chat.
+`build` packs the source into `target/horizon-mod/greeter.hmod`, then fetches the pinned SDK's compiled
+client files into your user cache and compiles a local library. Share the `.hmod`, not the library.
+The [player's launcher](../how-to/native-mods/04-what-the-launcher-does.md) builds the source for their instance.
 
-After an edit, run `native-build` again. The [build log](../how-to/native-mods/05-build-log.md) shows the compiler's
-output when a build fails.
+To play, you also need prepared game resources. `run` doesn't prepare them. If you haven't already,
+[run `horizon-prepare` from a matching checkout](https://github.com/horizon-rust/horizon/blob/main/docs/native-client.md#run-from-a-checkout)
+with your own copy of Minecraft: Java Edition. Back in the mod project, replace `/path/to/resources`
+with the absolute path to the output folder containing `horizon-resources.json`:
+
+```sh
+cargo horizon-mod run -- --resources /path/to/resources
+```
+
+`run` compiles the library and starts the client in a scratch game folder. If the client reports
+`inconsistent code declaration` for the staged mod, it requires source files that `run` hasn't copied.
+Use a [launcher instance build](../how-to/native-mods/04-what-the-launcher-does.md) from your mod
+folder instead. Preparing the resources again won't fix that error.
+
+Join a world; the greeting appears in chat. After an edit, repeat `run` to try the change or `build`
+to repack the `.hmod`.
+
+Both commands save compiler output in `target/horizon-mod/native/<commit>/build.log`, where `<commit>`
+is the first 12 characters of the pinned Horizon commit. For failures before compilation, read the
+terminal output instead.
 
 ## Next
 

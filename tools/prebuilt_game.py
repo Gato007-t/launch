@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""The prebuilt game (arismoko/majestic#589): majestic-client as a Rust dylib plus every crate's metadata, so the launcher builds
+"""The prebuilt game (arismoko/horizon#589): horizon-client as a Rust dylib plus every crate's metadata, so the launcher builds
 native trait mods against it with rustc alone, in seconds, without the game's source or a game build.
 
-    python3 tools/prebuilt_game.py build OUT [--server]   # build and collect the folder, write majestic-prebuilt.json
+    python3 tools/prebuilt_game.py build OUT [--server]   # build and collect the folder, write horizon-prebuilt.json
     python3 tools/prebuilt_game.py smoke OUT              # build the starter mod and the game executable against OUT only
     python3 tools/prebuilt_game.py start OUT              # start smoke's executable, as installed, as far as no game data allows
     python3 tools/prebuilt_game.py exports OUT            # each DLL's exported names, toward Windows' limit
     python3 tools/prebuilt_game.py pack OUT DIST          # the SDK's assets from OUT: runtime-, api- and
-                                                          # engine-<target>[-server].tar.xz, build-data.tar.xz
-                                                          # and surface.json, in DIST
+                                                          # engine-<target>[-server].tar.xz, build-data.tar.xz,
+                                                          # surface.json and calls.json, in DIST
     python3 tools/prebuilt_game.py gather LEGS DIST       # the release folder from every packing leg's DIST, once
                                                           # their build data and surface are checked equal
     python3 tools/prebuilt_game.py index DIST [--nightly NAME] [--previous BUILD DIFF]  # DIST/sdk.json
@@ -25,6 +25,7 @@ import lzma
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tarfile
@@ -38,28 +39,28 @@ ROOT = Path(__file__).resolve().parent.parent
 PROFILE = "release"
 # What rustc writes for a dylib or proc macro on each OS, plus metadata and the MinGW import libraries.
 SUFFIXES = (".rmeta", ".so", ".dll", ".dll.a", ".dylib")
-IDENTITY = "majestic-prebuilt.json"
+IDENTITY = "horizon-prebuilt.json"
 # The crate the game's library is built from; its build resolves what mods compile against.
-GAME = "majestic-mod-host"
-# Majestic's official parts (docs/layers.md, "What players get"): a client's executable registers them, built with
+GAME = "horizon-mod-host"
+# Horizon's official parts (docs/layers.md, "What players get"): a client's executable registers them, built with
 # the game's library but linked into the executable only.
-OFFICIAL = "majestic-official"
+OFFICIAL = "horizon-official"
 # Crates the parts and the game's library must share, never compile twice: the hooks' registries, the facade the
 # parts reach them through, and the two crates both the game and a part use (Play with Friends, telemetry).
-SHARED_ONCE = ("majestic_hooks", "majestic_platform", "majestic_friends", "majestic_telemetry")
+SHARED_ONCE = ("horizon_hooks", "horizon_platform", "horizon_friends", "horizon_telemetry")
 # What a start without prepared files prints only when the official parts registered with the game's hooks:
-# majestic-official-servers' `get_the_game` (loading_screen.rs `missing_resources`).
-OFFICIAL_PARTS = "Majestic is started from its launcher"
+# horizon-official-servers' `get_the_game` (loading_screen.rs `missing_resources`).
+OFFICIAL_PARTS = "Horizon is started from its launcher"
 LOCK = "Cargo.lock"
 # Where `smoke` installs the executable it builds, as the launcher does, for `start`: beside OUT, never inside it,
 # since the archive is OUT alone.
 SMOKE = "prebuilt-smoke"
 # Where `smoke` installs the same executable without selected mods, for `start`.
 SMOKE_API = "prebuilt-smoke-api"
-EXECUTABLE = "majestic-client.exe" if sys.platform == "win32" else "majestic-client"
+EXECUTABLE = "horizon-client.exe" if sys.platform == "win32" else "horizon-client"
 # The furthest a game started without its prepared files gets (game.rs `missing_resources`): past loading the
-# game's libraries and the mods' runtime environment (`entry::main_with`), where a split allocator aborts (arismoko/majestic#3877).
-NO_RESOURCES = "Majestic's prepared game files are missing"
+# game's libraries and the mods' runtime environment (`entry::main_with`), where a split allocator aborts (arismoko/horizon#3877).
+NO_RESOURCES = "Horizon's prepared game files are missing"
 # The MinGW runtime the game's GNU DLLs import on Windows, installed beside the executable.
 MINGW_RUNTIME = ("libgcc_s_seh-1.dll", "libwinpthread-1.dll")
 # Windows' STATUS_DLL_NOT_FOUND, the exit status of a process whose imports could not all be loaded.
@@ -67,21 +68,23 @@ DLL_NOT_FOUND = 0xC0000135
 # The launcher's generated `main.rs` comes from the game it links against.
 TEMPLATE = "native_main.rs.template"
 NATIVE_MODS_TEMPLATE = "native_mod_entry.rs.template"
-API_MAIN = ROOT / "crates/majestic-client/src/native_main.rs.template"
+API_MAIN = ROOT / "crates/horizon-client/src/native_main.rs.template"
 # The fixed executable folder in the runtime slice.
 RUNTIME = "bin"
-# The required inputs (`majestic_mod_package::sdk::Inputs`): `members` lists what each slice must hold.
-INPUTS = ROOT / "crates/majestic-mod-package/src/sdk/inputs.json"
-# The crates an API-only mod may name; their closure is the `api` archive. `majestic-mod-points` is empty since the
+# Windows' task bar shows the icon inside the executable, whatever icon its window has (#24932).
+ICON = ROOT / "packaging/icons/horizon.ico"
+# The required inputs (`horizon_mod_package::sdk::Inputs`): `members` lists what each slice must hold.
+INPUTS = ROOT / "crates/horizon-mod-package/src/sdk/inputs.json"
+# The crates an API-only mod may name; their closure is the `api` archive. `horizon-mod-points` is empty since the
 # injection points were removed (#19576); it stays while launchers released before then link it into every native mod.
-API_ROOTS = ("majestic-mod-api", "majestic-mod-points")
+API_ROOTS = ("horizon-mod-api", "horizon-mod-points")
 # The game libraries outside the API closure, in the runtime archive.
-GAME_LIBRARIES = ("majestic_mod_host", "majestic_mod_wasm")
+GAME_LIBRARIES = ("horizon_mod_host", "horizon_mod_wasm")
 # Source files the folder carries besides compiler outputs.
-CARRIED = {"Cargo.toml": None, IDENTITY: None, LOCK: ROOT / LOCK, TEMPLATE: ROOT / "crates/majestic-client/src" / TEMPLATE,
-           NATIVE_MODS_TEMPLATE: ROOT / "crates/majestic-client/src" / NATIVE_MODS_TEMPLATE}
-# What the game's build script asks the `majestic-client` executable's link for (Windows' 8 MB main stack).
-LINK_ARG = "cargo:majestic-executable-link-arg="
+CARRIED = {"Cargo.toml": None, IDENTITY: None, LOCK: ROOT / LOCK, TEMPLATE: ROOT / "crates/horizon-client/src" / TEMPLATE,
+           NATIVE_MODS_TEMPLATE: ROOT / "crates/horizon-client/src" / NATIVE_MODS_TEMPLATE}
+# What the game's build script asks the `horizon-client` executable's link for (Windows' 8 MB main stack).
+LINK_ARG = "cargo:horizon-executable-link-arg="
 # Native libraries the build scripts point the final link at (the `windows` crates' MinGW import libraries):
 # cargo passes their folders to rustc, a plain rustc gets them from here (`-L native=OUT/native`).
 NATIVE = "native"
@@ -90,7 +93,7 @@ NATIVE_SUFFIXES = (".a", ".lib")
 POINTS = "points.json"
 # The staged internals signatures, checked against a mod's declared access list.
 INTERNALS = "internals.json"
-# The published loops (`#[majestic_loop]`), which a mod's `[[native.loop]]` rows name.
+# The published loops (`#[horizon_loop]`), which a mod's `[[native.loop]]` rows name.
 LOOPS = "loops.json"
 # The function index: where each function a mixin may target is, and whether it takes a replacement; the
 # launcher's patch step reads it instead of walking the game's source. Only the engine route patches functions, so it
@@ -102,8 +105,10 @@ BUILD_DATA = (FUNCTIONS, INTERNALS, LOOPS, POINTS)
 API_BUILD_DATA = (INTERNALS, LOOPS, POINTS)
 BUILD_DATA_SCHEMA = 1
 BUILD_DATA_ARCHIVE = "build-data.tar.xz"
-# The surface export (`majestic-stage surface`), an SDK asset of its own.
+# The surface export (`horizon-stage surface`), an SDK asset of its own.
 SURFACE = "surface.json"
+# The wasm boundary export used to compare SDK builds during publication.
+CALLS = "calls.json"
 # xz's default preset: the dictionary covers the large metadata files; the publish legs' time is measured by PR 5.
 XZ_PRESET = 6
 
@@ -128,7 +133,7 @@ def rustc_host() -> str:
 
 def package_format(root: Path) -> int:
     """The package layout's one number, from its one place (`sdk::PACKAGE_FORMAT` includes the same file)."""
-    text = (root / "crates/majestic-mod-package/src/sdk/package-format").read_text().rstrip()
+    text = (root / "crates/horizon-mod-package/src/sdk/package-format").read_text().rstrip()
     if not re.fullmatch(r"[0-9]+", text):
         raise ValueError(f"sdk/package-format must hold one number, not {text!r}")
     return int(text)
@@ -148,6 +153,9 @@ def tracked_blobs(root: Path, commit: str, paths: tuple[str, ...] = ()):
         for member in archive:
             if member.isfile():
                 yield member.name, archive.extractfile(member).read()
+        # Tar parsing stops at the end marker, but Git may still be writing record padding.
+        while stream.read(64 * 1024):
+            pass
     if process.returncode != 0:
         sys.exit(f"git archive {commit} failed in {root}")
 
@@ -161,17 +169,17 @@ def prebuilt_target() -> Path:
     return Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target")).resolve() / "prebuilt"
 
 
-# `majestic-stage`, built and run by cargo in the prebuilt target's `tools` folder.
-STAGE_TOOL = ["cargo", "run", "--locked", "--release", "-q", "-p", "majestic-mod-api-gen", "--bin", "majestic-stage", "--"]
+# `horizon-stage`, built and run by cargo in the prebuilt target's `tools` folder.
+STAGE_TOOL = ["cargo", "run", "--locked", "--release", "-q", "-p", "horizon-stage", "--bin", "horizon-stage", "--"]
 
 
 def staged_tool() -> Path:
-    """The `majestic-stage` that staging built ([`STAGE_TOOL`] in `prebuilt_target() / "tools"`)."""
-    return prebuilt_target() / "tools" / "release" / ("majestic-stage.exe" if sys.platform == "win32" else "majestic-stage")
+    """The `horizon-stage` that staging built ([`STAGE_TOOL`] in `prebuilt_target() / "tools"`)."""
+    return prebuilt_target() / "tools" / "release" / ("horizon-stage.exe" if sys.platform == "win32" else "horizon-stage")
 
 
 def surface_tool() -> tuple[list[str], dict | None]:
-    """How `pack` runs majestic-stage, and with which environment (None: this one).
+    """How `pack` runs horizon-stage, and with which environment (None: this one).
 
     The binary staging built, as it is: Cargo from the checkout would build a second copy (up to 2.6 min per SDK leg),
     since the staged copy's own .cargo/config.toml adds its rustflags to the checkout's. Without one, Cargo builds it
@@ -181,17 +189,17 @@ def surface_tool() -> tuple[list[str], dict | None]:
     if tool.is_file():
         print(f"Surface export with the staged tool {tool}", flush=True)
         return [str(tool.resolve())], None
-    print("No staged tool: Cargo builds majestic-stage for the surface export", flush=True)
+    print("No staged tool: Cargo builds horizon-stage for the surface export", flush=True)
     return STAGE_TOOL, {**os.environ, "CARGO_TARGET_DIR": str(prebuilt_target() / "tools")}
 
 
 # Set (to anything) for `cargo rustc --timings` on the SDK build: dry runs only (prebuilt-game-build.yml). Cargo fails
 # the build when it can't write the report, so a release build never asks for one.
-TIMINGS = "MAJESTIC_SDK_TIMINGS"
+TIMINGS = "HORIZON_SDK_TIMINGS"
 
 
 def stage(target_dir: Path, stage_tool: Path | None = None, prepare=None) -> Path:
-    """A copy of HEAD's tracked source with the staging pass run over it (arismoko/majestic#589): every point method gets its
+    """A copy of HEAD's tracked source with the staging pass run over it (arismoko/horizon#589): every point method gets its
     `#[point]`, internals become public, and the build data is written with HEAD's commit in its header.
     The copy is the commit's own bytes ([`tracked_blobs`]), never the working tree's, which is never rewritten.
 
@@ -269,16 +277,19 @@ def sync_unchanged(source: Path, destination: Path) -> tuple[int, int, int]:
 
 
 def cargo_features(server: bool, platform: str) -> list[str]:
-    """The game crate's features for this archive. The archive's std is a shared library with its own
+    """Package-qualified features for both the build and its metadata. The archive's std is a shared library with its own
     default-allocator `__rust_alloc`, and the wasm runtime's library, below the game, binds to it. Only ELF's
     dynamic linker (Linux) resolves every library's `__rust_alloc` to the first definition, the game's mimalloc.
-    Windows (arismoko/majestic#2394) and macOS (arismoko/majestic#3877) bind each import to the library it was linked against, so a game allocator
+    Windows (arismoko/horizon#2394) and macOS (arismoko/horizon#3877) bind each import to the library it was linked against, so a game allocator
     there leaves the wasm runtime, the mods' executable and std's own code on std's heap beside it, and a block
     freed on the other heap aborts. So everywhere but Linux the game keeps no allocator of its own and every
     library shares std's (the system heap)."""
     features = ["--no-default-features"] if server else []
     if platform != "linux":
-        features += ["--features", "system-allocator"]
+        features += ["--features", f"{GAME}/system-allocator"]
+    if platform == "win32":
+        # Share the host's rendering dependencies through the existing wasm DLL (#25039).
+        features += ["--features", "horizon-mod-wasm/sdk-render"]
     return features
 
 
@@ -357,7 +368,7 @@ def slices(metadata: dict, copied: dict[str, list[str]], api_route: list[str]) -
 
 def api_route(out: Path, link_args: list[str], official: Path | None = None) -> list[str]:
     """Build the fixed executable shared by both native routes, once for this SDK. Given `official` (the client's
-    [`official_link`] folder), it registers Majestic's official parts, as the release's executable does."""
+    [`official_link`] folder), it registers Horizon's official parts, as the release's executable does."""
     deps = out / "deps"
     folder = out / RUNTIME
     folder.mkdir()
@@ -366,19 +377,41 @@ def api_route(out: Path, link_args: list[str], official: Path | None = None) -> 
     origin = {"linux": ["-Wl,-rpath,$ORIGIN"], "darwin": ["-Wl,-rpath,@executable_path"]}.get(sys.platform, [])
     parts = []
     if official is not None:
-        rlibs = list(official.glob("libmajestic_official-*.rlib"))
+        rlibs = list(official.glob("libhorizon_official-*.rlib"))
         if len(rlibs) != 1:
-            sys.exit(f"expected exactly one majestic-official rlib in {official}: {rlibs}")
-        parts = ["--cfg", "majestic_official", "-L", f"dependency={official}", "--extern", f"majestic_official={rlibs[0]}"]
-    run(["rustc", *common, "--crate-type", "bin", "--crate-name", "majestic_native_game",
-         *(flag for arg in origin + link_args for flag in ("-C", f"link-arg={arg}")),
-         *extern_args(deps, "majestic_client"), *extern_args(deps, "mod_api"), *extern_args(deps, "majestic_mod_package"),
-         "--extern", f"{GAME_LIBRARIES[0]}={dylib(deps, GAME_LIBRARIES[0])}", *parts,
- "-o", str(folder / EXECUTABLE), str(API_MAIN)])
+            sys.exit(f"expected exactly one horizon-official rlib in {official}: {rlibs}")
+        parts = ["--cfg", "horizon_official", "-L", f"dependency={official}", "--extern", f"horizon_official={rlibs[0]}"]
+    with tempfile.TemporaryDirectory() as scratch:
+        icon = [str(icon_object(Path(scratch)))] if sys.platform == "win32" else []
+        run(["rustc", *common, "--crate-type", "bin", "--crate-name", "horizon_native_game",
+             *(flag for arg in origin + link_args + icon for flag in ("-C", f"link-arg={arg}")),
+             *extern_args(deps, "horizon_client"), *extern_args(deps, "mod_api"),
+             *extern_args(deps, "horizon_mod_package"),
+             "--extern", f"{GAME_LIBRARIES[0]}={dylib(deps, GAME_LIBRARIES[0])}", *parts,
+             "-o", str(folder / EXECUTABLE), str(API_MAIN)])
+    if sys.platform == "win32" and not icon_count(folder / EXECUTABLE):
+        sys.exit(f"{EXECUTABLE} was linked without Horizon's icon")
     built = sorted(path.relative_to(out).as_posix() for path in folder.iterdir())
     if not {path.name for path in folder.iterdir()} <= api_route_files():
         sys.exit(f"the API route's build left {built}, not only {sorted(api_route_files())}")
     return built
+
+
+def icon_object(scratch: Path) -> Path:
+    """Horizon's icon as icon resource 1, compiled in `scratch` for the Windows SDK's MinGW link: what
+    `packaging/windows/exe.rs` gives the executables Cargo builds, and a plain rustc link has no build script for."""
+    shutil.copyfile(ICON, scratch / "horizon.ico")
+    (scratch / "icon.rc").write_text('1 ICON "horizon.ico"\n')
+    # Names relative to the folder: windres passes its paths on unquoted, so a space in one would split it.
+    run([os.environ.get("WINDRES", "windres"), "icon.rc", "-O", "coff", "-o", "icon.o"], cwd=scratch)
+    return scratch / "icon.o"
+
+
+def icon_count(executable: Path) -> int:
+    """How many icons Windows finds in `executable` (Windows only)."""
+    import ctypes
+
+    return ctypes.windll.shell32.ExtractIconExW(str(executable), -1, None, None, 0)
 
 
 def api_route_files() -> set[str]:
@@ -389,7 +422,7 @@ def api_route_files() -> set[str]:
 def holder_mark() -> bytes:
     """The bytes the launcher looks for in an executable before it runs it under the holder (`holder::capable`),
     read from their one definition, `holder.rs`'s `CAPABILITY`."""
-    source = ROOT / "crates/majestic-mod-package/src/holder.rs"
+    source = ROOT / "crates/horizon-mod-package/src/holder.rs"
     found = re.search(rb'CAPABILITY: \[u8; \d+\] = \*b"([^"]+)"', source.read_bytes())
     if not found:
         sys.exit(f"{source.relative_to(ROOT)} no longer defines CAPABILITY as `[u8; N] = *b\"...\"`: "
@@ -465,7 +498,7 @@ def facade_crates(deps: Path, runtime: set[str]) -> list[str]:
 
 def assert_externs(out: Path, eligible: list[str]) -> None:
     """Runs in the SDK build on every OS, including macOS, before publication."""
-    for crate in set(eligible) | {"mod_api", "majestic_mod_package"}:
+    for crate in set(eligible) | {"mod_api", "horizon_mod_package"}:
         extern_args(out / "deps", crate)
 
 
@@ -476,7 +509,7 @@ def dylib_crate_types(staged: Path) -> None:
     metadata = json.loads(run(["cargo", "metadata", "--format-version", "1"], cwd=staged))
     closure = api_closure(metadata)
     for package in metadata["packages"]:
-        if package["id"] not in closure and package["name"] not in ("majestic-mod-wasm", GAME):
+        if package["id"] not in closure and package["name"] not in ("horizon-mod-wasm", GAME):
             continue
         if not any(target["kind"] == ["lib"] for target in package["targets"]):
             continue
@@ -540,35 +573,31 @@ def build(out: Path, server: bool) -> None:
     if sys.platform == "darwin":
         rustflags += " -C rpath"
     features = cargo_features(server, sys.platform)
-    # Linux's executable RUNPATH doesn't cover transitive dependencies: the game itself must find
-    # the wasm runtime beside it. macOS's @rpath install names use the executable's rpath.
+    # Linux's executable RUNPATH doesn't cover transitive dependencies: every shipped dylib must
+    # find its sibling dylibs (e.g. horizon-mod-wasm, horizon-simd) beside it. macOS's @rpath
+    # install names use the executable's rpath.
     rpath = ["-C", "link-arg=-Wl,-rpath,$ORIGIN"] if sys.platform == "linux" else []
     # Encoded flags take precedence over RUSTFLAGS in Cargo.
     environment = {key: value for key, value in os.environ.items() if key != "CARGO_ENCODED_RUSTFLAGS"}
     # --timings writes target/prebuilt/cargo-timings/, outside the package; the workflow uploads it on its own.
     common = [*(["--timings"] if os.environ.get(TIMINGS) else []), "--target", host, "--profile", PROFILE,
               "--message-format", "json-render-diagnostics"]
+    flags = " ".join([rustflags, *rpath])
     if server:
-        # The dedicated server's game is majestic-client's, with no Majestic part (docs/layers.md, "What players get").
-        command = ["cargo", "rustc", "--locked", "-p", GAME, "--lib", "--crate-type", "dylib", *common, *features,
-                   *(["--", *rpath] if rpath else [])]
-        flags = rustflags
+        # The dedicated server's game is horizon-client's, with no Horizon part (docs/layers.md, "What players get").
+        command = ["cargo", "rustc", "--locked", "-p", GAME, "--lib", "--crate-type", "dylib", *common, *features]
     else:
-        # The client's executable registers Majestic's official parts, as the release's does. They build in the game
+        # The client's executable registers Horizon's official parts, as the release's does. They build in the game
         # library's own build, so features resolve once and every crate they share with it compiles once.
-        # `cargo build` passes no flags to one crate: on Linux every library of the build gets the rpath.
-        command = ["cargo", "build", "--locked", "-p", GAME, "-p", OFFICIAL, "--lib", *common,
-                   *(f"{GAME}/{flag}" if previous == "--features" else flag
-                     for previous, flag in zip([None, *features], features))]
-        flags = " ".join([rustflags, *rpath])
+        command = ["cargo", "build", "--locked", "-p", GAME, "-p", OFFICIAL, "--lib", *common, *features]
         # The release profile's thin LTO never reaches the dylib build: a dylib root builds every crate as plain
-        # objects. majestic-official, an rlib root, would make the crates only it uses bitcode only, which rustc
+        # objects. horizon-official, an rlib root, would make the crates only it uses bitcode only, which rustc
         # refuses with prefer-dynamic on Windows and the executable's plain link can't use anywhere.
         environment["CARGO_PROFILE_RELEASE_LTO"] = "false"
     messages = run(
         command,
         cwd=staged,
-        env={**environment, "MAJESTIC_GAME_BUILD_ID": head(), "RUSTFLAGS": flags + " -D warnings", "CARGO_TARGET_DIR": str(target_dir)},
+        env={**environment, "HORIZON_GAME_BUILD_ID": head(), "RUSTFLAGS": flags + " -D warnings", "CARGO_TARGET_DIR": str(target_dir)},
     )
     artifacts = list(map(json.loads, messages.splitlines()))
     compiled_once(artifacts, target_dir / host)
@@ -614,10 +643,13 @@ def build(out: Path, server: bool) -> None:
     for name, path in carried.items():
         (out / name).write_bytes(blobs[path])
     patches = carry_patches(staged, out)
-    game = next(script for script in scripts if script["package_id"].split("#")[0].endswith("/majestic-client"))
+    game = next(script for script in scripts if script["package_id"].split("#")[0].endswith("/horizon-client"))
     for manifest in BUILD_DATA:
         shutil.copy2(staged / manifest, out / manifest)
-    output = Path(game["out_dir"]).parent / "output"
+    build_dir = Path(game["out_dir"]).parent
+    output = build_dir / "output"
+    if not output.is_file():
+        output = build_dir / "run" / "stdout"
     link_args = executable_link_args(output)
     parts = None if server else official_link(artifacts, target_dir / host, target_dir / "official-link")
     sliced = slices(metadata, copied, api_route(out, link_args, parts))
@@ -637,7 +669,7 @@ def build(out: Path, server: bool) -> None:
         "game_features": sorted(next(
             message["features"] for message in artifacts
             if message["reason"] == "compiler-artifact"
-            and message["package_id"].split("#")[0].endswith("/majestic-client")
+            and message["package_id"].split("#")[0].endswith("/horizon-client")
             and "lib" in message["target"]["kind"]
         )),
         "registry_patches": patches,
@@ -723,7 +755,7 @@ def check(out: Path) -> None:
     ]
     if stray:
         sys.exit(f"prebuilt folder holds files that aren't compiler outputs: {stray}")
-    for crate in ("majestic_mod_wasm", "majestic_mod_host"):
+    for crate in ("horizon_mod_wasm", "horizon_mod_host"):
         if dylib(out / "deps", crate) is None:
             sys.exit(f"prebuilt folder has no {crate.replace('_', '-')} dylib")
 
@@ -768,7 +800,7 @@ def smoke(out: Path) -> None:
     origin = {"linux": ["-Wl,-rpath,$ORIGIN"], "darwin": ["-Wl,-rpath,@executable_path"]}.get(sys.platform, [])
     identity = json.loads((out / IDENTITY).read_text())
     release = next(line.removeprefix("release: ") for line in identity["rustc"].splitlines() if line.startswith("release: "))
-    starter = (ROOT / "crates/cargo-majestic-mod/template/native/lib.rs").read_text()
+    starter = (ROOT / "crates/cargo-horizon-mod/template/native/lib.rs").read_text()
     template = (out / NATIVE_MODS_TEMPLATE).read_text()
     smoke_library = installed / f"{dylib_prefix()}smoke{dylib_suffix()}"
     # `smoke_user` calls `smoke` through its library, as a mod calls a declared dependency: rustc links it against
@@ -793,12 +825,12 @@ def smoke(out: Path) -> None:
             (scratch / f"{mod}.rs").write_text(source + f'\n#[path = "{mod}_entry.rs"] mod entry;\n')
             library = installed / f"{dylib_prefix()}{mod}{dylib_suffix()}"
             run(["rustc", *common, "-L", f"dependency={installed}", "--crate-type", "dylib", "--crate-name", mod,
-                 *extern("mod_api"), "--extern", f"majestic_mod_host={dylib(deps, 'majestic_mod_host')}", *externs,
+                 *extern("mod_api"), "--extern", f"horizon_mod_host={dylib(deps, 'horizon_mod_host')}", *externs,
                  *(flag for arg in origin for flag in ("-C", f"link-arg={arg}")),
                  "-o", str(library), str(scratch / f"{mod}.rs")])
             records.append({"file": library.name, "sha256": sha256(library), "kind": "mod", "mod": mod,
                             "identity": build})
-            install_package(installed / "majestic-native-mods" / mod, mod, source, dependencies)
+            install_package(installed / "horizon-native-mods" / mod, mod, source, dependencies)
     shutil.copy2(out / RUNTIME / EXECUTABLE, installed / EXECUTABLE)
     (installed / "native-mods.json").write_text(json.dumps({"libraries": records}))
     if holder_mark() not in (installed / EXECUTABLE).read_bytes():
@@ -834,18 +866,18 @@ pub fn greeting_length() -> usize {
 
 def install_package(folder: Path, mod: str, source: str, dependencies: str) -> None:
     """Mod MOD's package as the launcher leaves it beside the executable, which reads it back at start
-    (majestic-mod-package `runtime::Runtime::load`): the starter manifest with its DEPENDENCIES table and its
+    (horizon-mod-package `runtime::Runtime::load`): the starter manifest with its DEPENDENCIES table and its
     [native] pins, and its source."""
-    manifest = (ROOT / "crates/cargo-majestic-mod/template/native/majestic-mod.toml").read_text()
+    manifest = (ROOT / "crates/cargo-horizon-mod/template/native/horizon-mod.toml").read_text()
     manifest = manifest.replace("{id}", mod).replace("{name}", mod) + dependencies
     mixins = re.search(r'pub const REV: &str = "([0-9a-f]{40})";',
-                       (ROOT / "crates/majestic-mod-package/src/mixins_tool.rs").read_text())[1]
+                       (ROOT / "crates/horizon-mod-package/src/mixins_tool.rs").read_text())[1]
     game = re.search(r'pub const VERSION_ID: &str = "([^"]+)";',
-                     (ROOT / "crates/majestic-core/src/version.rs").read_text())[1]
-    majestic = run(["git", "rev-parse", "HEAD"], cwd=ROOT).strip()
-    manifest += f'\n[native]\ngame = "{game}"\nmajestic = "{majestic}"\nmixins = "{mixins}"\n'
+                     (ROOT / "crates/horizon-core/src/version.rs").read_text())[1]
+    horizon = run(["git", "rev-parse", "HEAD"], cwd=ROOT).strip()
+    manifest += f'\n[native]\ngame = "{game}"\nhorizon = "{horizon}"\nmixins = "{mixins}"\n'
     (folder / "src").mkdir(parents=True)
-    (folder / "majestic-mod.toml").write_text(manifest)
+    (folder / "horizon-mod.toml").write_text(manifest)
     (folder / "Cargo.toml").write_text(f'[package]\nname = "{mod}"\nversion = "0.1.0"\nedition = "2024"\n')
     (folder / "src/lib.rs").write_text(source)
 
@@ -872,8 +904,8 @@ def start(out: Path) -> None:
     """Start two installations of the fixed executable (with smoke's two libraries and without mods),
     each as a dedicated server with no game data: it loads the game's libraries
     and sets up the mods' runtime, then stops at the missing prepared files. Fails on a crash, a hang or any other
-    stop, so an archive whose libraries disagree (two allocators, arismoko/majestic#3877) cannot ship. On Windows it runs without
-    MinGW on PATH, as on a player's computer, so a runtime DLL the launcher would not install fails here (arismoko/majestic#3521).
+    stop, so an archive whose libraries disagree (two allocators, arismoko/horizon#3877) cannot ship. On Windows it runs without
+    MinGW on PATH, as on a player's computer, so a runtime DLL the launcher would not install fails here (arismoko/horizon#3521).
     A client's error must point to the launcher, which only the official parts' hooks do ([`OFFICIAL_PARTS`]), and a
     server's must not."""
     # Run as a script, so lab sits on the path beside it; tests import this module without running `start`.
@@ -885,7 +917,7 @@ def start(out: Path) -> None:
             scratch = Path(scratch)
             # Never a real player's folders, even ones this process inherited: every home is a folder of the scratch.
             homes = {key: scratch / key.lower() for key in
-                     ("MAJESTIC_HOME", "MAJESTIC_LAUNCHER_HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME")}
+                     ("HORIZON_HOME", "HORIZON_LAUNCHER_HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME")}
             for home in homes.values():
                 home.mkdir()
             environment = lab.game_env(RUST_BACKTRACE="1")
@@ -913,7 +945,7 @@ def start(out: Path) -> None:
                 bundle_tool = scratch / "bundle"
                 run(["rustc", "--edition=2021", str(bundle_source), "-o", str(bundle_tool)])
                 run([str(bundle_tool), str(installed)])
-                bundled = installed / "Majestic.app/Contents/MacOS/majestic-client"
+                bundled = installed / "Horizon.app/Contents/MacOS/horizon-client"
                 executable = bundled
                 probe = subprocess.run([str(bundled), "--launch-api"], cwd=game, env=environment,
                                        capture_output=True, text=True, timeout=60)
@@ -932,11 +964,11 @@ def start(out: Path) -> None:
         # The prepared-files check exits with status 1; any other status is a different stop.
         if result.returncode != 1 or NO_RESOURCES not in result.stdout or "panicked" in result.stdout:
             sys.exit(f"start: {installed.name} stopped before the prepared-files check (exit {result.returncode})")
-        # A client's executable is the official game, a server's never has a Majestic part (docs/layers.md).
+        # A client's executable is the official game, a server's never has a Horizon part (docs/layers.md).
         if (OFFICIAL_PARTS in result.stdout) != (side == "client"):
             sys.exit(f"start: the {side} executable in {installed.name} "
                      + ("registered no official parts: Play with Friends, the heartbeat and the official server are "
-                        "missing (#19384)" if side == "client" else "registered Majestic's official parts"))
+                        "missing (#19384)" if side == "client" else "registered Horizon's official parts"))
         print(f"start: {installed.name} loaded the game's libraries and the mods' runtime and stopped at: "
               f"{NO_RESOURCES}")
 
@@ -948,7 +980,7 @@ def tar_xz(folder: Path, names: list[str], archive: Path) -> None:
     def clean(info: tarfile.TarInfo) -> tarfile.TarInfo:
         info.mtime, info.uid, info.gid, info.uname, info.gname = 0, 0, 0, "", ""
         # Not the modes on disk, which follow the umask: 0002 (Ubuntu's and Fedora's default) gives 0o775 and 0o664,
-        # 0027 gives 0o750 and 0o640, Windows 0o777 and 0o666. What the Rust reader unpacks (majestic-mod-package's
+        # 0027 gives 0o750 and 0o640, Windows 0o777 and 0o666. What the Rust reader unpacks (horizon-mod-package's
         # sdk.rs, `extract`) keeps only the executable bits that tell these apart.
         info.mode = 0o755 if info.isdir() or info.mode & 0o111 else 0o644
         return info
@@ -978,7 +1010,7 @@ def archives(out: Path, sliced: dict[str, list[str]]) -> dict[str, list[str]]:
 
 def pack(out: Path, dist: Path, stage_tool: Path | None = None) -> None:
     """The SDK release's assets from a checked folder OUT, into DIST: the package as its `runtime`, `api` and `engine`
-    archives for its target and side ([`archives`]), the build data, and the surface export of this source."""
+    archives for its target and side ([`archives`]), the build data, and the surface and calls exports of this source."""
     check(out)
     identity = json.loads((out / IDENTITY).read_text())
     if identity.get("package_format") != package_format(ROOT) or identity.get("commit") != head():
@@ -997,7 +1029,7 @@ def pack(out: Path, dist: Path, stage_tool: Path | None = None) -> None:
         sys.exit("SDK archive compression failed: " + "; ".join(failures))
     command, env = ([str(stage_tool.resolve())], None) if stage_tool is not None else surface_tool()
     started = time.monotonic()
-    run(command + ["surface", str(ROOT), str(dist / SURFACE)], cwd=ROOT, env=env)
+    run(command + ["surface", str(ROOT), str(dist / SURFACE), "--calls", str(dist / CALLS)], cwd=ROOT, env=env)
     print(f"Surface export: {time.monotonic() - started:.3f}s", flush=True)
     for asset in sorted(dist.iterdir()):
         print(f"{asset.name}: {asset.stat().st_size} bytes")
@@ -1016,9 +1048,9 @@ def members(archive: Path, names: tuple[str, ...]) -> dict[str, str]:
 
 def gather(legs: Path, dist: Path) -> None:
     """The release folder DIST from the packing legs' folders under LEGS (one per OS and side, each `pack`'s DIST):
-    every slice archive once, and one `build-data.tar.xz` and `surface.json`, after checking that every copy of the
+    every slice archive once, and one build-data, surface and calls export, after checking that every copy of the
     build data is the same: each leg's `build-data.tar.xz`, and the copy inside each leg's `api` slice. A leg whose
-    surface or build data differs, or two legs with the same archive, stop it before anything is signed."""
+    surface, calls or build data differs, or two legs with the same archive, stop it before anything is signed."""
     folders = sorted(path for path in legs.iterdir() if path.is_dir())
     if not folders:
         sys.exit(f"{legs} holds no packing leg")
@@ -1027,23 +1059,28 @@ def gather(legs: Path, dist: Path) -> None:
     for folder in folders:
         data = folder / BUILD_DATA_ARCHIVE
         surface = folder / SURFACE
-        if not data.is_file() or not surface.is_file():
-            sys.exit(f"{folder.name} has no {BUILD_DATA_ARCHIVE} or {SURFACE}")
+        calls = folder / CALLS
+        if not data.is_file() or not surface.is_file() or not calls.is_file():
+            sys.exit(f"{folder.name} has no {BUILD_DATA_ARCHIVE}, {SURFACE} or {CALLS}")
         copies = {BUILD_DATA_ARCHIVE: members(data, BUILD_DATA)}
         if set(copies[BUILD_DATA_ARCHIVE]) != set(BUILD_DATA):
             sys.exit(f"{folder.name}'s {BUILD_DATA_ARCHIVE} does not hold {', '.join(BUILD_DATA)}")
         for archive in sorted(folder.glob("api-*.tar.xz")):
             copies[archive.name] = members(archive, API_BUILD_DATA)
-        seen = (hashlib.sha256(surface.read_bytes()).hexdigest(), copies[BUILD_DATA_ARCHIVE])
+        seen = (hashlib.sha256(surface.read_bytes()).hexdigest(), hashlib.sha256(calls.read_bytes()).hexdigest(),
+                copies[BUILD_DATA_ARCHIVE])
         if reference is None:
             reference = (folder.name, *seen)
             shutil.copy2(data, dist / BUILD_DATA_ARCHIVE)
             shutil.copy2(surface, dist / SURFACE)
+            shutil.copy2(calls, dist / CALLS)
         if seen[0] != reference[1]:
             sys.exit(f"{folder.name}'s {SURFACE} differs from {reference[0]}'s")
+        if seen[1] != reference[2]:
+            sys.exit(f"{folder.name}'s {CALLS} differs from {reference[0]}'s")
         for name, hashes in copies.items():
             differ = sorted(file for file in (BUILD_DATA if name == BUILD_DATA_ARCHIVE else API_BUILD_DATA)
-                            if hashes.get(file) != reference[2][file])
+                            if hashes.get(file) != reference[3][file])
             if differ:
                 sys.exit(f"{folder.name}/{name}: {', '.join(differ)} differ from {reference[0]}'s build data")
         for archive in sorted(folder.glob("*.tar.xz")):
@@ -1052,12 +1089,12 @@ def gather(legs: Path, dist: Path) -> None:
             if (dist / archive.name).exists():
                 sys.exit(f"{archive.name} comes from two legs")
             shutil.copy2(archive, dist / archive.name)
-    print(f"gather: {len(folders)} legs, one build data ({', '.join(f'{name} {digest[:12]}' for name, digest in sorted(reference[2].items()))})")
+    print(f"gather: {len(folders)} legs, one build data ({', '.join(f'{name} {digest[:12]}' for name, digest in sorted(reference[3].items()))})")
 
 
 def index(dist: Path, nightly: str | None, previous: tuple[str, Path] | None = None) -> None:
-    """DIST/sdk.json over every asset in DIST, written and checked by the one implementation (`majestic_mod_package::sdk`).
-    `previous` is the SDK published before this one and the `majestic-stage surface-diff --json` of its surface
+    """DIST/sdk.json over every asset in DIST, written and checked by the one implementation (`horizon_mod_package::sdk`).
+    `previous` is the SDK published before this one and the `horizon-stage surface-diff --json` of its surface
     against DIST's, which fill the index's surface comparison."""
     commit = head()
     date = run(["git", "log", "-1", "--format=%cd", "--date=format-local:%Y-%m-%d"], cwd=ROOT,
@@ -1177,21 +1214,32 @@ def export_count(library: Path) -> int:
     data = library.read_bytes()
     pe = int.from_bytes(data[0x3C:0x40], "little")
     optional = pe + 24
-    directories = optional + (112 if int.from_bytes(data[optional:optional + 2], "little") == 0x20B else 96)
-    export_rva = int.from_bytes(data[directories:directories + 4], "little")
-    sections = optional + int.from_bytes(data[pe + 20:pe + 22], "little")
-    for i in range(int.from_bytes(data[pe + 6:pe + 8], "little")):
-        at = sections + 40 * i
-        address, raw_size, raw = (int.from_bytes(data[at + o:at + o + 4], "little") for o in (12, 16, 20))
+    magic = int.from_bytes(data[optional:optional + 2], "little")
+    if data[:2] != b"MZ" or pe < 0x40 or data[pe:pe + 4] != b"PE\0\0" or magic not in (0x10B, 0x20B):
+        sys.exit(f"{library.name} has an invalid PE header")
+    directories = optional + (112 if magic == 0x20B else 96)
+    section_count, optional_size = struct.unpack_from("<H12xH", data, pe + 6)
+    sections = optional + optional_size
+    header_end = sections + 40 * section_count
+    if directories + 8 > sections or header_end > len(data):
+        sys.exit(f"{library.name} has truncated PE headers")
+    directory_count, export_rva, export_size = struct.unpack_from("<III", data, directories - 4)
+    if not directory_count or not export_rva:
+        sys.exit(f"{library.name} has no export directory")
+    for at in range(sections, header_end, 40):
+        address, raw_size, raw = struct.unpack_from("<III", data, at + 12)
         if address <= export_rva < address + raw_size:
             directory = raw + export_rva - address
-            names = int.from_bytes(data[directory + 24:directory + 28], "little")
-            return names
+            # NumberOfNames is at +24 in the 40-byte export directory. A short slice
+            # passed to int.from_bytes would silently report a smaller count, even zero.
+            if export_size < 40 or raw < header_end or directory + 40 > min(raw + raw_size, len(data)):
+                sys.exit(f"{library.name} has a truncated export directory")
+            return struct.unpack_from("<I", data, directory + 24)[0]
     sys.exit(f"{library.name} has no export directory")
 
 
 def exports(out: Path) -> None:
-    """Report every DLL's Windows export count (arismoko/majestic#589), the separate wasm runtime included; warn on one past 80% of
+    """Report every DLL's Windows export count (arismoko/horizon#589), the separate wasm runtime included; warn on one past 80% of
     the limit and fail, after reporting them all, on any past 90%."""
     over = []
     for library in sorted((out / "deps").glob("*.dll")):

@@ -1,14 +1,14 @@
 //! What an instance's icon shows (plan R8): its own picture (one the player chose, or its
 //! modpack's icon) first; else the block or colour chosen in its dialog; else its mark: the loader
-//! it plays with, the grass block for plain Minecraft, Majestic's own for Majestic. The letter tile
+//! it plays with, the grass block for plain Minecraft, Horizon's own for Horizon. The letter tile
 //! is the last resort. Each is decoded once per size and kept in `Instances::icons`.
 use super::*;
 use gpui::RenderImage;
-use majestic_launcher::browser::images;
-use majestic_launcher::instances::{self, Instance, Kind as InstanceKind};
+use horizon_launcher::browser::images;
+use horizon_launcher::instances::{self, Instance, Kind as InstanceKind};
 use std::sync::Arc;
 
-/// The loaders' logos as the launcher mockup on majestic.invalid shows them, each its project's
+/// The loaders' logos as the launcher mockup on playhorizon.dev shows them, each its project's
 /// own: see THIRD_PARTY_NOTICES.md.
 const FABRIC: &[u8] = include_bytes!("../assets/logos/fabric.png");
 const QUILT: &[u8] = include_bytes!("../assets/logos/quilt.png");
@@ -16,8 +16,8 @@ const NEOFORGE: &[u8] = include_bytes!("../assets/logos/neoforge.png");
 const FORGE: &[u8] = include_bytes!("../assets/logos/forge.png");
 /// Vanilla's mark: our own grass block (`tools/launcher_grass_block.py`), not Mojang's art.
 pub(super) const GRASS: &[u8] = include_bytes!("../assets/logos/grass-block.png");
-/// Majestic's mark (the M of `docs/media/brand/majestic-m.png`), as the icon theme holds it.
-const MARK: &[u8] = include_bytes!("../../packaging/icons/hicolor/256x256/apps/majestic.png");
+/// Horizon's mark (`docs/media/brand/icon.svg`), as the icon theme holds it.
+const MARK: &[u8] = include_bytes!("../../packaging/icons/hicolor/256x256/apps/horizon.png");
 /// The loaders a logo is drawn for.
 const LOADERS: [&str; 4] = ["fabric", "quilt", "forge", "neoforge"];
 
@@ -31,7 +31,9 @@ impl Launcher {
     ) -> Option<Arc<RenderImage>> {
         let file = instance.home.join(instances::PICTURE);
         let key = format!("picture:{}", instance.id);
-        self.icon_image(key, size, true, || std::fs::read(file).ok())
+        self.icon_image(key, size, true, || {
+            instances::read_capped(&file, instances::MAX_PICTURE_FILE).ok()
+        })
     }
 
     /// What an instance shows when nothing was chosen for it.
@@ -58,7 +60,7 @@ impl Launcher {
         if instance.java.is_some() {
             return self.grass_mark(size);
         }
-        self.icon_image("mark:majestic".into(), size, false, || Some(MARK.to_vec()))
+        self.icon_image("mark:horizon".into(), size, false, || Some(MARK.to_vec()))
     }
 
     /// Vanilla's grass block, `size` points square.
@@ -66,9 +68,9 @@ impl Launcher {
         self.icon_image("mark:grass".into(), size, false, || Some(GRASS.to_vec()))
     }
 
-    /// Majestic's own mark, `size` points square: the brand icon, its tile already rounded.
-    pub(super) fn majestic_mark(&mut self, size: f32) -> AnyElement {
-        match self.icon_image("mark:majestic".into(), size, false, || Some(MARK.to_vec())) {
+    /// Horizon's own mark, `size` points square: the brand icon, its tile already rounded.
+    pub(super) fn horizon_mark(&mut self, size: f32) -> AnyElement {
+        match self.icon_image("mark:horizon".into(), size, false, || Some(MARK.to_vec())) {
             Some(image) => centred(image, size, self.scale).into_any_element(),
             None => div().size(px(size)).flex_none().into_any_element(),
         }
@@ -157,9 +159,6 @@ pub(super) struct Chosen {
     pub(super) preview: Arc<RenderImage>,
 }
 
-/// The most a chosen file may weigh: a photo, not a film.
-const MAX_PICTURE_FILE: u64 = 64 << 20;
-
 impl Launcher {
     /// Asks for an image file and makes it the dialog's picture, read and scaled off the UI
     /// thread.
@@ -181,11 +180,8 @@ impl Launcher {
             let made = cx
                 .background_executor()
                 .spawn(async move {
-                    let too_big = std::fs::metadata(&path).map_err(|e| e.to_string())?.len()
-                        > MAX_PICTURE_FILE;
-                    let bytes = (!too_big)
-                        .then(|| std::fs::read(&path).ok())
-                        .flatten()
+                    let bytes = instances::read_capped(&path, instances::MAX_PICTURE_FILE)
+                        .ok()
                         .ok_or_else(|| format!("{}: too big, or unreadable", path.display()))?;
                     let png = instances::picture(bytes)?;
                     let preview = fitted(png.clone(), 28., scale).ok_or("Not a picture")?;
