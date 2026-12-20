@@ -215,7 +215,7 @@ impl Game<'_> {
             &arguments,
         );
         for problem in problems {
-            log::warn!("Horizon: a client command was left out: {problem}");
+            log::warn!("Majestic: a client command was left out: {problem}");
         }
         let mut tree_with_mods = base.clone();
         super::native_server::register_dispatcher(
@@ -789,7 +789,7 @@ impl Game<'_> {
                 }
             });
         if let Err(e) = spawned {
-            log::warn!("Horizon: registries preload: {e}");
+            log::warn!("Majestic: registries preload: {e}");
         }
     }
     /// `PlayerList.isOp` for the single-player owner: the world's Allow Commands.

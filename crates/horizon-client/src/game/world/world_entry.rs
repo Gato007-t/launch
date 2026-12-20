@@ -295,7 +295,7 @@ impl Game<'_> {
         }
         self.displace_pending_replay(mod_api::ReplayError::WorldBusy);
         self.pending_entry = Some(entry);
-        log::info!("Horizon: world entry waiting for world resources");
+        log::info!("Majestic: world entry waiting for world resources");
         Ok(None)
     }
 
@@ -372,7 +372,7 @@ impl Game<'_> {
             Some(PendingWorldEntry::StudioReplay(path)) => {
                 let path_str = path.to_string_lossy().to_string();
                 if let Err(e) = self.open_studio_replay(&path_str) {
-                    log::warn!("Horizon Studio: could not open {path_str}: {e}");
+                    log::warn!("Majestic Studio: could not open {path_str}: {e}");
                 }
             }
             Some(PendingWorldEntry::PreparedReplay { driver, origin }) => {
@@ -431,7 +431,7 @@ impl Game<'_> {
             match job {
                 Ok(job) => self.creation_job = Some(job),
                 Err(error) => {
-                    log::warn!("Horizon: world creation worker could not start: {error}");
+                    log::warn!("Majestic: world creation worker could not start: {error}");
                     if let Some(title) = self.title.as_mut() {
                         title.finish_preparing();
                         title.failed(format!(
@@ -460,7 +460,7 @@ impl Game<'_> {
                     let e = outcome
                         .and_then(|r| r.err())
                         .unwrap_or_else(|| "the read never ran".to_owned());
-                    log::warn!("Horizon: preparing world creation failed: {e}");
+                    log::warn!("Majestic: preparing world creation failed: {e}");
                     // Clear the flag first: `failed` sets the error screen
                     // with Create as its back target, which
                     // `finish_preparing` would replace with a fresh world.
@@ -545,7 +545,7 @@ impl Game<'_> {
                 .and_then(|items| match self.build_motion_tables(items) {
                     Ok((movement, climbing)) => Some(ServerMotionTables { movement, climbing }),
                     Err(error) => {
-                        log::warn!("Horizon: failed to rebind server motion tables: {error}");
+                        log::warn!("Majestic: failed to rebind server motion tables: {error}");
                         None
                     }
                 });
@@ -823,7 +823,7 @@ impl Game<'_> {
                 match horizon_client::items::load_tags(root, registry, &overlay) {
                     Ok(tags) => Some((registry, tags)),
                     Err(e) => {
-                        log::warn!("Horizon: the world's {registry} tags are not applied: {e}");
+                        log::warn!("Majestic: the world's {registry} tags are not applied: {e}");
                         None
                     }
                 }
@@ -1172,7 +1172,7 @@ impl Game<'_> {
     pub(in crate::game) fn join_world_rest(&mut self) -> Result<()> {
         if self.rest_loader.is_some() {
             let waited = Instant::now();
-            log::info!("Horizon: waiting for world resources");
+            log::info!("Majestic: waiting for world resources");
             while self.rest_loader.is_some() {
                 self.poll_world_rest()?;
                 if self.rest_loader.is_some() {
@@ -1180,7 +1180,7 @@ impl Game<'_> {
                 }
             }
             log::info!(
-                "Horizon: world resources joined after {} ms",
+                "Majestic: world resources joined after {} ms",
                 waited.elapsed().as_millis()
             );
         }
@@ -1229,20 +1229,20 @@ impl Game<'_> {
                     ) {
                         Ok(context) => context,
                         Err(error) => {
-                            log::warn!("Horizon: server loot inventory unavailable: {error}");
+                            log::warn!("Majestic: server loot inventory unavailable: {error}");
                             self.server_loot.set(None);
                             return;
                         }
                     };
                     if let Err(error) = loot.apply_native_table_loads(&context) {
-                        log::warn!("Horizon: native loot tables refused: {error}");
+                        log::warn!("Majestic: native loot tables refused: {error}");
                         self.server_loot.set(None);
                         return;
                     }
                     Some(Arc::new(loot))
                 }
                 Err(e) => {
-                    log::warn!("Horizon: server loot tables unavailable: {e}");
+                    log::warn!("Majestic: server loot tables unavailable: {e}");
                     None
                 }
             }

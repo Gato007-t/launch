@@ -226,7 +226,7 @@ fn vanilla_sky() -> String {
 /// `linear`.
 fn shader_source(source: &str, linear: bool) -> String {
     format!(
-        "{source}\n// Horizon's sky (terrain.wgsl)\n{}{}{PACK_ENTRY}",
+        "{source}\n// Majestic's sky (terrain.wgsl)\n{}{}{PACK_ENTRY}",
         vanilla_sky(),
         super::native_post::line_helpers(linear)
     )

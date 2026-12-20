@@ -454,7 +454,7 @@ fn problems_say_what_to_do() {
     assert!(port.message.contains("already used"), "{}", port.message);
     assert!(matches!(port.fix, Some(Fix::UsePort(p)) if p > 25565));
     let files = Problem::explain_with(
-        "horizon-server: no prepared game files. Horizon reads them from",
+        "horizon-server: no prepared game files. Majestic reads them from",
         "",
         &dir,
     );
@@ -875,5 +875,5 @@ fn hosting_refuses_to_refresh_a_runtime_set_up_for_another_minecraft_version() {
 #[test]
 fn a_server_command_refuses_the_game_home() {
     let refused = command(&crate::backend::game_home(), &["status"]).unwrap_err();
-    assert!(refused.contains("Horizon"), "{refused}");
+    assert!(refused.contains("Majestic"), "{refused}");
 }

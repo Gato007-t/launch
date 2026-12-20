@@ -239,7 +239,7 @@ fn add(
         ));
     }
     if let Support::No(why) = project.support() {
-        return Err(format!("{} doesn't run in Horizon: {why}", project.title));
+        return Err(format!("{} doesn't run in Majestic: {why}", project.title));
     }
     let version = match reviewed {
         Some(version) => version.clone(),
@@ -251,7 +251,7 @@ fn add(
     for id in &version.required {
         let needed = source.project(id).map_err(|_| {
             format!(
-                "{} needs {id} on {}, which isn't a pack Horizon loads (a Java mod?).",
+                "{} needs {id} on {}, which isn't a pack Majestic loads (a Java mod?).",
                 project.title,
                 source.id().label()
             )
@@ -291,7 +291,7 @@ fn select_version<'a>(
                 &[("pack", &project.title), ("why", why)],
             ),
             None => trf(
-                "{pack} has no version Horizon runs.",
+                "{pack} has no version Majestic runs.",
                 &[("pack", &project.title)],
             ),
         }
@@ -369,7 +369,7 @@ pub fn review_resource_pack(
 }
 
 fn optional_mod_warning() -> &'static str {
-    crate::i18n::tr("Features that use optional Java mods may be missing in Horizon.")
+    crate::i18n::tr("Features that use optional Java mods may be missing in Majestic.")
 }
 
 /// Installs the same files presented by the review, including its dependencies.
@@ -737,7 +737,7 @@ pub fn install_datapack(
         let coverage = crate::datapacks::coverage(&zip)?;
         if coverage.read.is_empty() {
             return Err(crate::i18n::trf(
-                "{title} would change nothing in Horizon yet: Horizon doesn't read its {files}.",
+                "{title} would change nothing in Majestic yet: Majestic doesn't read its {files}.",
                 &[("title", &project.title), ("files", &coverage.not_read())],
             ));
         }

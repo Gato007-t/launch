@@ -286,7 +286,7 @@ pub fn issue(fields: &Map<String, Value>) -> Issue {
         format!(" by **{name}**")
     };
     let footer = format!(
-        "Reported from the game{by}\n\n<sub>Opened by Horizon's Report Bugs screen. The player saw this text before \
+        "Reported from the game{by}\n\n<sub>Opened by Majestic's Report Bugs screen. The player saw this text before \
          sending it; they have this issue's link and don't get GitHub notifications.</sub>"
     );
     let head = parts.join("\n\n");

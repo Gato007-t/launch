@@ -2162,7 +2162,7 @@ fn encode_root(
                 Some(tag) => Some((start.name.as_str().into(), tag)),
                 None => {
                     log::warn!(
-                        "Horizon: structure start {} not saved: one of its pieces cannot be",
+                        "Majestic: structure start {} not saved: one of its pieces cannot be",
                         start.name
                     );
                     None
@@ -3357,7 +3357,7 @@ pub fn convert_world_with_installed(
 ) -> Result<WorldConvertTotals> {
     let converter = WORLD_CONVERTER
         .get()
-        .ok_or("This Horizon executable has no native world converter")?;
+        .ok_or("This Majestic executable has no native world converter")?;
     converter(request)
 }
 
@@ -3373,7 +3373,7 @@ pub fn prepare_world_storage(
         return Ok(());
     }
     if BACKEND_FACTORY.get().is_none() {
-        return Err("This Horizon executable has no native chunk backend".into());
+        return Err("This Majestic executable has no native chunk backend".into());
     }
     require_empty_chunk_storage(world)?;
     level.write_new_native(world)
@@ -3885,7 +3885,7 @@ impl SaveDir {
         let backend = match factory {
             Some(factory) => factory(world, &root, shape)?,
             None if is_native_world(world) || root.join(NATIVE_STORE).exists() => {
-                return Err("This Horizon executable has no native chunk backend".into());
+                return Err("This Majestic executable has no native chunk backend".into());
             }
             None => {
                 horizon_world::world_storage::require_no_dimension_conversion(&root)?;
@@ -5106,7 +5106,7 @@ fn upgrade_tag(tag: &mut Tag, default: i64, what: &str, fix: impl FnOnce(&mut Ta
             put(&mut fixed, "DataVersion", Tag::Int(DATA_VERSION));
             *tag = fixed;
         }
-        Err(_) => log::warn!("Horizon: upgrading an older {what} failed; it is read as saved"),
+        Err(_) => log::warn!("Majestic: upgrading an older {what} failed; it is read as saved"),
     }
 }
 /// A `.dat` file's bytes, or why they did not read: an error when the file
@@ -5318,7 +5318,7 @@ pub(crate) fn require_anvil_upload(world: &Path) -> Result<()> {
             })
         || scan_dimension_storage(&world.join("dimensions"), 0, true, false)?
     {
-        return Err(format!("Cannot upload to Realms: {} uses native Horizon chunk storage or has a pending conversion", world.display()).into());
+        return Err(format!("Cannot upload to Realms: {} uses native Majestic chunk storage or has a pending conversion", world.display()).into());
     }
     Ok(())
 }
@@ -5432,7 +5432,7 @@ fn native_guard(initializing: bool) -> Tag {
                 "Version",
                 Tag::compound([
                     ("Series", string(NATIVE_GUARD_SERIES)),
-                    ("Name", string("Horizon native chunk storage")),
+                    ("Name", string("Majestic native chunk storage")),
                 ]),
             ),
         ]),
@@ -5762,7 +5762,7 @@ impl DatWrites {
                 }
                 Err(error) => {
                     log::warn!(
-                        "Horizon: cannot start the world metadata writer, writing inline: {error}"
+                        "Majestic: cannot start the world metadata writer, writing inline: {error}"
                     )
                 }
             }
@@ -5846,7 +5846,7 @@ impl DatWrites {
                     pending -= 1;
                 }
                 Ok(Err(error)) => {
-                    log::warn!("Horizon: {error}");
+                    log::warn!("Majestic: {error}");
                     self.error = Some(error);
                     pending -= 1;
                 }
@@ -5872,7 +5872,7 @@ impl DatWrites {
                     self.pending -= 1;
                 }
                 Ok(Err(error)) => {
-                    log::warn!("Horizon: {error}");
+                    log::warn!("Majestic: {error}");
                     self.error = Some(error);
                     self.pending -= 1;
                 }
@@ -6567,7 +6567,7 @@ fn stack_fits_the_file(kind: &str, tag: &Tag) -> bool {
         return true;
     }
     log::warn!(
-        "Horizon: dropping {} from {kind} slot {} in the player save: its saved data nests past the NBT depth limit; the rest of the player is saved",
+        "Majestic: dropping {} from {kind} slot {} in the player save: its saved data nests past the NBT depth limit; the rest of the player is saved",
         text(tag.get("id")).unwrap_or_default(),
         number(tag.get("Slot")).unwrap_or(0),
     );
@@ -8055,7 +8055,7 @@ impl<G: ChunkGenerator> ChunkGenerator for Persistent<G> {
             .save_protos(saved, self.registry.registry, &self.biomes)
             && !e.is::<StorageFailed>()
         {
-            log::warn!("Horizon: failed to save proto chunks: {e}");
+            log::warn!("Majestic: failed to save proto chunks: {e}");
         }
     }
     fn save_finished(&self, mut chunk: Chunk) {
@@ -8071,7 +8071,7 @@ impl<G: ChunkGenerator> ChunkGenerator for Persistent<G> {
         if let Err(e) = saved
             && !e.is::<StorageFailed>()
         {
-            log::warn!("Horizon: failed to save chunk {} {}: {e}", key.0, key.1);
+            log::warn!("Majestic: failed to save chunk {} {}: {e}", key.0, key.1);
         }
     }
     fn decorates(&self) -> bool {

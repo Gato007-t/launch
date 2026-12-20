@@ -2009,7 +2009,7 @@ impl StageKind {
             _ => String::new(),
         };
         out += &format!(
-            "// Horizon shader API {} prelude ({})\n",
+            "// Majestic shader API {} prelude ({})\n",
             crate::API,
             crate::reference::PATH
         );

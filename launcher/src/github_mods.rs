@@ -19,7 +19,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 /// What a player is told before a mod from GitHub is installed.
-pub const WARNING: &str = "Not reviewed by the Horizon registry. Native mods run with full access to this computer. Read the source first.";
+pub const WARNING: &str = "Not reviewed by the Majestic registry. Native mods run with full access to this computer. Read the source first.";
 
 /// The most a release asset or a mod's archive may be.
 const MAX_ASSET: u64 = 64 << 20;
@@ -849,7 +849,7 @@ impl ResolveCtx<'_> {
         }
         let versions = self.catalogue.versions(&req.id)?.ok_or_else(|| {
             format!(
-                "{owner} requires {} {}, but {} isn't installed, isn't among the selected mods, and isn't in Horizon's registry.",
+                "{owner} requires {} {}, but {} isn't installed, isn't among the selected mods, and isn't in Majestic's registry.",
                 req.id, req.requirement, req.id
             )
         })?;
@@ -858,7 +858,7 @@ impl ResolveCtx<'_> {
             .find(|v| req.matches(&v.version, Some(&v.sha256)))
             .ok_or_else(|| {
                 format!(
-                    "{owner} requires {} {}, but Horizon's registry has no matching version of {}.",
+                    "{owner} requires {} {}, but Majestic's registry has no matching version of {}.",
                     req.id, req.requirement, req.id
                 )
             })?;

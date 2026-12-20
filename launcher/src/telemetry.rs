@@ -20,7 +20,7 @@ pub const SWITCHES: [(Kind, &str, &str, &str); 4] = [
     (
         Kind::Perf,
         "Performance statistics",
-        "How smoothly Horizon runs on your computer, so slowdowns can be found and fixed.",
+        "How smoothly Majestic runs on your computer, so slowdowns can be found and fixed.",
         "After each session: how long it lasted, frame-time percentiles and a 14-bucket histogram, tick times, peak memory and startup times, slow frames of 250 ms or more counted by the step of the frame they spent most of their time in (the step's name, how many such frames, and the longest frame and step times), with your machine (OS, CPU and its cores and clocks, memory size, GPU, its memory and driver, drive type, screen size and refresh rate, laptop or desktop, on battery or not) and the settings that change performance.",
     ),
     (
@@ -52,8 +52,8 @@ pub const NEVER: &str = "Never sent: your account name or UUID, world names, ser
 /// first-run welcome and question, in Settings, and once on the Play page to players who
 /// answered before it existed.
 pub const PING_NAME: &str = "\"I'm playing\" ping";
-pub const PING_SUMMARY: &str = "Tells Horizon, anonymously, that you're playing, so the launcher can show how many people play right now.";
-pub const PING: &str = "While you play, the game sends an anonymous \"I'm playing\" ping once a minute, so the launcher can show how many people play Horizon right now. It holds: a random number made when the game starts and forgotten when it closes, the Horizon version, your OS (Linux, macOS or Windows), and whether you have a world open to LAN or friends. It doesn't hold: your account, your install ID, world or server names, or anything you do in the game, and the server doesn't keep your IP address. It is on unless you turn it off.";
+pub const PING_SUMMARY: &str = "Tells Majestic, anonymously, that you're playing, so the launcher can show how many people play right now.";
+pub const PING: &str = "While you play, the game sends an anonymous \"I'm playing\" ping once a minute, so the launcher can show how many people play Majestic right now. It holds: a random number made when the game starts and forgotten when it closes, the Majestic version, your OS (Linux, macOS or Windows), and whether you have a world open to LAN or friends. It doesn't hold: your account, your install ID, world or server names, or anything you do in the game, and the server doesn't keep your IP address. It is on unless you turn it off.";
 
 /// The game sends the [`PING`] unless the player turned it off (`Settings::ping_off`).
 pub fn ping_only_if_allowed(cmd: &mut std::process::Command, allowed: bool) {
@@ -500,8 +500,8 @@ const ADDRESS_LINES: [(&str, &str); 10] = [
     // game logs `<server>` there itself; older games logged what was typed.
     ("Invalid server address: ", ""),
     // A resource-pack URL can carry access credentials, and the HTTP error can repeat the URL.
-    ("Horizon: failed to download ", ""),
-    ("Horizon: failed to log download of ", ""),
+    ("Majestic: failed to download ", ""),
+    ("Majestic: failed to log download of ", ""),
     // The structured field written in a crash report's System Details.
     ("\tServer: ", ""),
     // The older-server adaptation's status ping names the typed address on failure.
@@ -939,7 +939,7 @@ mod tests {
 
     #[test]
     fn a_copied_crash_report_keeps_diagnostics_and_hides_private_details() {
-        let report = "---- Horizon Crash Report ----\n\
+        let report = "---- Majestic Crash Report ----\n\
             Description: Render thread failed\n\
             -- System Details --\n\
             Details:\n\tServer: private.example.invalid:25565\n\tGraphics: Fixture GPU\n\tPlayer: FixturePlayer\n\
@@ -949,7 +949,7 @@ mod tests {
 
         assert_eq!(
             report_log(report, &Scrubber::bare().term("FixturePlayer")),
-            "---- Horizon Crash Report ----\n\
+            "---- Majestic Crash Report ----\n\
              Description: Render thread failed\n\
              -- System Details --\n\
              Details:\n\tServer: <server>\n\tGraphics: Fixture GPU\n\tPlayer: <private>\n\
@@ -981,14 +981,14 @@ mod tests {
 
     #[test]
     fn a_report_log_hides_resource_pack_download_details() {
-        let log = "[10:00:00] [Download/ERROR]: Horizon: failed to download https://pack.example.invalid/pack.zip?fixture=one: request failed\n\
-            [10:00:01] [Download/ERROR]: Horizon: failed to log download of https://pack.example.invalid/pack.zip?fixture=two: disk full\n\
+        let log = "[10:00:00] [Download/ERROR]: Majestic: failed to download https://pack.example.invalid/pack.zip?fixture=one: request failed\n\
+            [10:00:01] [Download/ERROR]: Majestic: failed to log download of https://pack.example.invalid/pack.zip?fixture=two: disk full\n\
             [10:00:02] [Render thread/INFO]: Reloading resource packs";
 
         assert_eq!(
             report_log(log, &Scrubber::bare()),
-            "[10:00:00] [Download/ERROR]: Horizon: failed to download <server>\n\
-             [10:00:01] [Download/ERROR]: Horizon: failed to log download of <server>\n\
+            "[10:00:00] [Download/ERROR]: Majestic: failed to download <server>\n\
+             [10:00:01] [Download/ERROR]: Majestic: failed to log download of <server>\n\
              [10:00:02] [Render thread/INFO]: Reloading resource packs"
         );
     }
@@ -999,7 +999,7 @@ mod tests {
     fn a_crash_report_masks_its_server_field_and_named_hosts() {
         let report = "-- Connection --\nDetails:\n\tServer: my-private-smp.example.com:25565\n\
             [10:00:00] [Server Connector #1/INFO]: Connecting to my-private-smp.example.com, 25565\n\
-            [10:00:01] [Render thread/INFO]: Horizon: disconnected: kicked by my-private-smp.example.com";
+            [10:00:01] [Render thread/INFO]: Majestic: disconnected: kicked by my-private-smp.example.com";
         let scrubbed = scrub_crash_report_with(report, &Scrubber::bare());
         assert!(scrubbed.contains("\tServer: <server>"), "{scrubbed}");
         assert!(
@@ -1012,7 +1012,7 @@ mod tests {
     fn a_copied_crash_report_keeps_no_chat_lines() {
         let report = "-- Connection --\nDetails:\n\tServer: mc.example.net:25565\n\
             [10:00:00] [Render thread/INFO]: [CHAT] hello from mc.example.net\n\
-            [10:00:01] [Render thread/INFO]: Horizon: disconnected: no route";
+            [10:00:01] [Render thread/INFO]: Majestic: disconnected: no route";
         let scrubbed = scrub_crash_report_with(report, &Scrubber::bare());
         assert!(!scrubbed.contains("[CHAT]"), "{scrubbed}");
         assert!(scrubbed.contains("no route"), "{scrubbed}");
@@ -1021,7 +1021,7 @@ mod tests {
     #[test]
     fn a_crash_report_harvests_its_server_field_host_without_a_connecting_line() {
         let report = "-- Connection --\nDetails:\n\tServer: MC.Example.Net:25565\n\
-            [10:00:01] [Render thread/INFO]: Horizon: disconnected: kicked by mc.example.net";
+            [10:00:01] [Render thread/INFO]: Majestic: disconnected: kicked by mc.example.net";
         let scrubbed = scrub_crash_report_with(report, &Scrubber::bare());
         assert!(scrubbed.contains("\tServer: <server>"), "{scrubbed}");
         assert!(
@@ -1033,8 +1033,8 @@ mod tests {
     #[test]
     fn a_report_log_hides_a_named_host_in_any_case() {
         let log = "[10:00:00] [Server Connector #1/INFO]: Connecting to MC.Example.Net, 25565\n\
-            [10:00:01] [Render thread/INFO]: Horizon: disconnected: kicked by mc.example.net\n\
-            [10:00:02] [Render thread/INFO]: Horizon: disconnected: kicked by MC.EXAMPLE.NET";
+            [10:00:01] [Render thread/INFO]: Majestic: disconnected: kicked by mc.example.net\n\
+            [10:00:02] [Render thread/INFO]: Majestic: disconnected: kicked by MC.EXAMPLE.NET";
         let scrubbed = report_log(log, &Scrubber::bare());
         assert!(
             !scrubbed.to_lowercase().contains("mc.example.net"),
@@ -1045,9 +1045,9 @@ mod tests {
     #[test]
     fn a_report_log_hides_a_host_named_only_outside_the_kept_tail() {
         let body =
-            "[10:00:01] [Render thread/INFO]: Horizon: disconnected: kicked by mc.example.net";
+            "[10:00:01] [Render thread/INFO]: Majestic: disconnected: kicked by mc.example.net";
         let wide = "[09:00:00] [Server Connector #1/INFO]: Connecting to mc.example.net, 25565\n\
-            [10:00:01] [Render thread/INFO]: Horizon: disconnected: kicked by mc.example.net";
+            [10:00:01] [Render thread/INFO]: Majestic: disconnected: kicked by mc.example.net";
         let scrubbed = report_log_harvesting(body, wide, &Scrubber::bare());
         assert!(
             !scrubbed.to_lowercase().contains("mc.example.net"),
@@ -1059,11 +1059,11 @@ mod tests {
     #[test]
     fn an_ipv6_connecting_line_does_not_mangle_log_separators() {
         let log = "[10:00:00] [Server Connector #1/INFO]: Connecting to ::1, 25565\n\
-            [10:00:01] [Render thread/INFO]: Horizon: disconnected: no route";
+            [10:00:01] [Render thread/INFO]: Majestic: disconnected: no route";
         assert_eq!(
             report_log(log, &Scrubber::bare()),
             "[10:00:00] [Server Connector #1/INFO]: Connecting to <server>, 25565\n\
-             [10:00:01] [Render thread/INFO]: Horizon: disconnected: no route"
+             [10:00:01] [Render thread/INFO]: Majestic: disconnected: no route"
         );
     }
 
@@ -1071,13 +1071,13 @@ mod tests {
     fn a_report_log_keeps_the_lines_but_not_the_server_names() {
         let log = "[10:00:00] [Server Connector #1/INFO]: Connecting to my-private-smp.example.com, 25565\n\
             [10:00:01] [Render thread/INFO]: Joining my-private-smp.example.com:25565 as a 1.20.4 server\n\
-            [10:00:02] [Render thread/INFO]: Horizon: could not join server: Unknown host my-private-smp.example.com: failed to lookup\n\
-            [10:00:03] [Render thread/INFO]: Horizon: reconnecting to my-private-smp.example.com in 5 s\n\
+            [10:00:02] [Render thread/INFO]: Majestic: could not join server: Unknown host my-private-smp.example.com: failed to lookup\n\
+            [10:00:03] [Render thread/INFO]: Majestic: reconnecting to my-private-smp.example.com in 5 s\n\
             [10:00:04] [Render thread/INFO]: [CHAT] <Ana> my-private-smp.example.com\n\
-            [10:00:05] [Render thread/INFO]: Horizon: disconnected: Invalid server address: my-private-smp.example.com:99999\n\
-            [10:00:06] [Render thread/INFO]: Horizon: disconnected: Connection to my-private-smp.example.com:25565 timed out\n\
-            [10:00:07] [Render thread/INFO]: Horizon: older_server ping failed for my-private-smp.example.com: timed out\n\
-            [10:00:08] [Render thread/INFO]: Horizon: older_server ping for my-private-smp.example.com returned no valid protocol number\n\
+            [10:00:05] [Render thread/INFO]: Majestic: disconnected: Invalid server address: my-private-smp.example.com:99999\n\
+            [10:00:06] [Render thread/INFO]: Majestic: disconnected: Connection to my-private-smp.example.com:25565 timed out\n\
+            [10:00:07] [Render thread/INFO]: Majestic: older_server ping failed for my-private-smp.example.com: timed out\n\
+            [10:00:08] [Render thread/INFO]: Majestic: older_server ping for my-private-smp.example.com returned no valid protocol number\n\
             [10:00:09] [Render thread/INFO]: Reloading resource packs\n";
         let kept = report_log(log, &Scrubber::bare());
         assert!(!kept.contains("example.com"), "{kept}");

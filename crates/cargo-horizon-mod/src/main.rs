@@ -529,7 +529,7 @@ fn update(dir: &Path, horizon: Option<&str>) -> Result<(), String> {
         // A wasm mod pins `[package.metadata.horizon] sdk`; `repin` moves it and drops the old SDK.
         let horizon = pin(horizon)?;
         sdk_fetch::repin(dir, &horizon)?;
-        println!("Pinned to Horizon {horizon}");
+        println!("Pinned to Majestic {horizon}");
         return Ok(());
     };
     let mut doc: toml_edit::DocumentMut = text
@@ -545,7 +545,7 @@ fn update(dir: &Path, horizon: Option<&str>) -> Result<(), String> {
         let new = internals::load_target(dir, &horizon)?;
         if let Err(why) = &old {
             println!(
-                "Not compared with Horizon {}: its build data can't be used or fetched again ({why})",
+                "Not compared with Majestic {}: its build data can't be used or fetched again ({why})",
                 native.horizon
             );
         }
@@ -562,7 +562,7 @@ fn update(dir: &Path, horizon: Option<&str>) -> Result<(), String> {
     internals::atomic_write_manifest(&path, candidate)?;
     // The old pin's SDK goes; the next command fetches this one.
     sdk_fetch::repin(dir, &horizon)?;
-    println!("Pinned to Horizon {horizon}");
+    println!("Pinned to Majestic {horizon}");
     Ok(())
 }
 

@@ -68,7 +68,7 @@ impl Game<'_> {
         // An earlier failure is logged rather than blocking this newer save from replacing it.
         if let Err(error) = self.world_writes.flush() {
             log::warn!(
-                "Horizon: an earlier autosave's level.dat did not reach the disk: {error}"
+                "Majestic: an earlier autosave's level.dat did not reach the disk: {error}"
             );
         }
         self.save_maps();

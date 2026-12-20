@@ -193,15 +193,15 @@ pub(super) fn install_live_features(
     match live_features_for(options, pack, overrides) {
         Ok(Some(features)) => {
             res.behaviours().set_live_features(features);
-            log::info!("Horizon: live features ready in {:?}", started.elapsed());
+            log::info!("Majestic: live features ready in {:?}", started.elapsed());
         }
         Ok(None) => {
             res.behaviours().clear_live_features();
-            log::warn!("Horizon: the worldgen bundle has no features; saplings will not grow")
+            log::warn!("Majestic: the worldgen bundle has no features; saplings will not grow")
         }
         Err(e) => {
             res.behaviours().clear_live_features();
-            log::warn!("Horizon: live features unavailable: {e}")
+            log::warn!("Majestic: live features unavailable: {e}")
         }
     }
 }

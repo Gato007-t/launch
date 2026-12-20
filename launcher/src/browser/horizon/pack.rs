@@ -95,7 +95,7 @@ fn install_in(
 ) -> Result<Installed, String> {
     let p = index
         .project(id)
-        .ok_or_else(|| format!("{id} isn't in Horizon's registry."))?;
+        .ok_or_else(|| format!("{id} isn't in Majestic's registry."))?;
     if p.kind != idx::Kind::Modpack {
         return Err(format!("{} is a {}, not a modpack.", p.name, p.kind.name()));
     }
@@ -1101,7 +1101,7 @@ mod tests {
         let e = crate::game_shader_api::tests::with_game(&["0.2"], install).unwrap_err();
         assert_eq!(
             e,
-            "Coordinates HUD needs shader API 0.1; this Horizon serves 0.2."
+            "Coordinates HUD needs shader API 0.1; this Majestic serves 0.2."
         );
         assert!(
             fetched

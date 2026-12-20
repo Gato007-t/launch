@@ -881,7 +881,7 @@ fn server_runtime_current_elsewhere_is_refused() {
     fs::create_dir_all(&root).unwrap();
     dir_link(&outside.0, &root.join("current"));
     let error = migrate(&f.source, &f.target(), &f.bootstrap, |_| {}).unwrap_err();
-    assert!(error.contains("a link Horizon did not make"), "{error}");
+    assert!(error.contains("a link Majestic did not make"), "{error}");
     assert_eq!(fs::read(&f.bootstrap).unwrap(), f.pointer);
     assert_eq!(fs::read(outside.0.join("sentinel")).unwrap(), b"untouched");
     #[cfg(unix)]
@@ -898,7 +898,7 @@ fn a_linked_server_runtime_is_refused() {
     fs::create_dir_all(&elsewhere).unwrap();
     dir_link(&elsewhere, &f.source.launcher.join("server-runtime"));
     let error = migrate(&f.source, &f.target(), &f.bootstrap, |_| {}).unwrap_err();
-    assert!(error.contains("a link Horizon did not make"), "{error}");
+    assert!(error.contains("a link Majestic did not make"), "{error}");
     assert_eq!(fs::read(&f.bootstrap).unwrap(), f.pointer);
 }
 
@@ -916,7 +916,7 @@ fn server_game_files_through_a_linked_folder_are_refused() {
         &root.join("releases/v1/.local/horizon-client"),
     );
     let error = migrate(&f.source, &f.target(), &f.bootstrap, |_| {}).unwrap_err();
-    assert!(error.contains("a link Horizon did not make"), "{error}");
+    assert!(error.contains("a link Majestic did not make"), "{error}");
     assert_eq!(fs::read(&f.bootstrap).unwrap(), f.pointer);
 }
 
@@ -1327,8 +1327,8 @@ fn unit_tests_never_resolve_the_real_profile() {
 fn windows_moves_unicode_and_spaced_data_with_a_physical_ascii_build_folder() {
     for build in ["build", "launcher", "launcher/native-build"] {
         let f = Fixture::new(build);
-        let missing = f.temp.0.join("My Games").join("Horizon");
-        let existing = f.temp.0.join("Users/Ирина/AppData/Local/Horizon");
+        let missing = f.temp.0.join("My Games").join("Majestic");
+        let existing = f.temp.0.join("Users/Ирина/AppData/Local/Majestic");
         let ordinary = f.temp.0.join("Horizon_Data-2");
         fs::create_dir_all(&existing).unwrap();
         let mut source = f.source.clone();

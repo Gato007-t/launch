@@ -438,7 +438,7 @@ pub fn seed_create_world(game_dir: &Path) -> Option<(PathBuf, Vec<String>)> {
     match seeded {
         Ok(dir) => Some((dir, ids)),
         Err(e) => {
-            log::warn!("Horizon: data packs for new worlds: {e}");
+            log::warn!("Majestic: data packs for new worlds: {e}");
             None
         }
     }
@@ -1384,7 +1384,7 @@ impl DataStore {
             steps += 1;
             if steps > MAX_EXPAND_STEPS {
                 log::warn!(
-                    "Horizon: function tag {root} takes more than {MAX_EXPAND_STEPS} steps to \
+                    "Majestic: function tag {root} takes more than {MAX_EXPAND_STEPS} steps to \
                      expand; it resolves to no functions"
                 );
                 return Vec::new();

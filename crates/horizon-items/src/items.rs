@@ -844,7 +844,7 @@ pub fn load_tag_definitions_with(
         if !overlay.hides_id(&folder, id)
             && let Err(e) = definitions.add_convention(id, entries)
         {
-            log::warn!("Horizon: convention tag {id} skipped: {e}");
+            log::warn!("Majestic: convention tag {id} skipped: {e}");
         }
     }
     let mut apply = |id: &str, bytes: &[u8], source: &str| {
@@ -856,7 +856,7 @@ pub fn load_tag_definitions_with(
                     .map_err(|e| e.to_string())
             });
         if let Err(e) = result {
-            log::warn!("Horizon: tag {id} from {source} skipped: {e}");
+            log::warn!("Majestic: tag {id} from {source} skipped: {e}");
         }
     };
     for namespace in namespaces {
@@ -865,7 +865,7 @@ pub fn load_tag_definitions_with(
             Ok(files) => files,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
             Err(e) => {
-                log::warn!("Horizon: tag directory {} skipped: {e}", dir.display());
+                log::warn!("Majestic: tag directory {} skipped: {e}", dir.display());
                 continue;
             }
         };
@@ -883,7 +883,7 @@ pub fn load_tag_definitions_with(
                 Ok(bytes) => bytes,
                 Err(e) => {
                     log::warn!(
-                        "Horizon: tag {tag} from {} skipped: {e}",
+                        "Majestic: tag {tag} from {} skipped: {e}",
                         file.path.display()
                     );
                     continue;
@@ -955,7 +955,7 @@ fn frozen_registry_ids(root: &Path, kind: &str) -> Option<HashSet<String>> {
         && let Ok(bytes) = fs::read(root.join("entity-types.json"))
     {
         let rows: HashMap<String, serde::de::IgnoredAny> = serde_json::from_slice(&bytes)
-            .inspect_err(|e| log::warn!("Horizon: entity-types.json is unreadable: {e}"))
+            .inspect_err(|e| log::warn!("Majestic: entity-types.json is unreadable: {e}"))
             .ok()?;
         return Some(rows.keys().map(|id| qualify(id)).collect());
     }
@@ -973,7 +973,7 @@ fn frozen_registry_ids(root: &Path, kind: &str) -> Option<HashSet<String>> {
     }
     let bytes = fs::read(root.join("command-registries.json")).ok()?;
     let export: Export = serde_json::from_slice(&bytes)
-        .inspect_err(|e| log::warn!("Horizon: command-registries.json is unreadable: {e}"))
+        .inspect_err(|e| log::warn!("Majestic: command-registries.json is unreadable: {e}"))
         .ok()?;
     let ids: Ids =
         serde_json::from_str(export.by_registry.get(&format!("minecraft:{kind}"))?.get()).ok()?;

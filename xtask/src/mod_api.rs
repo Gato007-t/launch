@@ -7,7 +7,7 @@ fn checkout() -> Result<PathBuf, String> {
     root.ancestors()
         .find(|path| path.join("crates/horizon-mod-vocab/src/hooks").is_dir())
         .map(Path::to_path_buf)
-        .ok_or("run xtask from within the Horizon checkout".into())
+        .ok_or("run xtask from within the Majestic checkout".into())
 }
 
 pub fn run() -> Result<(), String> {

@@ -214,8 +214,8 @@ pub fn check(jar_path: &Path, out: &Path) -> Result<Check, String> {
     if !report.recipes_kept.is_empty() {
         skipped.push(plural(
             report.recipes_kept.len(),
-            "recipe of a type Horizon doesn't have",
-            "recipes of types Horizon doesn't have",
+            "recipe of a type Majestic doesn't have",
+            "recipes of types Majestic doesn't have",
         ));
     }
     if !report.unreadable.is_empty() {
@@ -264,7 +264,7 @@ pub fn check(jar_path: &Path, out: &Path) -> Result<Check, String> {
     let behaviour = check.code.behaviour();
     (check.verdict, check.summary) = if content == 0 {
         let what = if behaviour || check.code.classes > 0 {
-            "everything it does is Java code, which Horizon doesn't run"
+            "everything it does is Java code, which Majestic doesn't run"
         } else {
             "it has no blocks, items, recipes or worldgen"
         };

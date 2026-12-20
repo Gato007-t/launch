@@ -88,7 +88,7 @@ pub(super) fn refuse_from(file: &FileRef, listed: &dyn Fn(&str) -> bool) -> Opti
         && !github_release_asset(&file.url)
     {
         return Some(format!(
-            "{} isn't on Modrinth's, CurseForge's or Horizon's file servers, or a GitHub release.",
+            "{} isn't on Modrinth's, CurseForge's or Majestic's file servers, or a GitHub release.",
             file.url
         ));
     }

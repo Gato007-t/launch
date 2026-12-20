@@ -949,7 +949,7 @@ mod foot_layout {
     #[gpui::test]
     async fn a_long_message_wraps_in_two_lines_on_its_own_foot_row(cx: &mut TestAppContext) {
         // The reporter's message: a nightly's tag alone is a word longer than the foot's room.
-        let message: SharedString = "Horizon nightly-2026-11-13-9f42064 isn't prepared yet: press Prepare on the Play page (it uses your own Minecraft 26.3)".into();
+        let message: SharedString = "Majestic nightly-2026-11-13-9f42064 isn't prepared yet: press Prepare on the Play page (it uses your own Minecraft 26.3)".into();
         let (view, cx) = cx.add_window_view(|_, _| Foot { message });
         cx.run_until_parked();
         let status = cx.debug_bounds("create-foot-status").unwrap();

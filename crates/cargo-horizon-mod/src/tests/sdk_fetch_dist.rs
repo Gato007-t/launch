@@ -72,7 +72,7 @@ fn a_listed_sdk_is_checked_against_the_lists_pins() {
     .unwrap();
     let error = fetch(&source, &trust, BUILD, &project.path().join("other"), false).unwrap_err();
     assert!(
-        error.contains("is not the one Horizon's releases list pins"),
+        error.contains("is not the one Majestic's releases list pins"),
         "{error}"
     );
 }
@@ -352,7 +352,7 @@ fn a_nightly_needs_the_signed_list_on_horizons_hosts() {
     for text in ["nightly", "nightly-2026-12-06"] {
         let error = resolve(&base, &trust, text).unwrap_err();
         assert!(
-            error.contains("only Horizon's signed releases list names"),
+            error.contains("only Majestic's signed releases list names"),
             "{error}"
         );
     }
@@ -385,7 +385,7 @@ fn a_cached_listed_sdk_is_checked_against_todays_list() {
         .unwrap_err()
         .to_string();
     assert!(
-        error.contains("is not the one Horizon's releases list pins"),
+        error.contains("is not the one Majestic's releases list pins"),
         "{error}"
     );
     build_data_from(&source, &trust(list), project.path(), BUILD).unwrap();

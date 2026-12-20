@@ -838,7 +838,7 @@ impl ModPipelines {
                 buffers.clear();
             }
             if set.invalidate(slot) {
-                log::warn!("Horizon: {}", gpu_refusal(built, &error));
+                log::warn!("Majestic: {}", gpu_refusal(built, &error));
             }
         }
         for (slot, pipeline) in pipelines.iter().enumerate() {

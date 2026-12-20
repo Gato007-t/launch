@@ -126,12 +126,12 @@ struct ReportType {
     comments: &'static [&'static str],
 }
 const CRASH: ReportType = ReportType {
-    header: "Horizon Crash Report",
+    header: "Majestic Crash Report",
     comments: COMMENTS,
 };
 /// `ReportType.NETWORK_PROTOCOL_ERROR`, a disconnect's report.
 const NETWORK_PROTOCOL_ERROR: ReportType = ReportType {
-    header: "Horizon Network Protocol Error Report",
+    header: "Majestic Network Protocol Error Report",
     comments: NETWORK_COMMENTS,
 };
 
@@ -435,7 +435,7 @@ fn memory() -> String {
 /// server renders nothing: it leaves out the render settings it read from options.txt.
 pub fn system_details(side: &str) -> Vec<(String, String)> {
     let mut out = vec![
-        ("Horizon Version".to_owned(), version()),
+        ("Majestic Version".to_owned(), version()),
         (
             "Minecraft Version".to_owned(),
             horizon_core::VANILLA_VERSION.to_owned(),
@@ -562,7 +562,7 @@ fn thread_name(side: &str) -> String {
 
 /// What starts the stderr line naming a saved report, the path follows: the Launch API's
 /// promise to launchers (docs/api/launch.md), so it never changes within a line of that API.
-pub const SAVED_LINE: &str = "Horizon: crash report saved to ";
+pub const SAVED_LINE: &str = "Majestic: crash report saved to ";
 
 /// What runs on each report before it is saved ([`on_report`]).
 pub type ReportHook = fn(&Path, &Report);
@@ -653,7 +653,7 @@ fn deliver(home: &Path, report: Report) -> Option<PathBuf> {
     crate::logging::write_only(
         log::Level::Error,
         &format!(
-            "Horizon crashed: {}\n{}",
+            "Majestic crashed: {}\n{}",
             report.error,
             report
                 .stack
@@ -678,7 +678,7 @@ fn deliver(home: &Path, report: Report) -> Option<PathBuf> {
             Some(path)
         }
         Err(e) => {
-            eprintln!("Horizon: could not save a crash report: {e}");
+            eprintln!("Majestic: could not save a crash report: {e}");
             eprintln!("{}", report.text());
             None
         }
@@ -755,7 +755,7 @@ pub fn report_memory_limit(home: &Path, side: &'static str, message: String) {
     };
     match report.save(home) {
         Ok(path) => eprintln!("{SAVED_LINE}{}", path.display()),
-        Err(e) => eprintln!("Horizon: could not save a crash report: {e}"),
+        Err(e) => eprintln!("Majestic: could not save a crash report: {e}"),
     }
 }
 
@@ -1443,7 +1443,7 @@ mod tests {
             thread: "Render thread".into(),
             side: "client",
             details: vec![
-                ("Horizon Version".into(), "0.1.0".into()),
+                ("Majestic Version".into(), "0.1.0".into()),
                 ("Minecraft Version".into(), "26.3".into()),
                 ("Graphics".into(), "Test GPU (Vulkan), driver 1.0".into()),
             ],
@@ -1477,7 +1477,7 @@ mod tests {
         assert!(path.ends_with("debug/disconnect-2026-10-14_09.05.07-client.txt"));
         let text = std::fs::read_to_string(&path).unwrap();
         let lines: Vec<&str> = text.lines().collect();
-        assert_eq!(lines[0], "---- Horizon Network Protocol Error Report ----");
+        assert_eq!(lines[0], "---- Majestic Network Protocol Error Report ----");
         assert!(lines[1].starts_with("// "));
         assert_eq!(
             lines[2],
@@ -1501,7 +1501,7 @@ mod tests {
     fn the_report_reads_like_vanillas() {
         let text = report().text();
         let lines: Vec<&str> = text.lines().collect();
-        assert_eq!(lines[0], "---- Horizon Crash Report ----");
+        assert_eq!(lines[0], "---- Majestic Crash Report ----");
         assert!(lines[1].starts_with("// "));
         assert_eq!(lines[3], "Time: 2026-10-14 09:05:07");
         assert_eq!(lines[4], "Description: Unexpected error");
@@ -1705,7 +1705,7 @@ mod tests {
             assert_eq!(
                 lines,
                 [
-                    ("test: caches", "3 caches  Horizon Version: forged"),
+                    ("test: caches", "3 caches  Majestic Version: forged"),
                     ("test: worker", "~~ERROR~~"),
                 ]
             );
@@ -1717,7 +1717,7 @@ mod tests {
             let lines: Vec<&str> = text.lines().collect();
             assert_eq!(
                 lines[..2],
-                ["---- Horizon Crash Report ----", "test: modded"]
+                ["---- Majestic Crash Report ----", "test: modded"]
             );
             assert!(lines[2].starts_with("// "));
         });

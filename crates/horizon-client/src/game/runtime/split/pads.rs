@@ -234,7 +234,7 @@ impl Split<'_> {
         let left = self.guests[turn - 1].game.leave_server(None);
         self.turn(0);
         if let Err(e) = left {
-            log::warn!("Horizon: splitscreen: {e}");
+            log::warn!("Majestic: splitscreen: {e}");
         }
     }
 

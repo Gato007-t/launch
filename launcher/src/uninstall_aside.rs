@@ -62,13 +62,13 @@ mod tests {
         // GitHub's Windows runner: the smoke installs under D:, TEMP is on C:.
         assert_eq!(
             aside_dirs(
-                r"D:\a\_temp/setup-smoke\Horizon Launcher",
+                r"D:\a\_temp/setup-smoke\Majestic Launcher",
                 r"C:\Users\RUNNER~1\AppData\Local\Temp"
             ),
             vec![r"D:\a\_temp/setup-smoke".to_string()]
         );
         assert_eq!(
-            aside_dirs(r"\\nas\games\Horizon Launcher", r"C:\Temp"),
+            aside_dirs(r"\\nas\games\Majestic Launcher", r"C:\Temp"),
             vec![r"\\nas\games".to_string()]
         );
     }
@@ -77,7 +77,7 @@ mod tests {
     fn temp_on_the_same_drive_comes_first() {
         assert_eq!(
             aside_dirs(
-                r"C:\Users\p\AppData\Local\Programs\Horizon Launcher",
+                r"C:\Users\p\AppData\Local\Programs\Majestic Launcher",
                 r"c:\Users\p\AppData\Local\Temp\"
             ),
             vec![
@@ -86,11 +86,11 @@ mod tests {
             ]
         );
         assert_eq!(
-            aside_dirs(r"\\?\D:\Horizon Launcher\", r"D:\Temp"),
+            aside_dirs(r"\\?\D:\Majestic Launcher\", r"D:\Temp"),
             vec![r"D:\Temp".to_string(), r"\\?\D:\".to_string()]
         );
         assert_eq!(
-            aside_dirs(r"\\NAS\Games\Horizon Launcher", r"\\?\UNC\nas\games\tmp"),
+            aside_dirs(r"\\NAS\Games\Majestic Launcher", r"\\?\UNC\nas\games\tmp"),
             vec![
                 r"\\?\UNC\nas\games\tmp".to_string(),
                 r"\\NAS\Games".to_string()
@@ -101,7 +101,7 @@ mod tests {
     #[test]
     fn an_unknown_temp_volume_is_never_trusted() {
         assert_eq!(
-            aside_dirs(r"C:\Games\Horizon Launcher", "tmp"),
+            aside_dirs(r"C:\Games\Majestic Launcher", "tmp"),
             vec![r"C:\Games".to_string()]
         );
     }

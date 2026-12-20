@@ -79,21 +79,21 @@ pub fn format_play_duration(elapsed: Duration) -> String {
 }
 
 fn format_started(step: &str) -> String {
-    format!("Horizon: Play: {step}…")
+    format!("Majestic: Play: {step}…")
 }
 
 fn format_done(step: &str, elapsed: Duration, detail: Option<&str>) -> String {
     let took = format_play_duration(elapsed);
     match detail {
-        Some(detail) => format!("Horizon: Play: {step}: done in {took}: {detail}"),
-        None => format!("Horizon: Play: {step}: done in {took}"),
+        Some(detail) => format!("Majestic: Play: {step}: done in {took}: {detail}"),
+        None => format!("Majestic: Play: {step}: done in {took}"),
     }
 }
 
 fn format_failed(step: &str, elapsed: Duration, category: PlayStepFailure) -> String {
     let took = format_play_duration(elapsed);
     format!(
-        "Horizon: Play: {step}: failed after {took}: {}",
+        "Majestic: Play: {step}: failed after {took}: {}",
         category.as_str()
     )
 }
@@ -183,15 +183,15 @@ mod tests {
         step.done_with("synced");
 
         assert_eq!(lines.len(), 4);
-        assert_eq!(lines[0], "Horizon: Play: checking the game's assets…");
+        assert_eq!(lines[0], "Majestic: Play: checking the game's assets…");
         assert!(
-            lines[1].starts_with("Horizon: Play: checking the game's assets: done in "),
+            lines[1].starts_with("Majestic: Play: checking the game's assets: done in "),
             "unexpected line: {}",
             lines[1]
         );
-        assert_eq!(lines[2], "Horizon: Play: syncing the registry index…");
+        assert_eq!(lines[2], "Majestic: Play: syncing the registry index…");
         assert!(
-            lines[3].starts_with("Horizon: Play: syncing the registry index: done in ")
+            lines[3].starts_with("Majestic: Play: syncing the registry index: done in ")
                 && lines[3].ends_with(": synced"),
             "unexpected line: {}",
             lines[3]
@@ -209,9 +209,9 @@ mod tests {
         step.failed(category);
 
         assert_eq!(lines.len(), 2);
-        assert_eq!(lines[0], "Horizon: Play: locking the game's folders…");
+        assert_eq!(lines[0], "Majestic: Play: locking the game's folders…");
         assert!(
-            lines[1].starts_with("Horizon: Play: locking the game's folders: failed after ")
+            lines[1].starts_with("Majestic: Play: locking the game's folders: failed after ")
                 && lines[1].ends_with(": unsafe path"),
             "unexpected line: {}",
             lines[1]
@@ -233,7 +233,7 @@ mod tests {
         );
         assert_eq!(
             io_line,
-            "Horizon: Play: reading the sign-in: failed after 250ms: permission denied"
+            "Majestic: Play: reading the sign-in: failed after 250ms: permission denied"
         );
         assert!(!io_line.contains("alice") && !io_line.contains(".token"));
     }

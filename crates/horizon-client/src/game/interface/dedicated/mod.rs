@@ -754,7 +754,7 @@ fn load_provenance_from(
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => {
             return Err(format!(
-                "Horizon antidupe: can't read {}: {e}. It may enable [antidupe], so the server \
+                "Majestic antidupe: can't read {}: {e}. It may enable [antidupe], so the server \
                  won't start without knowing; fix the file's permissions or contents",
                 file.display()
             )
@@ -772,7 +772,7 @@ fn provenance_from(
     use horizon_core::provenance::Loaded;
     let refuse = |why: String| {
         Err(format!(
-            "Horizon antidupe: {why}. server.toml enables [antidupe] but it can't run, so the \
+            "Majestic antidupe: {why}. server.toml enables [antidupe] but it can't run, so the \
              server won't start without it; fix the section, or set enabled = false to run \
              without anti-dupe"
         ))
@@ -781,7 +781,7 @@ fn provenance_from(
         Loaded::Disabled => Ok(None),
         Loaded::Active(sink) => {
             log::info!(
-                "Horizon antidupe: on ({}), observing item provenance",
+                "Majestic antidupe: on ({}), observing item provenance",
                 antidupe_summary(text)
             );
             Ok(Some(sink))
@@ -846,9 +846,9 @@ fn chat_filter_warning(server_toml: &str, installed: impl Fn(&str) -> bool) -> O
         return None;
     }
     Some(
-        "Chat, message commands, signs, books and anvil names are not filtered: Horizon's own filter \
+        "Chat, message commands, signs, books and anvil names are not filtered: Majestic's own filter \
          moved to the chat_guard server mod from horizon-mods; install it to filter them \
-         (docs/mutes.md#filtering-chat). Horizon's word list ([chat_filter]) still answers mods \
+         (docs/mutes.md#filtering-chat). Majestic's word list ([chat_filter]) still answers mods \
          that ask text_allowed, and nothing else; `enabled = false` under [chat_filter] in \
          server.toml silences this and turns that list off too."
             .to_owned(),
@@ -897,7 +897,7 @@ fn removed_moderation_warning(
     };
     (!found.is_empty()).then(|| {
         format!(
-            "Mutes and /tempban are no longer built into Horizon: {advice} (docs/mutes.md). Left in place for it: {}",
+            "Mutes and /tempban are no longer built into Majestic: {advice} (docs/mutes.md). Left in place for it: {}",
             found.join("; ")
         )
     })
@@ -2253,13 +2253,13 @@ impl EmergencyStop {
         {
             return true;
         }
-        log::warn!("Horizon: saving the world before the crash");
+        log::warn!("Majestic: saving the world before the crash");
         self.stop.store(true, Ordering::Relaxed);
         let started = Instant::now();
         while !self.finished.load(Ordering::Acquire) {
             let Some(left) = timeout.checked_sub(started.elapsed()) else {
                 log::warn!(
-                    "Horizon: the world did not save within {} s",
+                    "Majestic: the world did not save within {} s",
                     timeout.as_secs()
                 );
                 return false;
@@ -4362,7 +4362,7 @@ impl Game<'_> {
                 if self.player_autosaves.unsaved_players() {
                     log(
                         "WARN",
-                        "Horizon antidupe: a player's file is not saved, so the ledger is not marked clean; the next start checks the world as after a crash",
+                        "Majestic antidupe: a player's file is not saved, so the ledger is not marked clean; the next start checks the world as after a crash",
                     );
                 } else {
                     sink.flush(horizon_core::provenance::Flush::Shutdown);
@@ -4485,14 +4485,14 @@ impl Game<'_> {
         let integrated = self.serving.is_some();
         let warn = |message: &str| {
             if integrated {
-                log::warn!("Horizon: {message}");
+                log::warn!("Majestic: {message}");
             } else {
                 log("WARN", message);
             }
         };
         if integrated {
             // `message` already says whether the tick panicked or failed.
-            log::error!("Horizon: {message}");
+            log::error!("Majestic: {message}");
         } else {
             log("ERROR", &format!("The server thread panicked: {message}"));
         }
@@ -6190,7 +6190,7 @@ mod force_upgrade_tests {
             .expect_err("native world should refuse --forceUpgrade");
         let _ = std::fs::remove_dir_all(&dir);
         assert!(
-            error.to_string().contains("native Horizon chunk storage"),
+            error.to_string().contains("native Majestic chunk storage"),
             "{error}"
         );
     }

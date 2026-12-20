@@ -286,7 +286,7 @@ fn read_keyed(
             };
             (
                 name.unwrap_or_else(|| file.clone()),
-                "Horizon shader pack".into(),
+                "Majestic shader pack".into(),
                 None,
             )
         }

@@ -53,7 +53,7 @@ pub fn update(game_dir: &Path) {
 }
 
 /// Horizon's official survival server: a name and an address like any entry.
-pub const OFFICIAL_SERVER: (&str, &str) = ("Horizon Official", horizon_addresses::OFFICIAL_SERVER);
+pub const OFFICIAL_SERVER: (&str, &str) = ("Majestic Official", horizon_addresses::OFFICIAL_SERVER);
 /// Beside servers.dat once the official server was offered, so a player who
 /// deletes it never gets it back: the address offered, so a new one moves the
 /// list once. The launcher writes the same file.
@@ -225,7 +225,7 @@ mod tests {
         // The game added it: it goes, the rest stays in order, and only once.
         fresh(
             &[
-                ServerEntry::new("Horizon Official", official),
+                ServerEntry::new("Majestic Official", official),
                 added.clone(),
                 ServerEntry::new("Mine", "127.0.0.1:2"),
             ],

@@ -324,7 +324,7 @@ impl Title {
     ) {
         match result {
             Ok((path, bytes)) => {
-                log::info!("Horizon: backed up {} to {}", world.folder, path.display());
+                log::info!("Majestic: backed up {} to {}", world.folder, path.display());
                 self.return_to_list(Some(&world.folder));
                 let folder = path.display().to_string();
                 self.pending_toast = Some(WorldToast::Created { folder, bytes });

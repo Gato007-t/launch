@@ -228,7 +228,7 @@ impl GlyphProvider for HorizonGlyphs {
         ART.iter()
             .map(|art| (art.sprite, art.png))
             .map(|(name, png)| {
-                let (w, h, pixels) = decode(png).expect("Horizon's controller art is PNG");
+                let (w, h, pixels) = decode(png).expect("Majestic's controller art is PNG");
                 (name.to_owned(), w, h, pixels)
             })
             .collect()
@@ -536,7 +536,7 @@ pub fn draw_key_label(
 /// Horizon's art for the atlas: each `(sprite, width, height, RGBA texels)`.
 pub fn images() -> impl Iterator<Item = (String, u32, u32, Vec<u8>)> {
     let (name, png) = (pad_cursor::SPRITE, pad_cursor::PNG);
-    let (w, h, pixels) = decode(png).expect("Horizon's controller art is PNG");
+    let (w, h, pixels) = decode(png).expect("Majestic's controller art is PNG");
     provider()
         .map(|provider| provider.images())
         .unwrap_or_default()

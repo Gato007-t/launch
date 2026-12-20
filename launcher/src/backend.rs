@@ -1305,7 +1305,7 @@ pub(crate) fn listed_file(
     crate::dist::small_from(bases, &tag.tag, sums, crate::dist::MAX_SUMS, |b| {
         tag.check_sums(b)
     })?
-    .ok_or_else(|| format!("{} has no {sums} on Horizon's download hosts.", tag.tag))?;
+    .ok_or_else(|| format!("{} has no {sums} on Majestic's download hosts.", tag.tag))?;
     pinned_file(bases, tag, name)
 }
 
@@ -1370,7 +1370,7 @@ fn install_release(release: &Release, progress: impl Fn(f32)) -> Result<(), Stri
             listed,
             (asset.ok_or_else(no_build)?, fallback),
         )?,
-        None => return Err(format!("{tag} is not a Horizon release.")),
+        None => return Err(format!("{tag} is not a Majestic release.")),
     };
     install_as(
         tag,
@@ -1639,7 +1639,7 @@ pub fn resources_summary(prepared: bool, sounds: bool, version: &str) -> String 
     use crate::i18n::trf;
     match (prepared, sounds) {
         (false, _) => trf(
-            "Not prepared. Horizon needs the files of your own Minecraft {version}.",
+            "Not prepared. Majestic needs the files of your own Minecraft {version}.",
             &[("version", version)],
         ),
         (true, true) => trf("Prepared for Minecraft {version}", &[("version", version)]),
@@ -2389,7 +2389,7 @@ fn download_for_owner(
         &mut accounts,
     );
     if let Err(e) = accounts.save_renewed() {
-        log(format!("Horizon: the accounts are not saved: {e}"));
+        log(format!("Majestic: the accounts are not saved: {e}"));
     }
     let verified = matches!(pass, Ok(account::Launch { owner: Some(_), .. }));
     let signed_in = !accounts.accounts.is_empty();
@@ -2429,7 +2429,7 @@ pub fn java_game(
 ) -> Result<Command, String> {
     let game = instance.java.as_ref().ok_or_else(|| {
         format!(
-            "{} plays Horizon, not Minecraft: Java Edition",
+            "{} plays Majestic, not Minecraft: Java Edition",
             instance.name
         )
     })?;
@@ -2539,7 +2539,7 @@ fn download_for(
                 sources::Os::Windows => "windows",
             };
              mojang::download_http(pins, dir, os, mojang::JOBS, fetch, cancel, log).map_err(|e| {
-                 format!("\n  • Horizon tried to download {v} from Mojang for {name}, but: {e}")
+                 format!("\n  • Majestic tried to download {v} from Mojang for {name}, but: {e}")
              })
         }
         // An owner by its last answer, who can't be asked now.
@@ -2549,7 +2549,7 @@ fn download_for(
             pass.offline.unwrap_or_default()
         )),
         Err(_) if signed_in => Err(
-            "\n  • No signed-in account owns Minecraft: Java Edition, so Horizon can't download it."
+            "\n  • No signed-in account owns Minecraft: Java Edition, so Majestic can't download it."
                 .into(),
         ),
         Err(_) => Err(crate::i18n::trf(
@@ -2617,7 +2617,7 @@ fn java(
     let runtime = data_dir().join("minecraft").join("runtime");
     let home = mojang::java_runtime_http(&component, &runtime, mojang::JOBS, &fetch, cancel, log)
         .map_err(|e| {
-        format!("{missing}\n  • Horizon also tried to download Minecraft's own Java from Mojang, but: {e}")
+        format!("{missing}\n  • Majestic also tried to download Minecraft's own Java from Mojang, but: {e}")
     })?;
     // On macOS the download's Java home is inside its jre.bundle (#17894).
     let home = prepare::java::runtime_home(&home).unwrap_or(home);
@@ -2746,7 +2746,7 @@ fn preparer(
     let cancel = stop.downloads();
     let minecraft = {
         let own = data_dir().join("minecraft");
-        let mut known = vec![("Horizon's own download", own.clone())];
+        let mut known = vec![("Majestic's own download", own.clone())];
         known.extend(
             sources::Folders::current()
                 .map(|f| sources::known_folders(sources::Os::current(), &f))
@@ -3045,7 +3045,7 @@ pub fn crash_summary(report: &str) -> Option<String> {
 }
 
 /// The line the game prints when it has drawn its first frame.
-pub const GAME_FIRST_FRAME: &str = "Horizon: first frame";
+pub const GAME_FIRST_FRAME: &str = "Majestic: first frame";
 
 /// A graphics API whose driver can crash natively at the renderer's start, before the game
 /// can catch it.
@@ -3094,7 +3094,7 @@ pub fn renderer_start_crash<S: AsRef<str>>(
 /// `device ready; configuring the surface (1280x720 Bgra8Unorm, Fifo)`.
 fn adapter_backend(line: &str) -> Option<&str> {
     const DEVICE_TYPES: [&str; 5] = ["Other", "IntegratedGpu", "DiscreteGpu", "VirtualGpu", "Cpu"];
-    let (_, tail) = line.strip_prefix("Horizon renderer: ")?.rsplit_once(" (")?;
+    let (_, tail) = line.strip_prefix("Majestic renderer: ")?.rsplit_once(" (")?;
     let (backend, kind) = tail.strip_suffix(')')?.split_once(", ")?;
     DEVICE_TYPES.contains(&kind).then_some(backend)
 }
@@ -3318,7 +3318,7 @@ fn start_crash_action_with_env<S: AsRef<str>>(
                 }),
                 Ok(false) => None,
                 Err(e) => {
-                    eprintln!("Horizon launcher: could not switch to {label}: {e}");
+                    eprintln!("Majestic launcher: could not switch to {label}: {e}");
                     None
                 }
             }
@@ -3368,7 +3368,7 @@ pub fn switch_after_start_crash(
             return;
         }
         if let Err(e) = api_fallback::record_switch(home, "auto", api, build) {
-            eprintln!("Horizon launcher: could not record the switch to {api}: {e}");
+            eprintln!("Majestic launcher: could not record the switch to {api}: {e}");
         }
     };
     record(run_home);
@@ -3376,7 +3376,7 @@ pub fn switch_after_start_crash(
         match switch_from_auto(game_home, api) {
             Ok(true) => record(game_home),
             Ok(false) => {}
-            Err(e) => eprintln!("Horizon launcher: could not switch the game home to {api}: {e}"),
+            Err(e) => eprintln!("Majestic launcher: could not switch the game home to {api}: {e}"),
         }
     }
     Ok(true)
@@ -3570,7 +3570,7 @@ pub fn client_command(tag: &str) -> Command {
     if std::env::var_os("PIPEWIRE_PROPS").is_none() {
         cmd.env(
             "PIPEWIRE_PROPS",
-            "{ application.name = \"Horizon\" media.role = \"Game\" }",
+            "{ application.name = \"Majestic\" media.role = \"Game\" }",
         );
     }
     cmd
@@ -4085,7 +4085,7 @@ pub fn release_notes(tag: Option<&str>) -> Result<Release, String> {
     match tag {
         Some(tag) => release_selection::by_tag(&releases, tag)
             .cloned()
-            .ok_or_else(|| format!("No Horizon release is tagged {tag}.")),
+            .ok_or_else(|| format!("No Majestic release is tagged {tag}.")),
         None => releases
             .into_iter()
             .next()
@@ -4307,7 +4307,7 @@ fn install_tag_with(
         latest_installable_update(&releases).ok_or_else(|| crate::refusals::no_build(None))?
     } else {
         release_selection::by_tag(&releases, tag)
-            .ok_or_else(|| format!("No Horizon release is tagged {tag}."))?
+            .ok_or_else(|| format!("No Majestic release is tagged {tag}."))?
     };
     if release.asset.is_none() {
         return Err(crate::refusals::no_build(Some(&release.tag)));
@@ -5028,7 +5028,7 @@ pub(crate) fn launcher_pinned(
         entry.check_launcher_sums(file, &sums, &text, &snapshot.roles)?;
         Ok([sums, signature])
     })?
-    .ok_or_else(|| format!("{tag} is on none of Horizon's download hosts."))?;
+    .ok_or_else(|| format!("{tag} is on none of Majestic's download hosts."))?;
     Ok((pinned_file(bases, entry, asset)?, proof))
 }
 
@@ -5046,7 +5046,7 @@ fn offered_launcher<'a>(
     ),
     String,
 > {
-    let not_offered = || format!("{tag} is not a launcher update Horizon's releases list offers.");
+    let not_offered = || format!("{tag} is not a launcher update Majestic's releases list offers.");
     if launcher_version(tag).is_none() || compare_launcher_versions(tag, own).is_le() {
         return Err(not_offered());
     }
@@ -6800,30 +6800,30 @@ pub fn {f}("
             .and_then(|(_, v)| v);
         assert!(props.is_some_and(|v| {
             v.to_string_lossy()
-                .contains("application.name = \"Horizon\"")
+                .contains("application.name = \"Majestic\"")
         }));
     }
 
     #[test]
     fn a_crash_after_the_vulkan_adapter_line_and_before_the_first_frame_is_a_start_crash() {
         let start = [
-            "Horizon: resources loaded in 11.3s; 35723 block states, 1658 items, 67 biomes",
-            "Horizon renderer: Intel(R) HD Graphics 530 (Vulkan, IntegratedGpu)",
+            "Majestic: resources loaded in 11.3s; 35723 block states, 1658 items, 67 biomes",
+            "Majestic renderer: Intel(R) HD Graphics 530 (Vulkan, IntegratedGpu)",
         ];
         let vulkan = Some(StartCrash::Vulkan);
         assert_eq!(renderer_start_crash(start), vulkan);
         // Step lines after the adapter, one ending in a parenthesis, keep it a start crash.
         let step = [
             start[1],
-            "Horizon renderer: device ready; configuring the surface (1920x1080 Bgra8Unorm, Fifo)",
-            "Horizon renderer: creating the pipelines",
+            "Majestic renderer: device ready; configuring the surface (1920x1080 Bgra8Unorm, Fifo)",
+            "Majestic renderer: creating the pipelines",
         ];
         assert_eq!(renderer_start_crash(step), vulkan);
         // A crash after the first frame is the game's, not the renderer start's.
-        let later = [start[1], "Horizon: first frame after 812 ms"];
+        let later = [start[1], "Majestic: first frame after 812 ms"];
         assert_eq!(renderer_start_crash(later), None);
         // Already on DirectX 12, or no renderer yet: nothing to switch.
-        let dx12 = ["Horizon renderer: Intel(R) HD Graphics 530 (Dx12, IntegratedGpu)"];
+        let dx12 = ["Majestic renderer: Intel(R) HD Graphics 530 (Dx12, IntegratedGpu)"];
         assert_eq!(renderer_start_crash(dx12), None);
         assert_eq!(renderer_start_crash(&start[..1]), None);
         // Vulkan failed to open and DirectX 12 took over: its line is the last adapter.
@@ -6835,21 +6835,21 @@ pub fn {f}("
     #[test]
     fn a_crash_after_the_opengl_adapter_line_and_before_the_first_frame_is_an_opengl_start_crash() {
         let log = [
-            "Horizon renderer: asking Vulkan for a graphics device",
-            "Horizon renderer: trying DirectX 12 (Vulkan surface: Failed to create surface for any enabled backend: {})",
-            "Horizon renderer: DirectX 12 has no conformant adapter (DirectX 12: only a software adapter (Microsoft Basic Render Driver)); asking again for the ones wgpu hides as non-conformant",
-            "Horizon renderer: trying OpenGL (Vulkan surface: Failed to create surface for any enabled backend: {}; DirectX 12: only a software adapter (Microsoft Basic Render Driver))",
-            "Horizon renderer: Intel(R) HD Graphics (Gl, IntegratedGpu)",
-            "Horizon renderer: requesting the device (driver 4.0.0 - Build 10.18.10.5161) with features [CLEAR_TEXTURE | TIMESTAMP_QUERY] and the adapter's limits (buffers up to 2147483647 bytes)",
-            "Horizon renderer: device ready; configuring the surface (1280x720 Bgra8Unorm, Fifo)",
-            "Horizon renderer: HDR output not offered by this display",
-            "Horizon renderer: creating the pipelines",
+            "Majestic renderer: asking Vulkan for a graphics device",
+            "Majestic renderer: trying DirectX 12 (Vulkan surface: Failed to create surface for any enabled backend: {})",
+            "Majestic renderer: DirectX 12 has no conformant adapter (DirectX 12: only a software adapter (Microsoft Basic Render Driver)); asking again for the ones wgpu hides as non-conformant",
+            "Majestic renderer: trying OpenGL (Vulkan surface: Failed to create surface for any enabled backend: {}; DirectX 12: only a software adapter (Microsoft Basic Render Driver))",
+            "Majestic renderer: Intel(R) HD Graphics (Gl, IntegratedGpu)",
+            "Majestic renderer: requesting the device (driver 4.0.0 - Build 10.18.10.5161) with features [CLEAR_TEXTURE | TIMESTAMP_QUERY] and the adapter's limits (buffers up to 2147483647 bytes)",
+            "Majestic renderer: device ready; configuring the surface (1280x720 Bgra8Unorm, Fifo)",
+            "Majestic renderer: HDR output not offered by this display",
+            "Majestic renderer: creating the pipelines",
         ];
         assert_eq!(renderer_start_crash(log), Some(StartCrash::OpenGl));
-        let framed = [log[4], log[8], "Horizon: first frame after 2310 ms"];
+        let framed = [log[4], log[8], "Majestic: first frame after 2310 ms"];
         assert_eq!(renderer_start_crash(framed), None);
         // Vulkan had a device but OpenGL took over later: OpenGL's crash, not Vulkan's.
-        let vulkan = "Horizon renderer: Intel(R) HD Graphics 4000 (Vulkan, IntegratedGpu)";
+        let vulkan = "Majestic renderer: Intel(R) HD Graphics 4000 (Vulkan, IntegratedGpu)";
         assert_eq!(
             renderer_start_crash([vulkan, log[4], log[8]]),
             Some(StartCrash::OpenGl)
@@ -7063,12 +7063,12 @@ pub fn {f}("
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).unwrap();
         let gl_log = [
-            "Horizon renderer: Intel(R) HD Graphics 4000 (Gl, IntegratedGpu)",
-            "Horizon renderer: creating the pipelines",
+            "Majestic renderer: Intel(R) HD Graphics 4000 (Gl, IntegratedGpu)",
+            "Majestic renderer: creating the pipelines",
         ];
         let vk_log = [
-            "Horizon renderer: Intel(R) HD Graphics 4000 (Vulkan, IntegratedGpu)",
-            "Horizon renderer: creating the pipelines",
+            "Majestic renderer: Intel(R) HD Graphics 4000 (Vulkan, IntegratedGpu)",
+            "Majestic renderer: creating the pipelines",
         ];
 
         // Manual graphicsApi:opengl keeps the setting and returns Manual guidance.
@@ -9818,7 +9818,7 @@ pub fn {f}("
         let start = std::time::SystemTime::now() - std::time::Duration::from_secs(2);
         assert!(crash_report_in_since(&dir, start).is_none());
         fs::create_dir_all(&dir).unwrap();
-        let report = "---- Horizon Crash Report ----\n// Details below.\n\nTime: 2026-10-14 09:05:07\nDescription: Unexpected error\n\npanicked at src/game.rs:10:5:\nboom\n\t0: horizon_client::game::frame\n";
+        let report = "---- Majestic Crash Report ----\n// Details below.\n\nTime: 2026-10-14 09:05:07\nDescription: Unexpected error\n\npanicked at src/game.rs:10:5:\nboom\n\t0: horizon_client::game::frame\n";
         fs::write(dir.join("crash-2026-10-14_09.05.07-client.txt"), report).unwrap();
         fs::write(dir.join("notes.txt"), "x").unwrap();
         assert_eq!(
@@ -9832,7 +9832,7 @@ pub fn {f}("
             Some("panicked at src/game.rs:10:5: boom")
         );
         assert_eq!(crash_summary("no report"), None);
-        let stale = "Description: Horizon crashed\n\nresources do not match Horizon's pinned data version\nPrepare resources with the launcher, or: horizon-prepare --prepare\n\n\tat main\n";
+        let stale = "Description: Majestic crashed\n\nresources do not match Majestic's pinned data version\nPrepare resources with the launcher, or: horizon-prepare --prepare\n\n\tat main\n";
         assert!(crash_needs_prepare(&crash_summary(stale).unwrap()));
         assert!(!crash_needs_prepare("panicked at src/game.rs:10:5: boom"));
         let log = dir.join("latest.log");
@@ -10079,7 +10079,7 @@ pub fn {f}("
         );
         // The default instance's folder itself is refused the same way.
         let refused = agree_eula_in(&game, &game, &data).unwrap_err();
-        assert!(refused.contains("Horizon"), "{refused}");
+        assert!(refused.contains("Majestic"), "{refused}");
         assert!(!game.join("eula.txt").exists());
         #[cfg(unix)]
         {
@@ -10104,7 +10104,7 @@ pub fn {f}("
     #[test]
     fn a_server_command_refuses_the_game_home_and_builds_elsewhere() {
         let refused = server_command("nightly", &game_home()).unwrap_err();
-        assert!(refused.contains("Horizon"), "{refused}");
+        assert!(refused.contains("Majestic"), "{refused}");
         let folder =
             std::env::temp_dir().join(format!("horizon-server-folder-{}", std::process::id()));
         let _ = fs::remove_dir_all(&folder);

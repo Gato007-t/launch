@@ -206,8 +206,8 @@ mod tests {
             .config
             .contains("command = \"/Applications/Horizon Launcher.app"));
         assert_eq!(
-            toml_string(r#"C:\Horizon\"x".exe"#),
-            r#""C:\\Horizon\\\"x\".exe""#
+            toml_string(r#"C:\Majestic\"x".exe"#),
+            r#""C:\\Majestic\\\"x\".exe""#
         );
         assert!(all.iter().any(|c| c.id == "cursor" && c.add.is_none()));
     }

@@ -38,7 +38,7 @@ use std::process::Command;
 #[command(
     name = "horizon-launcher",
     version = backend::VERSION,
-    about = "Installs, prepares and starts Horizon. Without a subcommand, opens the window."
+    about = "Installs, prepares and starts Majestic. Without a subcommand, opens the window."
 )]
 struct Cli {
     /// Print JSON instead of text, where a command has something to report
@@ -1643,7 +1643,7 @@ fn execute(command: Cmd, as_json: bool) -> Result<i32, String> {
                 {
                     return Err(format!(
                         "{} plays Minecraft: Java Edition: --version, --world, --creative, \
-                         --join and --account are for Horizon instances.",
+                         --join and --account are for Majestic instances.",
                         instance.name
                     ));
                 }
@@ -1925,13 +1925,13 @@ fn execute(command: Cmd, as_json: bool) -> Result<i32, String> {
         Cmd::Update { check } => update(check, as_json)?,
         Cmd::DistReset => {
             eprintln!(
-                "Dropping Horizon's saved update lists: the launcher accepts the lists its hosts \
+                "Dropping Majestic's saved update lists: the launcher accepts the lists its hosts \
                 serve now, even ones older than those it had."
             );
             horizon_launcher::dist::reset()?;
             horizon_launcher::dist::refresh()?;
             horizon_launcher::dist::snapshot()?.releases()?;
-            println!("Horizon's update lists were fetched again.");
+            println!("Majestic's update lists were fetched again.");
         }
         Cmd::BugReport { text, log } => {
             if let Some(note) = old_launcher_note() {
@@ -1953,10 +1953,10 @@ fn execute(command: Cmd, as_json: bool) -> Result<i32, String> {
             settings.save()?;
             if remove {
                 horizon_launcher::desktop::remove()?;
-                println!("Removed Horizon from the applications menu.");
+                println!("Removed Majestic from the applications menu.");
             } else {
                 horizon_launcher::desktop::install(backend::exe_path())?;
-                println!("Horizon is in the applications menu.");
+                println!("Majestic is in the applications menu.");
             }
         }
         Cmd::CliPath { remove } => {
@@ -1965,7 +1965,7 @@ fn execute(command: Cmd, as_json: bool) -> Result<i32, String> {
             settings.save()?;
             if remove {
                 horizon_launcher::cli_path::remove()?;
-                println!("{}", tr("Removed Horizon's command line tool."));
+                println!("{}", tr("Removed Majestic's command line tool."));
             } else {
                 let installed = horizon_launcher::cli_path::install(backend::exe_path())?;
                 println!(
@@ -2018,11 +2018,11 @@ fn java(action: JavaCmd, as_json: bool) -> Result<(), String> {
             if as_json {
                 json(serde_json::json!(all));
             } else if all.is_empty() {
-                println!("No Java yet. Horizon downloads Mojang's when an instance needs it.");
+                println!("No Java yet. Majestic downloads Mojang's when an instance needs it.");
             } else {
                 for r in &all {
                     let from = match r.source {
-                        java::Source::Mojang => "Mojang's, downloaded by Horizon",
+                        java::Source::Mojang => "Mojang's, downloaded by Majestic",
                         java::Source::Installed => "installed",
                     };
                     println!("Java {}  ({from})\n  {}", r.version, r.home.display());
@@ -2103,12 +2103,12 @@ fn update(check: bool, as_json: bool) -> Result<(), String> {
         return Ok(());
     }
     match &updates.horizon {
-        None => println!("Horizon: up to date."),
-        Some(r) if check => println!("Horizon: {} is available.", r.tag),
+        None => println!("Majestic: up to date."),
+        Some(r) if check => println!("Majestic: {} is available.", r.tag),
         Some(r) => {
             let tag =
                 backend::install_tag(&r.tag, true, progress(format!("Installing {}", r.tag)))?;
-            println!("Horizon: installed {tag}.");
+            println!("Majestic: installed {tag}.");
         }
     }
     match &updates.launcher {
@@ -2434,7 +2434,7 @@ fn servers(action: ServersCmd, as_json: bool) -> Result<(), String> {
             let tag = backend::resolve_version(version.as_deref())?;
             servers::set_up(&tag)?;
             println!(
-                "Servers run Horizon {}",
+                "Servers run Majestic {}",
                 servers::runtime_release().unwrap_or(tag)
             );
         }
@@ -2853,7 +2853,7 @@ fn mods(action: ModsCmd, as_json: bool) -> Result<(), String> {
             ..
         } => {
             if java.is_some() {
-                return Err("Native mods from GitHub are for Horizon instances.".into());
+                return Err("Native mods from GitHub are for Majestic instances.".into());
             }
             let mut origins = github_mods::origins(&home);
             origins.retain(|o| id.as_deref().is_none_or(|i| o.id == i));
@@ -3069,7 +3069,7 @@ fn instance(action: InstanceCmd, as_json: bool) -> Result<(), String> {
         } => {
             let Some(java) = instances::find(&instance)?.java else {
                 return Err(format!(
-                    "{instance} is a Horizon instance: mod loaders are for Java instances."
+                    "{instance} is a Majestic instance: mod loaders are for Java instances."
                 ));
             };
             if list {
@@ -3115,7 +3115,7 @@ fn instance(action: InstanceCmd, as_json: bool) -> Result<(), String> {
             let window = window.as_deref().map(parse_window).transpose()?;
             if instances::find(&instance)?.java.is_none() {
                 return Err(format!(
-                    "{instance} is a Horizon instance: Horizon is not a Java program."
+                    "{instance} is a Majestic instance: Majestic is not a Java program."
                 ));
             }
             changed(instances::edit(&instance, |m| {
@@ -3795,7 +3795,7 @@ fn modpack(action: ModpackCmd, as_json: bool) -> Result<i32, String> {
                     );
                 } else {
                     println!(
-                        "{} {}  ({}, from Horizon's registry)\n  {}",
+                        "{} {}  ({}, from Majestic's registry)\n  {}",
                         p.name,
                         p.version,
                         p.id,
@@ -4128,7 +4128,7 @@ mod tests {
         assert!(instances::absorb_held_selection().is_ok());
         for argv in [
             vec!["horizon-launcher", "play"],
-            vec!["horizon-launcher", "play", "--instance", "Horizon"],
+            vec!["horizon-launcher", "play", "--instance", "Majestic"],
         ] {
             let command = Cli::try_parse_from(argv).unwrap().command.unwrap();
             assert!(execute(command, false)

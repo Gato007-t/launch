@@ -108,7 +108,7 @@ fn main() -> ExitCode {
 fn repo_root() -> Result<PathBuf, String> {
     let here = std::env::current_dir().map_err(|e| format!("current directory: {e}"))?;
     checkout_above(&here)
-        .ok_or_else(|| format!("{}: not inside a Horizon checkout", here.display()))
+        .ok_or_else(|| format!("{}: not inside a Majestic checkout", here.display()))
 }
 
 fn checkout_above(start: &Path) -> Option<PathBuf> {

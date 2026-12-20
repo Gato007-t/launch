@@ -930,7 +930,7 @@ pub(crate) mod tests {
             let Err(error) = run(&world, &settings(0), delete, 1) else {
                 panic!("prune accepted a native world");
             };
-            assert!(error.contains("native Horizon chunk storage"));
+            assert!(error.contains("native Majestic chunk storage"));
         }
         assert_eq!(fs::read(&marker).unwrap(), b"native");
         fs::remove_dir_all(&world).unwrap();

@@ -11,27 +11,27 @@ fn scratch(name: &str) -> PathBuf {
 fn names_fit_every_system() {
     assert_eq!(
         file_name("Hardcore", System::Linux),
-        "Hardcore (Horizon).desktop"
+        "Hardcore (Majestic).desktop"
     );
     assert_eq!(
         file_name("A/B: C?", System::Windows),
-        "A-B- C- (Horizon).lnk"
+        "A-B- C- (Majestic).lnk"
     );
-    assert_eq!(file_name(" .. ", System::Mac), "Instance (Horizon).app");
+    assert_eq!(file_name(" .. ", System::Mac), "Instance (Majestic).app");
     assert_eq!(slug("port:all the mods"), "port-all-the-mods");
 }
 
 #[test]
 fn a_linux_entry_plays_its_instance() {
     let entry = desktop_entry(
-        Path::new("/opt/My Horizon/horizon-launcher"),
+        Path::new("/opt/My Majestic/horizon-launcher"),
         "port:atm",
         "ATM",
     );
     assert!(entry.starts_with("[Desktop Entry]\nType=Application\nName=ATM\n"));
     assert!(entry
-        .contains("\nExec=\"/opt/My Horizon/horizon-launcher\" play --instance \"port:atm\"\n"));
-    assert!(entry.contains("\nTryExec=/opt/My Horizon/horizon-launcher\n"));
+        .contains("\nExec=\"/opt/My Majestic/horizon-launcher\" play --instance \"port:atm\"\n"));
+    assert!(entry.contains("\nTryExec=/opt/My Majestic/horizon-launcher\n"));
     assert!(entry.ends_with("\nX-Horizon-Instance=port:atm\n"));
     let odd = desktop_entry(Path::new("/x"), "a", "Two\nlines");
     assert!(odd.contains("Name=Two lines\n"));
@@ -108,20 +108,20 @@ fn read_lnk(b: &[u8]) -> (u32, String, String, Vec<String>) {
 
 #[test]
 fn a_windows_shortcut_is_a_shell_link_to_the_launcher() {
-    let exe = r"C:\Users\Zoé\AppData\Local\Horizon\horizon-launcher.exe";
-    let b = lnk(exe, &windows_args("port:atm"), "Play ATM in Horizon");
+    let exe = r"C:\Users\Zoé\AppData\Local\Majestic\horizon-launcher.exe";
+    let b = lnk(exe, &windows_args("port:atm"), "Play ATM in Majestic");
     let (flags, ansi, wide, strings) = read_lnk(&b);
     assert_eq!(flags, 0x02 | 0x04 | 0x10 | 0x20 | 0x40 | 0x80);
     assert_eq!(
         ansi,
-        r"C:\Users\Zo?\AppData\Local\Horizon\horizon-launcher.exe"
+        r"C:\Users\Zo?\AppData\Local\Majestic\horizon-launcher.exe"
     );
     assert_eq!(wide, exe);
     assert_eq!(
         strings,
         [
-            "Play ATM in Horizon",
-            r"C:\Users\Zoé\AppData\Local\Horizon",
+            "Play ATM in Majestic",
+            r"C:\Users\Zoé\AppData\Local\Majestic",
             "play --instance \"port:atm\"",
             exe,
         ]
@@ -134,15 +134,15 @@ fn a_windows_shortcut_is_a_shell_link_to_the_launcher() {
 #[test]
 fn the_shell_written_link_keeps_the_instance_it_plays() {
     let root = scratch("plays");
-    let exe = root.join("Horizon Launcher").join("horizon-launcher.exe");
+    let exe = root.join("Majestic Launcher").join("horizon-launcher.exe");
     fs::create_dir_all(exe.parent().unwrap()).unwrap();
     fs::write(&exe, b"x").unwrap();
-    let link = root.join("Hardcore (Horizon).lnk");
+    let link = root.join("Hardcore (Majestic).lnk");
     write_windows_link(
         &link,
         &exe,
         &windows_args("hardcore"),
-        "Play Hardcore in Horizon",
+        "Play Hardcore in Majestic",
     )
     .unwrap();
     assert!(plays(&link, "hardcore"));
@@ -164,7 +164,7 @@ fn shortcuts_are_made_found_renamed_and_removed() {
     // A path the shell accepts on the system running the test: Windows writes its shortcuts through
     // IShellLinkW, which refuses a Unix path.
     let exe = if cfg!(windows) {
-        Path::new(r"C:\Horizon\horizon-launcher.exe")
+        Path::new(r"C:\Majestic\horizon-launcher.exe")
     } else {
         Path::new("/opt/horizon-launcher")
     };
@@ -218,7 +218,7 @@ fn shortcuts_are_made_found_renamed_and_removed() {
         assert_eq!(mode & 0o111, 0o111);
     }
     // Someone else's file of that name stays.
-    fs::write(desktop.join("Mine (Horizon).desktop"), "not ours").unwrap();
+    fs::write(desktop.join("Mine (Majestic).desktop"), "not ours").unwrap();
     let err = make_in(System::Linux, &desktop, None, exe, "mine", "Mine", t).unwrap_err();
     assert!(err.contains("isn't this instance's shortcut"), "{err}");
     fs::remove_dir_all(&root).unwrap();

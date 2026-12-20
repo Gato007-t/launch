@@ -200,7 +200,7 @@ pub fn load(
                 Ok(bytes) => bytes,
                 Err(e) => {
                     log::warn!(
-                        "Horizon: skipping unreadable {kind} tag {namespace}:{}: {e}",
+                        "Majestic: skipping unreadable {kind} tag {namespace}:{}: {e}",
                         file.name
                     );
                     continue;
@@ -210,7 +210,7 @@ pub fn load(
                 Ok(v) => v,
                 Err(e) => {
                     log::warn!(
-                        "Horizon: skipping malformed {kind} tag {namespace}:{}: {e}",
+                        "Majestic: skipping malformed {kind} tag {namespace}:{}: {e}",
                         file.name
                     );
                     continue;

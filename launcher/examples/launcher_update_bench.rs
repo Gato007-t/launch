@@ -152,14 +152,14 @@ fn large_specs(rng: &mut Rng, n: usize) -> Vec<Spec> {
             3 => specs.push(spec(
                 rng,
                 format!("v0.3.0-rc.{}.1", i % 5),
-                format!("Horizon 0.3.0 rc{}", i % 5),
+                format!("Majestic 0.3.0 rc{}", i % 5),
                 &game_asset_names(with_primary, 1),
                 true,
             )),
             4 => specs.push(spec(
                 rng,
                 format!("v2026.10.{}.{}", 1 + i % 28, i % 9),
-                format!("Horizon 2026.10.{}", i % 28),
+                format!("Majestic 2026.10.{}", i % 28),
                 &game_asset_names(with_primary, 0),
                 false,
             )),
@@ -173,7 +173,7 @@ fn large_specs(rng: &mut Rng, n: usize) -> Vec<Spec> {
             _ => specs.push(spec(
                 rng,
                 format!("v0.2.{}", 100 + i),
-                format!("Horizon 0.2.{}", 100 + i),
+                format!("Majestic 0.2.{}", 100 + i),
                 &game_asset_names(with_primary, 2),
                 false,
             )),
@@ -191,7 +191,7 @@ fn large_specs(rng: &mut Rng, n: usize) -> Vec<Spec> {
         specs.push(spec(
             rng,
             tag.into(),
-            format!("Horizon {tag} (tie)"),
+            format!("Majestic {tag} (tie)"),
             &game_asset_names(true, 0),
             false,
         ));
@@ -211,7 +211,7 @@ fn huge_specs(rng: &mut Rng, assets_each: usize) -> Vec<Spec> {
             spec(
                 rng,
                 format!("v0.4.{i}"),
-                format!("Horizon 0.4.{i}"),
+                format!("Majestic 0.4.{i}"),
                 &names,
                 false,
             )
@@ -225,7 +225,7 @@ fn tied_specs(rng: &mut Rng) -> Vec<Spec> {
         specs.push(spec(
             rng,
             tag.into(),
-            format!("Horizon {tag}"),
+            format!("Majestic {tag}"),
             &game_asset_names(true, 0),
             false,
         ));
@@ -275,7 +275,7 @@ fn nightlies_no_primary_specs(rng: &mut Rng) -> Vec<Spec> {
         specs.push(spec(
             rng,
             format!("v0.3.0-rc.{i}"),
-            format!("Horizon 0.3.0 rc{i}"),
+            format!("Majestic 0.3.0 rc{i}"),
             &game_asset_names(true, 0),
             true,
         ));

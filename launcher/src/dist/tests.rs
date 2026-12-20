@@ -223,11 +223,11 @@ fn only_a_list_older_than_14_days_shows_a_notice() {
     // Past 14 days by a second: the notice, with the age it shows rounded down.
     assert_eq!(
         stale_notice(signed, at + 14 * day + 1).as_deref(),
-        Some("Horizon's update list is 14 days old.")
+        Some("Majestic's update list is 14 days old.")
     );
     assert_eq!(
         stale_notice(signed, at + 15 * day).as_deref(),
-        Some("Horizon's update list is 15 days old.")
+        Some("Majestic's update list is 15 days old.")
     );
     // A list from the future, or one that doesn't say when in this form, shows nothing.
     assert_eq!(stale_notice(signed, at - day), None);

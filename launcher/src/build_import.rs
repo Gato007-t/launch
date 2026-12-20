@@ -119,7 +119,7 @@ pub fn import_for(
     trust_unsigned: bool,
 ) -> Result<String, String> {
     if !trust_unsigned {
-        return Err(tr("An imported build is unsigned: Horizon can't check where it came from. If you trust it, pass --trust-unsigned.").into());
+        return Err(tr("An imported build is unsigned: Majestic can't check where it came from. If you trust it, pass --trust-unsigned.").into());
     }
     let file = path.file_name().map_or_else(
         || path.display().to_string(),
@@ -165,7 +165,7 @@ pub fn holds_game(path: &Path) -> bool {
 
 fn not_a_game(file: &str) -> String {
     trf(
-        "{file} is not a Horizon game for this computer.",
+        "{file} is not a Majestic game for this computer.",
         &[("file", file)],
     )
 }

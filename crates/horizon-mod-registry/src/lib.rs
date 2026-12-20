@@ -1522,7 +1522,7 @@ async fn check_and_dispatch(inner: &Inner, request: BuildRequest) -> Result<(), 
     let gh = inner.config.github.clone();
     tokio::task::spawn_blocking(move || -> Result<(), Refusal> {
         if !gh.native_base_on_main(&request.base).map_err(github_down)? {
-            return Err(bad("the base commit must be on Horizon's main branch"));
+            return Err(bad("the base commit must be on Majestic's main branch"));
         }
         let mut mods_str = String::new();
         for m in &request.mods {

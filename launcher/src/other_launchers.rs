@@ -603,7 +603,7 @@ pub fn copy_game(found: &Found, to: &Path) -> std::io::Result<()> {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
             crate::i18n::trf(
-                "{path} has an unfinished mod install: open that instance in Horizon once so it recovers, then import it again.",
+                "{path} has an unfinished mod install: open that instance in Majestic once so it recovers, then import it again.",
                 &[("path", &found.game.display().to_string())],
             ),
         ));

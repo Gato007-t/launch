@@ -430,7 +430,7 @@ pub(crate) fn resolve(base: &Base, trust: &Trust, text: &str) -> Result<String, 
     if nightly && let Base::Dist { .. } = base {
         // An unsigned pointer could name an older, separately signed SDK.
         return Err(format!(
-            "only Horizon's signed releases list names Nightly {text}, and its hosts serve none yet: run this again once they do (it fetches the list itself), or pin a build: --horizon <full sha>"
+            "only Majestic's signed releases list names Nightly {text}, and its hosts serve none yet: run this again once they do (it fetches the list itself), or pin a build: --horizon <full sha>"
         ));
     }
     if nightly {
@@ -479,7 +479,7 @@ fn listed_nightly(hosts: &[Host], list: &Releases, text: &str) -> Result<String,
                 && (text == "nightly" || t.tag[8..18] == text[8..])
         })
         .max_by_key(|t| &t.tag[8..18])
-        .ok_or_else(|| format!("Horizon's releases list offers no Nightly {text}"))?;
+        .ok_or_else(|| format!("Majestic's releases list offers no Nightly {text}"))?;
     let (name, commit) = (&nightly.tag[..18], &nightly.tag[19..]);
     let found: Vec<&str> = list
         .tags
@@ -499,7 +499,7 @@ fn listed_nightly(hosts: &[Host], list: &Releases, text: &str) -> Result<String,
     match &found[..] {
         [one] => Ok(one.to_string()),
         [] => Err(format!(
-            "{} has no SDK in Horizon's releases list",
+            "{} has no SDK in Majestic's releases list",
             nightly.tag
         )),
         _ => Err(format!(
@@ -785,7 +785,7 @@ fn first_of_release<T>(
 fn matches_pin(release: &str, pin: &dist::File, bytes: &[u8]) -> Result<(), String> {
     if bytes.len() as u64 != pin.size || format!("{:x}", Sha256::digest(bytes)) != pin.sha256 {
         return Err(format!(
-            "{release}: its {} is not the one Horizon's releases list pins",
+            "{release}: its {} is not the one Majestic's releases list pins",
             pin.name
         ));
     }
@@ -801,7 +801,7 @@ fn agrees(listed: Option<&dist::Tag>, index: &Index, name: &str) -> Result<(), S
     let asset = index.asset(name).map_err(|e| format!("{tag}: {e}"))?;
     if asset.size != pin.size || asset.sha256 != pin.sha256 {
         return Err(format!(
-            "{tag}: Horizon's releases list and its {} pin different {name} files",
+            "{tag}: Majestic's releases list and its {} pin different {name} files",
             sdk::INDEX
         ));
     }
@@ -971,7 +971,7 @@ fn fetch_into(
         let (bytes, proof) = match listed {
             Some(entry) => {
                 let pin = entry.file(sdk::INDEX).ok_or_else(|| {
-                    format!("{tag}: Horizon's releases list pins no {}", sdk::INDEX)
+                    format!("{tag}: Majestic's releases list pins no {}", sdk::INDEX)
                 })?;
                 (host.read_pinned(&tag, pin)?, None)
             }
@@ -1055,13 +1055,13 @@ fn signed_index(
     };
     if keys.is_empty() && !trust.kept_keys.is_empty() {
         return Err(format!(
-            "{tag}: Horizon's releases list isn't current, so it authorises no new SDK download: \
+            "{tag}: Majestic's releases list isn't current, so it authorises no new SDK download: \
              {how} the current one"
         ));
     }
     if keys.is_empty() {
         return Err(format!(
-            "Horizon's signed lists haven't been fetched yet: {how} them"
+            "Majestic's signed lists haven't been fetched yet: {how} them"
         ));
     }
     let listed =
@@ -1094,7 +1094,7 @@ fn still_trusted(
     if let Some(entry) = trust.list.as_ref().and_then(|list| list.tag(&tag)) {
         let pin = entry
             .file(sdk::INDEX)
-            .ok_or_else(|| format!("{tag}: Horizon's releases list pins no {}", sdk::INDEX))?;
+            .ok_or_else(|| format!("{tag}: Majestic's releases list pins no {}", sdk::INDEX))?;
         return matches_pin(&tag, pin, bytes);
     }
     let read = |name: &str| fs::read(dir.join(name)).map_err(|e| format!("{name}: {e}"));

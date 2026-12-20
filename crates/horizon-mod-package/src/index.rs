@@ -294,7 +294,7 @@ impl Capabilities {
     pub fn unsupported(&self) -> Option<String> {
         (!self.unknown.is_empty()).then(|| {
             format!(
-                "it asks for {}, which this Horizon doesn't have",
+                "it asks for {}, which this Majestic doesn't have",
                 self.unknown.join(", ")
             )
         })
@@ -396,7 +396,7 @@ impl Index {
         let head: Head = serde_json::from_str(text).map_err(|e| format!("not a mod index: {e}"))?;
         if head.schema > SCHEMA {
             return Err(format!(
-                "the mod index is schema {}; this build reads {SCHEMA}: update Horizon",
+                "the mod index is schema {}; this build reads {SCHEMA}: update Majestic",
                 head.schema
             ));
         }
@@ -504,7 +504,7 @@ impl Index {
         }
         self.projects.retain(|p| {
             if p.versions.is_empty() {
-                let reason = format!("{}: has no version this Horizon can use", p.id);
+                let reason = format!("{}: has no version this Majestic can use", p.id);
                 left_out.push(LeftOut::project(p, reason));
             }
             !p.versions.is_empty()
@@ -942,7 +942,7 @@ pub fn check_file_for(
     };
     if matches!(project.kind, Kind::Other(_)) {
         return Err(format!(
-            "this Horizon can't install a {} yet",
+            "this Majestic can't install a {} yet",
             project.kind.name()
         ));
     }
@@ -1144,7 +1144,7 @@ pub fn inspect(kind: &Kind, path: &Path) -> Result<Facts, String> {
             api: check_data_pack(path)?,
             ..Facts::default()
         }),
-        Kind::Other(name) => Err(format!("this Horizon can't read a {name} yet")),
+        Kind::Other(name) => Err(format!("this Majestic can't read a {name} yet")),
     }
 }
 

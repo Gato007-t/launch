@@ -11,7 +11,7 @@ pub trait Hooks {
         side = "client",
         contract = "listen",
         target = "mod_render::render::world_clouds",
-        neoforge = "none (Horizon-only; NeoForge has no counterpart)"
+        neoforge = "none (Majestic-only; NeoForge has no counterpart)"
     )]
     fn world_clouds();
 }

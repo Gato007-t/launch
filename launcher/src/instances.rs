@@ -394,8 +394,8 @@ impl Instance {
         match &self.java {
             None => Ok(()),
             Some(java) => Err(format!(
-                "{} plays Minecraft {} (Java Edition), not Horizon: Play starts it, without a \
-                 Horizon version.",
+                "{} plays Minecraft {} (Java Edition), not Majestic: Play starts it, without a \
+                 Majestic version.",
                 self.name, java.minecraft
             )),
         }
@@ -487,7 +487,7 @@ fn list_in(game_home: &Path, data: &Path) -> Vec<Instance> {
         };
         match forget_missing() {
             Ok(saved) => store = saved,
-            Err(e) => eprintln!("Horizon: instances.json is not saved: {e}"),
+            Err(e) => eprintln!("Majestic: instances.json is not saved: {e}"),
         }
     }
     list_with_store(game_home, own.unwrap_or_default(), &mut store, true)
@@ -597,7 +597,7 @@ fn list_with_packs(
     out.push(instance_at(
         store,
         DEFAULT.into(),
-        NameFallback::Text("Horizon"),
+        NameFallback::Text("Majestic"),
         Kind::Default,
         game_home.to_path_buf(),
         game_home.to_path_buf(),
@@ -759,7 +759,7 @@ fn colliding_instance(
     }
     // No listed instance matched: the game home itself is the default instance's folder.
     if listed.is_none() && is_within(resolved, game_home) {
-        return Some("Horizon".into());
+        return Some("Majestic".into());
     }
     listed.map(|(name, _)| name.to_string())
 }
@@ -772,7 +772,7 @@ fn refuse_paths_with(
     for path in paths {
         if let Some(instance) = colliding_instance(&resolved_path(path), game_home, homes) {
             return Err(crate::i18n::trf(
-                "{path} is inside the {instance} instance folder, so a dedicated server cannot use it. Choose a path outside your Horizon instances.",
+                "{path} is inside the {instance} instance folder, so a dedicated server cannot use it. Choose a path outside your Majestic instances.",
                 &[
                     ("path", &path.display().to_string()),
                     ("instance", &instance),
@@ -1302,7 +1302,7 @@ fn used_versions(
     // A launcher's old selection can still be the only record of which build a world used.
     if !settings.instance_versions_migrated {
         if let Some(tag) = &settings.selected {
-            used.push((tag.clone(), crate::i18n::tr("Horizon").into()));
+            used.push((tag.clone(), crate::i18n::tr("Majestic").into()));
         }
     }
     Ok(used.into_iter())

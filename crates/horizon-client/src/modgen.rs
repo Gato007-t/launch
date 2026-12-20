@@ -259,7 +259,7 @@ impl ChunkGenerator for ModTerrain {
         };
         self.generator.create_biomes(&mut biomes);
         if let Some(error) = biomes.error {
-            log::error!("Horizon: mod chunk generator biome step failed at ({cx}, {cz}): {error}");
+            log::error!("Majestic: mod chunk generator biome step failed at ({cx}, {cz}): {error}");
             return Box::new(ModProto::Failed {
                 x: cx,
                 z: cz,

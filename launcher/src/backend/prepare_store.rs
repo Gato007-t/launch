@@ -228,7 +228,7 @@ mod tests {
         let imported = dir.path().join("imported");
         fs::create_dir_all(&imported).unwrap();
         let known = vec![
-            ("Horizon's own download", own.clone()),
+            ("Majestic's own download", own.clone()),
             ("Modrinth App", modrinth.clone()),
         ];
 
@@ -295,7 +295,7 @@ mod tests {
         // back to the borrowed folder.
         let failing_owner = |_: &sources::Pins, _: &Path, _: sources::Fetch, _: &dyn Fn(String)| {
             OwnerDownload::Failed(
-                "\n  • Horizon tried to download 26.3 from Mojang for Notch, but: network down"
+                "\n  • Majestic tried to download 26.3 from Mojang for Notch, but: network down"
                     .into(),
             )
         };
@@ -321,7 +321,7 @@ mod tests {
         // (d) No verified owner (not signed in / offline): falls back to the borrowed folder.
         let own_empty = dir.path().join("own-empty");
         let known_no_own = vec![
-            ("Horizon's own download", own_empty.clone()),
+            ("Majestic's own download", own_empty.clone()),
             ("Modrinth App", modrinth.clone()),
         ];
         let no_owner = |_: &sources::Pins, _: &Path, _: sources::Fetch, _: &dyn Fn(String)| {

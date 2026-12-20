@@ -451,7 +451,7 @@ impl StateModels {
             {
                 Ok(layers) => layers,
                 Err(e) => {
-                    log::warn!("Horizon: blockstate definition {file} not loaded: {e}");
+                    log::warn!("Majestic: blockstate definition {file} not loaded: {e}");
                     continue;
                 }
             };
@@ -459,7 +459,7 @@ impl StateModels {
             for text in &layers {
                 match bind_layer(text, &name, &schema, &possible) {
                     Ok(layer) => loaded.push(layer),
-                    Err(e) => log::warn!("Horizon: blockstate definition {file} not loaded: {e}"),
+                    Err(e) => log::warn!("Majestic: blockstate definition {file} not loaded: {e}"),
                 }
             }
             if loaded.is_empty() {
@@ -518,7 +518,7 @@ impl StateModels {
         let library = match models.block_library(root, names.clone()) {
             Ok(library) => library,
             Err(e) => {
-                log::warn!("Horizon: block models incomplete ({e}); using the missing model");
+                log::warn!("Majestic: block models incomplete ({e}); using the missing model");
                 models.block_library_or_missing(root, names.clone())?
             }
         };
@@ -528,7 +528,7 @@ impl StateModels {
         for name in &names {
             let model = library.resolve(name).or_else(|e| {
                 log::warn!(
-                    "Horizon: block model {name} not resolved ({e}); using the missing model"
+                    "Majestic: block model {name} not resolved ({e}); using the missing model"
                 );
                 library.resolve(horizon_assets::resolve::MISSING_MODEL)
             })?;
@@ -614,7 +614,7 @@ impl StateModels {
                     self.cull_flags.take();
                     self.baked.push((variant, model));
                 }
-                Err(e) => log::warn!("Horizon: standalone model {name} not loaded: {e}"),
+                Err(e) => log::warn!("Majestic: standalone model {name} not loaded: {e}"),
             }
         }
         Ok(())
@@ -648,7 +648,7 @@ impl StateModels {
                     ));
                 }
                 Err(error) => log::warn!(
-                    "Horizon: mod {} standalone form {id} not loaded: {error}",
+                    "Majestic: mod {} standalone form {id} not loaded: {error}",
                     entry.owner
                 ),
             }

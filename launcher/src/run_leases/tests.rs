@@ -461,7 +461,7 @@ fn a_java_edition_launch_starts_when_its_folders_cannot_be_marked() {
     game.current_dir(&home).env("HORIZON_HOME", &logs);
     mark(&mut game, &source);
     let Err(error) = shared(&game).map_err(crate::native_mods::cache_error) else {
-        panic!("Horizon's game started with its folder unmarked");
+        panic!("Majestic's game started with its folder unmarked");
     };
     assert!(error.contains(&shown), "{error}");
 }

@@ -623,7 +623,7 @@ mod tests {
             assert_eq!(p.container, 7);
             assert_eq!(
                 p.title,
-                horizon_core::nbt::Tag::String("Horizon menu".into())
+                horizon_core::nbt::Tag::String("Majestic menu".into())
             );
             if name == "minecraft:merchant" {
                 assert_eq!(p.menu, 19);
@@ -649,7 +649,7 @@ mod tests {
             &play::OpenScreen {
                 container: 7,
                 menu: 24,
-                title: horizon_core::nbt::Tag::String("Horizon menu".into()),
+                title: horizon_core::nbt::Tag::String("Majestic menu".into()),
             },
             &mut invalid,
         );

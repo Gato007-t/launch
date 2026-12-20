@@ -346,7 +346,7 @@ fn create_fixture(root: &Path, s: &Sizes) -> Fixture {
     let mut store = serde_json::Map::new();
     store.insert(
         "horizon".into(),
-        json!({"name": "Horizon", "played_secs": 3600, "last_played": 1_700_000_000u64}),
+        json!({"name": "Majestic", "played_secs": 3600, "last_played": 1_700_000_000u64}),
     );
     for i in 0..s.instances {
         std::fs::create_dir_all(game_home.join("instances").join(slug(i)))

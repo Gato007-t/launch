@@ -80,7 +80,7 @@ impl RemoteGeneralEntities {
         if id_occupied || self.rows.contains_key(&spawn.id) {
             if self.warned_duplicate_ids.insert(spawn.id) {
                 log::warn!(
-                    "Horizon: ignoring duplicate general entity id {} ({})",
+                    "Majestic: ignoring duplicate general entity id {} ({})",
                     spawn.id,
                     spawn.kind
                 );
@@ -90,7 +90,7 @@ impl RemoteGeneralEntities {
         let Some(type_slot) = crate::game::general::general_type_catalog().slot(&spawn.kind) else {
             if self.warned_unknown_keys.insert(spawn.kind.clone()) {
                 log::warn!(
-                    "Horizon: ignoring general entity spawn with unknown type key {:?}",
+                    "Majestic: ignoring general entity spawn with unknown type key {:?}",
                     spawn.kind
                 );
             }
@@ -182,7 +182,7 @@ impl Game<'_> {
         let message = match general_entity::decode(data) {
             Ok(message) => message,
             Err(e) => {
-                log::debug!("Horizon: a bad general entity payload: {e}");
+                log::debug!("Majestic: a bad general entity payload: {e}");
                 return;
             }
         };
