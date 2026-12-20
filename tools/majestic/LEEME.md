@@ -140,7 +140,12 @@ cara: el permiso de los mods nativos, «Compilar y jugar», su progreso con Canc
 **encajan**: los que usan solo la API de los mods (`uses.json`) y nada de lo que usan cambió en nuestro
 `surface.json`; los mixin y loop se juzgan por las huellas `game:*` de lo que tocan. No encajan los que traen código
 del motor (`[[native.module]]`, `[[native.bridge]]`, `[[native.state]]` o internos sin declarar): esos solo van en
-la versión para la que se hicieron. Medido en el catálogo del 20 dic: 213 de los 289 son solo de la API.
+la versión para la que se hicieron. Medido el 20 dic sobre los 289 del catálogo con el SDK de `595f8552`: 75 encajan
+(todos solo de la API), 136 no encajan (hechos para un Horizon anterior: 101 de los 145 de `7ec3f5b46c`), 39 sin
+lista (20 de ellos con mixins) y 38 exactos (37 `module`, 1 `bridge`). Nuestro `surface.json` es idéntico al del
+Horizon de la base (`aa3b2806`, huella `11aacec33de8678f7afc57b97c8658fe`): encaja lo mismo que en Horizon. Se
+genera sin compilar el juego: `cargo run --release -p horizon-stage --bin horizon-stage -- surface . surface.json
+--calls calls.json`.
 
 **Sin DLSS con mods nativos, de momento.** El juego con mods nativos es el ejecutable que sale del SDK, y el SDK es
 de la cadena GNU: el DLSS de NVIDIA (`dlss_wgpu`) se enlaza con una biblioteca estática de Microsoft (MSVC) que GNU

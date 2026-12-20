@@ -84,9 +84,13 @@ Lo que pidió el dueño, literal: «osea no hiciste ni mierda? mods nativos que 
   nativos, con nuestro estilo). Con un mod nativo encendido el botón dice «Compilar y jugar»: el launcher baja su
   Rust y el SDK, compila y abre el juego; la primera vez tarda unos minutos, luego no. En Mods, cada mod nativo dice
   si está hecho para tu versión, si encaja o por qué no.
-- **Cuáles funcionan**: los hechos para nuestra versión y los que encajan (usan solo la API de los mods y nada de lo
-  que usan cambió): 213 de los 289 son de ese tipo. Los que traen código del motor solo van en la versión para la
-  que se hicieron.
+- **Cuáles funcionan** (medido el 20 dic con las reglas del launcher sobre los 289 del catálogo): **75 encajan ya**
+  (usan solo la API de los mods y nada de lo que usan cambió). 136 se hicieron para una versión anterior de Horizon
+  y usan cosas que Horizon cambió después: tampoco van en la última de Horizon; el launcher compila el juego sin
+  ellos y dice que se pida al autor una versión nueva. 39 no dicen qué usan y 38 traen código del motor: solo van
+  en la versión para la que se hicieron. La API de los mods de Majestic Edition es idéntica a la de Horizon de hoy
+  (misma huella de `surface.json`): lo nuestro (DLSS, shaders) no la toca, así que encaja lo mismo que en Horizon.
+  Para que sigan encajando los mods nuevos, hay que seguir al día con Horizon (`tools/majestic/sincronizar.sh`).
 - **Con mods nativos el juego va sin DLSS por ahora** (el DLSS de NVIDIA es para el compilador de Microsoft y el SDK
   es GNU). Sin mods nativos, el juego es el de siempre, con DLSS. Arreglo pendiente: DLSS con Streamline (`sl.dlss`).
 
