@@ -121,8 +121,10 @@ jobs:
         run: |
           set -euo pipefail
           repo="$GITHUB_REPOSITORY"
+          # Su etiqueta no dice nada: en main (GitHub no deja al token de Actions crear una etiqueta en un commit con
+          # otros workflows que los de main; tools/ci/destino_etiqueta.sh).
           gh release view encaje --repo "$repo" > /dev/null 2>&1 \
-            || gh release create encaje --repo "$repo" --prerelease --latest=false --target "$GITHUB_SHA" \
+            || gh release create encaje --repo "$repo" --prerelease --latest=false --target main \
                  --title "Lista de encaje de los mods nativos" \
                  --notes "Qué mods nativos del catálogo de la comunidad funcionan con cada versión de Majestic Edition: la lee el launcher para marcarlos en el catálogo. La rehace .github/workflows/encaje.yml cada tres horas."
           gh release upload encaje --repo "$repo" --clobber listas/*.json

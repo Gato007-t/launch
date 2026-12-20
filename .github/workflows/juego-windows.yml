@@ -38,6 +38,7 @@ on:
       - 'tools/ci/descargar_minecraft.py'
       - 'tools/ci/fetch_dxc.py'
       - 'tools/ci/sign_release.sh'
+      - 'tools/ci/destino_etiqueta.sh'
       - 'tools/prebuilt_game.py'
       - 'tools/sdk_api_source.py'
       - 'tools/lab.py'
@@ -475,8 +476,10 @@ jobs:
           set -euo pipefail
           tag="sdk-$GITHUB_SHA"
           bash tools/ci/sign_release.sh "$tag" sdk/*
+          # La etiqueta, en este commit si GitHub deja (tools/ci/destino_etiqueta.sh); el nombre lleva siempre este.
+          destino=$(bash tools/ci/destino_etiqueta.sh)
           gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes 2>/dev/null || true
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --prerelease --latest=false --target "$GITHUB_SHA" \
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --prerelease --latest=false --target "$destino" \
             --title "SDK de los mods nativos · $SHORT" \
             --notes "El SDK de Majestic Edition para \`$GITHUB_SHA\`: con él el launcher compila los mods nativos en el PC del jugador. No hace falta bajarlo a mano; sdk.json nombra cada archivo y SHA256SUMS los comprueba." \
             sdk/*
@@ -484,7 +487,7 @@ jobs:
           sha=$(sha256sum fuente/horizon-source.tar.gz | cut -d' ' -f1)
           mv fuente/horizon-source.tar.gz "fuente/$sha"
           gh release view objects --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 \
-            || gh release create objects --repo "$GITHUB_REPOSITORY" --prerelease --latest=false --target "$GITHUB_SHA" \
+            || gh release create objects --repo "$GITHUB_REPOSITORY" --prerelease --latest=false --target main \
                  --title "Código fuente de cada versión (mods nativos)" \
                  --notes "El código fuente de cada versión de Majestic Edition (git archive de su commit), con el nombre de su SHA-256 y la etiqueta horizon@<commit>. Lo baja el launcher para compilar los mods nativos que cambian código del juego."
           gh release upload objects --repo "$GITHUB_REPOSITORY" --clobber "fuente/$sha#horizon@$GITHUB_SHA"
@@ -506,10 +509,12 @@ jobs:
           No hace falta bajar nada a mano: el launcher la instala sola al pulsar **JUGAR**. El código de esta versión está en este repositorio, en ese commit.
           EOF
           # La versión con su nombre (la que lista el launcher, con su SDK) y la copia `nightly` (la que leen los
-          # launchers de antes). Si ya existían (otra ejecución del mismo commit), se rehacen.
+          # launchers de antes). Si ya existían (otra ejecución del mismo commit), se rehacen. La etiqueta, en este
+          # commit si GitHub deja (tools/ci/destino_etiqueta.sh); las notas dicen siempre este.
+          destino=$(bash tools/ci/destino_etiqueta.sh)
           for tag in "$version" nightly; do
             gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes 2>/dev/null || true
-            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --prerelease --latest=false --target "$GITHUB_SHA" \
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --prerelease --latest=false --target "$destino" \
               --title "Nightly $DATE · $SHORT" --notes-file notas.md "${archivos[@]}"
             gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json tagName,name,assets --jq '{tagName, name, assets: [.assets[].name]}'
           done

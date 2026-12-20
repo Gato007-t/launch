@@ -19,6 +19,7 @@ on:
       - 'packaging/icons/**'
       - '.cargo/**'
       - '.github/workflows/launcher-windows.yml'
+      - 'tools/ci/destino_etiqueta.sh'
   workflow_dispatch:
 
 permissions:
@@ -138,6 +139,11 @@ jobs:
       group: launcher-publicar
       cancel-in-progress: false
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/ci/destino_etiqueta.sh
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: majestic-launcher-windows-x64
@@ -157,10 +163,20 @@ jobs:
 
           Basado en [Horizon](https://github.com/horizon-rust/horizon) (LGPL-3.0); el código de esta versión está en este repositorio, en ese commit.
           EOF
-          # Una sola: la de antes se borra (con su etiqueta) y se publica la nueva.
-          gh release delete majestic-launcher --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes 2>/dev/null || true
-          gh release create majestic-launcher --repo "$GITHUB_REPOSITORY" --latest --target "$GITHUB_SHA" \
-            --title "Majestic Launcher (${GITHUB_SHA:0:7})" --notes-file notas.md \
-            "dist/MajesticLauncher.exe#Majestic Launcher para Windows" dist/MajesticLauncher.exe.sha256
+          # Una sola, que se pone al día en su sitio: el enlace fijo no deja de funcionar aunque algo falle a medias
+          # (antes se borraba y se creaba otra; el 20 dic GitHub no dejó crearla y el enlace se quedó sin nada). La
+          # etiqueta, en este commit si GitHub deja (tools/ci/destino_etiqueta.sh); las notas dicen siempre este.
+          repo="$GITHUB_REPOSITORY"
+          destino=$(bash tools/ci/destino_etiqueta.sh)
+          titulo="Majestic Launcher (${GITHUB_SHA:0:7})"
+          archivos=("dist/MajesticLauncher.exe#Majestic Launcher para Windows" dist/MajesticLauncher.exe.sha256)
+          if gh release view majestic-launcher --repo "$repo" > /dev/null 2>&1; then
+            gh release upload majestic-launcher --repo "$repo" --clobber "${archivos[@]}"
+            gh api -X PATCH "repos/$repo/git/refs/tags/majestic-launcher" -f sha="$destino" -F force=true > /dev/null
+            gh release edit majestic-launcher --repo "$repo" --latest --title "$titulo" --notes-file notas.md
+          else
+            gh release create majestic-launcher --repo "$repo" --latest --target "$destino" \
+              --title "$titulo" --notes-file notas.md "${archivos[@]}"
+          fi
           gh release view majestic-launcher --repo "$GITHUB_REPOSITORY" --json tagName,assets --jq '{tagName, assets: [.assets[].name]}'
 

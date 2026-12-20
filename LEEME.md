@@ -125,6 +125,11 @@ Siempre con GitHub Actions: se fusiona en `main` y los workflows publican solos.
 | `encaje.yml` | `encaje` | `encaje.json` y `encaje-<commit>.json`: qué mods nativos funcionan con cada versión |
 
 Enlace fijo del launcher: `https://github.com/Gato007-t/launch/releases/download/majestic-launcher/MajesticLauncher.exe`.
+La Release `majestic-launcher` se pone al día en su sitio (el `.exe` se cambia, la Release no se borra), así que el
+enlace no deja de funcionar. Las etiquetas de las Releases van al commit compilado salvo que `main` haya cambiado algún
+workflow mientras se compilaba: GitHub no deja entonces al token de Actions crearlas allí, y van a `main`
+(`tools/ci/destino_etiqueta.sh`; las notas dicen siempre el commit compilado). Por eso el 20 dic el enlace se quedó un
+rato sin launcher: se subió a `main` un cambio de un workflow mientras se compilaba, y la Release vieja ya estaba borrada.
 
 La firma de las Nightly es opcional: con el secreto `MAJESTIC_RELEASE_KEY` y su clave pública en
 `crates/horizon-release-sign/majestic-release-keys.txt` se firman; sin ellas, el launcher comprueba el SHA-256
