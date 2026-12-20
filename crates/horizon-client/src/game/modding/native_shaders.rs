@@ -732,7 +732,7 @@ impl Game<'_> {
             if self.rest_loader.is_none() && self.pack_reload.is_none() && !self.pending_pack_reload
             {
                 horizon_client::sprites::set_labpbr_maps(material_maps);
-                log::info!("Horizon: reloading resources for native pack material-map demand");
+                log::info!("Majestic: reloading resources for native pack material-map demand");
                 self.reload_packs();
             }
         }
@@ -803,7 +803,7 @@ fn not_drawn(m: &Manifest) -> Option<&'static str> {
         );
     }
     m.motion.is_some().then_some(
-        "[motion] needs a later Horizon: this one checks the motion guide but doesn't draw it",
+        "[motion] needs a later Majestic: this one checks the motion guide but doesn't draw it",
     )
 }
 
@@ -954,7 +954,7 @@ mod tests {
             super::validate_pack_snapshot(&pack, horizon_shader_api::Pack::read(&pack)).unwrap();
         assert!(horizon_shader_api::check(&snapshot).is_err());
         for (api, extra, why) in [
-            ("0.1", "", "needs shader API 0.1; this Horizon serves 0.2"),
+            ("0.1", "", "needs shader API 0.1; this Majestic serves 0.2"),
             (
                 "0.2",
                 "[frame]\nblend = \"linear\"\nprimaries = \"bt2020\"\n",
@@ -1084,7 +1084,7 @@ mod tests {
             "{why}"
         );
         let why = not_drawn(&manifest("[motion]\n")).unwrap();
-        assert!(why.contains("[motion] needs a later Horizon"), "{why}");
+        assert!(why.contains("[motion] needs a later Majestic"), "{why}");
         let kept =
             "[[resource]]\nname = \"cache\"\nbuffer = 64\nelement = \"u32\"\nkeep = \"view\"\n";
         assert_eq!(not_drawn(&manifest(kept)), None);

@@ -683,7 +683,7 @@ fn check_no_legacy_layout(world: &Path) -> Result<()> {
     for name in LEGACY_ENTRIES {
         if entry_exists(&world.join(name))? {
             return Err(format!(
-                "{}: legacy world layout ({name} at world root); open the world in Horizon first to migrate its layout before converting",
+                "{}: legacy world layout ({name} at world root); open the world in Majestic first to migrate its layout before converting",
                 world.display()
             )
             .into());
@@ -754,7 +754,7 @@ fn validate_real_metadata(path: &Path) -> Result<Vec<u8>> {
         }
         if save::number(version.get("Id")).is_some_and(|id| id > i64::from(DATA_VERSION)) {
             return Err(format!(
-                "{}: world Version.Id is newer than Horizon DataVersion {DATA_VERSION}",
+                "{}: world Version.Id is newer than Majestic DataVersion {DATA_VERSION}",
                 path.display()
             )
             .into());
@@ -763,7 +763,7 @@ fn validate_real_metadata(path: &Path) -> Result<Vec<u8>> {
     match data.get("DataVersion") {
         Some(Tag::Int(DATA_VERSION)) => Ok(bytes),
         Some(Tag::Int(version)) if *version < DATA_VERSION => Err(format!(
-            "{}: world DataVersion {version} is older than current DataVersion {DATA_VERSION}; open the world in Horizon first to upgrade it before converting",
+            "{}: world DataVersion {version} is older than current DataVersion {DATA_VERSION}; open the world in Majestic first to upgrade it before converting",
             path.display()
         )
         .into()),
@@ -773,7 +773,7 @@ fn validate_real_metadata(path: &Path) -> Result<Vec<u8>> {
         )
         .into()),
         _ => Err(format!(
-            "{}: missing DataVersion; open the world in Horizon first before converting",
+            "{}: missing DataVersion; open the world in Majestic first before converting",
             path.display()
         )
         .into()),

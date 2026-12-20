@@ -1292,7 +1292,7 @@ impl Game<'_> {
                 self.command_failure(Text::translate("commands.perf.reportFailed", &[]))
             }
             Err(PerfReportError::Write(e)) => {
-                log::error!("Horizon: could not save the perf report: {e}");
+                log::error!("Majestic: could not save the perf report: {e}");
             }
         }
         let lines = self.chat_capture.take().unwrap_or_default();
@@ -1504,7 +1504,7 @@ impl Game<'_> {
         match index {
             Some(i) => Some(DialogHolder::Registry(i as i32)),
             None => {
-                log::warn!("Horizon: no dialog {id} in the registry");
+                log::warn!("Majestic: no dialog {id} in the registry");
                 None
             }
         }

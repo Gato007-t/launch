@@ -44,7 +44,7 @@ impl Game<'_> {
                     Some(Ok(new)) => replacement = Some(new),
                     Some(Err(error)) => {
                         log::debug!(
-                            "Horizon: a mod rewrote {} into nothing: {error}",
+                            "Majestic: a mod rewrote {} into nothing: {error}",
                             packet.name()
                         );
                         canceled = true;

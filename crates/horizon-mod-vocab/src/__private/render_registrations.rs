@@ -126,7 +126,7 @@ pub fn register_color_resolvers(resolvers: Arc<[Arc<dyn BiomeColorResolver>]>) -
 /// Log a second publication: the first one stays for the whole process.
 fn published(ok: bool, what: &str) -> bool {
     if !ok {
-        log::warn!("Horizon: {what} already registered; keeping the first registration");
+        log::warn!("Majestic: {what} already registered; keeping the first registration");
     }
     ok
 }

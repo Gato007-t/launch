@@ -16,6 +16,17 @@ pub struct Back {
     pub rains: bool,
     /// The sunset dimmed behind the work, away from Home.
     pub dim: bool,
+    /// Majestic Launcher's own background, instead of all of the above.
+    pub majestic: Option<Fondo>,
+}
+
+/// What Majestic Launcher shows behind itself.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Fondo {
+    /// The black and violet night with the M's chevrons, as it is (Home and signing in).
+    Inicio,
+    /// The same night darker, behind the work screens.
+    Trabajo,
 }
 
 pub struct Backdrop {
@@ -55,6 +66,9 @@ impl Render for Backdrop {
             return back;
         };
         back = back.bg(b.side);
+        if let Some(fondo) = b.majestic {
+            return back.child(crate::majestic::fondo(fondo));
+        }
         back = if b.sunset {
             back.child(self.scene.clone())
         } else {

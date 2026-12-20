@@ -490,7 +490,7 @@ fn convert_command_round_trips_synthetic_world_and_refuses_invalid_worlds() {
     );
     assert!(!old_res.status.success());
     assert!(
-        String::from_utf8_lossy(&old_res.stderr).contains("open the world in Horizon first"),
+        String::from_utf8_lossy(&old_res.stderr).contains("open the world in Majestic first"),
         "{}",
         String::from_utf8_lossy(&old_res.stderr)
     );

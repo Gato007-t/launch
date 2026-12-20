@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 /// The folder under the home directory, as `install.sh` uses on Linux.
 pub const BIN: &str = ".local/bin";
 /// What marks the line this module writes, so writing it twice keeps one.
-const MARK: &str = "# Horizon command line tool";
+const MARK: &str = "# Majestic command line tool";
 
 /// The folder the command line tool is linked into: `~/.local/bin`.
 pub fn bin_dir(home: &Path) -> PathBuf {
@@ -222,7 +222,7 @@ pub struct Installed {
 pub fn install(exe: &Path) -> Result<Installed, String> {
     let home = dirs::home_dir().ok_or_else(|| tr("No home folder.").to_string())?;
     if !durable(exe) {
-        return Err(tr("Horizon runs from a disk image: move it to Applications first.").into());
+        return Err(tr("Majestic runs from a disk image: move it to Applications first.").into());
     }
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
     install_in(exe, &home, &shell, std::env::var_os("PATH").as_deref())
@@ -362,7 +362,7 @@ fn put_link(exe: &Path, at: &Path) -> Result<(), String> {
             }
             if !target.as_deref().is_some_and(managed) {
                 return Err(trf(
-                    "{path} is not a link Horizon made; leaving it.",
+                    "{path} is not a link Majestic made; leaving it.",
                     &[("path", &at.display().to_string())],
                 ));
             }
@@ -378,7 +378,7 @@ fn put_link(exe: &Path, at: &Path) -> Result<(), String> {
         }
         Ok(_) => {
             return Err(trf(
-                "{path} is not a link Horizon made; leaving it.",
+                "{path} is not a link Majestic made; leaving it.",
                 &[("path", &at.display().to_string())],
             ));
         }
@@ -576,7 +576,7 @@ mod tests {
     #[test]
     fn a_launcher_on_a_mounted_disk_image_is_not_linked() {
         assert!(!durable(Path::new(
-            "/Volumes/Horizon/Horizon.app/Contents/MacOS/horizon-launcher"
+            "/Volumes/Majestic/Horizon.app/Contents/MacOS/horizon-launcher"
         )));
         assert!(durable(Path::new(
             "/Applications/Horizon.app/Contents/MacOS/horizon-launcher"
@@ -651,7 +651,7 @@ mod tests {
         symlink(&wrapper, &at).unwrap();
 
         let error = install_in(&exe, home.path(), "/bin/zsh", None).unwrap_err();
-        assert!(error.contains("not a link Horizon made"), "{error}");
+        assert!(error.contains("not a link Majestic made"), "{error}");
         assert_eq!(fs::read_link(&at).unwrap(), wrapper);
         // Removing leaves it too: it is not Horizon's to take away.
         let removed = remove_in(home.path()).unwrap();
@@ -669,7 +669,7 @@ mod tests {
         fs::create_dir_all(at.parent().unwrap()).unwrap();
         fs::write(&at, "a real program").unwrap();
         let error = install_in(&exe, home.path(), "/bin/zsh", None).unwrap_err();
-        assert!(error.contains("not a link Horizon made"), "{error}");
+        assert!(error.contains("not a link Majestic made"), "{error}");
         assert_eq!(fs::read_to_string(&at).unwrap(), "a real program");
     }
 

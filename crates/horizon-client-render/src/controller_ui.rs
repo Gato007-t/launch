@@ -129,11 +129,11 @@ fn choice_description(opt: Opt, pad: &PadSettings) -> Option<&'static str> {
         }
         Opt::PadKeyboard => match pad.keyboard {
             gamepad::TextKeyboard::Auto => {
-                "Opens Steam's keyboard on a Steam Deck under Steam, and Horizon's otherwise."
+                "Opens Steam's keyboard on a Steam Deck under Steam, and Majestic's otherwise."
             }
-            gamepad::TextKeyboard::Horizon => "Always opens Horizon's keyboard.",
+            gamepad::TextKeyboard::Horizon => "Always opens Majestic's keyboard.",
             gamepad::TextKeyboard::Steam => {
-                "Opens Steam's keyboard when Steam started the game, and Horizon's otherwise."
+                "Opens Steam's keyboard when Steam started the game, and Majestic's otherwise."
             }
         },
         Opt::PadLightbar => match pad.lightbar {

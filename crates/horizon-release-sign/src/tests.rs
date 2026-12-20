@@ -43,13 +43,13 @@ fn repository_trust_is_isolated_and_unknown_repositories_fail_closed() {
     );
 }
 
-/// Fantastic's builds install by their own SHA256SUMS only while it has no key, and only
-/// Fantastic's: Horizon's and any other repository still need a signature.
+/// Majestic's builds install by their own SHA256SUMS only while it has no key, and only
+/// Majestic's: Horizon's and any other repository still need a signature.
 #[test]
-fn only_fantastic_without_a_key_installs_by_its_sums_alone() {
+fn only_majestic_without_a_key_installs_by_its_sums_alone() {
     assert_eq!(
-        unsigned_sums_for(FANTASTIC),
-        parse_keys(FANTASTIC_KEYS).unwrap().is_empty()
+        unsigned_sums_for(MAJESTIC),
+        parse_keys(MAJESTIC_KEYS).unwrap().is_empty()
     );
     assert!(!unsigned_sums_for("horizon-rust/horizon"));
     assert!(!unsigned_sums_for("someone/launch"));
@@ -58,7 +58,14 @@ fn only_fantastic_without_a_key_installs_by_its_sums_alone() {
         sums_digest("nightly", "horizon-windows-x64.zip", Some(sums.as_bytes())),
         Ok("ab".repeat(32))
     );
-    assert!(sums_digest("nightly", "horizon-linux-x86_64.tar.gz", Some(sums.as_bytes())).is_err());
+    assert!(
+        sums_digest(
+            "nightly",
+            "horizon-linux-x86_64.tar.gz",
+            Some(sums.as_bytes())
+        )
+        .is_err()
+    );
     assert!(sums_digest("nightly", "horizon-windows-x64.zip", None).is_err());
 }
 

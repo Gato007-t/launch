@@ -57,10 +57,10 @@ pub(super) fn agent(url: &str) -> ureq::Agent {
     horizon_port_pack::net::keep(slot, spec.as_deref(), |proxy| {
         let builder = ureq::AgentBuilder::new()
             .user_agent(&format!(
-                "{} horizon-launcher/{} (github.com/{})",
-                crate::backend::REPO,
+                "{} majestic-launcher/{} (github.com/{})",
+                horizon_release_sign::MAJESTIC,
                 crate::backend::VERSION,
-                crate::backend::REPO
+                horizon_release_sign::MAJESTIC
             ))
             .https_only(!crate::proxy::loopback(url))
             // As in `backend::agent`: a loopback agent does not follow redirects itself, so
@@ -88,7 +88,7 @@ pub(super) fn refuse_from(file: &FileRef, listed: &dyn Fn(&str) -> bool) -> Opti
         && !github_release_asset(&file.url)
     {
         return Some(format!(
-            "{} isn't on Modrinth's, CurseForge's or Horizon's file servers, or a GitHub release.",
+            "{} isn't on Modrinth's, CurseForge's or Majestic's file servers, or a GitHub release.",
             file.url
         ));
     }

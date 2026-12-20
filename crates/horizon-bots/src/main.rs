@@ -138,7 +138,7 @@ horizon-bots: load-test bots for a Minecraft Java Edition 26.3 server (offline m
                          beside the first, with names of their own
   --brand B              the client brand sent in configuration (minecraft:brand); default none
   --far D                ask the server for far terrain out to D chunks, 1024 at most (horizon:lod, needs
-                         --brand horizon and a server with horizon-lod-distance), as a Horizon client with
+                         --brand horizon and a server with horizon-lod-distance), as a Majestic client with
                          LOD Distance D does: one pass of its plan, nearest first; the report gives each
                          bot's tiles, bytes and seconds (src/far.rs), and each second's line how many bots
                          finished their pass (far_done)

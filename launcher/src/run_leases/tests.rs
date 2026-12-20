@@ -461,7 +461,7 @@ fn a_java_edition_launch_starts_when_its_folders_cannot_be_marked() {
     game.current_dir(&home).env("HORIZON_HOME", &logs);
     mark(&mut game, &source);
     let Err(error) = shared(&game).map_err(crate::native_mods::cache_error) else {
-        panic!("Horizon's game started with its folder unmarked");
+        panic!("Majestic's game started with its folder unmarked");
     };
     assert!(error.contains(&shown), "{error}");
 }
@@ -644,10 +644,11 @@ fn spawn_without_horizon_home(env_key: &str, test_name: &str) {
 }
 
 fn assert_default_homes_absent(root: &Path) {
+    let game = horizon_platform::mod_package::selection::GAME_FOLDER;
     for default_home in [
-        root.join("platform/horizon"),
-        root.join("user/.local/share/horizon"),
-        root.join("user/Library/Application Support/horizon"),
+        root.join("platform").join(game),
+        root.join("user/.local/share").join(game),
+        root.join("user/Library/Application Support").join(game),
     ] {
         assert!(!default_home.exists(), "created {}", default_home.display());
     }

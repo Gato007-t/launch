@@ -399,7 +399,7 @@ pub(super) fn overlay_files(
     let mut files = DataStore::load(&base).files;
     for (path, bytes) in contributed {
         if let Err(e) = serde_json::from_slice::<Box<serde_json::value::RawValue>>(&bytes) {
-            log::warn!("Horizon: a native mod's data pack file {path} is not JSON, skipped: {e}");
+            log::warn!("Majestic: a native mod's data pack file {path} is not JSON, skipped: {e}");
             continue;
         }
         files.entry(path).or_default().push(bytes);
@@ -648,7 +648,7 @@ impl Game<'_> {
         if let Some(root) = next_root {
             if self.is_logical_server() {
                 let catalog = Creative::load(&resources).unwrap_or_else(|error| {
-                    log::warn!("Horizon: creative catalog unavailable: {error}");
+                    log::warn!("Majestic: creative catalog unavailable: {error}");
                     Creative::unavailable()
                 });
                 self.creative_screen
@@ -728,7 +728,7 @@ impl Game<'_> {
         let (mut registries, errors) = self.check_slot_sources(&store);
         if !errors.is_empty() {
             log::error!(
-                "Horizon: slot sources changed after their check: {}",
+                "Majestic: slot sources changed after their check: {}",
                 errors.join("\n")
             );
             return;
@@ -777,7 +777,7 @@ impl Game<'_> {
             true
         });
         for (id, e) in &store.errors {
-            log::warn!("Horizon: failed to load function {id}: {e}");
+            log::warn!("Majestic: failed to load function {id}: {e}");
         }
         // The built-in source already includes passive content. Without
         // vanilla, only those content changes remain at vanilla's position
@@ -1076,7 +1076,7 @@ impl Game<'_> {
             // instantiate or run; its lines' own failures stay silent.
             if let Err(e) = self.run_function(&f, args, source) {
                 log::warn!(
-                    "Horizon: failed to run function {id}: {}",
+                    "Majestic: failed to run function {id}: {}",
                     e.message.plain()
                 );
             }
@@ -1112,7 +1112,7 @@ impl Game<'_> {
         self.fns.permission = permission;
         if let Err(error) = result {
             log::warn!(
-                "Horizon: failed to run advancement reward function {id}: {}",
+                "Majestic: failed to run advancement reward function {id}: {}",
                 error.message.plain()
             );
         }
@@ -1538,7 +1538,7 @@ impl Game<'_> {
         self.feedback(Text::translate("commands.reload.success", &[]));
         if self.permission_query_state.is_active() {
             log::warn!(
-                "Horizon: a reload asked inside a permission answer is done at the next tick"
+                "Majestic: a reload asked inside a permission answer is done at the next tick"
             );
             self.fns.reload_deferred = true;
             return Ok(0);
@@ -1569,7 +1569,7 @@ impl Game<'_> {
             let (id, ctx) = self.fns.pack_changes_waiting.remove(0);
             if let Err(error) = self.with_source(quiet, |game| game.datapack_command(&id, &ctx)) {
                 log::warn!(
-                    "Horizon: the datapack change asked inside a permission answer failed: {}",
+                    "Majestic: the datapack change asked inside a permission answer failed: {}",
                     error.message.plain()
                 );
             }
@@ -1580,7 +1580,7 @@ impl Game<'_> {
         self.fns.reload_deferred = false;
         if let Err(error) = self.reload_datapacks(true, &self.level.enabled_features.clone()) {
             log::warn!(
-                "Horizon: the reload asked inside a permission answer failed: {}",
+                "Majestic: the reload asked inside a permission answer failed: {}",
                 Self::reload_failure(error).message.plain()
             );
         }
@@ -1814,7 +1814,7 @@ impl Game<'_> {
         self.fns.pack_changes_waiting = waiting;
         if answer.is_ok() {
             log::warn!(
-                "Horizon: a datapack change asked inside a permission answer is done at the next tick"
+                "Majestic: a datapack change asked inside a permission answer is done at the next tick"
             );
             self.fns
                 .pack_changes_waiting

@@ -2,18 +2,27 @@
 //! (docs/layers.md#built-in-addresses). `tools/check_addresses.py` keeps new ones from going
 //! anywhere else.
 //!
+//! Majestic runs no services of its own yet: the ones it has no server for (cosmetics,
+//! telemetry, performance sharing, the shop, an official server) point at `.invalid` hosts, a
+//! top-level domain reserved never to resolve (RFC 2606), so nothing is sent anywhere. The
+//! community's mod registry stays Horizon's ([`DIST_BASES`]): it is how Majestic reads the
+//! community mods.
+//!
 //! This is a Horizon-layer crate: the engine and the platform never depend on it. Platform code
 //! that talks to a service gets the address passed in from a Horizon crate.
 
 /// Horizon's official survival server (SMP), offered once at the top of the server list by the
 /// game and the launcher (`launcher/links.json` may name another). Its SRV record leads to the
-/// port.
-pub const OFFICIAL_SERVER: &str = "play.playhorizon.dev";
+/// port. Majestic has none yet (`.invalid` never resolves) and adds none: [`HAS_OFFICIAL_SERVER`].
+pub const OFFICIAL_SERVER: &str = "play.majestic.invalid";
+
+/// Whether the game adds [`OFFICIAL_SERVER`] to the server list. Off until Majestic has one.
+pub const HAS_OFFICIAL_SERVER: bool = false;
 
 /// The official server's earlier addresses: the game and the launcher move a server list's
 /// entries for them to [`OFFICIAL_SERVER`], once. A move appends the old address here (and to
 /// `official_server_previous` in `launcher/links.json`).
-pub const OFFICIAL_SERVER_PREVIOUS: &[&str] = &["horizon.bunchy7s.dev"];
+pub const OFFICIAL_SERVER_PREVIOUS: &[&str] = &[];
 
 /// Afri-Network, a partner server the game added once below the official server (#9299) until
 /// the partnership ended: kept so the game can take back out the entry it added.
@@ -21,15 +30,16 @@ pub const WITHDRAWN_PARTNER_SERVER: &str = "afri-network.co.za";
 
 /// [`OFFICIAL_SERVER`] with the port its SRV record gives, for askers that don't look SRV up
 /// (the telemetry server's status checks).
-pub const OFFICIAL_SERVER_STATUS: &str = "play.playhorizon.dev:24454";
+pub const OFFICIAL_SERVER_STATUS: &str = "play.majestic.invalid:25565";
 
-/// Horizon's website, where the launcher is downloaded: the game started without its prepared
-/// files sends the player there.
-pub const WEBSITE: &str = "https://playhorizon.dev";
+/// Majestic's home, where the launcher is downloaded (its GitHub repository and Releases): the
+/// game started without its prepared files sends the player there.
+pub const WEBSITE: &str = "https://github.com/Gato007-t/launch";
 
 /// The launcher's download page, named when the game refuses a folder the launcher never
 /// registered (a launcher too old to register it).
-pub const LAUNCHER_DOWNLOAD: &str = "https://playhorizon.dev/download";
+pub const LAUNCHER_DOWNLOAD: &str =
+    "https://github.com/Gato007-t/launch/releases/tag/majestic-launcher";
 
 /// Minecraft's product links, offered by the official build's Mods screen.
 pub const MINECRAFT_WEBSITE: &str = "https://minecraft.net";
@@ -42,11 +52,11 @@ pub const MICROSOFT_FAMILY: &str = "https://account.microsoft.com/family";
 pub const HORIZON_GITHUB_REPO: &str = "horizon-rust/horizon";
 
 /// Horizon's license and issue tracker, offered by the official build's Mods screen.
-pub const LICENSE: &str = "https://github.com/horizon-rust/horizon/blob/main/LICENSE";
-pub const ISSUES: &str = "https://github.com/horizon-rust/horizon/issues";
+pub const LICENSE: &str = "https://github.com/Gato007-t/launch/blob/main/LICENSE";
+pub const ISSUES: &str = "https://github.com/Gato007-t/launch/issues";
 /// The launcher's README, linked from its settings.
 pub const LAUNCHER_README: &str =
-    "https://github.com/horizon-rust/horizon/blob/main/launcher/README.md";
+    "https://github.com/Gato007-t/launch/blob/main/launcher/README.md";
 
 /// This repository under its pre-GitHub host, with the separator GitLab puts after the
 /// project (`/-/blob/...`): the signed release list still carries `links.docs` in this
@@ -71,17 +81,20 @@ pub const MODPACK_DOWNLOAD_HOSTS: &[&str] = &[
 
 /// The cosmetics service: cosmetics, emotes, "Show me as a Horizon player"
 /// (`HORIZON_COSMETICS_API` overrides it).
-pub const COSMETICS_API: &str = "https://cosmetics2.playhorizon.dev";
+pub const COSMETICS_API: &str = "https://cosmetics.majestic.invalid";
 
 /// The telemetry ingest server (`crates/horizon-telemetry-server`): opt-in telemetry, the
 /// "I'm playing" ping, benchmark uploads (`HORIZON_TELEMETRY_URL` overrides it).
-pub const TELEMETRY: &str = "https://telemetry.playhorizon.dev";
+pub const TELEMETRY: &str = "https://telemetry.majestic.invalid";
+/// Whether there is a [`TELEMETRY`] server to send to: Majestic runs none, so nothing is sent (the
+/// game and the launcher still keep what the player chose).
+pub const HAS_TELEMETRY: bool = false;
 
 /// The performance viewer page a saved capture opens in (`HORIZON_PERF_VIEWER` overrides it).
-pub const PERF_VIEWER: &str = "https://playhorizon.dev/perf";
+pub const PERF_VIEWER: &str = "https://perf.majestic.invalid/perf";
 
 /// The capture upload API behind Share (`HORIZON_PERF_CAPTURES` overrides it).
-pub const PERF_CAPTURES: &str = "https://playhorizon.dev/api/perf/captures";
+pub const PERF_CAPTURES: &str = "https://perf.majestic.invalid/api/perf/captures";
 
 /// Public STUN servers for Play with Friends' NAT discovery: two independent operators, so one
 /// outage doesn't break discovery (`HORIZON_STUN_SERVERS` overrides them).
@@ -89,19 +102,19 @@ pub const STUN_SERVERS: &[&str] = &["stun.cloudflare.com:3478", "stun.l.google.c
 
 /// Play with Friends' troubleshooting page, shown to hosts nobody can reach.
 pub const FRIENDS_HELP: &str =
-    "https://github.com/horizon-rust/horizon/blob/main/docs/play-with-friends.md#troubleshooting";
+    "https://github.com/Gato007-t/launch/blob/main/docs/play-with-friends.md#troubleshooting";
 
 /// Horizon community invite used by launcher defaults.
-pub const COMMUNITY_DISCORD: &str = "https://discord.gg/playhorizon";
+pub const COMMUNITY_DISCORD: &str = "https://github.com/Gato007-t/launch";
 
 /// The sponsoring hosting provider’s referral page.
-pub const HOSTING_PARTNER: &str = "https://my.sculkhosting.com/ref/horizon";
+pub const HOSTING_PARTNER: &str = "https://my.sculkhosting.com";
 
 /// The official cosmetics shop.
-pub const SHOP: &str = "https://playhorizon.dev/shop";
+pub const SHOP: &str = "https://shop.majestic.invalid/shop";
 
 /// The official launcher installer's product home.
-pub const LAUNCHER_ABOUT: &str = "https://playhorizon.dev";
+pub const LAUNCHER_ABOUT: &str = "https://github.com/Gato007-t/launch";
 
 /// Cargo's canonical source identity for the crates.io registry.
 pub const CARGO_CRATES_IO_SOURCE: &str = "registry+https://github.com/rust-lang/crates.io-index";
@@ -118,4 +131,4 @@ pub const HORIZON_MIXINS_SOURCE: &str =
 /// Where the fork publishes each game build's mod SDK (`sdk-<build id>`) and the game releases
 /// whose `sdk.json` names their build; a release's tag and file follow. `HORIZON_SDK_BASE`
 /// overrides it.
-pub const SDK_RELEASES: &str = "https://github.com/horizon-rust/horizon/releases/download";
+pub const SDK_RELEASES: &str = "https://github.com/Gato007-t/launch/releases/download";

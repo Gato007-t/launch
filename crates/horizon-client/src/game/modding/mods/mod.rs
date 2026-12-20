@@ -606,7 +606,7 @@ fn register_special_model_renderers() {
     for (kind, owner) in registry.initial_owners() {
         if horizon_assets::item_model::SpecialModel::is_builtin_type(kind) {
             log::warn!(
-                "Horizon: special model type {kind} registered by the game is replaced by {}'s registration",
+                "Majestic: special model type {kind} registered by the game is replaced by {}'s registration",
                 owner.unwrap_or("the game")
             );
         }
@@ -615,7 +615,7 @@ fn register_special_model_renderers() {
     for replaced in replaced {
         let name = |id: Option<&str>| id.unwrap_or("the game").to_owned();
         log::warn!(
-            "Horizon: special model type {} registered by {} is replaced by {}'s registration",
+            "Majestic: special model type {} registered by {} is replaced by {}'s registration",
             replaced.kind,
             name(replaced.earlier),
             name(replaced.later)
@@ -659,7 +659,7 @@ fn register_world_warp(role: ExecutionRole) {
         return;
     };
     if let Err(error) = horizon_client::gfx::world_warp::install(shape) {
-        log::error!("Horizon: the world warp a mod supplies is not installed: {error}");
+        log::error!("Majestic: the world warp a mod supplies is not installed: {error}");
     }
 }
 
@@ -919,7 +919,7 @@ pub(super) fn content_overlay(
         let content = match content {
             Ok(content) => content,
             Err(e) => {
-                log::warn!("Horizon: mod {} content not loaded: {e}", m.id);
+                log::warn!("Majestic: mod {} content not loaded: {e}", m.id);
                 continue;
             }
         };
@@ -932,7 +932,7 @@ pub(super) fn content_overlay(
             None => match mod_content::known_components(root) {
                 Ok(types) => known.insert(types),
                 Err(e) => {
-                    log::warn!("Horizon: content mods not loaded: {e}");
+                    log::warn!("Majestic: content mods not loaded: {e}");
                     return Err(e);
                 }
             },
@@ -956,7 +956,7 @@ pub(super) fn content_overlay(
                 }
             }
             Ok(_) => {}
-            Err(e) => log::warn!("Horizon: mod {} content not loaded: {e}", m.id),
+            Err(e) => log::warn!("Majestic: mod {} content not loaded: {e}", m.id),
         }
     }
     let NativeDeclared {
@@ -1016,7 +1016,7 @@ pub(super) fn content_overlay(
         // A file item's remainder named a code-declared item that was refused: that mod
         // alone is left out, not every content mod through the overlay's check.
         for e in mod_content::drop_dangling_remainders(&mut mods) {
-            log::warn!("Horizon: {e}");
+            log::warn!("Majestic: {e}");
         }
     }
     if !vanilla_shapes.is_empty() {
@@ -1078,7 +1078,7 @@ fn admitted_overlay(
         };
         match error.downcast_ref::<horizon_client::mod_content::ContentModRefused>() {
             Some(refused) if sources.refuse_content(refused) => {
-                log::warn!("Horizon: mod {} not loaded: {refused}", refused.id);
+                log::warn!("Majestic: mod {} not loaded: {refused}", refused.id);
             }
             _ => return Err(error),
         }
@@ -1111,7 +1111,7 @@ pub(in crate::game) fn resolve_particle_providers(
                 if namespace == "minecraft"
                     && horizon_client::particles::ParticleType::from_name(&id).is_none()
                 {
-                    log::warn!("Horizon: ignoring {id}: no such vanilla particle in this version");
+                    log::warn!("Majestic: ignoring {id}: no such vanilla particle in this version");
                     return None;
                 }
                 Some(id)
@@ -1190,7 +1190,7 @@ pub(super) fn content_root(
     horizon_client::save::level_mods::set_content_mods(Some(overlay.content_mods));
     if overlay.root.prepared() != root {
         log::info!(
-            "Horizon: content from {} mod(s) in {}",
+            "Majestic: content from {} mod(s) in {}",
             overlay.mods.len(),
             overlay.root.prepared().display()
         );
@@ -1568,7 +1568,7 @@ fn register_mob_effects(
             .map(|e| e.id)
             .ne(ids.iter().map(String::as_str))
     {
-        log::warn!("Horizon: the mods' mob effects changed; restart the game to use them");
+        log::warn!("Majestic: the mods' mob effects changed; restart the game to use them");
     }
     Ok(())
 }
@@ -1599,7 +1599,7 @@ fn register_entity_types(mods: &[horizon_client::mod_content::ContentMod]) {
             .map(|t| t.id)
             .ne(types.iter().map(|t| t.id.as_str()));
     if templates_changed || thrown_changed {
-        log::warn!("Horizon: the mods' entity types changed; restart the game to use them");
+        log::warn!("Majestic: the mods' entity types changed; restart the game to use them");
     }
 }
 
@@ -1640,7 +1640,7 @@ fn register_menu_types(
             .map(|m| m.id)
             .ne(menus.iter().map(|m| m.id.as_str()))
     {
-        log::warn!("Horizon: the mods' menu types changed; restart the game to use them");
+        log::warn!("Majestic: the mods' menu types changed; restart the game to use them");
     }
     containers::register_mod_block_menus(horizon_client::mod_content::block_menus(mods));
     Ok(())
@@ -1724,7 +1724,7 @@ fn live_switch_of(
         Some(Ok(())) if package.manifest.jar.is_empty() => {
             live_ids.insert(id.clone());
         }
-        Some(Err(why)) => log::debug!("Horizon: mod {id} switches on a restart: {why}"),
+        Some(Err(why)) => log::debug!("Majestic: mod {id} switches on a restart: {why}"),
         _ => {}
     }
 }
@@ -1975,7 +1975,7 @@ impl Game<'_> {
             if !content.contains(id) || self.mods.live_ids.contains(id) {
                 continue;
             }
-            log::info!("Horizon: mod {id} needs a restart to switch");
+            log::info!("Majestic: mod {id} needs a restart to switch");
             waiting.push(id.clone());
             if applied.contains(id) {
                 next.insert(id.clone());
@@ -1993,7 +1993,7 @@ impl Game<'_> {
             return;
         }
         log::info!(
-            "Horizon: content mods switched live: {:?} -> {:?}",
+            "Majestic: content mods switched live: {:?} -> {:?}",
             applied,
             next
         );
@@ -2037,15 +2037,15 @@ impl Game<'_> {
                 return;
             }
             if let Err(error) = g.reload_datapacks(true, &g.level.enabled_features.clone()) {
-                log::warn!("Horizon: content mods data reload failed: {error}");
+                log::warn!("Majestic: content mods data reload failed: {error}");
                 return;
             }
             log::info!(
-                "Horizon: content mods switched live: server data reloaded in {} ms",
+                "Majestic: content mods switched live: server data reloaded in {} ms",
                 at.elapsed().as_millis()
             );
         };
-        log::info!("Horizon: content mods switched live: resources reloaded in {resources_ms} ms");
+        log::info!("Majestic: content mods switched live: resources reloaded in {resources_ms} ms");
         if let Some(server) = &self.integrated {
             server.post(reload);
         } else if self.remote.is_none() {
@@ -2153,7 +2153,7 @@ pub(super) fn extend_poi_types(registry: &horizon_world::registry::BlockRegistry
         .into_iter()
         .chain(horizon_world::poi::extend(additions))
     {
-        log::warn!("Horizon: POI type extension refused: {refusal}");
+        log::warn!("Majestic: POI type extension refused: {refusal}");
     }
 }
 
@@ -2210,7 +2210,7 @@ pub(in crate::game) fn collect_poi_extensions(
 pub(super) fn register_cauldron_fluid_contents(registry: &horizon_world::registry::BlockRegistry) {
     let (contents, refusals) = collect_cauldron_fluid_contents(registry);
     for refusal in refusals {
-        log::warn!("Horizon: cauldron fluid content refused: {refusal}");
+        log::warn!("Majestic: cauldron fluid content refused: {refusal}");
     }
     crate::game::machines::cauldron_contents::install(contents);
 }

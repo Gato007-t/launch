@@ -423,7 +423,7 @@ pub fn trust_and_capabilities(
     // Shown to players: in their words, through `tr`; the policy is a link beside them
     // ([`POLICY`]), not a bare address in the text.
     let mut lines = vec![if official(p) {
-        tr("Made by Horizon").to_string()
+        tr("Made by Majestic").to_string()
     } else {
         trf(
             "Made by {authors}, not by the Horizon project",
@@ -431,9 +431,9 @@ pub fn trust_and_capabilities(
         )
     }];
     lines.push(match &p.key {
-        Some(_) => tr("Signed by its author: Horizon checks it really is theirs").to_string(),
+        Some(_) => tr("Signed by its author: Majestic checks it really is theirs").to_string(),
         None => tr(
-            "Not signed by its author: Horizon checks the download arrives complete and unchanged",
+            "Not signed by its author: Majestic checks the download arrives complete and unchanged",
         )
         .to_string(),
     });
@@ -596,7 +596,7 @@ fn project_of(index: &Index, p: &index::Project) -> Option<Project> {
             trf("Taken down: {reason}", &[("reason", &reason)]).to_string()
         }
         Blocked::EarlierSystem => {
-            tr("Made for Horizon's earlier mod system: it can't be installed yet.").to_string()
+            tr("Made for Majestic's earlier mod system: it can't be installed yet.").to_string()
         }
         Blocked::OtherShaderApi(api) => made_for_other_shader_api(&api),
     });
@@ -695,7 +695,7 @@ fn unsupported_capabilities(capabilities: &index::Capabilities) -> Option<String
     let unknown = capabilities.unknown();
     (!unknown.is_empty()).then(|| {
         trf(
-            "Can't install: it was made for Horizon's earlier mod system ({names})",
+            "Can't install: it was made for Majestic's earlier mod system ({names})",
             &[("names", &unknown.join(", "))],
         )
     })
@@ -1067,10 +1067,10 @@ impl Source for Registry {
         let index = index()?;
         let p = index
             .project(id)
-            .ok_or_else(|| format!("{id} isn't in Horizon's registry."))?;
+            .ok_or_else(|| format!("{id} isn't in Majestic's registry."))?;
         project_of(&index, p).ok_or_else(|| {
             format!(
-                "{} is a {} in Horizon's registry: this launcher can't install those yet.",
+                "{} is a {} in Majestic's registry: this launcher can't install those yet.",
                 p.name,
                 p.kind.name()
             )
@@ -1081,7 +1081,7 @@ impl Source for Registry {
         let index = index()?;
         let p = index
             .project(&project.id)
-            .ok_or_else(|| format!("{} isn't in Horizon's registry.", project.title))?;
+            .ok_or_else(|| format!("{} isn't in Majestic's registry.", project.title))?;
         Ok(p.versions
             .iter()
             .map(|v| version_of(&index, p, v))
@@ -1109,7 +1109,7 @@ impl Source for Registry {
         let index = index()?;
         let p = index
             .project(&project.id)
-            .ok_or_else(|| format!("{} isn't in Horizon's registry.", project.title))?;
+            .ok_or_else(|| format!("{} isn't in Majestic's registry.", project.title))?;
         let newest_any = p.versions.first();
         let body = details_body(&index, p);
         // Who publishes it: the GitHub accounts the registry checked at submission.
@@ -1341,7 +1341,7 @@ impl<'a> InstallPlanner<'a> {
             for req in v.requirements() {
                 let dep = self.index.project(&req.id).ok_or_else(|| {
                     trf(
-                        "{pack} needs {dep}, which isn't in Horizon's registry.",
+                        "{pack} needs {dep}, which isn't in Majestic's registry.",
                         &[("pack", &p.name), ("dep", &req.id)],
                     )
                 })?;
@@ -1357,7 +1357,7 @@ impl<'a> InstallPlanner<'a> {
                             Ok(r) => Some(r),
                             Err(_) => {
                                 return Err(trf(
-                                    "{pack} needs {dep} {version}, which isn't in Horizon's registry.",
+                                    "{pack} needs {dep} {version}, which isn't in Majestic's registry.",
                                     &[
                                         ("pack", &p.name),
                                         ("dep", &dep.name),
@@ -1388,7 +1388,7 @@ impl<'a> InstallPlanner<'a> {
                             None if want.is_none() => newest(self.index, dep)?,
                             None => {
                                 return Err(trf(
-                                    "{pack} needs {dep} {version}, which isn't in Horizon's registry.",
+                                    "{pack} needs {dep} {version}, which isn't in Majestic's registry.",
                                     &[
                                         ("pack", &p.name),
                                         ("dep", &dep.name),
@@ -1404,7 +1404,7 @@ impl<'a> InstallPlanner<'a> {
                         .find(|w| w.version == req.version && w.file.sha256 == req.sha256)
                         .ok_or_else(|| {
                             trf(
-                                "{pack} needs {dep} {version}, which isn't in Horizon's registry.",
+                                "{pack} needs {dep} {version}, which isn't in Majestic's registry.",
                                 &[
                                     ("pack", &p.name),
                                     ("dep", &dep.name),
@@ -1490,10 +1490,10 @@ fn pinned_version<'a>(
 ) -> Result<(&'a index::Project, &'a index::Version), String> {
     let p = index
         .project(id)
-        .ok_or_else(|| format!("{id} isn't in Horizon's registry."))?;
+        .ok_or_else(|| format!("{id} isn't in Majestic's registry."))?;
     if !matches!(p.kind, index::Kind::Mod | index::Kind::NativeMod) {
         return Err(format!(
-            "{} is a {} in Horizon's registry, not a mod: it can't be installed as a required mod.",
+            "{} is a {} in Majestic's registry, not a mod: it can't be installed as a required mod.",
             p.name,
             p.kind.name()
         ));
@@ -1502,7 +1502,7 @@ fn pinned_version<'a>(
         .versions
         .iter()
         .find(|v| v.version == version)
-        .ok_or_else(|| format!("{} {} isn't in Horizon's registry.", p.name, version))?;
+        .ok_or_else(|| format!("{} {} isn't in Majestic's registry.", p.name, version))?;
     if v.file.sha256 != sha256 {
         return Err(format!(
             "{} {} isn't the pinned file (its SHA-256 is {}).",
@@ -1590,7 +1590,7 @@ fn install_from(
     let _game = crate::game_shader_api::for_home(home);
     let p = index
         .project(&project.id)
-        .ok_or_else(|| format!("{} isn't in Horizon's registry.", project.title))?;
+        .ok_or_else(|| format!("{} isn't in Majestic's registry.", project.title))?;
     // Before the version is picked: by the launcher's own line, a pack made only for the
     // game's line would look like one for another game.
     if p.kind == index::Kind::Shader {
@@ -1639,7 +1639,7 @@ fn fetch_datapack_from(
     let p = index
         .project(&project.id)
         .filter(|p| p.kind == index::Kind::DataPack)
-        .ok_or_else(|| format!("{} isn't a data pack in Horizon's registry.", project.title))?;
+        .ok_or_else(|| format!("{} isn't a data pack in Majestic's registry.", project.title))?;
     let v = newest(index, p)?;
     let file = &version_of(index, p, v).files[0];
     let path = fetch(file, folder, files, progress)?;
@@ -1677,7 +1677,7 @@ fn newest<'a>(index: &Index, p: &'a index::Project) -> Result<&'a index::Version
 /// which the installed game doesn't serve.
 pub fn made_for_other_shader_api(api: &str) -> String {
     format!(
-        "Made for shader API {api}: this Horizon serves {}.",
+        "Made for shader API {api}: this Majestic serves {}.",
         crate::game_shader_api::served().join(", ")
     )
 }
@@ -1686,7 +1686,7 @@ pub fn made_for_other_shader_api(api: &str) -> String {
 /// (`horizon_shader_api::Manifest::parse`).
 fn other_shader_api(api: &str) -> String {
     format!(
-        "needs shader API {api}; this Horizon serves {}",
+        "needs shader API {api}; this Majestic serves {}",
         crate::game_shader_api::served().join(", ")
     )
 }
@@ -2189,7 +2189,7 @@ pub fn sync_copy(home: &Path) -> Option<String> {
         return None;
     }
     list::sync(home)
-        .inspect_err(|e| eprintln!("Horizon: {e}"))
+        .inspect_err(|e| eprintln!("Majestic: {e}"))
         .ok()
         .map(|(_, text)| text)
 }

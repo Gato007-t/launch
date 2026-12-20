@@ -18,7 +18,7 @@ pub fn default_jar_store() -> PathBuf {
     let home = match std::env::var_os("HORIZON_HOME").filter(|h| !h.is_empty()) {
         Some(h) => PathBuf::from(h),
         None => horizon_mod_package::selection::data_dir_with(|key| std::env::var_os(key))
-            .join("horizon"),
+            .join(horizon_mod_package::selection::GAME_FOLDER),
     };
     home.join("jars")
 }

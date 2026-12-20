@@ -5,6 +5,12 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// Majestic's game folder in the platform data folder (`HORIZON_HOME` replaces it): Majestic's
+/// own, so it never mixes its worlds, settings and mods with a Horizon installed beside it.
+pub const GAME_FOLDER: &str = "majestic";
+/// Majestic Launcher's folder in the platform data folder (`HORIZON_LAUNCHER_HOME` replaces it).
+pub const LAUNCHER_FOLDER: &str = "majestic-launcher";
+
 /// The game's platform data policy, evaluated against the final process environment.
 pub fn data_dir_with(env: impl Fn(&str) -> Option<std::ffi::OsString>) -> PathBuf {
     let path = |k: &str| env(k).filter(|v| !v.is_empty()).map(PathBuf::from);
@@ -102,7 +108,7 @@ impl LaunchArguments {
                     |(_, value)| value.map(OsStr::to_owned),
                 )
         };
-        let default_home = data_dir_with(env).join("horizon");
+        let default_home = data_dir_with(env).join(GAME_FOLDER);
         let args: Result<Vec<_>, _> = command
             .get_args()
             .map(|arg| {
@@ -315,12 +321,13 @@ mod tests {
             .env("XDG_DATA_HOME", cwd.join("data"));
         let launch = LaunchArguments::for_command(&command).unwrap();
         let expected = if cfg!(windows) {
-            cwd.join("roaming/horizon")
+            cwd.join("roaming")
         } else if cfg!(target_os = "macos") {
-            cwd.join("user/Library/Application Support/horizon")
+            cwd.join("user/Library/Application Support")
         } else {
-            cwd.join("data/horizon")
-        };
+            cwd.join("data")
+        }
+        .join(GAME_FOLDER);
         assert_eq!(launch.context.home, expected);
         command.args(["--help", "--missing-value"]);
         assert!(

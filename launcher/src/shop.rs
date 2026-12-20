@@ -17,7 +17,7 @@ use crate::wardrobe::{Catalogue, Claim, Set};
 use std::collections::{BTreeMap, HashSet};
 
 /// Where the website opens Paddle's checkout for a transaction the service started.
-pub const PAY_URL: &str = "https://playhorizon.dev/shop/pay";
+pub const PAY_URL: &str = "https://majestic.invalid/shop/pay";
 
 /// The founder set's id in an order: the free claim, through the same checkout.
 pub const FOUNDER_SET: &str = "founder_set";

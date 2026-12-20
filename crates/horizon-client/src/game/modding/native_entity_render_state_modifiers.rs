@@ -100,7 +100,7 @@ pub(super) fn apply(
             Err(error) => {
                 if !modifier.resolved.failed.swap(true, Ordering::Relaxed) {
                     log::warn!(
-                        "Horizon: entity render-state modifier for {kind} failed ({error}); it is disabled until resources reload"
+                        "Majestic: entity render-state modifier for {kind} failed ({error}); it is disabled until resources reload"
                     );
                 }
             }

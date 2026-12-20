@@ -915,7 +915,7 @@ fn pinned_object<'a>(
 ) -> Result<&'a horizon_release_sign::dist::Object, String> {
     snapshot.releases()?.objects.get(key).ok_or_else(|| {
         trf(
-            "{key} is a source Horizon's releases list doesn't pin, so it isn't used until a \
+            "{key} is a source Majestic's releases list doesn't pin, so it isn't used until a \
              list does.",
             &[("key", key)],
         )
@@ -923,7 +923,7 @@ fn pinned_object<'a>(
 }
 
 /// How [`build`] starts its error when mods pin another Horizon revision.
-pub const MISMATCH: &str = "Made for other Horizon versions: ";
+pub const MISMATCH: &str = "Made for other Majestic versions: ";
 
 /// Each pinned mod whose Horizon revision isn't `revision`, as `id → pin`, and the build's.
 fn mismatch(mods: &[Bundle], revision: &str) -> Option<String> {
@@ -984,7 +984,7 @@ fn checked_about(version: &str) -> Result<Option<About>, String> {
         return Ok(None);
     }
     about_in(&backend::version_dir(version)).map(Some).ok_or_else(|| trf(
-        "Native build {version} has a missing or invalid native-mods.json record. Rebuild it from an installed Horizon version.",
+        "Native build {version} has a missing or invalid native-mods.json record. Rebuild it from an installed Majestic version.",
         &[("version", version)],
     ))
 }
@@ -1298,7 +1298,7 @@ impl Step {
             ),
             Self::Tool => tr("Building horizon-mixins (once)").into(),
             Self::Source(revision) => trf(
-                "Downloading Horizon's source at {revision}",
+                "Downloading Majestic's source at {revision}",
                 &[("revision", &revision[..7])],
             ),
             Self::Mixins => tr("Applying the mixins").into(),
@@ -7260,10 +7260,10 @@ mod tests {
 
     #[test]
     fn tool_errors_read_in_one_line() {
-        let err = "{\n  \"code\": \"E_REVISION\",\n  \"message\": \"requires exact Horizon revision a\",\n  \"file\": \"m.toml\"\n}";
+        let err = "{\n  \"code\": \"E_REVISION\",\n  \"message\": \"requires exact Majestic revision a\",\n  \"file\": \"m.toml\"\n}";
         assert_eq!(
             diagnostic(err).as_deref(),
-            Some("E_REVISION: requires exact Horizon revision a (m.toml)")
+            Some("E_REVISION: requires exact Majestic revision a (m.toml)")
         );
     }
 

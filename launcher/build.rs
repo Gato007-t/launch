@@ -19,6 +19,9 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         let mut resource = winresource::WindowsResource::new();
         resource.set_icon(&ico);
+        // What Explorer's Details and the Task Manager call the launcher.
+        resource.set("FileDescription", "Majestic Launcher");
+        resource.set("ProductName", "Majestic Launcher");
         if let Err(e) = resource.compile() {
             panic!("embedding {ico}: {e}");
         }

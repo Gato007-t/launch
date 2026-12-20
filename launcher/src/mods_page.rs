@@ -33,7 +33,7 @@ const CHECKING: usize = 2;
 const PAGE: usize = 20;
 const DEFAULT_SCAN_PAGES: usize = 3;
 const SOURCES: [(SourceId, &str); 2] = [
-    (SourceId::Horizon, "Horizon"),
+    (SourceId::Horizon, "Majestic"),
     (SourceId::Modrinth, "Modrinth"),
 ];
 
@@ -1449,7 +1449,7 @@ impl Launcher {
         let java = self.mods.java.clone();
         let instance = self
             .selected_instance()
-            .map_or_else(|| tr("Horizon").to_owned(), |i| i.name.clone());
+            .map_or_else(|| tr("Majestic").to_owned(), |i| i.name.clone());
         std::thread::spawn(move || {
             let count = todo.len();
             let (mut done, mut failed) = (Vec::new(), Vec::new());
@@ -1641,7 +1641,7 @@ impl Launcher {
         let java = self.mods.java.clone();
         let instance = self
             .selected_instance()
-            .map_or_else(|| "Horizon".to_string(), |i| i.name.clone());
+            .map_or_else(|| "Majestic".to_string(), |i| i.name.clone());
         let world = self.mods.selected_world().cloned();
         std::thread::spawn(move || {
             let last = std::cell::Cell::new(-1);
@@ -2078,7 +2078,7 @@ impl Launcher {
         }
         let header = page_header(
             "Mods",
-            tr("Browse the Horizon Registry and find resource, shader and data packs on Modrinth."),
+            tr("Browse the Majestic Registry and find resource, shader and data packs on Modrinth."),
             &t,
         );
         let this = cx.entity().downgrade();
@@ -2734,7 +2734,7 @@ impl Launcher {
             } else if m.searching || !m.searched {
                 tr("Searching…").into()
             } else if !m.results.is_empty() {
-                tr("Nothing found that runs in Horizon. Show everything lists the rest.").into()
+                tr("Nothing found that runs in Majestic. Show everything lists the rest.").into()
             } else if let Some(target) = m.java_for(m.kind) {
                 trf(
                     "Nothing found for {target}.",
@@ -2742,11 +2742,11 @@ impl Launcher {
                 )
                 .into()
             } else if m.source() == SourceId::Horizon {
-                tr("Nothing in Horizon's registry matches yet.").into()
+                tr("Nothing in Majestic's registry matches yet.").into()
             } else if m.everything || !m.can_show_everything() {
                 tr("Nothing found.").into()
             } else {
-                tr("Nothing found that runs in Horizon. Show everything lists the rest.").into()
+                tr("Nothing found that runs in Majestic. Show everything lists the rest.").into()
             };
             let out = div().flex().flex_col().child(centered(&line, &t));
             return self.mods_pagination(out, cx);

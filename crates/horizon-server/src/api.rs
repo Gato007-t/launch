@@ -588,7 +588,7 @@ impl Shared {
         }
         if horizon_platform::world::world_storage::is_native(&world) {
             return Err(
-                "Native Horizon worlds can only be backed up with the server stopped".into(),
+                "Native Majestic worlds can only be backed up with the server stopped".into(),
             );
         }
         let mut game = match phase {
@@ -1873,7 +1873,7 @@ mod tests {
         .unwrap();
         std::fs::write(
             dir.join("crash-reports/crash-2026-11-02_10.00.00-server.txt"),
-            "---- Horizon Crash Report ----\nOutOfMemory",
+            "---- Majestic Crash Report ----\nOutOfMemory",
         )
         .unwrap();
         std::fs::write(dir.join("crash-reports/notes.log"), "skipped").unwrap();

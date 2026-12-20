@@ -44,7 +44,10 @@ pub const GET_THE_GAME: GetTheGame = GetTheGame {
 /// At the start of a player's game: the official server into the list in `game_dir` and the
 /// withdrawn partner server out of it, a failure only logged.
 pub fn update(game_dir: &Path) {
-    if let Err(e) = add_official_server(game_dir) {
+    // Majestic has no official server yet (`horizon_addresses::HAS_OFFICIAL_SERVER`).
+    if horizon_addresses::HAS_OFFICIAL_SERVER
+        && let Err(e) = add_official_server(game_dir)
+    {
         log::warn!("could not add the official server to servers.dat: {e}");
     }
     if let Err(e) = withdraw_partner_servers(game_dir) {
@@ -53,7 +56,7 @@ pub fn update(game_dir: &Path) {
 }
 
 /// Horizon's official survival server: a name and an address like any entry.
-pub const OFFICIAL_SERVER: (&str, &str) = ("Horizon Official", horizon_addresses::OFFICIAL_SERVER);
+pub const OFFICIAL_SERVER: (&str, &str) = ("Majestic Official", horizon_addresses::OFFICIAL_SERVER);
 /// Beside servers.dat once the official server was offered, so a player who
 /// deletes it never gets it back: the address offered, so a new one moves the
 /// list once. The launcher writes the same file.
@@ -69,7 +72,19 @@ fn address_key(ip: &str) -> Option<(String, u16)> {
 /// When it moved (the marker names another address), the entries for its
 /// earlier addresses move to the new one, once (`move_official`).
 pub fn add_official_server(game_dir: &Path) -> std::io::Result<()> {
-    let (name, address) = OFFICIAL_SERVER;
+    add_official_server_at(
+        game_dir,
+        OFFICIAL_SERVER,
+        horizon_addresses::OFFICIAL_SERVER_PREVIOUS,
+    )
+}
+
+/// [`add_official_server`] for the server `(name, address)` that was at `previous` before.
+fn add_official_server_at(
+    game_dir: &Path,
+    (name, address): (&str, &str),
+    previous: &[&str],
+) -> std::io::Result<()> {
     let marker = game_dir.join(OFFICIAL_MARKER);
     // A marker that is there but can't be read: offered already, at an address not known.
     let offered = match std::fs::read_to_string(&marker) {
@@ -86,7 +101,6 @@ pub fn add_official_server(game_dir: &Path) -> std::io::Result<()> {
     let file = game_dir.join("servers.dat");
     let _guard = servers::lock();
     let mut list = servers::load(&file);
-    let previous = horizon_addresses::OFFICIAL_SERVER_PREVIOUS;
     if move_official(&mut list, address, previous) {
         servers::save(&file, &list)?;
     }
@@ -162,6 +176,14 @@ fn move_official(list: &mut Vec<ServerEntry>, address: &str, previous: &[&str]) 
 mod tests {
     use super::*;
 
+    /// Majestic has no official server (`HAS_OFFICIAL_SERVER` is off and its address never
+    /// resolves), so these tests try the feature with Horizon's server and its earlier address.
+    const OFFICIAL_SERVER: (&str, &str) = (super::OFFICIAL_SERVER.0, "play.playhorizon.dev");
+
+    fn add_official_server(game_dir: &Path) -> std::io::Result<()> {
+        add_official_server_at(game_dir, OFFICIAL_SERVER, &["horizon.bunchy7s.dev"])
+    }
+
     #[test]
     fn the_official_server_is_added_once_at_the_top() {
         let dir = std::env::temp_dir().join(format!("horizon-mp-official-{}", std::process::id()));
@@ -225,7 +247,7 @@ mod tests {
         // The game added it: it goes, the rest stays in order, and only once.
         fresh(
             &[
-                ServerEntry::new("Horizon Official", official),
+                ServerEntry::new("Majestic Official", official),
                 added.clone(),
                 ServerEntry::new("Mine", "127.0.0.1:2"),
             ],

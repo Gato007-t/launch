@@ -2,10 +2,10 @@ sl.interposer.dll, sl.common.dll, sl.dlss_g.dll, sl.reflex.dll, sl.pcl.dll, nvng
 NvLowLatencyVk.dll in this folder are NVIDIA Streamline v2.14.16 and its DLSS Frame Generation,
 Reflex and PC Latency plugins by NVIDIA Corporation, unmodified and signed by NVIDIA, from
 https://github.com/NVIDIA-RTX/Streamline/releases/tag/v2.14.16 (streamline-sdk-v2.14.16.zip,
-bin/x64). Fantastic Edition loads them only when Frame Generation is set to DLSS x2, x3 or x4 when
+bin/x64). Majestic Edition loads them only when Frame Generation is set to DLSS x2, x3 or x4 when
 the game starts, on a GeForce RTX graphics card with Vulkan.
 
-They are not part of Fantastic Edition or Horizon and not covered by their licences. Streamline is
+They are not part of Majestic Edition or Horizon and not covered by their licences. Streamline is
 distributed under the MIT licence in NVIDIA-STREAMLINE-LICENSE.txt (its third-party notices in
 NVIDIA-STREAMLINE-THIRD-PARTY-LICENSES.md); nvngx_dlssg.dll under NVIDIA's licence in
 NVIDIA-DLSS-G-LICENSE.txt; NvLowLatencyVk.dll and Reflex under NVIDIA's licence in

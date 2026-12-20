@@ -428,7 +428,7 @@ impl Game<'_> {
         self.end_screenshot_sequence(Err("cancelled: the game is closing".into()));
         self.pad_close_output();
         if let Err(e) = self.save_for_exit() {
-            log::warn!("Horizon: failed to save the world on exit: {e}");
+            log::warn!("Majestic: failed to save the world on exit: {e}");
         }
         self.finish_profile();
         // The client's last moment: its world is left and saved, its options and
@@ -621,7 +621,7 @@ impl ApplicationHandler for Game<'_> {
         let size = self.options.window_size.map(f64::from);
         self.fullscreen = horizon_client::window::FullscreenState::new(fullscreen);
         let attributes = horizon_client::window::with_icon(
-            Window::default_attributes().with_title("Fantastic Edition"),
+            Window::default_attributes().with_title("Majestic Edition"),
         );
         // Wayland names the window by its app id, which the horizon.desktop entry matches.
         #[cfg(target_os = "linux")]

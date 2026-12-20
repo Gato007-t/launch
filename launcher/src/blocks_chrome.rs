@@ -125,7 +125,7 @@ impl Launcher {
                 match layout {
                     crate::glass_smp::BlockySmpLayout::Full => {
                         el = el
-                            .child(shell::label(tr("Horizon SMP")).whitespace_nowrap())
+                            .child(shell::label(tr("Majestic SMP")).whitespace_nowrap())
                             .children(players.map(|count| {
                                 div()
                                     .relative()
@@ -484,7 +484,7 @@ impl Launcher {
                 .child(
                     shell::text(theme::night::TITLE, shell::c(n.ink))
                         .font_family(theme::DISPLAY_FONT)
-                        .child(tr("Horizon Launcher")),
+                        .child(tr("Majestic Launcher")),
                 )
         });
         shell::sidebar_plate(&t)

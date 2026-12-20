@@ -187,7 +187,7 @@ impl Session {
             Ok(None) => None,
             Err(e) => {
                 log::warn!(
-                    "Horizon: could not translate {} packet {pinned} ({state:?}): {e}",
+                    "Majestic: could not translate {} packet {pinned} ({state:?}): {e}",
                     self.version.name()
                 );
                 Some((pinned, payload))

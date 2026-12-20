@@ -34,7 +34,7 @@ fn horizon_material_fogged(color: vec4<f32>, spherical: f32, cylindrical: f32) -
     return color;
 }
 // The manifest's `[material] coverage`: true for `pack`, where the stage's returned
-// alpha cuts the holes; else the texture's own alpha does, as on Horizon's terrain, and the
+// alpha cuts the holes; else the texture's own alpha does, as on Majestic's terrain, and the
 // returned alpha is only translucent terrain's opacity.
 override horizon_material_coverage_pack: bool = false;
 fn horizon_material_covers(in: HorizonMaterialOut, color: vec4<f32>, cutoff: f32) -> bool {
@@ -743,7 +743,7 @@ const LIT_MARKS: [(&str, &str); 8] = [
         "@lit_fn@",
         "
 // The vertex colour `color` lit at a corner as terrain.wgsl's `terrain_vertex` lights it, in
-// vanilla's gamma: by the lightmap at its `light` (sky, block, 16 per level) and Horizon's
+// vanilla's gamma: by the lightmap at its `light` (sky, block, 16 per level) and Majestic's
 // dynamic block light, and by the coloured lights at `pos` under it.
 fn horizon_material_lit(pos: vec3<f32>, color: vec3<f32>, light: vec2<f32>) -> vec3<f32> {
     let block = max(light.y, horizon_terrain_dynamic_block_light(pos));
@@ -853,7 +853,7 @@ fn shader_source_with(
     // kin, and by a tracing stage's `hit_normal_map`.
     let pbr = horizon_shader_api::stages::PBR_MAPS_TERRAIN;
     format!(
-        "{source}\n// Horizon's terrain (terrain.wgsl)\n{}{}{}{}{}{}{}{pbr}{}{}",
+        "{source}\n// Majestic's terrain (terrain.wgsl)\n{}{}{}{}{}{}{}{pbr}{}{}",
         vanilla_terrain(),
         super::native_post::line_helpers(linear),
         if vertex {

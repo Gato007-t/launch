@@ -49,7 +49,7 @@ pub fn prepare_autotune_pack(game_dir: &Path) -> Result<(), String> {
     write(
         &root.join("pack.mcmeta"),
         json!({"pack": {
-            "description": "Horizon",
+            "description": "Majestic",
             "min_format": [major, minor], "max_format": [major, minor],
         }}),
     )?;

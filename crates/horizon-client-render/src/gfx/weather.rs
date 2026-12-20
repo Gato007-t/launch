@@ -231,7 +231,7 @@ struct HorizonWeatherOut {
 /// The shader of a native pack's weather stage `source`.
 fn native_source(source: &str, linear: bool) -> String {
     format!(
-        "{source}\n// Horizon's weather (entity.wgsl)\n{}{}{NATIVE_ENTRIES}",
+        "{source}\n// Majestic's weather (entity.wgsl)\n{}{}{NATIVE_ENTRIES}",
         super::wgsl_prefix::prefixed(&super::entity_shader(), "horizon_entity_"),
         super::native_post::line_helpers(linear)
     )

@@ -11,29 +11,30 @@ use horizon_theme as theme;
 /// vanilla's own surfaces (`docs/ui-kit.md`, "Its look").
 const STYLE_VAR: &str = "HORIZON_MENU_STYLE";
 
-/// Give the engine Horizon's menu look; call it once, before the first window opens.
+/// Give the engine Majestic's menu look; call it once, before the first window opens.
 pub(crate) fn give_menus() {
     if std::env::var(STYLE_VAR).is_ok_and(|v| v.eq_ignore_ascii_case("vanilla")) {
         return;
     }
     let (blocks, dark) = (theme::BLOCKS_DARK, theme::DARK);
     horizon_client::menu_style::install(MenuStyle {
-        // Fantastic Edition: the settings pages in Fantastic Launcher's look (night blue and gold,
-        // `launcher/src/fantastic/estilo.rs`), darker over the world than Horizon's glass: the
-        // owner asked for a darker background. Every text colour keeps AA on the page colour.
+        // Majestic Edition: the settings pages in Majestic Launcher's look (the logo's violet and
+        // lilac on near-black, `launcher/src/majestic/estilo.rs`), darker over the world than
+        // Horizon's glass: the owner asked for a darker background. Every text colour keeps AA on
+        // the page colour, and white keeps it on the buttons' violet.
         settings: SettingsColours {
-            page: 0x070b14,
-            ink: 0xeef2f8,
-            ink_soft: 0xc3cad6,
-            muted: 0x8d97a8,
+            page: 0x07040d,
+            ink: 0xf5f2fb,
+            ink_soft: 0xb9aed0,
+            muted: 0x877ca0,
             outline: blocks.outline,
-            accent: 0xe8c36a,
-            face: 0xe8c36a,
-            face_hover: 0xf3d68a,
+            accent: 0xd3a6ff,
+            face: 0x9109fa,
+            face_hover: 0xae2afb,
             success: blocks.success,
             warn: blocks.warn,
             danger: blocks.danger,
-            on_face: 0x1a1205,
+            on_face: 0xffffff,
             veil_alpha: 205,
             glass_alpha: 228,
         },

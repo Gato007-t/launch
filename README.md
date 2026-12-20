@@ -1,105 +1,60 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/media/readme/title-dark.png">
-    <img src="docs/media/readme/title-light.png" alt="Horizon" width="320">
-  </picture>
+  <img src="docs/media/readme/majestic-logo.png" alt="Majestic" width="360">
 </p>
 
 <p align="center">
-  <b>Minecraft 26.3, rewritten from scratch in Rust.</b><br>
-  Play on existing worlds and servers.
+  <b>Majestic Launcher y Majestic Edition: Minecraft 26.3 reescrito en Rust.</b><br>
+  Tus mundos y los servidores de siempre, con un launcher propio.
 </p>
 
 <p align="center">
-  <a href="https://playhorizon.dev/download"><img src="docs/media/readme/download-button.png" alt="Download the Horizon launcher for Windows, macOS and Linux" width="400"></a><br>
-  <sub>You need your own copy of Minecraft: Java Edition. Download Horizon only from playhorizon.dev or this repository's <a href="https://github.com/horizon-rust/horizon/releases">Releases</a>. Other sources are not Horizon. See <a href="docs/security.md#official-download-sources">official download sources</a>.</sub>
+  <a href="https://github.com/Gato007-t/launch/releases/download/majestic-launcher/MajesticLauncher.exe"><b>Descargar Majestic Launcher para Windows</b></a><br>
+  <sub>Necesitas tu propia copia de Minecraft: Java Edition.</sub>
 </p>
 
 <p align="center">
-  <a href="https://playhorizon.dev/docs/install"><b>Install guide</b></a> ·
-  <a href="https://playhorizon.dev/docs/"><b>Docs</b></a> ·
-  <a href="https://playhorizon.dev/mods"><b>Mods</b></a> ·
-  <a href="#official-smp"><b>SMP</b></a> ·
-  <a href="https://discord.gg/playhorizon"><b>Discord</b></a>
+  <img src="launcher/docs/inicio.webp" alt="Majestic Launcher: la pantalla de inicio, con el logo violeta y el botón JUGAR" width="100%">
 </p>
 
-<p align="center">
-  <b>Official SMP:</b> <code>play.playhorizon.dev</code><br>
-  <sub>Running on Horizon's Rust server. Join with Horizon or any Minecraft: Java Edition 26.3 client.</sub>
-</p>
+## Qué es
 
-<p align="center">
-  <img src="docs/media/readme/hero-lookout.webp" alt="A player's view from a wooden lookout over a village: a friend in diamond armour sneaks at the edge while a creeper flashes white behind her, another friend rides a horse between the houses below, and forest, snowy peaks and the sea run to the horizon" width="100%">
-</p>
+- **Majestic Launcher** (`launcher/`): inicia sesión con Microsoft, instala y actualiza el juego, instalaciones con
+  sus propios mundos, shaders y paquetes de recursos de Modrinth, los mods del catálogo de la comunidad (se
+  actualiza solo), skins y la consola del juego.
+- **Majestic Edition** (`crates/`): el juego. Minecraft: Java Edition 26.3 en Rust: supervivencia, creativo y
+  extremo en todas las dimensiones, multijugador con servidores vanilla y LAN, shaders, mods y servidor dedicado.
+  Con lo nuestro encima: NVIDIA DLSS, DLSS Frame Generation (x2, x3, x4), los arreglos de shaders y el rótulo
+  MAJESTIC EDITION. Se mantiene al día con Horizon (`tools/majestic/LEEME.md`).
 
-<p align="center">
-  <img src="docs/media/readme/signs.webp" alt="Three wooden signs: 3.5x faster start than modded Java, 38 percent more FPS than Java with Sodium, and a mod API to port your mods to Rust" width="100%">
-</p>
+Majestic no trae archivos de Minecraft: los prepara desde el juego que compraste.
 
-<p align="center">
-  <sub>*Against Java Edition with Sodium, Lithium, FerriteCore and ImmediatelyFast on a Ryzen 7 9800X3D with an RTX 5080. More computers on the <a href="https://playhorizon.dev/benchmarks">benchmarks page</a>.</sub>
-</p>
+## Descargas
 
-<h2 align="center">Official SMP</h2>
+| Qué | Enlace fijo (siempre la última) |
+|---|---|
+| El launcher (Windows x64) | `https://github.com/Gato007-t/launch/releases/download/majestic-launcher/MajesticLauncher.exe` |
+| El juego (Windows x64) | `https://github.com/Gato007-t/launch/releases/download/nightly/horizon-windows-x64.zip` |
 
-<p align="center">
-  Our community survival server at <code>play.playhorizon.dev</code> runs on Horizon's own Rust server.<br>
-  Everyone is welcome with Horizon or any Minecraft: Java Edition 26.3 client, no mods required. Say hi on <a href="https://discord.gg/playhorizon">Discord</a>.
-</p>
+El launcher descarga el juego solo; el zip (Majestic Edition, con el nombre interno de Horizon para que los mods y el
+launcher lo reconozcan) es para instalarlo a mano.
 
-<h2 align="center">What you get</h2>
+## Cómo se compila y se publica
 
-- **Vanilla Minecraft:** survival, creative and hardcore in every dimension, with the same terrain, mobs, villagers and redstone. Your saves open as they are.
-- **Multiplayer:** play on vanilla and Horizon servers or over LAN, or share your world with friends by invite code. You can [host a server](https://playhorizon.dev/docs/hosting) too.
-- **Mods:** Horizon's own mod system, with mods like zoom and a minimap, and shader packs. Browse the [catalogue](https://playhorizon.dev/mods) or [make a mod](https://playhorizon.dev/docs/make-a-mod).
-- **Beyond vanilla:** terrain up to 1,024 chunks away, HDR, controller support, graphics presets and dynamic lights.
-- **Dedicated server:** Server software for high performance, low memory usage, and near instant startup. See [the server benchmark](docs/performance/server-benchmarks.md).
+Siempre con GitHub Actions, nunca a mano:
 
-<h2 align="center">What you need</h2>
+- `.github/workflows/launcher-windows.yml` compila el launcher; desde `main` publica la Release `majestic-launcher`.
+- `.github/workflows/juego-windows.yml` compila el juego; desde `main` publica la Release `nightly`.
 
-- **Your own copy of Minecraft: Java Edition.** Horizon ships no Minecraft files. It builds them from the game you bought, so install version 26.3 and start it once.
-- **Windows, macOS or Linux:** Windows on x64 or ARM64, macOS 12 or later, Linux on x86-64.
+Lo que falta para la sesión de Microsoft (la app de Azure de Majestic) y lo demás pendiente está en
+[`LEEME.md`](LEEME.md).
 
-<h2 align="center">Made by the Horizon Team</h2>
+## Licencia
 
-<table align="center">
-  <tr>
-    <td align="center" width="140"><a href="https://github.com/kacpherek"><img src="https://github.com/kacpherek.png?size=160" width="80" alt="Kacper"><br><b>Kacper</b></a></td>
-    <td align="center" width="140"><a href="https://github.com/Online5277"><img src="https://github.com/Online5277.png?size=160" width="80" alt="Cosmic"><br><b>Cosmic</b></a></td>
-    <td align="center" width="140"><a href="https://github.com/levzzz5154"><img src="https://github.com/levzzz5154.png?size=160" width="80" alt="levzzz"><br><b>levzzz</b></a></td>
-    <td align="center" width="140"><a href="https://github.com/rdbtCVS"><img src="https://github.com/rdbtCVS.png?size=160" width="80" alt="rdbt"><br><b>rdbt</b></a></td>
-    <td align="center" width="140"><a href="https://github.com/dezer-x"><img src="https://github.com/dezer-x.png?size=160" width="80" alt="Anthony S"><br><b>Anthony S</b></a></td>
-    <td align="center" width="140"><a href="https://github.com/NikitaMGrimm"><img src="https://github.com/NikitaMGrimm.png?size=160" width="80" alt="Nikita"><br><b>Nikita</b></a></td>
-    <td align="center" width="140"><a href="https://github.com/ludovic111"><img src="https://github.com/ludovic111.png?size=160" width="80" alt="Ludovic Marie"><br><b>Ludovic Marie</b></a><br><sub>Founder</sub></td>
-  </tr>
-</table>
+Majestic está basado en **[Horizon](https://github.com/horizon-rust/horizon)**, de Ludovic Marie y los colaboradores
+de Horizon. Se publica bajo la [GNU LGPL, versión 3 o posterior](LICENSE); el código que Horizon fusionó antes de
+pasar de MIT sigue disponible también bajo la [licencia MIT](LICENSES/MIT.txt). Las dependencias conservan sus
+licencias: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
-<p align="center">
-  <sub>and everyone who has contributed</sub><br><br>
-  <a href="https://github.com/horizon-rust/horizon/graphs/contributors">Everyone who has contributed to Horizon</a>
-</p>
-
-<p align="center">
-  <sub>Sponsored by</sub><br><br>
-  <a href="https://blacksmith.sh"><img src="docs/media/readme/blacksmith.png" alt="CI powered by Blacksmith" width="280" align="middle"></a>
-  &nbsp;&nbsp;&nbsp;&nbsp;
-  <a href="https://coderabbit.link/horizon">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/media/readme/coderabbit-dark.png">
-      <source media="(prefers-color-scheme: light)" srcset="docs/media/readme/coderabbit-light.png">
-      <img src="docs/media/readme/coderabbit-light.png" alt="Code reviews by CodeRabbit" width="260" align="middle">
-    </picture>
-  </a>
-</p>
-
-<p align="center">
-  <a href="docs/native-client.md#run-from-a-checkout"><b>Build guide</b></a> ·
-  <a href="docs/README.md"><b>Developer docs</b></a> ·
-  <a href="CONTRIBUTING.md"><b>Contributing</b></a> ·
-  <a href="GOVERNANCE.md"><b>Governance</b></a> ·
-  <a href="https://opencollective.com/horizonrust"><b>Sponsor</b></a>
-</p>
-
-<sub>Horizon is released under the [GNU LGPL, version 3 or later](LICENSE), for the project's original work. Code merged before the move from MIT stays available under the [MIT licence](LICENSES/MIT.txt). Dependencies keep their own licences, see the [notices](THIRD_PARTY_NOTICES.md). Founded by [Ludovic Marie](https://lu4ovic.com) and built by the Horizon Team and [its contributors](https://github.com/horizon-rust/horizon/graphs/contributors) (GitLab period: [credits](docs/gitlab-period-credits.md)). You can support it on [Open Collective](https://opencollective.com/horizonrust) (fiscally hosted by [Open Source Collective](https://opencollective.com/opensource)), where every income and expense is public.</sub>
-
-<sub>NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT. Minecraft is a trademark of Mojang Synergies AB; its code and assets belong to Mojang and Microsoft under the [Minecraft EULA](https://www.minecraft.net/en-us/eula).</sub>
+Majestic no es un producto oficial de Minecraft ni está aprobado por Mojang ni Microsoft ni asociado con ellos.
+Minecraft es una marca de Mojang Synergies AB; su código y sus recursos son de Mojang y Microsoft según el
+[EULA de Minecraft](https://www.minecraft.net/es-es/eula).

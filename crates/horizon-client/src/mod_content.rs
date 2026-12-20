@@ -3336,7 +3336,7 @@ pub fn biome_modifiers_over_packs(
     carver_registry::refresh(&mut saved, packs)?;
     saved.apply(&mut doc, &modifiers, &biome_tags, &placed, &mut warnings)?;
     for warning in warnings {
-        log::warn!("Horizon: biome modifiers over data packs: {warning}");
+        log::warn!("Majestic: biome modifiers over data packs: {warning}");
     }
     let mut out = packs.clone();
     if let J::Obj(entries) = doc {
@@ -3723,7 +3723,7 @@ fn taken(
                 .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
         };
         if !names.iter().any(within) {
-            log::warn!("Horizon: mod layer {layer}: take entry {entry} matches no file in the jar");
+            log::warn!("Majestic: mod layer {layer}: take entry {entry} matches no file in the jar");
         }
     }
     ResourceSource::indexed(

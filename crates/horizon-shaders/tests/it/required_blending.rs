@@ -7,7 +7,7 @@ fn required_per_buffer_blending_is_recognized_and_announced() {
     macros.define_renderer(4);
     let properties = Properties::parse("iris.features.required = per_buffer_blending\n", &macros);
     assert!(Macros::feature_notes(&properties).is_empty());
-    // Fantastic Edition says it is compatible with Iris, with the features it has.
+    // Majestic Edition says it is compatible with Iris, with the features it has.
     assert!(macros.is_defined("IRIS_FEATURE_PER_BUFFER_BLENDING"));
     assert!(macros.is_defined("IS_IRIS"));
 }

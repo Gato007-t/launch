@@ -114,7 +114,7 @@ impl Game<'_> {
         let parts = match self.prepare_parts(&part_items) {
             Ok(parts) => parts,
             Err(error) => {
-                log::warn!("Horizon: client tag parts refused: {error}");
+                log::warn!("Majestic: client tag parts refused: {error}");
                 return;
             }
         };

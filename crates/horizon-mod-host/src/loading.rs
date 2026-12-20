@@ -108,7 +108,7 @@ pub fn main_with(
     install_native_profile_spans();
     // Platform instrumentation must precede registration and the first mod guard.
     if let Err(error) = mod_api::__private::initialize() {
-        eprintln!("Horizon: refusing startup because mod instrumentation is unavailable: {error}");
+        eprintln!("Majestic: refusing startup because mod instrumentation is unavailable: {error}");
         std::process::exit(1);
     }
     if let Err(error) = horizon_engine_slots::install_platform(horizon_engine_slots::Platform {
@@ -125,7 +125,7 @@ pub fn main_with(
         profiler_trace_take: mod_api::__private::profiler::trace_take,
         profiler_set_turn: mod_api::__private::profiler::set_turn,
     }) {
-        eprintln!("Horizon: {error}");
+        eprintln!("Majestic: {error}");
         std::process::exit(1);
     }
     let exe = std::env::current_exe();
@@ -138,7 +138,7 @@ pub fn main_with(
     let mut native = match native {
         Ok(native) => native,
         Err(error) => {
-            eprintln!("Horizon: {error}");
+            eprintln!("Majestic: {error}");
             std::process::exit(1);
         }
     };
@@ -154,7 +154,7 @@ pub fn main_with(
             }
             Err(error) => {
                 eprintln!(
-                    "Horizon: built-in mod {} manifest invalid: {error}",
+                    "Majestic: built-in mod {} manifest invalid: {error}",
                     builtin.built.id
                 );
                 std::process::exit(1);
@@ -182,7 +182,7 @@ pub fn main_with(
                 &builtin_manifests,
                 &builtins,
             ) {
-                eprintln!("Horizon: cannot migrate built-in mod preferences: {error}");
+                eprintln!("Majestic: cannot migrate built-in mod preferences: {error}");
                 std::process::exit(1);
             }
             let (mut wasm, packages) =
@@ -258,12 +258,12 @@ pub fn main_with(
                 Ok(resolution)
             })
             .unwrap_or_else(|error| {
-                eprintln!("Horizon: mod load refused: {error}");
+                eprintln!("Majestic: mod load refused: {error}");
                 horizon_client::logging::flush();
                 std::process::exit(1);
             });
             for warning in &order.warnings {
-                log::warn!("Horizon: {warning}");
+                log::warn!("Majestic: {warning}");
             }
             // What every level.dat this game saves records (`fml.LoadingModList`).
             horizon_client::save::level_mods::set_loaded(Some(
@@ -378,7 +378,7 @@ mod tests {
     #[test]
     fn carry_legacy_builtin_opt_ins_respects_fresh_install_explicit_disable_and_persists_once() {
         let manifest = horizon_mod_package::Manifest::parse(
-            "id = 'horizon_inventory'\nname = 'Horizon Inventory'\nversion = '0.1.0'\napi = '0.2'\nside = 'client'\ncapabilities = ['registries']\nbuiltin = true\ndefault_enabled = false\nlegacy_enabled_from = [{ file = 'horizon-extras.txt', key = 'mouseTweaks' }, { file = 'horizon-extras.txt', key = 'sort' }]\n",
+            "id = 'horizon_inventory'\nname = 'Majestic Inventory'\nversion = '0.1.0'\napi = '0.2'\nside = 'client'\ncapabilities = ['registries']\nbuiltin = true\ndefault_enabled = false\nlegacy_enabled_from = [{ file = 'horizon-extras.txt', key = 'mouseTweaks' }, { file = 'horizon-extras.txt', key = 'sort' }]\n",
         )
         .unwrap();
         let manifests = [&manifest];

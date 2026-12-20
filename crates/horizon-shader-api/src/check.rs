@@ -778,7 +778,7 @@ fn check_entry(
             at.to_range().map(|r| r.start),
             format!(
                 "`discard` reachable from `{function}`: under `[{function}] coverage = \"engine\"` \
-                 (the default) Horizon's alpha test on {test} decides what is drawn; a pack that \
+                 (the default) Majestic's alpha test on {test} decides what is drawn; a pack that \
                  cuts its own holes sets `coverage = \"pack\"`"
             ),
         ));
@@ -875,7 +875,7 @@ fn ray_queries(own: &Composed) -> Vec<Problem> {
                     own,
                     Some(range.start + at),
                     format!(
-                        "`{name}`: a pack traces rays with `trace` and `trace_layers`; ray queries and the scene are Horizon's"
+                        "`{name}`: a pack traces rays with `trace` and `trace_layers`; ray queries and the scene are Majestic's"
                     ),
                 ));
             }
@@ -1040,7 +1040,7 @@ fn shadowed_builtins(composed: &Composed, who: &str) -> Vec<Problem> {
         .map(|w| {
             let message = format!(
                 "`fn {}` takes the name of a WGSL builtin: {who} stage that reads the light \
-                 sources shares its module with Horizon's vertex code, which would call it in \
+                 sources shares its module with Majestic's vertex code, which would call it in \
                  place of the builtin; name it otherwise",
                 w[1].1
             );
@@ -1242,7 +1242,7 @@ fn api_rules(module: &naga::Module, kind: StageKind, own: &Composed) -> Vec<Prob
         problems.push(problem(
             file,
             format!(
-                "declares the entry point `{}`: a stage is a function, Horizon adds the entry points",
+                "declares the entry point `{}`: a stage is a function, Majestic adds the entry points",
                 e.name
             ),
         ));
@@ -1266,7 +1266,7 @@ fn api_rules(module: &naga::Module, kind: StageKind, own: &Composed) -> Vec<Prob
     for name in theirs {
         problems.push(problem(
             file,
-            format!("`{name}`: names starting with horizon_ are Horizon's"),
+            format!("`{name}`: names starting with horizon_ are Majestic's"),
         ));
     }
     problems
@@ -1313,7 +1313,7 @@ fn constructions(module: &naga::Module, own: &Composed) -> Vec<Problem> {
     let mut candidate_cache = HashMap::new();
     let constructs = |name: &str, at| {
         let message = format!(
-            "constructs `{name}`: it is Horizon's and may gain fields; read it, don't construct it"
+            "constructs `{name}`: it is Majestic's and may gain fields; read it, don't construct it"
         );
         located(own, at, message)
     };

@@ -13,6 +13,9 @@ pub struct Assets;
 
 impl gpui::AssetSource for Assets {
     fn load(&self, path: &str) -> gpui::Result<Option<Cow<'static, [u8]>>> {
+        if path.starts_with("majestic/") {
+            return Ok(crate::majestic::recursos::cargar(path).map(Cow::Borrowed));
+        }
         if let Some(name) = path
             .strip_prefix("icons/glass/")
             .and_then(|p| p.strip_suffix(".svg"))

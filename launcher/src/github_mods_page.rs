@@ -92,7 +92,7 @@ fn installed_message(found: &Resolved, done: &[Origin], plan: &GithubPlan) -> St
             .collect();
         message.push(' ');
         message.push_str(&trf(
-            "Also installed from the Horizon registry: {deps}",
+            "Also installed from the Majestic registry: {deps}",
             &[("deps", &deps.join(", "))],
         ));
     }
@@ -418,7 +418,7 @@ impl Launcher {
             .p(px(16.))
             .text_size(px(theme::UI.px))
             .text_color(t.ink)
-            .child(caps(tr("Not reviewed by the Horizon registry")).text_color(t.danger))
+            .child(caps(tr("Not reviewed by the Majestic registry")).text_color(t.danger))
             .child(what)
             .child(
                 tr("Native mods run with full access to this computer. Read the source before you install it."),

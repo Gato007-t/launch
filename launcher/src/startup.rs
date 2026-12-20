@@ -50,6 +50,15 @@ pub(super) fn add_fonts(cx: &mut App) {
             Cow::Borrowed(horizon_theme::fonts::GEIST_SEMIBOLD),
         ])
         .expect("bundled fonts");
+    // Majestic Launcher's faces: Chakra Petch and Outfit (SIL OFL 1.1).
+    cx.text_system()
+        .add_fonts(
+            majestic::recursos::FUENTES
+                .iter()
+                .map(|f| Cow::Borrowed(*f))
+                .collect(),
+        )
+        .expect("Majestic Launcher's fonts");
 }
 
 /// CLI and MCP start cleanup before their command; a window schedules it on a worker instead.
@@ -165,7 +174,33 @@ fn run_launcher() {
             // On a gamescope screen the window fits what its scale leaves (gamescope.rs);
             // elsewhere these are the sizes it always opened at.
             let (window, least) = crate::gamescope::window_sizes();
-            let bounds = Bounds::centered(None, size(px(window.0), px(window.1)), cx);
+            // Majestic Launcher's design is drawn for 1280×800 (fitted to the screen below).
+            let window = if majestic::activo() {
+                (1280., 800.)
+            } else {
+                window
+            };
+            // Majestic Launcher's design is drawn for 1280×800, but a laptop's 1080p screen at
+            // 150 % (the usual Windows scale) leaves about 1280×680 above the taskbar: the window
+            // takes at most 94 % of the screen's usable area, centred in it, so JUGAR's bar is
+            // never under the taskbar.
+            let bounds = match cx.primary_display().map(|d| d.visible_bounds()) {
+                Some(util) if majestic::activo() => {
+                    let tam = size(
+                        px(window.0).min(util.size.width * 0.94),
+                        px(window.1).min(util.size.height * 0.94),
+                    );
+                    Bounds {
+                        origin: util.origin
+                            + gpui::point(
+                                (util.size.width - tam.width) / 2.,
+                                (util.size.height - tam.height) / 2.,
+                            ),
+                        size: tam,
+                    }
+                }
+                _ => Bounds::centered(None, size(px(window.0), px(window.1)), cx),
+            };
             cx.open_window(
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),

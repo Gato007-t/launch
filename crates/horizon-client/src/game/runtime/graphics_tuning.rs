@@ -63,7 +63,7 @@ impl Journal {
     ) -> Result<Report, Failure> {
         let scratch = Scratch::new(&self.dir).map_err(|_| Failure::Unavailable)?;
         prepare_worker(&scratch.0, profile).map_err(|error| {
-            log::warn!("Horizon graphics benchmark: couldn't prepare a trial: {error}");
+            log::warn!("Majestic graphics benchmark: couldn't prepare a trial: {error}");
             Failure::Unavailable
         })?;
         let game = std::env::current_exe().map_err(|_| Failure::Unavailable)?;
@@ -92,7 +92,7 @@ impl Journal {
             .stderr(Stdio::from(stderr))
             .spawn()
             .map_err(|error| {
-                log::warn!("Horizon graphics benchmark: couldn't start a trial: {error}");
+                log::warn!("Majestic graphics benchmark: couldn't start a trial: {error}");
                 Failure::Unavailable
             })?;
         let deadline = match mode {
@@ -112,7 +112,7 @@ impl Journal {
                     .into_iter()
                     .rev()
                 {
-                    log::warn!("Horizon graphics benchmark worker: {line}");
+                    log::warn!("Majestic graphics benchmark worker: {line}");
                 }
             }
         }
@@ -179,7 +179,7 @@ fn reclaim_abandoned_trials(dir: &Path) {
             && let Err(error) = fs::remove_dir_all(entry.path())
         {
             log::warn!(
-                "Horizon graphics benchmark: couldn't reclaim abandoned trial folder {}: {error}",
+                "Majestic graphics benchmark: couldn't reclaim abandoned trial folder {}: {error}",
                 entry.path().display()
             );
         }
@@ -295,7 +295,7 @@ impl Scratch {
 impl Drop for Scratch {
     fn drop(&mut self) {
         if let Err(error) = fs::remove_dir_all(&self.0) {
-            log::warn!("Horizon graphics benchmark: couldn't remove its trial folder: {error}");
+            log::warn!("Majestic graphics benchmark: couldn't remove its trial folder: {error}");
         }
     }
 }
@@ -366,7 +366,7 @@ impl Tuning {
                 false,
             ),
             Err(error) => {
-                log::warn!("Horizon graphics benchmark: couldn't read saved trials: {error}");
+                log::warn!("Majestic graphics benchmark: couldn't read saved trials: {error}");
                 (None, true)
             }
         };
@@ -426,7 +426,7 @@ impl Tuning {
         let status = if self.error {
             "Could not access the local benchmark. Try again."
         } else if self.running {
-            "Benchmark running. Close Horizon to pause it."
+            "Benchmark running. Close Majestic to pause it."
         } else if self.session.as_ref().is_some_and(|s| !s.is_complete()) {
             "Benchmark interrupted. It resumes at the next trial."
         } else if different {
@@ -719,7 +719,7 @@ pub(super) fn action(action: BenchmarkAction, settings: &mut Settings) -> bool {
             if let Err(error) = result {
                 tuning.error = true;
                 tuning.refresh();
-                log::warn!("Horizon graphics benchmark: couldn't save the undo state: {error}");
+                log::warn!("Majestic graphics benchmark: couldn't save the undo state: {error}");
                 return false;
             }
             settings.horizon = g;
@@ -745,7 +745,7 @@ fn start(tuning: &mut Tuning, mode: Option<Mode>) {
                 let backup = journal.path.with_extension(format!("corrupt-{stamp}.json"));
                 let _ = fs::rename(&journal.path, &backup);
                 log::warn!(
-                    "Horizon graphics benchmark: preserved invalid journal at {}: {error}",
+                    "Majestic graphics benchmark: preserved invalid journal at {}: {error}",
                     backup.display()
                 );
                 None
@@ -787,7 +787,7 @@ fn start(tuning: &mut Tuning, mode: Option<Mode>) {
                 .name("Graphics benchmark".into())
                 .spawn(move || {
                     if let Err(error) = run(journal, session, &resources) {
-                        log::warn!("Horizon graphics benchmark: couldn't save a trial: {error}");
+                        log::warn!("Majestic graphics benchmark: couldn't save a trial: {error}");
                         let mut tuning = TUNING.get().unwrap().lock().unwrap();
                         tuning.error = true;
                         tuning.running = false;
@@ -796,7 +796,7 @@ fn start(tuning: &mut Tuning, mode: Option<Mode>) {
                 }) {
                 Ok(_) => {}
                 Err(error) => {
-                    log::warn!("Horizon graphics benchmark: couldn't start supervisor: {error}");
+                    log::warn!("Majestic graphics benchmark: couldn't start supervisor: {error}");
                     tuning.error = true;
                     tuning.running = false;
                 }
@@ -804,7 +804,7 @@ fn start(tuning: &mut Tuning, mode: Option<Mode>) {
         }
         Ok(None) => return,
         Err(error) => {
-            log::warn!("Horizon graphics benchmark: couldn't open its journal: {error}");
+            log::warn!("Majestic graphics benchmark: couldn't open its journal: {error}");
             tuning.error = true;
         }
     }

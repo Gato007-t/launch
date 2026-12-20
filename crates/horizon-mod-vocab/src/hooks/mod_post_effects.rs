@@ -9,7 +9,7 @@ pub trait Hooks {
         contract = "collect",
         out = "effects",
         answered_by = "mod",
-        neoforge = "none (Horizon composable post chains)"
+        neoforge = "none (Majestic composable post chains)"
     )]
     fn mod_post_effects();
 }

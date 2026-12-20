@@ -234,7 +234,8 @@ fn argument_paths(command: &Command) -> std::io::Result<Vec<std::path::PathBuf>>
             |value| value.map(std::ffi::OsStr::to_owned),
         )
     };
-    let default_home = std::path::absolute(cwd)?.join(data_dir_with(env).join("horizon"));
+    let default_home = std::path::absolute(cwd)?
+        .join(data_dir_with(env).join(horizon_platform::mod_package::selection::GAME_FOLDER));
     let home_exists = selection.context.home.try_exists().map_err(|error| {
         std::io::Error::new(
             error.kind(),

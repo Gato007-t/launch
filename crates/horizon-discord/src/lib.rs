@@ -26,9 +26,14 @@ use horizon_platform::hooks::{self, Activity, Dimension, GameMode, Hooks, Play};
 use horizon_platform::pages::{Act, Label, Page, Place, Row};
 use horizon_platform::settings::Store;
 
-/// The "Horizon" application on Discord's developer portal (public: it names the game). Its
-/// Rich Presence assets: `horizon`, the logo.
-pub const DISCORD_APP_ID: &str = "1563857609738690560";
+/// The "Majestic" application on Discord's developer portal (public: it names the game), given
+/// when the game is built (`MAJESTIC_DISCORD_APP_ID`). Its Rich Presence assets: `horizon`, the
+/// logo. Empty until Majestic registers its own: Horizon's application would show "Playing
+/// Horizon", so without one the presence stays off.
+pub const DISCORD_APP_ID: &str = match option_env!("MAJESTIC_DISCORD_APP_ID") {
+    Some(id) => id,
+    None => "",
+};
 /// Whether the application has the game-mode images (`survival`, `creative`, `adventure`,
 /// `spectator`) beside the logo; it doesn't yet.
 const MODE_IMAGES: bool = false;
@@ -250,6 +255,7 @@ pub fn start(automated: bool) {
     if THREAD.get().is_some()
         || std::env::var_os("HORIZON_NO_DISCORD").is_some_and(|v| v != "0")
         || (automated && !fake_discord)
+        || (DISCORD_APP_ID.is_empty() && !fake_discord)
     {
         return;
     }
@@ -260,7 +266,7 @@ pub fn start(automated: bool) {
         Ok(handle) => {
             let _ = THREAD.set(handle.thread().clone());
         }
-        Err(e) => log::warn!("Horizon: no Discord presence: {e}"),
+        Err(e) => log::warn!("Majestic: no Discord presence: {e}"),
     }
 }
 
@@ -348,7 +354,7 @@ fn run() {
         match c.set_activity(activity(wanted.status, wanted.since)) {
             Ok(()) => sent = Some((wanted, now)),
             Err(e) => {
-                log::info!("Horizon: Discord presence disconnected ({e})");
+                log::info!("Majestic: Discord presence disconnected ({e})");
                 client = None;
                 sent = None;
             }
@@ -358,7 +364,7 @@ fn run() {
 
 /// The activity Discord shows for `status`; `None` clears it.
 fn activity(status: Status, since: Option<u64>) -> Option<Value> {
-    let mut assets = json!({"large_image": "horizon", "large_text": "Horizon"});
+    let mut assets = json!({"large_image": "horizon", "large_text": "Majestic"});
     let (details, state, party) = match status {
         Status::Off => return None,
         Status::Menus => ("In the menus", None, None),
@@ -470,11 +476,11 @@ impl Client {
             };
             match client.handshake() {
                 Ok(()) => {
-                    log::info!("Horizon: connected to Discord for Rich Presence");
+                    log::info!("Majestic: connected to Discord for Rich Presence");
                     Some(client)
                 }
                 Err(e) => {
-                    log::debug!("Horizon: Discord at {} refused: {e}", path.display());
+                    log::debug!("Majestic: Discord at {} refused: {e}", path.display());
                     None
                 }
             }
@@ -502,7 +508,7 @@ impl Client {
             match read_frame(&mut self.pipe)? {
                 (FRAME, frame) if ours(&frame) => {
                     if frame["evt"] == "ERROR" {
-                        log::info!("Horizon: Discord presence: {}", frame["data"]["message"]);
+                        log::info!("Majestic: Discord presence: {}", frame["data"]["message"]);
                     }
                     return Ok(());
                 }

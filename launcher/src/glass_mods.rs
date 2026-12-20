@@ -34,16 +34,16 @@ impl Launcher {
         {
             if let Some(total) = m.total {
                 return trf(
-                    "Search {count} Horizon mods",
+                    "Search {count} Majestic mods",
                     &[("count", &total.to_string())],
                 )
                 .into();
             }
             if m.next_offset.is_some() {
-                return tr("Search Horizon mods").into();
+                return tr("Search Majestic mods").into();
             }
             trf(
-                "Search {count} Horizon mods",
+                "Search {count} Majestic mods",
                 &[("count", &m.results.len().to_string())],
             )
             .into()
@@ -56,7 +56,7 @@ impl Launcher {
         let t = self.theme;
         let instance = self
             .selected_instance()
-            .map_or_else(|| "Horizon".to_owned(), |i| i.name.clone());
+            .map_or_else(|| "Majestic".to_owned(), |i| i.name.clone());
         let head = ui::page_head(
             tr("Mods"),
             trf(
@@ -306,7 +306,7 @@ impl Launcher {
                 .gap(px(8.))
                 .child(ui::icon("information-circle", 14., white(ink::QUIET)))
                 .child(ui::text(13., FontWeight::NORMAL, ink::QUIET).child(trf(
-                    "{count} more mods made for Horizon's earlier mod system are hidden until their authors update them.",
+                    "{count} more mods made for Majestic's earlier mod system are hidden until their authors update them.",
                     &[("count", &count.to_string())],
                 ))),
         )
@@ -322,7 +322,7 @@ impl Launcher {
             let details = m.error_details;
             let horizon = m.source() == SourceId::Horizon;
             let what = if horizon {
-                tr("Couldn't load Horizon's mod list.")
+                tr("Couldn't load Majestic's mod list.")
             } else {
                 tr("The search didn't go through.")
             };
@@ -375,7 +375,7 @@ impl Launcher {
             } else if m.searching || !m.searched {
                 tr("Searching…").to_string()
             } else if !m.results.is_empty() {
-                tr("Nothing found that runs in Horizon. Show everything lists the rest.")
+                tr("Nothing found that runs in Majestic. Show everything lists the rest.")
                     .to_string()
             } else if let Some(target) = m.java_for(m.kind) {
                 trf(
@@ -388,11 +388,11 @@ impl Launcher {
                     &[("query", m.text.text().trim())],
                 )
             } else if m.source() == SourceId::Horizon {
-                tr("Nothing in Horizon's registry matches yet.").to_string()
+                tr("Nothing in Majestic's registry matches yet.").to_string()
             } else if m.everything || !m.can_show_everything() {
                 tr("Nothing found.").to_string()
             } else {
-                tr("Nothing found that runs in Horizon. Show everything lists the rest.")
+                tr("Nothing found that runs in Majestic. Show everything lists the rest.")
                     .to_string()
             };
             let line = ui::text(14., FontWeight::NORMAL, 0.6)
@@ -927,7 +927,7 @@ impl Launcher {
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(tone)
                         .child(trf(
-                            "{support} in Horizon",
+                            "{support} in Majestic",
                             &[("support", tr(support.label()))],
                         )),
                 )
@@ -971,7 +971,7 @@ impl Launcher {
                 .when(registry, |d| {
                     d.child(
                         div().flex().justify_center().mt(px(4.)).child(
-                            ui::link("mods-detail-policy", tr("Horizon's mod policy"), &t)
+                            ui::link("mods-detail-policy", tr("Majestic's mod policy"), &t)
                                 .on_click(|_, _, cx| cx.open_url(browser::horizon::POLICY)),
                         ),
                     )

@@ -773,7 +773,7 @@ fn wordmark(atlas: &HudAtlas, batch: &mut HudBatch) {
     let small = (size * 0.25).clamp(micro(), 18.0);
     let block = size * 1.45 + small * 0.6 + small * 1.5;
     let top = (ui.h - block) / 2.0;
-    ui.text_centered(Face::SemiBold, size, ui.w / 2.0, top, BOOT_TEXT, "Horizon");
+    ui.text_centered(Face::SemiBold, size, ui.w / 2.0, top, BOOT_TEXT, "Majestic");
     ui.text_centered(
         Face::Mono,
         small,
@@ -934,7 +934,7 @@ mod tests {
         );
         assert!(((min + max) / 2.0 - batch.width / 2.0).abs() < 1.0);
 
-        let long = "[12:34:56] [Render thread/INFO]: Horizon: resources loaded in 1.0s; 1240 block states, 1500 items, 62 biomes; 8 worker threads".to_owned();
+        let long = "[12:34:56] [Render thread/INFO]: Majestic: resources loaded in 1.0s; 1240 block states, 1500 items, 62 biomes; 8 worker threads".to_owned();
         let mut batch = HudBatch::scratch([1280, 720]);
         draw_boot_log(&atlas, &mut batch, &[long]);
         let (min, max) = batch

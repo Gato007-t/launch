@@ -587,7 +587,7 @@ impl ServerEntity {
                 Ok(data) => data,
                 Err(err) => {
                     log::debug!(
-                        "Horizon: general entity spawn not sent for {} ({}): {err}",
+                        "Majestic: general entity spawn not sent for {} ({}): {err}",
                         e.id,
                         e.kind
                     );

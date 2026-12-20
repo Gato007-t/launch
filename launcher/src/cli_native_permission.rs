@@ -18,7 +18,7 @@ pub(super) fn github_native(
     trust: bool,
 ) -> Result<(), String> {
     if java {
-        return Err("Native mods from GitHub are for Horizon instances.".into());
+        return Err("Native mods from GitHub are for Majestic instances.".into());
     }
     println!("{}", found.label());
     println!("Source, to read: {}", found.source_url());
@@ -30,7 +30,7 @@ pub(super) fn github_native(
         let plan = github_mods::plan_for(home, &chosen)?;
         for dep in &plan.install {
             println!(
-                "Also installing {} {} from the Horizon registry (required), sha256 {}.",
+                "Also installing {} {} from the Majestic registry (required), sha256 {}.",
                 dep.id, dep.version, dep.sha256
             );
         }

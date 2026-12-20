@@ -52,18 +52,18 @@ pub(in crate::game) fn stage_texture_atlases(
     for registration in atlases {
         let atlas = &registration.atlas;
         if let Err(error) = admit(registration, &seen) {
-            log::warn!("Horizon: texture atlas {atlas} skipped: {error}");
+            log::warn!("Majestic: texture atlas {atlas} skipped: {error}");
             continue;
         }
         let file = definition_file(&registration.definition);
         let Ok(text) = source.read_to_string(&file) else {
-            log::warn!("Horizon: texture atlas {atlas} skipped: no definition {file}");
+            log::warn!("Majestic: texture atlas {atlas} skipped: no definition {file}");
             continue;
         };
         let sources = match atlas_sources::decode(&text) {
             Ok(sources) => sources,
             Err(error) => {
-                log::warn!("Horizon: texture atlas {atlas} skipped: {file}: {error}");
+                log::warn!("Majestic: texture atlas {atlas} skipped: {file}: {error}");
                 continue;
             }
         };
@@ -71,7 +71,7 @@ pub(in crate::game) fn stage_texture_atlases(
         let mut ask = mod_sprite_sources::ask_with_resources(atlas, &reader);
         for (id, origin) in atlas_sources::list(&sources, &textures, &mut ask) {
             if sprites == MAX_SPRITES {
-                log::warn!("Horizon: texture atlas {atlas}: sprites past {MAX_SPRITES} skipped");
+                log::warn!("Majestic: texture atlas {atlas}: sprites past {MAX_SPRITES} skipped");
                 break;
             }
             let Ok(sprite) = Identifier::parse(&id) else {
@@ -85,7 +85,7 @@ pub(in crate::game) fn stage_texture_atlases(
             if stage_sprite(source, &origin, &path, &mut files) {
                 sprites += 1;
             } else {
-                log::warn!("Horizon: texture atlas {atlas}: sprite {id} could not be loaded");
+                log::warn!("Majestic: texture atlas {atlas}: sprite {id} could not be loaded");
             }
         }
     }
@@ -155,7 +155,7 @@ fn stage_builtin_atlases(
         let sources = match atlas_sources::decode(&text) {
             Ok(sources) => sources,
             Err(error) => {
-                log::warn!("Horizon: built-in atlas {atlas} skipped mod sources: {file}: {error}");
+                log::warn!("Majestic: built-in atlas {atlas} skipped mod sources: {file}: {error}");
                 continue;
             }
         };
@@ -224,7 +224,7 @@ fn stage_builtin_atlases(
             }
             if *sprites == MAX_SPRITES {
                 log::warn!(
-                    "Horizon: texture atlas {}: sprites past {MAX_SPRITES} skipped",
+                    "Majestic: texture atlas {}: sprites past {MAX_SPRITES} skipped",
                     pass.atlas
                 );
                 break;
@@ -263,7 +263,7 @@ fn stage_builtin_atlases(
                 *sprites += 1;
             } else {
                 log::warn!(
-                    "Horizon: texture atlas {}: sprite {id} could not be loaded",
+                    "Majestic: texture atlas {}: sprite {id} could not be loaded",
                     pass.atlas
                 );
             }

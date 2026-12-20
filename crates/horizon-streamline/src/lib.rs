@@ -1,4 +1,4 @@
-//! NVIDIA Streamline 2.14.16 (MIT) for Fantastic Edition: DLSS Frame Generation (one, two or
+//! NVIDIA Streamline 2.14.16 (MIT) for Majestic Edition: DLSS Frame Generation (one, two or
 //! three made frames per real one, as the GPU allows: x2 on an RTX 40, up to x4 on an RTX 50), with
 //! the Reflex low-latency mode and the PC Latency markers it needs, on Vulkan. NVIDIA's own signed
 //! DLLs do the work (`sl.interposer.dll` and the plugins beside it, [`DLLS`], which the Windows
@@ -42,9 +42,9 @@ pub const DLLS: [&str; 7] = [
     "NvLowLatencyVk.dll",
 ];
 
-/// Fantastic Edition's project id (NVIDIA asks a custom engine for one; NGX's DLSS uses the same).
+/// Majestic Edition's project id (NVIDIA asks a custom engine for one; NGX's DLSS uses the same).
 const PROJECT_ID: &CStr = c"6a3f1c2e-8d4b-4f7a-9e21-5c0b7d93e4a1";
-const ENGINE_VERSION: &CStr = c"Fantastic Edition";
+const ENGINE_VERSION: &CStr = c"Majestic Edition";
 
 /// Streamline, loaded and started once per process. Vulkan objects made through it keep calling
 /// into it, so it is never unloaded or shut down.

@@ -80,7 +80,7 @@ fn the_renderers_names_are_reserved() {
     let parse = |source: &str| naga::front::wgsl::parse_str(source).unwrap();
     let source = shader(VANILLA);
     let stage = names(&parse(
-        &source[..source.find("// Horizon's entities").unwrap()],
+        &source[..source.find("// Majestic's entities").unwrap()],
     ));
     let added: Vec<_> = names(&parse(&source))
         .into_iter()

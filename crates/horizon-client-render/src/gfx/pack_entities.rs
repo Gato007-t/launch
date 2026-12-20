@@ -1602,7 +1602,7 @@ mod gpu_span_tests {
         no_entities[ENTITY] = false;
         let (draws, _) = prepare(no_entities, &mut rest);
         assert!(draws.iter().all(|d| !d.2), "{draws:?}");
-        assert_eq!(rest.len(), 8, "the boat and its patch stay Horizon's");
+        assert_eq!(rest.len(), 8, "the boat and its patch stay Majestic's");
     }
 
     /// A beacon beam's opaque core and translucent glow (`RenderTypes.beaconBeam(false|true)`)
@@ -1793,7 +1793,7 @@ mod gpu_span_tests {
             Some(&skin),
             (&[], &[]),
         );
-        assert_eq!(rest.len(), 4, "untagged CPU prefix stays in Horizon's draw");
+        assert_eq!(rest.len(), 4, "untagged CPU prefix stays in Majestic's draw");
         assert_eq!(geometry.scratch.len(), 4, "only CPU geometry is uploaded");
         assert_eq!(
             geometry

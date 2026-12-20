@@ -34,8 +34,8 @@ no Microsoft sign-in"); release builds have it.
    until then.
 3. **Where the ID goes**:
    - Release builds: the GitHub repository variable (not a secret: client IDs are public)
-     `HORIZON_MSA_CLIENT_ID`; the launcher's build reads it with `option_env!` at compile time.
-   - Any build, at run time: the environment variable `HORIZON_MSA_CLIENT_ID` overrides the built-in
+     `MAJESTIC_MSA_CLIENT_ID`; the launcher's build reads it with `option_env!` at compile time.
+   - Any build, at run time: the environment variable `MAJESTIC_MSA_CLIENT_ID` overrides the built-in
      value (empty or unset = not configured).
 
 Never use another application's client ID (the official launcher's or another launcher's). The same

@@ -1,5 +1,10 @@
 # Third-party notices
 
+Majestic is based on [Horizon](https://github.com/horizon-rust/horizon) (Copyright (c) 2026 Ludovic
+Marie and the Horizon contributors). These notices are Horizon's, and its paths are this repository's
+(Majestic keeps Horizon's crate names, `crates/horizon-*`). Where they tell Horizon's history, it is
+Horizon's.
+
 ## cap-std / cap-fs-ext
 
 `horizon-client` directly uses `cap-std` and `cap-fs-ext` 3.4.6 from
@@ -210,10 +215,10 @@ trademark, used only on the button that opens Horizon's Discord server.
 
 ## NVIDIA DLSS and dlss_wgpu
 
-Fantastic Edition's Windows build can upscale with NVIDIA DLSS Super Resolution
+Majestic Edition's Windows build can upscale with NVIDIA DLSS Super Resolution
 (`crates/horizon-client-render/src/gfx/dlss.rs`, the `dlss` feature) through
-[dlss_wgpu](https://github.com/bevyengine/dlss_wgpu) 6.0.1, MIT OR Apache-2.0. The NVIDIA DLSS SDK
-v310.9.1 is downloaded when the game is built and never committed; only `nvngx_dlss.dll` ships beside
+[dlss_wgpu](https://github.com/bevyengine/dlss_wgpu) 7.0.0, MIT OR Apache-2.0. The NVIDIA DLSS SDK
+v310.9.16 is downloaded when the game is built and never committed; only `nvngx_dlss.dll` ships beside
 the game, with NVIDIA's licence (`NVIDIA-DLSS-LICENSE.txt`) and `packaging/windows/DLSS-NOTICE.txt`.
 NVIDIA, GeForce RTX and DLSS are trademarks of NVIDIA Corporation.
 
@@ -230,7 +235,7 @@ trademarks of NVIDIA Corporation.
 
 ## Iris Shaders (compatibility, no code)
 
-Fantastic Edition's shader pack loader says it is compatible with
+Majestic Edition's shader pack loader says it is compatible with
 [Iris Shaders](https://www.irisshaders.dev) (LGPL-3.0): it defines `IS_IRIS`, `IRIS_VERSION` and
 `IRIS_FEATURE_*` for the features it has (`crates/horizon-shaders/src/macros.rs`), so packs written
 for Iris take their Iris path. No Iris code is included; the format is Iris's and OptiFine's, and

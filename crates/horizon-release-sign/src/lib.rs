@@ -32,11 +32,11 @@ pub const SIGNATURE_V2: &str = "SHA256SUMS.v2.sig";
 
 const KEYS: &str = include_str!("../release-keys.txt");
 const LEGACY: &str = include_str!("../legacy-releases.txt");
-/// The public keys of Fantastic Edition's releases (Tierras Fantásticas' fork, [`FANTASTIC`]).
-const FANTASTIC_KEYS: &str = include_str!("../fantastic-release-keys.txt");
+/// The public keys of Majestic Edition's releases (Majestic's repository, [`MAJESTIC`]).
+const MAJESTIC_KEYS: &str = include_str!("../majestic-release-keys.txt");
 
-/// Tierras Fantásticas' fork: the repository Fantastic Launcher installs the game (and itself) from.
-pub const FANTASTIC: &str = "Gato007-t/launch";
+/// Majestic's repository: where Majestic Launcher installs the game (and itself) from.
+pub const MAJESTIC: &str = "Gato007-t/launch";
 
 /// An Ed25519 public key.
 pub type PublicKey = [u8; 32];
@@ -48,7 +48,7 @@ pub fn trusted_keys() -> Vec<PublicKey> {
 }
 
 /// Repository-scoped release trust: `release-keys.txt` for horizon-rust/horizon and
-/// `fantastic-release-keys.txt` for [`FANTASTIC`]. Any other repository has no trusted keys, so its
+/// `majestic-release-keys.txt` for [`MAJESTIC`]. Any other repository has no trusted keys, so its
 /// downloads fail closed.
 pub fn trusted_keys_for(repository: &str) -> Vec<PublicKey> {
     parse_keys(repository_keys(repository, KEYS)).unwrap_or_default()
@@ -100,21 +100,21 @@ fn extra_sdk_keys() -> Vec<PublicKey> {
 fn repository_keys<'a>(repository: &str, keys: &'a str) -> &'a str {
     match repository {
         "horizon-rust/horizon" => keys,
-        FANTASTIC => FANTASTIC_KEYS,
+        MAJESTIC => MAJESTIC_KEYS,
         _ => "",
     }
 }
 
 /// Whether `repository`'s builds install by the SHA-256 in their own SHA256SUMS alone, with no
-/// signature: only [`FANTASTIC`]'s, and only while `fantastic-release-keys.txt` lists no key. Its
+/// signature: only [`MAJESTIC`]'s, and only while `majestic-release-keys.txt` lists no key. Its
 /// releases are published by its own workflow (`.github/workflows/juego-windows.yml`), and the list
 /// comes over HTTPS from GitHub beside the archive, so a download that GitHub didn't serve as
 /// published (cut short, corrupted, changed on the way) is still refused; what it doesn't cover is
 /// someone who can publish in that repository. Once the repository's owner adds a signing key
-/// (the `FANTASTIC_RELEASE_KEY` secret, and its public half in `fantastic-release-keys.txt`),
+/// (the `MAJESTIC_RELEASE_KEY` secret, and its public half in `majestic-release-keys.txt`),
 /// this is false and its builds must be signed like Horizon's.
 pub fn unsigned_sums_for(repository: &str) -> bool {
-    repository == FANTASTIC && trusted_keys_for(repository).is_empty()
+    repository == MAJESTIC && trusted_keys_for(repository).is_empty()
 }
 
 /// `asset`'s SHA-256 in an unsigned SHA256SUMS (`sums`, None when the build has none) of the

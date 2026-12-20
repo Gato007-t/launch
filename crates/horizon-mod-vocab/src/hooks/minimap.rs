@@ -7,7 +7,7 @@ pub trait Hooks {
         side = "client",
         contract = "replace",
         out = "minimap",
-        neoforge = "none (Horizon-only; NeoForge has no counterpart)"
+        neoforge = "none (Majestic-only; NeoForge has no counterpart)"
     )]
     fn minimap();
 }

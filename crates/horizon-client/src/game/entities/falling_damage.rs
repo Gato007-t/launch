@@ -193,7 +193,7 @@ impl Game<'_> {
                 .landing
                 .fall_on(&mut landing, state, pos, LandingEntityKind::Other, fall)
         {
-            log::warn!("Horizon: fallOn: {e}");
+            log::warn!("Majestic: fallOn: {e}");
         }
         landing.fall_damage
     }
@@ -232,7 +232,7 @@ impl Game<'_> {
                 );
                 // Enderman.hurtServer: a falling block is no living attacker.
                 if let Err(e) = self.settle_hurt_teleports() {
-                    log::warn!("Horizon: falling block: enderman teleport: {e}");
+                    log::warn!("Majestic: falling block: enderman teleport: {e}");
                 }
                 let kind = if stalactite {
                     "minecraft:falling_stalactite"

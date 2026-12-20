@@ -1599,7 +1599,7 @@ impl<'a> Context<'a> {
                 }
             }
             HirExprKind::Sequence { ref exprs } if pos != ExprPos::Lhs => {
-                // Fantastic Edition: the comma operator takes a `void` call before its last
+                // Majestic Edition: the comma operator takes a `void` call before its last
                 // operand, as GL drivers do (`J *= 1.2, UnderwaterFog(J), J /= 1.2;`, SEUS
                 // PTGI): only the last one has to give the sequence its value.
                 let Some((last, rest)) = exprs.split_last() else {

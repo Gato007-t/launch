@@ -3,6 +3,8 @@
 //! downloads that try each base until the pinned bytes arrive.
 use crate::backend;
 use horizon_release_sign::{dist, dist_store};
+
+pub mod majestic;
 use std::ffi::OsStr;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -120,7 +122,7 @@ pub(crate) fn open(url: &str) -> Result<Option<ureq::Response>, String> {
 fn agent(url: &str, https_only: bool) -> ureq::Agent {
     crate::proxy::agent(
         ureq::AgentBuilder::new()
-            .user_agent(&format!("horizon-launcher/{}", backend::VERSION))
+            .user_agent(&format!("majestic-launcher/{}", backend::VERSION))
             .https_only(https_only)
             .timeout_connect(std::time::Duration::from_secs(15))
             .timeout_read(std::time::Duration::from_secs(20)),
@@ -151,9 +153,16 @@ pub fn starting_roles() -> Result<dist::Roles, String> {
 /// stays.
 pub fn refresh() -> Result<(), String> {
     let built_in = built_in_bases()?;
-    let refreshed = dist_store::refresh(&store()?, &Anchor::built_in(), &built_in, fetch_capped);
+    let dir = store()?;
+    // Majestic's own builds ([`majestic`]): read even when Horizon's bases don't answer, and the
+    // other way round. Tests serve Horizon's lists only.
+    let ours = match cfg!(test) {
+        true => Ok(()),
+        false => majestic::refresh_in(&dir),
+    };
+    let refreshed = dist_store::refresh(&dir, &Anchor::built_in(), &built_in, fetch_capped);
     remember(refreshed.as_ref().ok().map(|r| &r.snapshot));
-    refreshed.map(drop)
+    refreshed.map(drop).and(ours)
 }
 
 /// `url`'s body for a refresh, cut one byte past `cap`: the list's parser refuses a body that long
@@ -194,7 +203,18 @@ fn recall(mut snapshot: Snapshot) -> Snapshot {
 /// nothing is downloaded from a saved list's bases instead.
 pub fn snapshot() -> Result<Snapshot, String> {
     built_in_bases()?;
-    snapshot_in(&record_dir()).map(recall)
+    snapshot_in(&record_dir()).map(recall).map(majestic_builds)
+}
+
+/// `snapshot` with Majestic's builds in place of Horizon's own ([`majestic::merge`]), from the list
+/// kept in the records' folder. Tests of Horizon's lists read them as Horizon signed them.
+fn majestic_builds(mut snapshot: Snapshot) -> Snapshot {
+    if cfg!(test) {
+        return snapshot;
+    }
+    let kept = majestic::kept_in(&record_dir());
+    snapshot.releases = majestic::merge(snapshot.releases.take(), kept.as_ref());
+    snapshot
 }
 
 /// [`snapshot`], with `then` run on it under the records' shared lock
@@ -217,7 +237,9 @@ fn with_snapshot_in<T>(
     anchor: &Anchor,
     then: impl FnOnce(Result<Snapshot, String>) -> T,
 ) -> T {
-    dist_store::with_snapshot(dir, anchor, |snapshot| then(snapshot.map(recall)))
+    dist_store::with_snapshot(dir, anchor, |snapshot| {
+        then(snapshot.map(recall).map(majestic_builds))
+    })
 }
 
 /// The records in `dir`, read only: a missing `dir` is the empty state ([`refresh`] makes it).
@@ -246,6 +268,12 @@ fn reset_in(dir: &Path, anchor: &Anchor) -> Result<(), String> {
         .open(state.join(".lock"))
         .map_err(|e| e.to_string())?;
     lock.lock().map_err(|e| e.to_string())?;
+    match std::fs::remove_file(dir.join(majestic::RECORD)) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            return Err(format!("{}: {e}", dir.join(majestic::RECORD).display()))
+        }
+        _ => {}
+    }
     let mut gone = vec!["releases.json", "registry.json"];
     if dist_store::starting_roles(dir, anchor).is_err() {
         gone.push("roles.json");
@@ -286,7 +314,7 @@ pub fn stale_notice(issued_at: Option<&str>, now: u64) -> Option<String> {
     let days = age / 86_400;
     (age > STALE_DAYS * 86_400).then(|| {
         crate::i18n::trf(
-            "Horizon's update list is {days} days old.",
+            "Majestic's update list is {days} days old.",
             &[("days", &days.to_string())],
         )
     })
@@ -402,7 +430,7 @@ pub fn download(
     match fetch(bases, tag, pin, to, progress, stop)? {
         Got::Saved => Ok(()),
         Got::Nowhere => Err(format!(
-            "{tag}/{} is on none of Horizon's download hosts.",
+            "{tag}/{} is on none of Majestic's download hosts.",
             pin.0
         )),
     }

@@ -394,7 +394,7 @@ impl RuntimeLinks {
         let mut links = Self::default();
         let refused = |link: &Path| {
             format!(
-                "{} is a link Horizon did not make; remove it, or set the servers up again, before moving data",
+                "{} is a link Majestic did not make; remove it, or set the servers up again, before moving data",
                 link.display()
             )
         };
@@ -1094,9 +1094,9 @@ pub fn create(spec: &NewServer, tag: Option<&str>, log: &dyn Fn(String)) -> Resu
     }
     if program().is_none() || !game_files_ready() {
         let tag = tag.ok_or_else(|| {
-            Problem::plain("Install a Horizon version first (Versions page), then prepare it.")
+            Problem::plain("Install a Majestic version first (Versions page), then prepare it.")
         })?;
-        log(format!("Setting up the server programs from Horizon {tag}"));
+        log(format!("Setting up the server programs from Majestic {tag}"));
         set_up(tag).map_err(|e| {
             if e.contains("prepared") {
                 Problem {

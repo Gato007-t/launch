@@ -781,7 +781,7 @@ impl Sprites {
         let size = side_within_mipped(largest, layers, budget);
         if pixels {
             log::info!(
-                "Horizon: block sprites: {layers} layers at {size} px (largest {largest} px, budget {} MiB)",
+                "Majestic: block sprites: {layers} layers at {size} px (largest {largest} px, budget {} MiB)",
                 budget >> 20
             );
         }
@@ -844,7 +844,7 @@ impl Sprites {
         });
         if largest_map.is_some() {
             let pbr_size = self.pbr_size;
-            log::info!("Horizon: LabPBR maps at {pbr_size} px, {layers} layers");
+            log::info!("Majestic: LabPBR maps at {pbr_size} px, {layers} layers");
             // Only each layer's initial frame is made at the shared size here, streamed directly
             // into pre-reserved buffers. Animations share the companion frames as stored without
             // moving `self.pbr` out, so repeated layouts keep every map aligned with its layer.
@@ -958,7 +958,7 @@ impl Sprites {
                 // `MissingTextureAtlasSprite.getLocation()`: vanilla models name the
                 // missing texture on purpose (block/air.json's particle), #853.
                 if name != "minecraft:missingno" {
-                    log::warn!("Horizon: using the missing texture for {name}: {e}");
+                    log::warn!("Majestic: using the missing texture for {name}: {e}");
                 }
                 // Past the renderer's layers, the shared missing texture.
                 let layer = if self.full() {
@@ -1084,7 +1084,7 @@ impl Sprites {
             given_up.push(format!("{ns} ({take})"));
         }
         log::warn!(
-            "Horizon: block textures past the {} layers the renderer draws from; \
+            "Majestic: block textures past the {} layers the renderer draws from; \
              the missing texture stands in for {}",
             max_layers(),
             given_up.join(", ")

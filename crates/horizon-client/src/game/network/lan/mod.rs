@@ -1913,7 +1913,7 @@ impl Game<'_> {
             if owner == Some(guest.uuid)
                 && let Err(e) = self.world_writes.flush()
             {
-                log::warn!("Horizon: an autosave's level.dat did not reach the disk: {e}");
+                log::warn!("Majestic: an autosave's level.dat did not reach the disk: {e}");
             }
             let saved = if owner == Some(guest.uuid) {
                 // The record's map is the live one outside the owner's own turn, and a save runs
@@ -2729,7 +2729,7 @@ impl Game<'_> {
                                 let mods =
                                     mod_api::__private::listening_mods(mod_api::HookId::ServerChat);
                                 let who = chat_listener_blame(&mods);
-                                log::warn!("Horizon: {who} {why}: {name}'s chat line is dropped");
+                                log::warn!("Majestic: {who} {why}: {name}'s chat line is dropped");
                             }
                         }
                     }
@@ -4023,7 +4023,7 @@ impl Game<'_> {
             pitch: &mut pitch,
         });
         let Some(to) = super::Dim::from_level(level) else {
-            log::warn!("Horizon: a mod placed a joining player in a level the world does not have");
+            log::warn!("Majestic: a mod placed a joining player in a level the world does not have");
             return;
         };
         if !position.iter().all(|v| v.is_finite()) || !yaw.is_finite() || !pitch.is_finite() {

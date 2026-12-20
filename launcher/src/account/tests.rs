@@ -1349,17 +1349,17 @@ fn session_files_are_private_and_complete() {
 #[test]
 fn client_id_is_configuration() {
     // The run-time variable overrides; empty means not configured.
-    std::env::set_var("HORIZON_MSA_CLIENT_ID", " ");
+    std::env::set_var("MAJESTIC_MSA_CLIENT_ID", " ");
     assert_eq!(client_id(), None);
     std::env::set_var(
-        "HORIZON_MSA_CLIENT_ID",
+        "MAJESTIC_MSA_CLIENT_ID",
         "00000000-1111-2222-3333-444444444444",
     );
     assert_eq!(
         client_id().as_deref(),
         Some("00000000-1111-2222-3333-444444444444")
     );
-    std::env::remove_var("HORIZON_MSA_CLIENT_ID");
+    std::env::remove_var("MAJESTIC_MSA_CLIENT_ID");
 }
 
 #[test]
@@ -3558,5 +3558,19 @@ fn unexpired_token_returning_401_is_refreshed_and_retried() {
             .filter(|(_, p, _)| p == "/mc/entitlements/mcstore")
             .count(),
         2
+    );
+}
+
+#[test]
+fn the_committed_client_id_is_its_first_guid_line() {
+    assert_eq!(committed_client_id("# nothing yet\n\n"), None);
+    assert_eq!(
+        committed_client_id("# Azure\n  0000AAAA-1111-2222-3333-444444444444  \n"),
+        Some("0000aaaa-1111-2222-3333-444444444444".into())
+    );
+    assert_eq!(committed_client_id("not-a-guid\n"), None);
+    assert_eq!(
+        committed_client_id("00000000-1111-2222-3333-44444444444\n"),
+        None
     );
 }

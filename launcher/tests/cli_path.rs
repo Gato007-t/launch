@@ -40,7 +40,7 @@ fn the_command_line_tool_is_linked_and_on_the_path_once() {
     assert!(said.contains("horizon-launcher"), "{said}");
     assert!(link.symlink_metadata().unwrap().file_type().is_symlink());
     let line = std::fs::read_to_string(&profile).unwrap();
-    assert_eq!(line.matches("# Horizon command line tool").count(), 1);
+    assert_eq!(line.matches("# Majestic command line tool").count(), 1);
 
     // Again: nothing doubles.
     cli_path(home, &[]);
@@ -50,5 +50,5 @@ fn the_command_line_tool_is_linked_and_on_the_path_once() {
     assert!(link.symlink_metadata().is_err());
     assert!(!std::fs::read_to_string(&profile)
         .unwrap()
-        .contains("Horizon"));
+        .contains("Majestic"));
 }

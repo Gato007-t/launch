@@ -23,7 +23,7 @@ pub struct Verified {
 impl Verified {
     pub(super) fn of(list: &List) -> Result<Self, String> {
         let Body::Registry(registry) = &list.body else {
-            return Err("Horizon's registry list isn't a registry list.".into());
+            return Err("Majestic's registry list isn't a registry list.".into());
         };
         Ok(Verified {
             epoch: list.epoch,
@@ -247,7 +247,7 @@ fn publish(home: &Path, ours: Option<(&Verified, &str)>, now: &Now<'_>) {
         }),
     }
     if let Err(e) = written {
-        eprintln!("Horizon: the game folder's registry copy wasn't updated: {e}");
+        eprintln!("Majestic: the game folder's registry copy wasn't updated: {e}");
     }
 }
 

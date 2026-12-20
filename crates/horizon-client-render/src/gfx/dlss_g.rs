@@ -1,4 +1,4 @@
-//! NVIDIA DLSS Frame Generation (Fantastic Edition): the real one, NVIDIA's `nvngx_dlssg.dll` on
+//! NVIDIA DLSS Frame Generation (Majestic Edition): the real one, NVIDIA's `nvngx_dlssg.dll` on
 //! the GPU's optical flow and Tensor Cores, through NVIDIA Streamline 2.14.16 (`horizon-streamline`).
 //! x2 on a GeForce RTX 40, up to x4 on an RTX 50: the setting asks for x2, x3 or x4 and the driver
 //! says how many frames it makes (`numFramesToGenerateMax`); more than it allows runs at its most.
@@ -64,7 +64,7 @@ pub(super) fn instance(
     let streamline = match sl::Streamline::start() {
         Ok(streamline) => streamline,
         Err(e) => {
-            log::warn!("Horizon renderer: DLSS Frame Generation can't start ({e})");
+            log::warn!("Majestic renderer: DLSS Frame Generation can't start ({e})");
             report(if e.contains("not beside the game") {
                 FrameGenerationReport::Missing
             } else {
@@ -75,14 +75,14 @@ pub(super) fn instance(
     };
     match streamline.create_instance(descriptor) {
         Ok(instance) => {
-            log::info!("Horizon renderer: Vulkan instance through NVIDIA Streamline (DLSS-G)");
+            log::info!("Majestic renderer: Vulkan instance through NVIDIA Streamline (DLSS-G)");
             THROUGH_STREAMLINE.store(true, Ordering::Relaxed);
             // DLSS Super Resolution opens its device on this instance too.
             super::dlss::instance_shared();
             Some(instance)
         }
         Err(e) => {
-            log::warn!("Horizon renderer: no Vulkan instance through Streamline ({e})");
+            log::warn!("Majestic renderer: no Vulkan instance through Streamline ({e})");
             report(FrameGenerationReport::Unsupported);
             None
         }
@@ -237,14 +237,14 @@ impl DlssG {
         }
         let streamline = sl::Streamline::start().ok()?;
         if let Err(e) = streamline.supported(adapter) {
-            log::warn!("Horizon renderer: DLSS Frame Generation is not supported here ({e})");
+            log::warn!("Majestic renderer: DLSS Frame Generation is not supported here ({e})");
             report(FrameGenerationReport::Unsupported);
             return None;
         }
         let session = match streamline.session(adapter) {
             Ok(session) => session,
             Err(e) => {
-                log::warn!("Horizon renderer: DLSS Frame Generation did not start ({e})");
+                log::warn!("Majestic renderer: DLSS Frame Generation did not start ({e})");
                 report(FrameGenerationReport::Unsupported);
                 return None;
             }
@@ -319,7 +319,7 @@ impl DlssG {
         });
         let state = session.state().unwrap_or_default();
         log::info!(
-            "Horizon renderer: DLSS Frame Generation ready (up to {} made frames per real one, x{})",
+            "Majestic renderer: DLSS Frame Generation ready (up to {} made frames per real one, x{})",
             state.max_generated,
             state.max_generated + 1
         );
@@ -361,7 +361,7 @@ impl DlssG {
 
     fn warn(&mut self, what: &'static str, e: String) {
         if self.warned.insert(what) {
-            log::warn!("Horizon renderer: DLSS Frame Generation: {what} ({e})");
+            log::warn!("Majestic renderer: DLSS Frame Generation: {what} ({e})");
         }
     }
 
@@ -542,7 +542,7 @@ impl DlssG {
             match self.session.set_options(options) {
                 Ok(()) => {
                     log::info!(
-                        "Horizon renderer: DLSS Frame Generation {}",
+                        "Majestic renderer: DLSS Frame Generation {}",
                         match generated {
                             0 => "off".to_string(),
                             n => format!("on, x{}", n + 1),

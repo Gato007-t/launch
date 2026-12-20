@@ -63,7 +63,7 @@ fn headline_counts_the_reports_own_rows_and_tiers() {
     );
     let lines = s.lines();
     assert!(lines[0].starts_with("3 of 8 mods that need porting come over"));
-    assert!(lines[1].starts_with("Not yet: 1 are content mods Port can carry over, 2 need mod support Horizon does not have yet"), "{}", lines[1]);
+    assert!(lines[1].starts_with("Not yet: 1 are content mods Port can carry over, 2 need mod support Majestic does not have yet"), "{}", lines[1]);
     assert!(lines[1].contains("2 are not sorted yet"), "{}", lines[1]);
     assert!(lines[2].starts_with("Partial means"));
     assert_eq!(lines.len(), 3);
@@ -178,7 +178,7 @@ fn every_reason_has_a_plain_sentence_and_the_technical_reason_is_kept() {
     assert!(said("lib").contains("library other mods build on"));
     assert!(said("fast").contains("makes the game faster"));
     assert!(said("tool").contains("Pack tooling"));
-    assert!(said("hud").contains("Built into Horizon"));
+    assert!(said("hud").contains("Built into Majestic"));
     assert_eq!(said("nothing"), "Nothing to port.");
     // The plain words come beside the technical ones; nothing is replaced.
     assert!(

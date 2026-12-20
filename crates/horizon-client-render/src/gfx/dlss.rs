@@ -1,4 +1,4 @@
-//! NVIDIA DLSS Super Resolution (Fantastic Edition): the real one, NVIDIA's NGX runtime and its
+//! NVIDIA DLSS Super Resolution (Majestic Edition): the real one, NVIDIA's NGX runtime and its
 //! `nvngx_dlss.dll` on the GPU's Tensor Cores, through `dlss_wgpu` (the Bevy project's wrapper,
 //! MIT/Apache-2.0). Only on Vulkan, only on an NVIDIA RTX GPU whose driver says it can, and only
 //! in a build made with the `dlss` feature and NVIDIA's DLSS SDK (`.github/workflows/
@@ -24,7 +24,7 @@ use dlss_wgpu::super_resolution::{
 };
 use dlss_wgpu::{DlssFeatureFlags, DlssPerfQualityMode, DlssSdk, FeatureSupport};
 
-/// Fantastic Edition's NGX project id (NVIDIA asks every engine for one; any UUID serves a
+/// Majestic Edition's NGX project id (NVIDIA asks every engine for one; any UUID serves a
 /// custom engine).
 const PROJECT_ID: &str = "6a3f1c2e-8d4b-4f7a-9e21-5c0b7d93e4a1";
 
@@ -62,7 +62,7 @@ pub(super) fn instance(
     match dlss_wgpu::create_instance(project_id(), descriptor, &mut support) {
         Ok(instance) => {
             log::info!(
-                "Horizon renderer: Vulkan instance for DLSS (Super Resolution {})",
+                "Majestic renderer: Vulkan instance for DLSS (Super Resolution {})",
                 if support.super_resolution_supported {
                     "supported"
                 } else {
@@ -73,7 +73,7 @@ pub(super) fn instance(
             Some(instance)
         }
         Err(e) => {
-            log::warn!("Horizon renderer: no Vulkan instance for DLSS ({e}); without it");
+            log::warn!("Majestic renderer: no Vulkan instance for DLSS ({e}); without it");
             None
         }
     }
@@ -114,7 +114,7 @@ pub(super) fn request_device(
     ) {
         Ok(opened) => Some(Ok(opened)),
         Err(e) => {
-            log::warn!("Horizon renderer: no device with DLSS ({e}); without it");
+            log::warn!("Majestic renderer: no device with DLSS ({e}); without it");
             support.super_resolution_supported = false;
             None
         }
@@ -232,7 +232,7 @@ impl Dlss {
                         sdk
                     }
                     Err(e) => {
-                        log::warn!("Horizon renderer: DLSS did not start ({e})");
+                        log::warn!("Majestic renderer: DLSS did not start ({e})");
                         return None;
                     }
                 },
@@ -303,7 +303,7 @@ impl Dlss {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        log::info!("Horizon renderer: DLSS Super Resolution ready");
+        log::info!("Majestic renderer: DLSS Super Resolution ready");
         Some(Self {
             sdk,
             adapter: adapter.clone(),
@@ -356,7 +356,7 @@ impl Dlss {
             ) {
                 Ok(context) => {
                     log::info!(
-                        "Horizon renderer: DLSS {perf:?} to {}x{} (renders {}x{})",
+                        "Majestic renderer: DLSS {perf:?} to {}x{} (renders {}x{})",
                         frame.output_size[0],
                         frame.output_size[1],
                         context.render_resolution()[0],
@@ -366,7 +366,7 @@ impl Dlss {
                 }
                 Err(e) => {
                     let why = format!("DLSS could not start at this size ({e})");
-                    log::warn!("Horizon renderer: {why}");
+                    log::warn!("Majestic renderer: {why}");
                     self.failed = Some(why);
                     return None;
                 }
@@ -472,7 +472,7 @@ impl Dlss {
             Ok(commands) => Some((commands, targets.out.clone())),
             Err(e) => {
                 let why = format!("DLSS stopped ({e})");
-                log::warn!("Horizon renderer: {why}");
+                log::warn!("Majestic renderer: {why}");
                 self.failed = Some(why);
                 None
             }

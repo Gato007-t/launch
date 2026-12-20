@@ -179,7 +179,7 @@ pub fn gpu_kind(device_type: &str) -> &'static str {
 pub(crate) fn describe_adapter(adapter: &wgpu::Adapter) {
     let info = adapter.get_info();
     log::info!(
-        "Horizon renderer: {} ({:?}, {:?})",
+        "Majestic renderer: {} ({:?}, {:?})",
         info.name,
         info.backend,
         info.device_type
@@ -374,7 +374,7 @@ async fn open_device_search(
             Ok(opened) => {
                 if let Some(first) = &first {
                     log::warn!(
-                        "Horizon renderer: the chosen graphics API gave no GPU ({first}); {}",
+                        "Majestic renderer: the chosen graphics API gave no GPU ({first}); {}",
                         if allow_cpu {
                             "rendering on the CPU, which is slow"
                         } else {
@@ -429,8 +429,8 @@ pub(super) fn arm_search_watchdog(
 /// up (#16769).
 pub(super) fn device_search_timed_out(waited: Duration) -> String {
     format!(
-        "Horizon could not get a graphics device: the graphics driver stopped answering while \
-         the game was picking a GPU ({waited:?}). The last \"Horizon renderer:\" line in the \
+        "Majestic could not get a graphics device: the graphics driver stopped answering while \
+         the game was picking a GPU ({waited:?}). The last \"Majestic renderer:\" line in the \
          log names the graphics API it was asking. Update your GPU driver and start again; to \
          try another API meanwhile, set graphicsApi to opengl, dx12 or vulkan in options.txt, \
          or start the game with HORIZON_GRAPHICS_API=opengl (or dx12, or vulkan)"
@@ -495,7 +495,7 @@ async fn open_device_with(
         }
         let name = backends_name(backends);
         if attempt > 0 {
-            log::warn!("Horizon renderer: trying {name} ({})", failures.join("; "));
+            log::warn!("Majestic renderer: trying {name} ({})", failures.join("; "));
         } else {
             // The search's first driver call is this backend's own, and a hanging driver
             // blocks inside it: with nothing after this line, the log names the backend
@@ -536,7 +536,7 @@ async fn open_with_retry(
     {
         Err(NoDevice::NoAdapter(hidden)) => {
             log::warn!(
-                "Horizon renderer: {} has no conformant adapter ({hidden}); asking again for the \
+                "Majestic renderer: {} has no conformant adapter ({hidden}); asking again for the \
                  ones wgpu hides as non-conformant",
                 backends_name(backends)
             );
@@ -549,7 +549,7 @@ async fn open_with_retry(
                     let info = opened.adapter.get_info();
                     if is_broken_haswell_vulkan(&info) {
                         log::warn!(
-                            "Horizon renderer: skipping {} on Vulkan because Mesa hasvk suffers from \
+                            "Majestic renderer: skipping {} on Vulkan because Mesa hasvk suffers from \
                              vertex corruption on Haswell; falling back to next backend",
                             info.name
                         );
@@ -559,7 +559,7 @@ async fn open_with_retry(
                         ));
                     }
                     log::warn!(
-                        "Horizon renderer: using {} although its driver reports no Vulkan \
+                        "Majestic renderer: using {} although its driver reports no Vulkan \
                          conformance version",
                         info.name
                     );
@@ -680,7 +680,7 @@ async fn open_backend(
     let adapter_info = adapter.get_info();
     if skip_vulkan_for_old_nvidia(policy_api, std::env::consts::OS, &adapter_info) {
         log::warn!(
-            "Horizon renderer: skipping {} on Vulkan: NVIDIA driver {} is older than 430 and \
+            "Majestic renderer: skipping {} on Vulkan: NVIDIA driver {} is older than 430 and \
              crashes in the driver; trying the next backend",
             adapter_info.name,
             adapter_info.driver_info.trim()
@@ -777,7 +777,7 @@ async fn open_backend(
             .flatten();
         let Some(next) = next else {
             log::warn!(
-                "Horizon renderer: skipping {} on {name}: {what} ({why}), and no other {name} \
+                "Majestic renderer: skipping {} on {name}: {what} ({why}), and no other {name} \
                  adapter can stand in",
                 info.name
             );
@@ -788,7 +788,7 @@ async fn open_backend(
         };
         adapter = others[next].clone();
         log::warn!(
-            "Horizon renderer: skipping {} on {name}: {what} ({why}); trying {}",
+            "Majestic renderer: skipping {} on {name}: {what} ({why}); trying {}",
             info.name,
             adapter.get_info().name
         );
@@ -835,7 +835,7 @@ async fn surface_and_adapter(
             return Ok((surface, picked));
         }
         log::warn!(
-            "Horizon Vulkan interop: adapter picker returned VkPhysicalDevice {target_phys:#x}, \
+            "Majestic Vulkan interop: adapter picker returned VkPhysicalDevice {target_phys:#x}, \
              which matched no compatible Vulkan adapter; falling back to default selection"
         );
     }
@@ -866,7 +866,7 @@ async fn open_dxc(
 )> {
     let Some(dll) = dx12_compiler::bundled_dll() else {
         log::info!(
-            "Horizon renderer: no {} beside the game; DirectX 12 compiles shaders with FXC",
+            "Majestic renderer: no {} beside the game; DirectX 12 compiles shaders with FXC",
             dx12_compiler::DLL
         );
         return None;
@@ -875,7 +875,7 @@ async fn open_dxc(
     let why = match surface_and_adapter(&instance, window, offscreen, None).await {
         Ok((surface, adapter)) if dx12_compiler::same_adapter(fxc, &adapter.get_info()) => {
             log::info!(
-                "Horizon renderer: DirectX 12 compiles shaders with DXC ({}) on this {:?}",
+                "Majestic renderer: DirectX 12 compiles shaders with DXC ({}) on this {:?}",
                 dll.display(),
                 fxc.device_type
             );
@@ -885,7 +885,7 @@ async fn open_dxc(
         Err(NoDevice::Failed(e) | NoDevice::NoAdapter(e)) => e,
     };
     log::warn!(
-        "Horizon renderer: DXC from {} didn't load ({why}); DirectX 12 compiles shaders with FXC",
+        "Majestic renderer: DXC from {} didn't load ({why}); DirectX 12 compiles shaders with FXC",
         dll.display()
     );
     None
@@ -894,13 +894,13 @@ async fn open_dxc(
 /// Vulkan is loaded at run time (the game links no graphics library), so a
 /// missing driver shows here rather than as a missing-DLL dialog.
 #[cfg(target_os = "windows")]
-const NO_GPU_DRIVER: &str = "No graphics driver with Vulkan, DirectX 12 or OpenGL found: Horizon needs \
+const NO_GPU_DRIVER: &str = "No graphics driver with Vulkan, DirectX 12 or OpenGL found: Majestic needs \
      a GPU driver with one of them. Install the latest driver for your NVIDIA, AMD or Intel GPU and \
      start the game again";
 #[cfg(target_os = "macos")]
 const NO_GPU_DRIVER: &str = "No Metal graphics device found";
 #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-const NO_GPU_DRIVER: &str = "No Vulkan or OpenGL graphics driver found: Horizon needs the Vulkan loader \
+const NO_GPU_DRIVER: &str = "No Vulkan or OpenGL graphics driver found: Majestic needs the Vulkan loader \
      (libvulkan.so.1) and a Vulkan driver for your GPU (Mesa's, or NVIDIA's), or OpenGL through EGL";
 
 /// Privacy-safe JSON diagnostic report for `--gpu-diag`: enumerates wgpu adapters,

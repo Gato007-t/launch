@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 /// Select this base explicitly with settings selected-version.
 #[derive(clap::Args)]
 pub(super) struct DeveloperInstall {
-    #[arg(help = tr("The trusted clean Horizon checkout to package"))]
+    #[arg(help = tr("The trusted clean Majestic checkout to package"))]
     checkout: PathBuf,
     #[arg(long, help = tr("The real horizon-client executable built from that committed checkout"))]
     program: PathBuf,

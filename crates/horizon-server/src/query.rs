@@ -421,7 +421,7 @@ mod tests {
 
     fn info() -> Info {
         Info {
-            motd: "A Horizon Server".into(),
+            motd: "A Majestic Server".into(),
             world: "world".into(),
             version: "26.3".into(),
             players: vec!["Kim0".into(), "Kim1".into()],

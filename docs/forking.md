@@ -50,14 +50,14 @@ gate guards.
 ## Microsoft sign-in in a fork
 
 Horizon's Microsoft sign-in runs under one Azure app registration, whose client ID release builds
-read from the repository variable `HORIZON_MSA_CLIENT_ID` (docs/microsoft-account.md). That
+read from the repository variable `MAJESTIC_MSA_CLIENT_ID` (docs/microsoft-account.md). That
 registration, and Mojang's approval of it for the Minecraft services, are for Horizon's own builds
 only. They do not pass to forks, ports or derived launchers, whatever their licence.
 
 - A fork, port or derived launcher that signs players in registers its own Azure app and applies for
   its own approval from Mojang/Microsoft (the App ID review in docs/microsoft-account.md).
 - Its builds must not ship, embed, download or otherwise fetch Horizon's client ID, and must not tell
-  players to set `HORIZON_MSA_CLIENT_ID` to it. Sign-ins made with it would appear to Microsoft and
+  players to set `MAJESTIC_MSA_CLIENT_ID` to it. Sign-ins made with it would appear to Microsoft and
   Mojang as Horizon's, which the project does not accept.
 - Horizon's licence ([GNU LGPL-3.0-or-later](../LICENSE), and [MIT](../LICENSES/MIT.txt) for earlier code) covers the code, not the app registration: copying the code gives no right to use
   Horizon's client ID.

@@ -71,7 +71,7 @@ impl Game<'_> {
                 .map_or_else(|| "missing".to_owned(), shown);
             if let Some(resolution) = resolved.iter().find(|r| r.mod_id == mismatch.mod_id) {
                 log::debug!(
-                    "Horizon: mod {} was {}, now {}; resolved by {} ({})",
+                    "Majestic: mod {} was {}, now {}; resolved by {} ({})",
                     mismatch.mod_id,
                     shown(&mismatch.saved_version),
                     current,
@@ -84,7 +84,7 @@ impl Game<'_> {
                 );
             } else {
                 log::warn!(
-                    "Horizon: mod {} was {} when the world was saved, now {}",
+                    "Majestic: mod {} was {} when the world was saved, now {}",
                     mismatch.mod_id,
                     shown(&mismatch.saved_version),
                     current
@@ -95,13 +95,13 @@ impl Game<'_> {
             .iter()
             .any(|m| !resolved.iter().any(|r| r.mod_id == m.mod_id))
         {
-            log::warn!("Horizon: changed mods may cause the world to work incorrectly");
+            log::warn!("Majestic: changed mods may cause the world to work incorrectly");
         }
         if mismatches
             .iter()
             .any(|m| resolved.iter().any(|r| r.mod_id == m.mod_id))
         {
-            log::debug!("Horizon: changed mods may cause the world to work incorrectly");
+            log::debug!("Majestic: changed mods may cause the world to work incorrectly");
         }
     }
 }

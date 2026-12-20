@@ -117,7 +117,7 @@ impl GameCpuResources {
                 let mut creative = match Creative::load(root) {
                     Ok(creative) => creative,
                     Err(error) if server => {
-                        log::warn!("Horizon: creative catalog unavailable: {error}");
+                        log::warn!("Majestic: creative catalog unavailable: {error}");
                         Creative::unavailable()
                     }
                     Err(error) => return Err(error.to_string()),

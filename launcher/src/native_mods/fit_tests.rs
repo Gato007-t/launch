@@ -327,7 +327,7 @@ fn every_message_names_the_mod_the_builds_and_the_worlds() {
         ],
     };
     let build = "nightly-2026-11-13 (afe471c)";
-    let expected = "Greeter isn't compatible with nightly-2026-11-13 (afe471c).\nMade for another Horizon version; this instance \
+    let expected = "Greeter isn't compatible with nightly-2026-11-13 (afe471c).\nMade for another Majestic version; this instance \
          runs nightly-2026-11-13 (afe471c). Since then the game changed 2 things Greeter uses; details are in the \
          build log.\nThe game will be built without Greeter, which stays installed. Ask its author for an update \
          made for this game.";
@@ -339,7 +339,7 @@ fn every_message_names_the_mod_the_builds_and_the_worlds() {
     };
     assert_eq!(
         line("Greeter", &fits, build),
-        "Made for another Horizon version. Fits this game too."
+        "Made for another Majestic version. Fits this game too."
     );
     assert!(fits.usable() && Verdict::MadeFor.usable() && !misfit(Age::Unknown).usable());
     assert_eq!(
@@ -381,7 +381,7 @@ fn several_unfit_mods_get_one_grouped_refusal() {
         "{said}"
     );
     assert!(
-        said.contains("Earshot (another Horizon version) and Greeter (another Horizon version) haven't been updated"),
+        said.contains("Earshot (another Majestic version) and Greeter (another Majestic version) haven't been updated"),
         "{said}"
     );
     assert!(said.contains("Details are in the build log."), "{said}");
@@ -419,12 +419,12 @@ fn grouped_newer_mods_get_the_update_direction() {
     );
     assert!(
         said.contains(
-            "were made for another Horizon version, which is newer than the Dec 13 update"
+            "were made for another Majestic version, which is newer than the Dec 13 update"
         ),
         "{said}"
     );
     assert!(
-        said.contains("Update this instance to another Horizon version to use it"),
+        said.contains("Update this instance to another Majestic version to use it"),
         "{said}"
     );
     assert!(!said.contains("Ask their authors"), "{said}");
@@ -435,7 +435,7 @@ fn mods_made_for_a_newer_build_tell_the_player_to_update_the_instance() {
     let build = "the Nov 13 update";
     let made_for = OTHER_BUILD.to_owned();
     let age = Age::Newer;
-    let directions = "Update this instance to another Horizon version to use it: instance settings, Installation, Game version.";
+    let directions = "Update this instance to another Majestic version to use it: instance settings, Installation, Game version.";
     let misfit = Misfit {
         id: "hook:player_logged_in".into(),
         change: Change::Changed,
@@ -582,7 +582,7 @@ fn a_world_stop_keeps_the_instance_update_directions_without_forecasting_the_bui
     };
     assert_eq!(
         pending_actions,
-        "The build is stopped until you choose under Native mod build; Greeter stays on until then. Update this instance to another Horizon version to use it: instance settings, Installation, Game version."
+        "The build is stopped until you choose under Native mod build; Greeter stays on until then. Update this instance to another Majestic version to use it: instance settings, Installation, Game version."
     );
 }
 

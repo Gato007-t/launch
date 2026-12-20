@@ -362,6 +362,7 @@ impl Launcher {
             memory_slider: Default::default(),
             importing: Default::default(),
             console: Default::default(),
+            majestic: Default::default(),
             aside: while_playing::Aside::new(window.window_handle()),
             shortcuts: Default::default(),
             side_servers: horizon_launcher::servers::list(),
@@ -483,7 +484,7 @@ impl Launcher {
                                         if self.settings.instance_versions_migrated {
                                             "Settings were not saved."
                                         } else {
-                                            "Horizon cannot start until instance settings are saved."
+                                            "Majestic cannot start until instance settings are saved."
                                         },
                                     )),
                                 )
@@ -637,7 +638,7 @@ impl Launcher {
     pub(crate) fn launcher_ready_note(&self, version: &str) -> String {
         if horizon_launcher::update_handoff::installs_on_close() {
             trf(
-                "Launcher {version} installs when you close Horizon",
+                "Launcher {version} installs when you close Majestic",
                 &[("version", version)],
             )
         } else {

@@ -364,7 +364,7 @@ impl Launcher {
                                 .child(tr("Import an unsigned build?")),
                         )
                         .child(div().font_weight(FontWeight::BOLD).child(file))
-                        .child(tr("Nothing signed this program: Horizon can't check where it came from. It runs with your rights, so it can read and change your files. Import it only if you trust who built it."))
+                        .child(tr("Nothing signed this program: Majestic can't check where it came from. It runs with your rights, so it can read and change your files. Import it only if you trust who built it."))
                         .child(
                             div()
                                 .flex()
@@ -461,9 +461,9 @@ impl Launcher {
         }
         let line = match backend::unprepare(&tag) {
             Ok(()) => format!(
-                "Horizon launcher: the game refused the prepared resources of {tag}, so they are prepared again"
+                "Majestic launcher: the game refused the prepared resources of {tag}, so they are prepared again"
             ),
-            Err(e) => format!("Horizon launcher: the prepared resources of {tag} weren't reset: {e}"),
+            Err(e) => format!("Majestic launcher: the prepared resources of {tag} weren't reset: {e}"),
         };
         eprintln!("{line}");
         // Starting a preparation clears the log: the line goes in after.
@@ -749,7 +749,7 @@ impl Launcher {
             return false;
         }
         self.settings_save_error.get_or_insert_with(|| {
-            tr("Retry saving the instance settings before playing Horizon.").into()
+            tr("Retry saving the instance settings before playing Majestic.").into()
         });
         true
     }

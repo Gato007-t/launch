@@ -204,14 +204,14 @@ fn a_server_without_a_name_gets_the_games_default() {
     );
 }
 
-/// The official server as the launcher knows it before links.json is read.
+/// The address these tests offer: Horizon's. Majestic has no official server (its links.json
+/// gives none and the built-in one is not a real host), so they test the feature with Horizon's.
+const OFFICIAL_ADDRESS: &str = "play.playhorizon.dev";
+
+/// The official server as a launcher with one knows it before links.json is read: the address
+/// above and Horizon's old one to move from.
 fn add_official_default(home: &Path) -> Result<(), String> {
-    let links = Links::default();
-    add_official(
-        home,
-        &links.official_server,
-        &links.official_server_previous,
-    )
+    add_official(home, OFFICIAL_ADDRESS, &["horizon.bunchy7s.dev".to_owned()])
 }
 
 fn ips(home: &Path) -> Vec<String> {
@@ -386,10 +386,10 @@ fn a_moved_official_server_moves_the_players_entry_once() {
 
 #[test]
 fn the_official_address_comes_from_links_json() {
-    // The defaults: the new host, and the old one to move from.
+    // The defaults: Majestic has no official server, so there is nothing to offer or move.
     let defaults = Links::default();
-    assert_eq!(defaults.official_server, "play.playhorizon.dev");
-    assert_eq!(defaults.official_server_previous, ["horizon.bunchy7s.dev"]);
+    assert_eq!(defaults.official_server, "");
+    assert!(defaults.official_server_previous.is_empty());
     // The file on main says the same.
     let file = Links::parse(include_str!("../../links.json"));
     assert_eq!(file, defaults);

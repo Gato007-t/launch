@@ -68,7 +68,7 @@ mod tests {
     /// #16702): the hint says what to do; another failure is left as it was.
     #[test]
     fn a_crate_time_the_drive_cant_store_says_what_to_do() {
-        let cargo = "error: failed to unpack package `itoa v0.4.8`\n…\nCaused by:\n  failed to set mtime for `E:\\Games\\Horizon-data\\launcher\\cargo\\registry\\src\\index.crates.io-1949cf8c6b5b557f\\itoa-0.4.8\\.cargo_vcs_info.json`\n\nCaused by:\n  参数错误。 (os error 87)";
+        let cargo = "error: failed to unpack package `itoa v0.4.8`\n…\nCaused by:\n  failed to set mtime for `E:\\Games\\Majestic-data\\launcher\\cargo\\registry\\src\\index.crates.io-1949cf8c6b5b557f\\itoa-0.4.8\\.cargo_vcs_info.json`\n\nCaused by:\n  参数错误。 (os error 87)";
         let hinted = super::with_file_times_hint(cargo.to_owned());
         assert!(hinted.starts_with(cargo));
         assert!(hinted.contains("NTFS"), "{hinted}");

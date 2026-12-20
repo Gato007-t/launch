@@ -738,7 +738,12 @@ impl FrameGen {
     }
 
     /// Draw the made frame `k` (0 is the first, `generate`'s) onto `screen`.
-    pub fn show_made(&self, encoder: &mut wgpu::CommandEncoder, screen: &wgpu::TextureView, k: usize) {
+    pub fn show_made(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        screen: &wgpu::TextureView,
+        k: usize,
+    ) {
         if let Some(gpu) = self.gpu.as_ref()
             && let Some((_, group)) = gpu.made.get(k)
         {
@@ -827,7 +832,9 @@ impl super::Renderer {
     ) -> bool {
         let format = self.output.frame.format;
         let hdr = self.hdr.is_some();
-        let world = self.frame_gen.world(&self.device, &self.config, format, hdr);
+        let world = self
+            .frame_gen
+            .world(&self.device, &self.config, format, hdr);
         // A native pack composes the picture itself: its post chain ran in the
         // frame (`run_post` on the scaled world), and its output pass replaces
         // the engine's resolve wherever the picture lands — the frame's world

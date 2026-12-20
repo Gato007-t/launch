@@ -484,7 +484,7 @@ impl Game<'_> {
         {
             self.save.flush().ok();
             if let Err(error) = self.world_writes.flush() {
-                log::warn!("Horizon: an autosave's level.dat did not reach the disk: {error}");
+                log::warn!("Majestic: an autosave's level.dat did not reach the disk: {error}");
             }
             result = self.finish_player_autosaves(true);
         }
@@ -516,7 +516,7 @@ impl Game<'_> {
                             return Ok(false);
                         }
                         log::warn!(
-                            "Horizon: quitting with a screenshot still in flight after \
+                            "Majestic: quitting with a screenshot still in flight after \
                              {SCREENSHOT_EXIT_HOLD:?}; dropping it"
                         );
                     }

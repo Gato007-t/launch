@@ -159,7 +159,7 @@
     },
     {
       "edge": "horizon-client-render -> horizon-streamline",
-      "reason": "Fantastic Edition's `dlss` feature: NVIDIA's DLSS Frame Generation through Streamline's DLLs, only in the Windows build made with NVIDIA's SDKs."
+      "reason": "Majestic Edition's `dlss` feature: NVIDIA's DLSS Frame Generation through Streamline's DLLs, only in the Windows build made with NVIDIA's SDKs."
     }
   ],
   "independent": [

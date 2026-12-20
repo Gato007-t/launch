@@ -12,7 +12,7 @@ pub trait Hooks {
     #[hook(
         side = "client",
         contract = "listen",
-        neoforge = "none (Horizon's video export)"
+        neoforge = "none (Majestic's video export)"
     )]
     fn export_ended();
 }

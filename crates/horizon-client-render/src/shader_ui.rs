@@ -44,7 +44,7 @@ pub(crate) enum Item {
     Reset,
     /// Horizon's own Shadow Cache (`Graphics::shadow_cache`), for every pack: not the pack's.
     ShadowCache,
-    /// Fantastic Edition: the guards wgpu adds to a pack's programs (`Graphics::pack_shader_checks`).
+    /// Majestic Edition: the guards wgpu adds to a pack's programs (`Graphics::pack_shader_checks`).
     PackChecks,
     /// On the pack list, under In use: opens the picked pack's main screen, so its settings are
     /// one press away rather than only in the page list.
@@ -67,7 +67,7 @@ const PACK_HEADING: &str = "%s settings";
 const PACK_SETTINGS: &str = "Settings made by the pack's author: they change only this pack.";
 /// Pack Safety Checks' description.
 const PACK_CHECKS_ABOUT: &str = "Off: the pack's programs run as their author wrote them, as \
-     under Iris, which is faster. On: Horizon guards every array read, loop and division in them, \
+     under Iris, which is faster. On: Majestic guards every array read, loop and division in them, \
      for a pack that shows garbage or freezes without it. The pack loads again.";
 const NO_PACKS: &str = "No shader packs yet: open the pack folder and put some in it.";
 const PICK_A_PACK: &str = "Pick a shader pack. Picking the one in use turns shaders off.";
@@ -372,7 +372,7 @@ fn description(item: Item, s: &Settings, screens: &[PackScreen]) -> String {
                 return String::new();
             };
             let kind = lang::get(match pack.kind {
-                Kind::Horizon => "A Horizon shader pack.",
+                Kind::Horizon => "A Majestic shader pack.",
                 Kind::Classic => "An OptiFine or Iris shader pack.",
             });
             let what = lang::get(if pack.key == s.horizon.shader_pack {

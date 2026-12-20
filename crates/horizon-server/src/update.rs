@@ -332,7 +332,7 @@ fn choose(
                     && first_file(t, candidates).is_some()
             })
             .reduce(|best, t| if newer(&best.tag, &t.tag) { best } else { t })
-            .ok_or("Horizon's releases list offers no build for this computer")?,
+            .ok_or("Majestic's releases list offers no build for this computer")?,
     };
     let found = first_file(listed, candidates).ok_or_else(|| {
         format!(
@@ -393,7 +393,7 @@ fn by_name(
             checked.map_err(|e| why = e).ok()
         })
         .ok_or_else(|| {
-            format!("release {tag} isn't in Horizon's list or signed on its hosts ({why})")
+            format!("release {tag} isn't in Majestic's list or signed on its hosts ({why})")
         })?;
     let (asset, sha256) = candidates
         .iter()
@@ -792,7 +792,7 @@ pub fn command(dir: &Path, args: &[String]) -> Result<(), String> {
             if check {
                 if update_available(&release.tag, &current) {
                     println!(
-                        "Horizon {} is out; this server runs {current}. `horizon-server update` installs it.",
+                        "Majestic {} is out; this server runs {current}. `horizon-server update` installs it.",
                         release.tag
                     );
                 } else {
@@ -818,7 +818,7 @@ pub fn command(dir: &Path, args: &[String]) -> Result<(), String> {
                     release.tag
                 );
             }
-            println!("Downloading Horizon {} ({})...", release.tag, release.asset);
+            println!("Downloading Majestic {} ({})...", release.tag, release.asset);
             let archive = download(&install, &release)?;
             (release.tag, archive.clone(), Some(Staged(archive)))
         }

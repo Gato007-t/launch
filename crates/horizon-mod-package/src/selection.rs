@@ -1,6 +1,9 @@
 //! The package candidates the game loads, before content validation and conflicts.
 mod context;
-pub use context::{Argument, LaunchArguments, MissingValue, ModSelectionContext, data_dir_with};
+pub use context::{
+    Argument, GAME_FOLDER, LAUNCHER_FOLDER, LaunchArguments, MissingValue, ModSelectionContext,
+    data_dir_with,
+};
 
 use crate::{
     Package, find,

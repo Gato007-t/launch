@@ -1057,7 +1057,7 @@ pub fn release_summary() -> String {
         format!("; silent for two asks: {stale}")
     };
     format!(
-        "Horizon: release ask {ask}, answered by {now} of {watchers} watchers now and {previous} \
+        "Majestic: release ask {ask}, answered by {now} of {watchers} watchers now and {previous} \
          within a poll{stale}; commit {:.0} MB (peak {:.0} MB), {allocator}",
         commit as f64 / MB,
         peak as f64 / MB,

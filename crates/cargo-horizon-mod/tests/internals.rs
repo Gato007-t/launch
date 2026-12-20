@@ -361,7 +361,7 @@ fn update_moves_past_an_old_catalog_nothing_vouches_for() {
     // A base that answers it has no such release.
     fs::create_dir_all(project.dir.join("no-sdk")).unwrap();
     let report = success(&project.run(&["update", "--horizon", NEW]));
-    let reason = format!("Not compared with Horizon {OLD}: ");
+    let reason = format!("Not compared with Majestic {OLD}: ");
     assert_eq!(report.matches(&reason).count(), 1, "{report}");
     assert!(
         report.find(&reason) < report.find("not compared: "),
@@ -437,7 +437,7 @@ fn update_moves_past_an_old_release_without_its_build_data() {
     // Nothing vouches for the kept entry any more: its metadata is fetched again.
     fs::remove_file(old.join("SHA256SUMS.sig")).unwrap();
     let report = success(&project.run(&["update", "--horizon", NEW]));
-    let reason = format!("Not compared with Horizon {OLD}: ");
+    let reason = format!("Not compared with Majestic {OLD}: ");
     assert_eq!(report.matches(&reason).count(), 1, "{report}");
     assert!(report.contains("build-data.tar.xz"), "{report}");
     assert!(

@@ -10,8 +10,9 @@
 //! Minecraft: Java Edition, as other launchers do, and the game plays as the selected account.
 //! The game binary itself, its harnesses and the servers don't go through the launcher's gate.
 //!
-//! The Azure app (client ID) is Horizon's own and is configuration: `HORIZON_MSA_CLIENT_ID` at
-//! build time, or at run time to override it. Without one, sign-in says it is not configured.
+//! The Azure app (client ID) is configuration: Majestic Launcher's own (never Horizon's), from
+//! `MAJESTIC_MSA_CLIENT_ID` at build time or `launcher/majestic-msa-client-id.txt`, or at run time
+//! to override it. Without one, sign-in says it is not configured.
 pub mod session;
 
 use serde_json::{json, Value};
@@ -22,9 +23,9 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// The keychain service name every secret is stored under.
-pub const SERVICE: &str = "dev.playhorizon.launcher";
+pub const SERVICE: &str = "dev.playmajestic.launcher";
 const SCOPE: &str = "XboxLive.signin offline_access";
-pub const NOT_CONFIGURED: &str = "This build of the launcher has no Microsoft sign-in (HORIZON_MSA_CLIENT_ID), so it can't start the game.";
+pub const NOT_CONFIGURED: &str = "This build of the launcher has no Microsoft sign-in (MAJESTIC_MSA_CLIENT_ID), so it can't start the game.";
 /// What every Play says while no account in the launcher owns the game.
 pub const NEEDS_OWNER: &str =
     "Sign in with a Microsoft account that owns Minecraft: Java Edition to play";
@@ -45,14 +46,36 @@ pub const RENEW_AHEAD: u64 = 6 * 3600;
 /// Play, never the running game.
 const OWNERSHIP_TRUSTED: u64 = 24 * 3600;
 
-/// The configured Azure app, if any: the run-time variable wins over the build-time one, and an
-/// empty value means none.
+/// Majestic Launcher's own Azure app, as committed in
+/// `launcher/majestic-msa-client-id.txt`: a client ID is public, so anyone with push access sets
+/// it there, without the repository's Actions variables (which only its owner can set).
+const MAJESTIC_CLIENT_ID: &str = include_str!("../majestic-msa-client-id.txt");
+
+/// The configured Azure app, if any: the run-time variable wins (an empty one means none), then
+/// the build-time one, then the one committed beside the launcher ([`MAJESTIC_CLIENT_ID`]).
 pub fn client_id() -> Option<String> {
-    std::env::var("HORIZON_MSA_CLIENT_ID")
-        .ok()
-        .or_else(|| option_env!("HORIZON_MSA_CLIENT_ID").map(str::to_owned))
+    if let Ok(id) = std::env::var("MAJESTIC_MSA_CLIENT_ID") {
+        return Some(id.trim().to_owned()).filter(|id| !id.is_empty());
+    }
+    option_env!("MAJESTIC_MSA_CLIENT_ID")
         .map(|id| id.trim().to_owned())
         .filter(|id| !id.is_empty())
+        .or_else(|| committed_client_id(MAJESTIC_CLIENT_ID))
+}
+
+/// The client ID in a committed file: its first line that isn't empty or a `#` comment, when it
+/// is a GUID (an Azure app's Application (client) ID); anything else is none.
+fn committed_client_id(text: &str) -> Option<String> {
+    let id = text
+        .lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty() && !l.starts_with('#'))?;
+    let groups: Vec<&str> = id.split('-').collect();
+    let guid = groups.iter().map(|g| g.len()).eq([8, 4, 4, 4, 12])
+        && groups
+            .iter()
+            .all(|g| g.bytes().all(|b| b.is_ascii_hexdigit()));
+    guid.then(|| id.to_ascii_lowercase())
 }
 
 /// Where the requests go: the real services, or a mock in tests.
@@ -127,7 +150,7 @@ fn builder() -> ureq::AgentBuilder {
         .timeout(Duration::from_secs(20))
         .timeout_connect(Duration::from_secs(10))
         .resolver(Interleaved(System))
-        .user_agent(&format!("horizon-launcher/{}", crate::backend::VERSION))
+        .user_agent(&format!("majestic-launcher/{}", crate::backend::VERSION))
 }
 
 /// A sign-in request and what its agent was built with: whether it goes through the player's
@@ -254,7 +277,7 @@ fn send_logging_to(
                 shown = hosts_file_card(service, &host);
                 logged += "; loopback";
             }
-            let _ = writeln!(log, "Horizon: {logged}");
+            let _ = writeln!(log, "Majestic: {logged}");
             return Err(shown);
         }
     };
@@ -696,7 +719,7 @@ fn minecraft_login(
         "Xbox Live",
     )?;
     if let Some(code) = xsts.get("XErr").and_then(Value::as_u64) {
-        log_line(format_args!("Horizon: XSTS refused sign-in: XErr={code}"));
+        log_line(format_args!("Majestic: XSTS refused sign-in: XErr={code}"));
         return Err(xsts_error(code));
     }
     let claims = xsts.pointer("/DisplayClaims/xui/0");
@@ -1171,7 +1194,7 @@ impl Bounded {
         use std::sync::atomic::Ordering::SeqCst;
         let no_answer = || {
             let said = keyring_no_answer(self.wait);
-            log_line(format_args!("Horizon: {said}"));
+            log_line(format_args!("Majestic: {said}"));
             Err(said)
         };
         if self.stuck.load(SeqCst) > 0 {
@@ -1601,7 +1624,7 @@ impl SecretStore for SystemStore {
             let attributes = vec![("service", SERVICE), ("account", key)];
             keyring
                 .create_item(
-                    "Horizon launcher: Minecraft account",
+                    "Majestic launcher: Minecraft account",
                     &attributes,
                     secret.as_bytes(),
                     true,
@@ -1801,7 +1824,7 @@ fn set_item(items: &dyn Items, key: &str, secret: &str) -> Result<(), String> {
 /// the player's credential store is full (an undocumented limit of its total size). The Xbox app
 /// and the Minecraft Launcher are known to leave hundreds of items there (#4313, #4366).
 #[cfg(any(target_os = "windows", test))]
-pub const CREDENTIAL_MANAGER_FULL: &str = "Windows Credential Manager is full, so Horizon can't \
+pub const CREDENTIAL_MANAGER_FULL: &str = "Windows Credential Manager is full, so Majestic can't \
      keep your sign-in (Windows error 8; it isn't your computer's memory). Open Credential Manager \
      from the Start menu, go to Windows Credentials and remove entries you no longer use, then sign \
      in again. The Xbox app and the Minecraft Launcher often leave many XblGrts and Xbl| entries \
@@ -2518,7 +2541,7 @@ fn launch_inner(
                     "Can't read {name}'s sign-in: {why}",
                     &[("name", &account.name), ("why", &why)],
                 );
-                log_line(format_args!("Horizon: {said}"));
+                log_line(format_args!("Majestic: {said}"));
                 if plays {
                     pass.offline = Some(said.clone());
                 }
@@ -2868,7 +2891,7 @@ pub fn session_for_game(game_home: &Path) -> Result<GameSession, NoOwner> {
         pass.session.as_ref().map(|(a, _)| a.uuid.as_str()),
     );
     if let Err(e) = accounts.save_renewed() {
-        log_line(format_args!("Horizon: the accounts are not saved: {e}"));
+        log_line(format_args!("Majestic: the accounts are not saved: {e}"));
     }
     Ok(session_file(game_home, pass, env))
 }
@@ -2887,7 +2910,7 @@ pub fn session_for_game_as(game_home: &Path, who: &str) -> Result<GameSession, S
         who,
     );
     if let Err(e) = accounts.save_renewed() {
-        log_line(format_args!("Horizon: the accounts are not saved: {e}"));
+        log_line(format_args!("Majestic: the accounts are not saved: {e}"));
     }
     let pass = pass?;
     let env = split_sessions(
@@ -2896,7 +2919,7 @@ pub fn session_for_game_as(game_home: &Path, who: &str) -> Result<GameSession, S
         pass.session.as_ref().map(|(a, _)| a.uuid.as_str()),
     );
     if let Err(e) = accounts.save_renewed() {
-        log_line(format_args!("Horizon: the accounts are not saved: {e}"));
+        log_line(format_args!("Majestic: the accounts are not saved: {e}"));
     }
     Ok(session_file(game_home, pass, env))
 }
@@ -3059,7 +3082,7 @@ fn account_sessions_until(
         if let (true, Some(text)) = (after != before, after) {
             if let Err(e) = store.set(&uuid, &text) {
                 let said = unsaved_notice(&partner_name, &e.to_string());
-                log_line(format_args!("Horizon: {said}"));
+                log_line(format_args!("Majestic: {said}"));
                 note_unsaved(said);
             }
         }
@@ -3099,7 +3122,7 @@ pub fn java_player() -> Result<crate::java_launch::Player, String> {
         &mut accounts,
     );
     if let Err(e) = accounts.save_renewed() {
-        log_line(format_args!("Horizon: the accounts are not saved: {e}"));
+        log_line(format_args!("Majestic: the accounts are not saved: {e}"));
     }
     player
 }
@@ -3128,6 +3151,67 @@ fn java_player_with(
         token: secrets.minecraft_token,
         xuid: secrets.xuid.unwrap_or_default(),
     })
+}
+
+/// Majestic Launcher: changes the playing account's skin. `png` goes to the Minecraft services
+/// as its new skin, with slim arms if `slim`. Renews the sign-in first, as a game start does.
+pub fn upload_skin(png: &[u8], slim: bool) -> Result<(), String> {
+    let mut accounts = Accounts::load();
+    let pass = launch(
+        &Endpoints::live(),
+        client_id().as_deref(),
+        store(),
+        &mut accounts,
+    )
+    .map_err(|e| e.to_string())?;
+    let _ = accounts.save_renewed();
+    let Some((_, secrets)) = pass.session else {
+        return Err(pass
+            .offline
+            .unwrap_or_else(|| "Inicia sesión otra vez para cambiar la skin.".into()));
+    };
+    let boundary = "----MajesticLauncherSkin7d1f";
+    let variant = if slim { "slim" } else { "classic" };
+    let mut body = Vec::with_capacity(png.len() + 512);
+    body.extend_from_slice(
+        format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"variant\"\r\n\r\n{variant}\r\n"
+        )
+        .as_bytes(),
+    );
+    body.extend_from_slice(
+        format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"skin.png\"\r\nContent-Type: image/png\r\n\r\n"
+        )
+        .as_bytes(),
+    );
+    body.extend_from_slice(png);
+    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    request_to(
+        "POST",
+        "https://api.minecraftservices.com/minecraft/profile/skins",
+    )
+    .set(
+        "Authorization",
+        &format!("Bearer {}", secrets.minecraft_token),
+    )
+    .set(
+        "Content-Type",
+        &format!("multipart/form-data; boundary={boundary}"),
+    )
+    .inner
+    .send_bytes(&body)
+    .map_err(|e| match e {
+        ureq::Error::Status(401, _) => "Inicia sesión otra vez para cambiar la skin.".to_string(),
+        ureq::Error::Status(code, r) => {
+            format!(
+                "Minecraft no aceptó la skin ({code}): {}",
+                r.into_string().unwrap_or_default()
+            )
+        }
+        other => other.to_string(),
+    })?;
+    Ok(())
 }
 
 #[cfg(test)]

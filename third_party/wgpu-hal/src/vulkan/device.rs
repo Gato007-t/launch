@@ -2145,7 +2145,7 @@ impl crate::Device for super::Device {
                         binding_array: naga::proc::BoundsCheckPolicy::Unchecked,
                     };
                 }
-                // Fantastic Edition: the module's other runtime checks, as the per-pipeline
+                // Majestic Edition: the module's other runtime checks, as the per-pipeline
                 // path below (`ShaderModule::Intermediate`) takes them; upstream's direct path
                 // kept the loop bound and the integer division checks of a trusted module.
                 if !desc.runtime_checks.force_loop_bounding {
