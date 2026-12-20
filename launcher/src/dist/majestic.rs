@@ -39,7 +39,7 @@ use std::path::Path;
 pub const REPO: &str = sign::MAJESTIC;
 /// Where Majestic's builds are downloaded from: `(tag, file)` of its GitHub Releases.
 pub const BASE: &str = "https://github.com/Gato007-t/launch/releases/download/{tag}/{file}";
-/// Majestic's Releases, newest first, as the GitHub API gives them: one answer for all of them.
+/// Majestic's Releases, one answer for all of them (not in the order they came out: [`chosen`]).
 const API: &str = "https://api.github.com/repos/Gato007-t/launch/releases?per_page=100";
 /// How many of Majestic's newest versions are offered, each with its SDK. The workflow keeps as
 /// many (`tools/majestic/podar_releases.py`).
@@ -100,6 +100,9 @@ struct ApiRelease {
     name: Option<String>,
     #[serde(default)]
     assets: Vec<ApiAsset>,
+    /// When it came out (RFC 3339, UTC); none for a draft.
+    #[serde(default)]
+    published_at: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -290,16 +293,22 @@ fn version_commit(version: &str) -> Option<&str> {
         .flatten()
 }
 
-/// The Releases offered, in the API's order (newest first): the newest [`VERSIONS`] versions; the
-/// `nightly` Release when it is a build none of them is (one published before versions were
-/// named); and the SDK of each of those builds.
+/// The Releases offered, newest first: the newest [`VERSIONS`] versions; the `nightly` Release
+/// when it is a build none of them is (one published before versions were named); and the SDK of
+/// each of those builds. GitHub's list is not in the order they came out (on 20 Dec 2026 it gave
+/// the older of two versions of that day first, and two of one day are otherwise equal), so they
+/// are put in it by when each was published.
 fn chosen(releases: &[ApiRelease]) -> Vec<&ApiRelease> {
+    let mut releases: Vec<&ApiRelease> = releases.iter().collect();
+    // RFC 3339 times in UTC compare as text; stable, so those without one keep the API's order, last.
+    releases.sort_by(|a, b| b.published_at.cmp(&a.published_at));
     let versions: Vec<&ApiRelease> = releases
         .iter()
+        .copied()
         .filter(|r| sign::is_build(Channel::Nightly, &r.tag_name))
         .take(VERSIONS)
         .collect();
-    let alias = releases.iter().find(|r| {
+    let alias = releases.iter().copied().find(|r| {
         r.tag_name == sign::NIGHTLY
             && r.name
                 .as_deref()
@@ -315,7 +324,7 @@ fn chosen(releases: &[ApiRelease]) -> Vec<&ApiRelease> {
         .filter_map(|version| version_commit(&version).map(str::to_owned))
         .collect();
     releases
-        .iter()
+        .into_iter()
         .filter(|r| {
             versions.iter().any(|v| v.tag_name == r.tag_name)
                 || alias.is_some_and(|a| a.tag_name == r.tag_name)
@@ -523,12 +532,11 @@ mod tests {
     #[test]
     fn a_build_is_read_from_its_sums_with_the_sizes_github_gives() {
         let release = ApiRelease {
-            tag_name: "nightly".into(),
-            name: Some("Nightly 2026-12-20 · 0123abc".into()),
             assets: vec![
                 asset("horizon-windows-x64.zip", 1234),
                 asset("SHA256SUMS", 90),
             ],
+            ..release("nightly", "Nightly 2026-12-20 · 0123abc")
         };
         let hex = "ab".repeat(32);
         let sums = format!("{hex}  horizon-windows-x64.zip\n");
@@ -563,6 +571,14 @@ mod tests {
             tag_name: tag.into(),
             name: Some(title.into()),
             assets: vec![],
+            published_at: None,
+        }
+    }
+
+    fn published(tag: &str, title: &str, at: &str) -> ApiRelease {
+        ApiRelease {
+            published_at: Some(at.into()),
+            ..release(tag, title)
         }
     }
 
@@ -599,6 +615,44 @@ mod tests {
                 "nightly-2026-12-22-ccccccc".into(),
                 "nightly-2026-12-21-bbbbbbb".into(),
                 format!("sdk-{B}"),
+            ]
+        );
+    }
+
+    #[test]
+    fn versions_are_offered_by_when_they_came_out_not_in_the_apis_order() {
+        // As GitHub gave them on 20 Dec 2026: the older of two versions of that day first.
+        let releases = vec![
+            published(
+                "majestic-launcher",
+                "Majestic Launcher",
+                "2026-12-20T18:51:54Z",
+            ),
+            published(&format!("sdk-{A}"), "SDK", "2026-12-20T17:42:22Z"),
+            published(&format!("sdk-{B}"), "SDK", "2026-12-20T19:25:36Z"),
+            published(
+                "nightly-2026-12-20-aaaaaaa",
+                "Nightly 2026-12-20 · aaaaaaa",
+                "2026-12-20T17:42:34Z",
+            ),
+            published(
+                "nightly-2026-12-20-bbbbbbb",
+                "Nightly 2026-12-20 · bbbbbbb",
+                "2026-12-20T19:25:58Z",
+            ),
+            published(
+                "nightly",
+                "Nightly 2026-12-20 · bbbbbbb",
+                "2026-12-20T19:26:06Z",
+            ),
+        ];
+        assert_eq!(
+            tags(&chosen(&releases)),
+            [
+                "nightly-2026-12-20-bbbbbbb".to_string(),
+                format!("sdk-{B}"),
+                "nightly-2026-12-20-aaaaaaa".into(),
+                format!("sdk-{A}"),
             ]
         );
     }
