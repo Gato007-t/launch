@@ -1,0 +1,121 @@
+name: prueba-nativos
+
+# Prueba de punta a punta de los mods nativos en un Windows limpio, como el PC de un jugador: el launcher de Majestic
+# (el .exe que compiló launcher-windows.yml en esta rama) instala la última versión publicada de Majestic Edition,
+# instala mods nativos del catálogo de la comunidad y los compila con su propio Rust contra nuestro SDK
+# (tools/majestic/LEEME.md, «Los mods nativos»). No publica nada. Se lanza a mano (Actions → prueba-nativos) o al
+# cambiar este archivo en una rama claude/**.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mods:
+        description: Mods nativos que encajan y usan solo la API (ids del catálogo, separados por espacios)
+        default: dynamicfps appleskin_hzn ambientsounds durability
+      no_encaja:
+        description: Un mod nativo que no encaja (hecho para otra versión de Horizon con cosas que cambiaron)
+        default: bridgingmod
+      mixin:
+        description: Un mod nativo que cambia código del juego y encaja (necesita el código fuente de la versión)
+        default: ''
+  push:
+    branches: ['claude/**']
+    paths:
+      - '.github/workflows/prueba-nativos.yml'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: prueba-nativos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  nativos:
+    name: Instalar y compilar mods nativos (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      MODS: ${{ inputs.mods || 'dynamicfps appleskin_hzn ambientsounds durability' }}
+      NO_ENCAJA: ${{ inputs.no_encaja || 'bridgingmod' }}
+      MIXIN: ${{ inputs.mixin || '' }}
+      HORIZON_LAUNCHER_NO_SELF_UPDATE: '1'
+    steps:
+      - name: Carpetas del juego y del launcher, nuevas
+        run: |
+          echo "HORIZON_HOME=$RUNNER_TEMP\\juego" >> "$GITHUB_ENV"
+          echo "HORIZON_LAUNCHER_HOME=$RUNNER_TEMP\\launcher" >> "$GITHUB_ENV"
+      - name: El launcher de esta rama (el último .exe de launcher-windows)
+        run: |
+          set -euo pipefail
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/launcher-windows.yml/runs?branch=$GITHUB_REF_NAME&status=success&per_page=1" \
+            --jq '.workflow_runs[0].id')
+          echo "launcher-windows: run $run"
+          gh run download "$run" --repo "$GITHUB_REPOSITORY" --name majestic-launcher-windows-x64 --dir bin
+          bin/horizon-launcher.exe --version
+      - name: Las versiones que ofrece (las de Majestic, con su SDK)
+        run: bin/horizon-launcher.exe versions
+      - name: Instalar la última versión publicada
+        run: |
+          set -euo pipefail
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '[.[] | select(.tag_name | test("^nightly-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9a-f]+$"))][0].tag_name')
+          echo "Versión: $tag"
+          echo "VERSION=$tag" >> "$GITHUB_ENV"
+          bin/horizon-launcher.exe install "$tag"
+          bin/horizon-launcher.exe versions --installed
+      - name: Instalar los mods nativos (solo la API)
+        run: |
+          set -euo pipefail
+          for m in $MODS; do bin/horizon-launcher.exe mods install "$m" --source horizon; done
+          bin/horizon-launcher.exe mods list
+      - name: Compilarlos con el Rust del launcher contra nuestro SDK
+        id: api
+        timeout-minutes: 60
+        run: bin/horizon-launcher.exe native-build --trust-native-code
+      - name: La versión con los mods
+        run: bin/horizon-launcher.exe versions --installed
+      # El launcher compila el juego sin él (se queda instalado) y dice que se pida al autor una versión nueva;
+      # los demás siguen.
+      - name: Un mod que no encaja (el juego se compila sin él)
+        id: no_encaja
+        continue-on-error: true
+        timeout-minutes: 30
+        run: |
+          set -euo pipefail
+          bin/horizon-launcher.exe mods install "$NO_ENCAJA" --source horizon
+          bin/horizon-launcher.exe native-build --trust-native-code 2>&1 | tee no-encaja.txt
+          bin/horizon-launcher.exe mods remove "$NO_ENCAJA"
+      - name: Un mod que cambia código del juego (con el código fuente de la versión)
+        id: mixin
+        if: env.MIXIN != ''
+        continue-on-error: true
+        timeout-minutes: 60
+        run: |
+          set -euo pipefail
+          bin/horizon-launcher.exe mods install "$MIXIN" --source horizon
+          bin/horizon-launcher.exe native-build --trust-native-code
+          bin/horizon-launcher.exe versions --installed
+      - name: Resumen
+        if: always()
+        run: |
+          {
+            echo "### Mods nativos en Majestic Edition"
+            echo "- Versión: \`${VERSION:-?}\`"
+            echo "- Encajan, solo la API ($MODS): ${{ steps.api.outcome }}"
+            echo "- No encaja ($NO_ENCAJA): ${{ steps.no_encaja.outcome }}; lo que dice el launcher:"
+            echo '```'
+            tail -n 25 no-encaja.txt 2>/dev/null || echo "(nada)"
+            echo '```'
+            echo "- Con código del juego (${MIXIN:-ninguno}): ${{ steps.mixin.outcome || 'no se probó' }}"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: El registro del launcher si algo falló
+        if: failure() || steps.no_encaja.outcome == 'failure' || steps.mixin.outcome == 'failure'
+        run: |
+          bin/horizon-launcher.exe logs --launcher --lines 300 || true
+          find "$HORIZON_LAUNCHER_HOME" -name "*.log" -newer bin/horizon-launcher.exe -print -exec tail -n 120 {} \; 2>/dev/null || true
