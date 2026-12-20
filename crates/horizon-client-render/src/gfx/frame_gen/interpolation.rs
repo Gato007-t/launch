@@ -39,6 +39,8 @@
 
 use glam::Mat4;
 
+use super::super::world_warp::WarpedMotion;
+
 /// One real frame's inputs.
 pub struct Inputs<'a> {
     /// This frame's colour without the hand and HUD: `display` size, a filterable
@@ -56,6 +58,8 @@ pub struct Inputs<'a> {
     /// `world_post::reprojection`): the motion vectors are the camera's, from this and
     /// the depth.
     pub reproject: Mat4,
+    /// The same through a world warp, used when either frame is bent.
+    pub motion: WarpedMotion,
     /// What moved on its own: `motion::FORMAT` at `render_size`, xy its motion vector
     /// (FSR's convention, in UV) where z is 1, used over the camera's.
     pub object_motion: &'a wgpu::TextureView,
@@ -89,10 +93,12 @@ struct Params {
     tan_half_fov: f32,
     level_size: [i32; 2],
     /// The made frame's time between the previous frame (0) and this one (1): FSR's 0.5, or
-    /// 1/3, 2/3... when several are made between two real frames.
+    /// 1/3, 2/3... when several are made between two real frames (Majestic's, in Horizon's
+    /// `_pad`).
     t: f32,
     /// 1: the depth is a shader pack's, with its first-person hand in it (`Inputs::pack_hand`).
     pack_hand: u32,
+    motion: WarpedMotion,
 }
 
 /// Frames made between two real ones at most (x5): the parameter slots `dispatch_times` keeps.
@@ -180,6 +186,7 @@ fn texture(
             | wgpu::TextureUsages::TEXTURE_BINDING
             | wgpu::TextureUsages::COPY_SRC,
         view_formats: &[],
+        texture_binding_view_dimension: None,
     })
 }
 
@@ -309,12 +316,18 @@ fn device_to_view(near: f32, far: f32, fov_y: f32, aspect: f32) -> [f32; 4] {
     [-q, q * f_min, aspect / cot_half_fov, 1.0 / cot_half_fov]
 }
 
+/// interpolation.wgsl with the world warp's functions, which the camera motion reprojects
+/// through.
+fn shader() -> String {
+    super::super::world_warp::with_warp(include_str!("interpolation.wgsl"))
+}
+
 impl Interpolation {
     /// For frames of `display` size; the render size may change between dispatches.
     pub fn new(device: &wgpu::Device, display: [u32; 2]) -> Self {
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("Frame interpolation"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("interpolation.wgsl").into()),
+            source: wgpu::ShaderSource::Wgsl(shader().into()),
         });
         let pipeline = |entry: &str| {
             device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
@@ -412,6 +425,7 @@ impl Interpolation {
                 format: color.format(),
                 usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
                 view_formats: &[],
+                texture_binding_view_dimension: None,
             }));
             reset = true;
         }
@@ -449,6 +463,7 @@ impl Interpolation {
             level_size: [0; 2],
             t: 0.5,
             pack_hand: u32::from(inputs.pack_hand),
+            motion: inputs.motion,
         };
         for (k, &t) in times.iter().enumerate() {
             let base = Params { t, ..base };
@@ -682,7 +697,7 @@ mod tests {
 
     #[test]
     fn shader_validates() {
-        let module = naga::front::wgsl::parse_str(include_str!("interpolation.wgsl")).unwrap();
+        let module = naga::front::wgsl::parse_str(&shader()).unwrap();
         naga::valid::Validator::new(
             naga::valid::ValidationFlags::all(),
             naga::valid::Capabilities::empty(),
@@ -743,6 +758,7 @@ mod tests {
             format: wgpu::TextureFormat::Depth32Float,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         let depth = depth.create_view(&Default::default());
         let mut encoder = device.create_command_encoder(&Default::default());
@@ -776,6 +792,7 @@ mod tests {
             format: super::super::motion::FORMAT,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         if let Some(mv) = object {
             let texel = [mv[0], mv[1], 1.0, 0.0].map(|v| half::f16::from_f32(v).to_bits());
@@ -817,6 +834,7 @@ mod tests {
                         | wgpu::TextureUsages::COPY_DST
                         | wgpu::TextureUsages::COPY_SRC,
                     view_formats: &[],
+                    texture_binding_view_dimension: None,
                 });
                 queue.write_texture(
                     t.as_image_copy(),
@@ -865,6 +883,7 @@ mod tests {
                     render_size: size,
                     jitter: [0.0; 2],
                     reproject: if i == 0 { Mat4::IDENTITY } else { reproject },
+                    motion: bytemuck::Zeroable::zeroed(),
                     object_motion: &object_motion,
                     near: 0.05,
                     far: 512.0,

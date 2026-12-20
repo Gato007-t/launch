@@ -7,7 +7,7 @@ rust-version.workspace = true
 description = "NVIDIA Streamline (DLSS Frame Generation, Reflex, PC Latency) on Vulkan: the calls the crates that forbid unsafe code can't make"
 
 [dependencies]
-wgpu = { version = "30.0.1", default-features = false, features = ["vulkan"] }
+wgpu = { version = "31.0.1", default-features = false, features = ["vulkan"] }
 log = "0.4"
 
 [target.'cfg(not(target_os = "macos"))'.dependencies]

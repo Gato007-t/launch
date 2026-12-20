@@ -12,7 +12,7 @@ fn requested_reversed_culling_loads_and_packs_take_their_iris_path() {
         notes.is_empty(),
         "supported reversed culling must not be rejected: {notes:?}"
     );
-    // Fantastic Edition defines `IRIS_FEATURE_*` for the features it has, so a pack that asks
+    // Majestic Edition defines `IRIS_FEATURE_*` for the features it has, so a pack that asks
     // for reversed culling behind that macro gets it.
     let selected = Properties::parse(
         "#ifdef IRIS_FEATURE_REVERSED_CULLING\nshadow.culling=reversed\n#else\nshadow.culling=true\n#endif\n",
