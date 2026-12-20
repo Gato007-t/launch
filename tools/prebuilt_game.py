@@ -50,7 +50,7 @@ OFFICIAL = "horizon-official"
 SHARED_ONCE = ("horizon_hooks", "horizon_platform", "horizon_friends", "horizon_telemetry")
 # What a start without prepared files prints only when the official parts registered with the game's hooks:
 # horizon-official-servers' `get_the_game` (loading_screen.rs `missing_resources`).
-OFFICIAL_PARTS = "Horizon is started from its launcher"
+OFFICIAL_PARTS = "Majestic is started from its launcher"
 LOCK = "Cargo.lock"
 # Where `smoke` installs the executable it builds, as the launcher does, for `start`: beside OUT, never inside it,
 # since the archive is OUT alone.
@@ -60,7 +60,7 @@ SMOKE_API = "prebuilt-smoke-api"
 EXECUTABLE = "horizon-client.exe" if sys.platform == "win32" else "horizon-client"
 # The furthest a game started without its prepared files gets (game.rs `missing_resources`): past loading the
 # game's libraries and the mods' runtime environment (`entry::main_with`), where a split allocator aborts (arismoko/horizon#3877).
-NO_RESOURCES = "Horizon's prepared game files are missing"
+NO_RESOURCES = "Majestic's prepared game files are missing"
 # The MinGW runtime the game's GNU DLLs import on Windows, installed beside the executable.
 MINGW_RUNTIME = ("libgcc_s_seh-1.dll", "libwinpthread-1.dll")
 # Windows' STATUS_DLL_NOT_FOUND, the exit status of a process whose imports could not all be loaded.

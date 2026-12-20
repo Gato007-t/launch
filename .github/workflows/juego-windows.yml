@@ -16,7 +16,12 @@ name: juego-windows
 # - La firma de SHA256SUMS es opcional: con el secreto MAJESTIC_RELEASE_KEY (que solo puede añadir el dueño del
 #   repo) se firma como en Horizon; sin él, el launcher comprueba el SHA-256 contra el SHA256SUMS de la Release,
 #   bajado por HTTPS de GitHub (horizon_release_sign::unsigned_sums_for).
-# En otras ramas compila y deja el zip en la ejecución (Artifacts), sin publicar nada.
+# Con cada versión sale también el SDK de los mods nativos (trabajos «sdk-windows» y «sdk»): la Release
+# `sdk-<commit>`, el índice sdk.json dentro de la versión y su código fuente en la Release `objects`. Con eso el
+# launcher compila los mods nativos de la comunidad contra nuestro juego (launcher/src/dist/majestic.rs). La versión
+# sale con su nombre, `nightly-<fecha>-<commit>`, y en la copia `nightly` que leen los launchers de antes; se quedan
+# las tres últimas (tools/majestic/podar_releases.py).
+# En otras ramas compila (el juego y el SDK) y deja todo en la ejecución (Artifacts), sin publicar nada.
 
 on:
   push:
@@ -32,6 +37,12 @@ on:
       - 'packaging/**'
       - 'tools/ci/descargar_minecraft.py'
       - 'tools/ci/fetch_dxc.py'
+      - 'tools/ci/sign_release.sh'
+      - 'tools/prebuilt_game.py'
+      - 'tools/sdk_api_source.py'
+      - 'tools/lab.py'
+      - 'tools/majestic/validar_sdk.py'
+      - 'tools/majestic/podar_releases.py'
       - '.github/workflows/juego-windows.yml'
   workflow_dispatch:
 
@@ -309,10 +320,112 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # El SDK de los mods nativos (docs/modding/src/how-to/native-mods): el juego como biblioteca de Rust (dylib) con los
+  # metadatos de cada crate, para que el launcher compile los mods nativos en el PC del jugador con su propio Rust, el
+  # de tools/ci/rust-version para x86_64-pc-windows-gnu (los jugadores no tienen el enlazador de Microsoft). Es la pata
+  # de Windows de prebuilt-game-build.yml de Horizon, tal cual: compilar, probar dos mods de ejemplo contra el SDK,
+  # arrancar el juego instalado con ellos, contar los nombres exportados y empaquetar.
+  # Va sin DLSS: el DLSS de NVIDIA se enlaza con una biblioteca estática de Microsoft (MSVC) que la cadena GNU no
+  # enlaza. Un juego con mods nativos es el de este SDK, así que de momento juega sin DLSS (tools/majestic/LEEME.md).
+  sdk-windows:
+    name: SDK de los mods nativos (Windows, GNU)
+    needs: [version]
+    runs-on: windows-latest
+    timeout-minutes: 180
+    env:
+      HORIZON_VERSION: ${{ needs.version.outputs.version }}
+      HORIZON_NIGHTLY: ${{ needs.version.outputs.nightly }}
+      MAJESTIC_DISCORD_APP_ID: ${{ vars.MAJESTIC_DISCORD_APP_ID }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust para Windows con la cadena GNU (el que baja el launcher)
+        run: |
+          v=$(cat tools/ci/rust-version)
+          rustup toolchain install "$v-x86_64-pc-windows-gnu" --profile minimal
+          rustup default "$v-x86_64-pc-windows-gnu"
+          rustc -vV | tr -d '\r' | grep -Fx "host: x86_64-pc-windows-gnu"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Compilar el juego como biblioteca y recoger el SDK
+        run: python tools/prebuilt_game.py build prebuilt
+      - name: Dos mods nativos de ejemplo enlazan solo con el SDK
+        run: python tools/prebuilt_game.py smoke prebuilt
+      - name: El juego instalado carga los dos mods
+        timeout-minutes: 10
+        run: python tools/prebuilt_game.py start prebuilt
+      - name: Nombres exportados de cada DLL (Windows admite 65.535)
+        run: python tools/prebuilt_game.py exports prebuilt | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Empaquetar las partes del SDK
+        run: python tools/prebuilt_game.py pack prebuilt dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sdk-leg-windows
+          path: dist
+          if-no-files-found: error
+          retention-days: 7
+
+  sdk:
+    name: SDK de los mods nativos (índice)
+    needs: [sdk-windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust con wasm32
+        run: |
+          v=$(cat tools/ci/rust-version)
+          rustup toolchain install "$v" --profile minimal --target wasm32-unknown-unknown
+          rustup default "$v"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sdk-leg-windows
+          path: legs/windows
+      - name: Juntar las partes
+        run: python3 tools/prebuilt_game.py gather legs dist
+      - name: El código de la API de los mods (api-source.tar.xz)
+        run: |
+          python3 tools/sdk_api_source.py build "$RUNNER_TEMP/api-source"
+          python3 tools/sdk_api_source.py archive "$RUNNER_TEMP/api-source" dist/api-source.tar.xz
+      - name: El índice (sdk.json), comprobado
+        run: |
+          set -euo pipefail
+          python3 tools/prebuilt_game.py index dist
+          python3 tools/majestic/validar_sdk.py dist "$GITHUB_SHA"
+          ls -l dist
+      # Los mods que cambian código del juego ([[native.mixin]], [[native.loop]]) se compilan con el código fuente de
+      # la versión: el launcher lo baja de la Release `objects` (con el nombre de su SHA-256), como el de Horizon.
+      - name: El código fuente de esta versión
+        run: |
+          mkdir -p fuente
+          git archive --format=tar.gz --prefix="horizon-${GITHUB_SHA:0:7}/" -o fuente/horizon-source.tar.gz "$GITHUB_SHA"
+          ls -l fuente
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sdk-release
+          path: dist
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuente
+          path: fuente/horizon-source.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
   publicar:
     name: Publicar la Nightly
-    needs: [version, windows]
-    if: github.ref == 'refs/heads/main'
+    needs: [version, windows, sdk]
+    # El juego sale aunque falle su SDK (entonces sin mods nativos para esa versión): los jugadores no se quedan sin
+    # la versión nueva por eso.
+    if: always() && github.ref == 'refs/heads/main' && needs.windows.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -327,33 +440,80 @@ jobs:
         with:
           name: horizon-windows-x64.zip
           path: dist
-      - name: SHA256SUMS (y su firma, si hay clave)
+      # El SDK de esta versión, si se compiló: sin él la versión sale igual, sin mods nativos.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.sdk.result == 'success'
+        with:
+          name: sdk-release
+          path: sdk
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.sdk.result == 'success'
+        with:
+          name: fuente
+          path: fuente
+      - name: SHA256SUMS de la Nightly (y su firma, si hay clave)
         env:
           # La clave de Ed25519 en base64 PKCS#8 (tools/ci/sign_release.sh), si el dueño del repo la añadió.
           RELEASE_SIGNING_KEY: ${{ secrets.MAJESTIC_RELEASE_KEY }}
           ALSO_FOR: nightly-${{ needs.version.outputs.date }}-${{ needs.version.outputs.short }}
         run: |
           set -euo pipefail
-          bash tools/ci/sign_release.sh nightly dist/horizon-windows-x64.zip
+          archivos=(dist/horizon-windows-x64.zip)
+          # El índice del SDK va también con la versión: el launcher lo lee de ella para saber su commit y su SDK.
+          if [[ -f sdk/sdk.json ]]; then cp sdk/sdk.json dist/sdk.json; archivos+=(dist/sdk.json); fi
+          bash tools/ci/sign_release.sh nightly "${archivos[@]}"
           cat dist/SHA256SUMS
           [[ -f dist/SHA256SUMS.v2.sig ]] || echo "::notice::Sin MAJESTIC_RELEASE_KEY: la Nightly sale sin firma (el launcher comprueba su SHA256SUMS)."
-      - name: Publicar como la Release `nightly`
+          [[ -f dist/sdk.json ]] || echo "::warning::Esta versión sale sin el SDK de los mods nativos (falló su compilación)."
+      - name: Publicar el SDK (sdk-<commit>) y el código fuente (objects)
+        if: needs.sdk.result == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SIGNING_KEY: ${{ secrets.MAJESTIC_RELEASE_KEY }}
+          SHORT: ${{ needs.version.outputs.short }}
+        run: |
+          set -euo pipefail
+          tag="sdk-$GITHUB_SHA"
+          bash tools/ci/sign_release.sh "$tag" sdk/*
+          gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes 2>/dev/null || true
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --prerelease --latest=false --target "$GITHUB_SHA" \
+            --title "SDK de los mods nativos · $SHORT" \
+            --notes "El SDK de Majestic Edition para \`$GITHUB_SHA\`: con él el launcher compila los mods nativos en el PC del jugador. No hace falta bajarlo a mano; sdk.json nombra cada archivo y SHA256SUMS los comprueba." \
+            sdk/*
+          # El código fuente, con el nombre de su SHA-256 (así lo busca el launcher) y la etiqueta horizon@<commit>.
+          sha=$(sha256sum fuente/horizon-source.tar.gz | cut -d' ' -f1)
+          mv fuente/horizon-source.tar.gz "fuente/$sha"
+          gh release view objects --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 \
+            || gh release create objects --repo "$GITHUB_REPOSITORY" --prerelease --latest=false --target "$GITHUB_SHA" \
+                 --title "Código fuente de cada versión (mods nativos)" \
+                 --notes "El código fuente de cada versión de Majestic Edition (git archive de su commit), con el nombre de su SHA-256 y la etiqueta horizon@<commit>. Lo baja el launcher para compilar los mods nativos que cambian código del juego."
+          gh release upload objects --repo "$GITHUB_REPOSITORY" --clobber "fuente/$sha#horizon@$GITHUB_SHA"
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json tagName,assets --jq '{tagName, assets: [.assets[] | "\(.name) \(.size)"]}'
+      - name: Publicar la Nightly (nightly-<fecha>-<commit> y la copia `nightly`)
         env:
           GH_TOKEN: ${{ github.token }}
           DATE: ${{ needs.version.outputs.date }}
           SHORT: ${{ needs.version.outputs.short }}
         run: |
           set -euo pipefail
-          firma=(); [[ -f dist/SHA256SUMS.v2.sig ]] && firma=(dist/SHA256SUMS.v2.sig)
+          version="nightly-$DATE-$SHORT"
+          archivos=("dist/horizon-windows-x64.zip#Majestic Edition para Windows (lo instala el launcher)" dist/SHA256SUMS)
+          [[ -f dist/sdk.json ]] && archivos+=("dist/sdk.json#Índice del SDK de los mods nativos de esta versión")
+          [[ -f dist/SHA256SUMS.v2.sig ]] && archivos+=(dist/SHA256SUMS.v2.sig)
           cat > notas.md <<EOF
           Majestic Edition, el juego de Majestic Launcher (basado en [Horizon](https://github.com/horizon-rust/horizon), LGPL-3.0), compilado de \`${GITHUB_SHA}\`.
 
           No hace falta bajar nada a mano: el launcher la instala sola al pulsar **JUGAR**. El código de esta versión está en este repositorio, en ese commit.
           EOF
-          # Una sola Nightly: la de antes se borra (con su etiqueta) y se publica la nueva.
-          gh release delete nightly --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes 2>/dev/null || true
-          gh release create nightly --repo "$GITHUB_REPOSITORY" --prerelease --latest=false --target "$GITHUB_SHA" \
-            --title "Nightly $DATE · $SHORT" --notes-file notas.md \
-            "dist/horizon-windows-x64.zip#Majestic Edition para Windows (lo instala el launcher)" \
-            dist/SHA256SUMS ${firma[@]+"${firma[@]}"}
-          gh release view nightly --repo "$GITHUB_REPOSITORY" --json tagName,name,assets --jq '{tagName, name, assets: [.assets[].name]}'
+          # La versión con su nombre (la que lista el launcher, con su SDK) y la copia `nightly` (la que leen los
+          # launchers de antes). Si ya existían (otra ejecución del mismo commit), se rehacen.
+          for tag in "$version" nightly; do
+            gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes 2>/dev/null || true
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --prerelease --latest=false --target "$GITHUB_SHA" \
+              --title "Nightly $DATE · $SHORT" --notes-file notas.md "${archivos[@]}"
+            gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json tagName,name,assets --jq '{tagName, name, assets: [.assets[].name]}'
+          done
+      - name: Borrar las versiones viejas (se quedan las 3 últimas, con su SDK)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/majestic/podar_releases.py --conservar 3

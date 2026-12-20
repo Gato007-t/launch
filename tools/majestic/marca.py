@@ -67,6 +67,16 @@ LITERALES_CAMBIADOS_EN = {
     "launcher/src/installer.rs": {"C:\\Games\\horizon launcher": "C:\\Games\\majestic launcher"},
 }
 
+# Textos que el juego imprime (literales de Rust ya con la marca) y que una herramienta de Python
+# busca en su salida: cambian con ellos, o la prueba del SDK (`prebuilt_game.py start`) no los
+# encuentra. Cada uno, entre sus comillas, tal cual.
+PY_LITERALES = {
+    "tools/prebuilt_game.py": {
+        '"Horizon is started from its launcher"': '"Majestic is started from its launcher"',
+        "\"Horizon's prepared game files are missing\"": "\"Majestic's prepared game files are missing\"",
+    },
+}
+
 PROTEGER = [
     re.compile(r"[Dd]istant[ _-]?[Hh]orizons?"),
     re.compile(r"horizont", re.I),
@@ -213,6 +223,14 @@ def marcar_desktop(texto, cambios, ruta):
     return re.sub(r"(?m)^((?:Name|GenericName|Comment)(?:\[[^\]]+\])?=)(.*)$", linea, texto)
 
 
+def marcar_python(texto, cambios, ruta):
+    for viejo, nuevo in PY_LITERALES[ruta].items():
+        if viejo in texto:
+            cambios.append(f"{ruta}: {viejo} -> {nuevo}")
+            texto = texto.replace(viejo, nuevo)
+    return texto
+
+
 def archivos(raiz):
     salida = subprocess.run(["git", "-C", raiz, "ls-files", "-z"], capture_output=True, check=True)
     return [a for a in salida.stdout.decode().split("\0") if a]
@@ -236,6 +254,8 @@ def main():
             f = marcar_idioma
         elif ruta.startswith("packaging/linux/") and ruta.endswith(".desktop"):
             f = marcar_desktop
+        elif ruta in PY_LITERALES:
+            f = marcar_python
         else:
             continue
         texto = open(p, encoding="utf-8").read()
