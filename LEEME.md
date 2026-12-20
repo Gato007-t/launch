@@ -101,18 +101,44 @@ Lo que pidió el dueño, literal: «osea no hiciste ni mierda? mods nativos que 
 
 ## Iniciar sesión con Microsoft
 
-Hasta que no esté la app de Azure de Majestic, el launcher dice que el inicio de sesión aún no está activado y se
-juega sin conexión (mundos propios; los servidores online piden la sesión). Para activarlo:
+Sin la app de Azure de Majestic aprobada por Mojang **nadie puede jugar**: el launcher solo abre el juego con una
+cuenta de Microsoft que tenga Minecraft: Java Edition (la regla de Horizon, `launcher/tests/owner_gate.rs`; lo exige
+Mojang para aprobar la app), y sin app no se puede iniciar sesión. Lo hace el dueño con su cuenta (20 dic 2026):
 
-1. En [portal.azure.com](https://portal.azure.com) → App registrations → New registration: nombre «Majestic
-   Launcher», cuentas «Personal Microsoft accounts only», sin redirect URI. En Authentication, «Allow public client
-   flows» = Yes (el launcher usa el código de dispositivo).
-2. Pedir a Mojang el permiso de Minecraft para esa app (el formulario de «Minecraft Services API» de Microsoft);
-   sin su aprobación, Xbox da la cuenta pero Minecraft la rechaza.
-3. Poner el «Application (client) ID» en `launcher/majestic-msa-client-id.txt` (no es un secreto) o en la variable
-   `MAJESTIC_MSA_CLIENT_ID` del repo (Settings → Secrets and variables → Actions → Variables), y publicar.
+1. **La app en Azure.** En [portal.azure.com](https://portal.azure.com) con su cuenta de Microsoft → «Microsoft Entra
+   ID». Si no tiene directorio («Default Directory»), primero la cuenta gratis de Azure (azure.microsoft.com/free), que
+   lo crea. Luego App registrations → New registration: nombre **Majestic Launcher** (Mojang no acepta nombres con
+   Mojang, Minecraft, Microsoft, Live, Xbox, Discord ni Hypixel), cuentas **Personal Microsoft accounts only**, sin
+   redirect URI → Register. En Authentication: **Allow public client flows = Yes** (el launcher usa el código de
+   dispositivo, `…/consumers/oauth2/v2.0/devicecode`, con `XboxLive.signin offline_access`) → Save. API permissions no
+   se toca. De Overview se apuntan **Application (client) ID** y **Directory (tenant) ID**.
+2. **La aprobación de Mojang**, en [aka.ms/mce-reviewappid](https://aka.ms/mce-reviewappid) («AppID Review», las
+   revisan cada semana; no se manda dos veces): 1 Yes (tras leer el EULA y las Usage Guidelines), 2 el correo de la
+   misma cuenta con la que se hizo la app en Azure (lo cruzan), 3 **New AppID for Approval**, 4 `Majestic Launcher`,
+   5 el client ID, 6 el tenant ID, 7 `https://github.com/Gato007-t/launch`, 8 el texto de abajo, 9 que es de código
+   abierto y sale de Horizon. Sin su aprobación, Xbox da la cuenta pero `api.minecraftservices.com` dice 403.
+3. **En el launcher**: el client ID (no es un secreto) en `launcher/majestic-msa-client-id.txt` o en la variable
+   `MAJESTIC_MSA_CLIENT_ID` del repo (Settings → Secrets and variables → Actions → Variables), y publicar. Mejor cuando
+   Mojang lo apruebe: antes, cada inicio de sesión acabaría en ese 403.
 
 Nunca el ID de Horizon ni el del launcher oficial.
+
+Texto para la justificación (punto 8), en inglés, que es lo que leen:
+
+> Majestic Launcher is a free, open-source (LGPL-3.0) desktop launcher for Windows made by a small community team
+> (source: https://github.com/Gato007-t/launch). It launches Majestic Edition, our game client based on the
+> open-source Horizon project, which plays Minecraft: Java Edition 26.3 worlds and servers. We need the Minecraft
+> services APIs to sign players in with their own Microsoft account and to verify that they own Minecraft: Java
+> Edition before they can play: Microsoft sign-in with the OAuth 2.0 device code flow (XboxLive.signin
+> offline_access), Xbox Live and XSTS tokens for rp://api.minecraftservices.com/, then login_with_xbox,
+> /entitlements/mcstore and /minecraft/profile for game ownership and the player's profile, the profile skins
+> endpoint for the skin page, and the session server join when the player joins an online server. The launcher does
+> not start the game unless a signed-in account owns Minecraft: Java Edition; it has no way to play without such an
+> account and does not bypass authentication, ownership or license checks on any server. Game files are prepared
+> from the player's own Minecraft installation or downloaded from Mojang for the account that owns the game; we do
+> not redistribute Mojang's files. Tokens are kept in the operating system's credential store and only sent to
+> Microsoft, Xbox Live and Mojang. The name uses no protected names, and the launcher says it is not an official
+> Minecraft product.
 
 ## Publicar
 
@@ -153,7 +179,7 @@ contra el `SHA256SUMS` de la Release.
 
 ## Lo que falta
 
-1. La app de Azure y la aprobación de Mojang (arriba).
+1. La app de Azure y la aprobación de Mojang (arriba): sin ellas nadie puede jugar.
 2. Un servidor 26.3 propio, si se quiere (`crates/horizon-addresses`).
 3. La presencia de Discord («Jugando Majestic» en el perfil): está apagada hasta registrar una aplicación «Majestic»
    en el portal de desarrolladores de Discord (la de Horizon diría «Jugando Horizon»). Su ID va en la variable
