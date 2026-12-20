@@ -386,29 +386,71 @@ impl FarDetail {
     }
 }
 
-/// Frame generation: a frame made between each two real ones.
+/// Frame generation: frames made between the real ones.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum FrameGeneration {
     #[default]
     Off,
     /// AMD FidelityFX Super Resolution 3.1's frame interpolation, ported to WGSL.
     Fsr31,
+    /// NVIDIA DLSS Frame Generation (`gfx/dlss_g.rs`): one, two or three made frames per real
+    /// one, as the GeForce RTX allows (x3 and x4 on an RTX 50).
+    DlssX2,
+    DlssX3,
+    DlssX4,
 }
 impl FrameGeneration {
-    pub const ALL: [FrameGeneration; 2] = [FrameGeneration::Off, FrameGeneration::Fsr31];
+    pub const ALL: [FrameGeneration; 5] = [
+        FrameGeneration::Off,
+        FrameGeneration::Fsr31,
+        FrameGeneration::DlssX2,
+        FrameGeneration::DlssX3,
+        FrameGeneration::DlssX4,
+    ];
     pub fn name(self) -> &'static str {
         match self {
             FrameGeneration::Off => "off",
             FrameGeneration::Fsr31 => "fsr3.1",
+            FrameGeneration::DlssX2 => "dlss-x2",
+            FrameGeneration::DlssX3 => "dlss-x3",
+            FrameGeneration::DlssX4 => "dlss-x4",
         }
     }
     pub fn label(self) -> &'static str {
         match self {
             FrameGeneration::Off => "Off",
             FrameGeneration::Fsr31 => "FSR 3.1",
+            FrameGeneration::DlssX2 => "DLSS x2",
+            FrameGeneration::DlssX3 => "DLSS x3",
+            FrameGeneration::DlssX4 => "DLSS x4",
         }
     }
+    /// Frames shown per real one by Horizon's own frame generation (`gfx/frame_gen.rs`): 2 for
+    /// FSR 3.1; `None` for off and DLSS.
+    pub fn horizon_frames(self) -> Option<u32> {
+        match self {
+            FrameGeneration::Fsr31 => Some(2),
+            _ => None,
+        }
+    }
+    /// Frames NVIDIA DLSS Frame Generation makes per real one in this mode: 0 outside DLSS.
+    pub fn dlss_generated(self) -> u32 {
+        match self {
+            FrameGeneration::DlssX2 => 1,
+            FrameGeneration::DlssX3 => 2,
+            FrameGeneration::DlssX4 => 3,
+            _ => 0,
+        }
+    }
+    /// A saved choice; the experimental modes that are gone read as what they ran on: Horizon's
+    /// `boost-x3..x5` as FSR 3.1, the hybrid's `dlss-boost-x4..x10` as DLSS x2.
     fn parse(s: &str) -> Self {
+        if s.starts_with("dlss-boost-") {
+            return FrameGeneration::DlssX2;
+        }
+        if s.starts_with("boost-") {
+            return FrameGeneration::Fsr31;
+        }
         Self::ALL
             .into_iter()
             .find(|f| f.name() == s)
@@ -526,6 +568,38 @@ impl Upscaling {
             Upscaling::Balanced => 1.7,
             Upscaling::Performance => 2.0,
             Upscaling::UltraPerformance => 3.0,
+        }
+    }
+    fn parse(s: &str) -> Self {
+        Self::ALL
+            .into_iter()
+            .find(|u| u.name() == s)
+            .unwrap_or_default()
+    }
+}
+
+/// What rebuilds the world from its smaller, jittered picture: Horizon's TAA, or NVIDIA's DLSS
+/// (Fantastic Edition, `gfx/dlss.rs`: Vulkan, a GeForce RTX, and a build with DLSS). DLSS takes
+/// the Upscaling ratio as its mode (Native is DLAA) and needs a restart: the device is opened
+/// for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Upscaler {
+    #[default]
+    Taa,
+    Dlss,
+}
+impl Upscaler {
+    pub const ALL: [Upscaler; 2] = [Upscaler::Taa, Upscaler::Dlss];
+    pub fn name(self) -> &'static str {
+        match self {
+            Upscaler::Taa => "taa",
+            Upscaler::Dlss => "dlss",
+        }
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            Upscaler::Taa => "TAA",
+            Upscaler::Dlss => "NVIDIA DLSS",
         }
     }
     fn parse(s: &str) -> Self {
@@ -907,6 +981,8 @@ pub struct Graphics {
     pub msaa4x: bool,
     /// TAA upscaling; anything but `Native` comes with `taa` on.
     pub upscaling: Upscaling,
+    /// What upscales: TAA or DLSS (`Upscaler`).
+    pub upscaler: Upscaler,
     /// How much the upscaled picture is sharpened, 0..=100 (percent of the most).
     pub upscaling_sharpness: u32,
     /// F2 screenshots at this many times the game's resolution: 1, 2, 4 or 8.
@@ -953,6 +1029,11 @@ pub struct Graphics {
     /// pack uniforms still match. Off by default: vanilla loaders redraw every frame
     /// (or every `shadowInterval`), and a hit with a stale key shows old shadows.
     pub shadow_cache: bool,
+    /// Fantastic Edition: the guards wgpu adds to a shader pack's programs (an index clamp on
+    /// each array read, a counter in each loop, a check on each integer division), kept
+    /// (`gfx::set_pack_shader_checks`). Off by default: the programs run as written, as under
+    /// Iris on OpenGL, which adds none. On for a pack that misbehaves without them.
+    pub pack_shader_checks: bool,
     /// The graphics API (Windows only; see `GraphicsApi`).
     pub api: GraphicsApi,
     /// Backend hold after a GPU search watchdog timeout (`gfx::safe_start`): applied in memory
@@ -1014,6 +1095,7 @@ impl Default for Graphics {
             taa: false,
             msaa4x: false,
             upscaling: Upscaling::Native,
+            upscaler: Upscaler::Taa,
             upscaling_sharpness: 85,
             screenshot_quality: 1,
             frame_generation: FrameGeneration::Off,
@@ -1028,6 +1110,7 @@ impl Default for Graphics {
             safe_start: None,
             battery: false,
             shadow_cache: false,
+            pack_shader_checks: false,
             api: GraphicsApi::Auto,
             watchdog_api: None,
             watchdog_driver: None,
@@ -1185,6 +1268,7 @@ impl Graphics {
                 "taa" => g.taa = flag(g.taa),
                 "msaa4x" => g.msaa4x = flag(g.msaa4x),
                 "upscaling" => g.upscaling = Upscaling::parse(value),
+                "upscaler" => g.upscaler = Upscaler::parse(value),
                 "upscalingSharpness" => {
                     g.upscaling_sharpness = number(g.upscaling_sharpness).min(100)
                 }
@@ -1212,6 +1296,7 @@ impl Graphics {
                 "safeStart" => g.safe_start = Some(value.to_owned()),
                 "batteryMode" => g.battery = flag(g.battery),
                 "shadowCache" => g.shadow_cache = flag(g.shadow_cache),
+                "packShaderChecks" => g.pack_shader_checks = flag(g.pack_shader_checks),
                 "batchTranslucent" => g.translucent_batching = flag(g.translucent_batching),
                 "graphicsApi" => g.api = GraphicsApi::from_name(value).unwrap_or_default(),
                 "watchdogApi" => g.watchdog_api = GraphicsApi::from_name(value),
@@ -1312,6 +1397,9 @@ impl Graphics {
         if let Some(driver) = &self.hdr_failed_start {
             text += &format!("hdrFailedStart:{driver}\n");
         }
+        if self.pack_shader_checks {
+            text += "packShaderChecks:true\n";
+        }
         if let Some(driver) = &self.safe_start {
             text += &format!("safeStart:{driver}\n");
         }
@@ -1322,6 +1410,7 @@ impl Graphics {
             text += &format!("watchdogDriver:{driver}\n");
         }
         text += &format!("msaa4x:{}\n", bool_text(self.msaa4x));
+        text += &format!("upscaler:{}\n", self.upscaler.name());
         text
     }
     pub fn save(&self, dir: &Path) {
@@ -1452,6 +1541,23 @@ mod tests {
         assert_eq!(g.ui_nits(reported), 120);
         g.hdr_ui_nits = 400;
         assert_eq!((g.ui_nits(None), g.ui_nits(reported)), (400, 400));
+    }
+
+    /// The experimental frame generation modes are gone: one saved before reads as what ran
+    /// under it, the hybrid's as DLSS x2 and Horizon's x3 to x5 as FSR 3.1.
+    #[test]
+    fn a_saved_experimental_frame_generation_reads_as_what_ran_under_it() {
+        for (saved, reads) in [
+            ("dlss-boost-x10", FrameGeneration::DlssX2),
+            ("dlss-boost-x4", FrameGeneration::DlssX2),
+            ("boost-x5", FrameGeneration::Fsr31),
+            ("dlss-x2", FrameGeneration::DlssX2),
+            ("fsr3.1", FrameGeneration::Fsr31),
+            ("x99", FrameGeneration::Off),
+        ] {
+            let g = Graphics::parse(&format!("frameGeneration:{saved}\n"));
+            assert_eq!(g.frame_generation, reads, "{saved}");
+        }
     }
 
     /// Color Boost is saved as its percentage, 0 when the file has none, kept within 0..=100.
@@ -1689,6 +1795,7 @@ mod tests {
             taa: true,
             msaa4x: false,
             upscaling: Upscaling::Balanced,
+            upscaler: Upscaler::Dlss,
             upscaling_sharpness: 40,
             screenshot_quality: 4,
             frame_generation: FrameGeneration::Fsr31,
@@ -1705,6 +1812,7 @@ mod tests {
             safe_start: Some("Dx12 10de:25a9 NVIDIA GeForce RTX 2050; ; 32.0.16.2124".into()),
             battery: true,
             shadow_cache: true,
+            pack_shader_checks: true,
             api: GraphicsApi::Dx12,
             watchdog_api: Some(GraphicsApi::OpenGl),
             watchdog_driver: Some("Dx12 10de:25a9 NVIDIA GeForce RTX 2050; ; 32.0.16.2124".into()),

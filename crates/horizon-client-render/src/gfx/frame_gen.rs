@@ -29,8 +29,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// Frames to draw into: a pair being drawn, a pair waiting and a pair being shown.
-const FRAMES: usize = 6;
+/// Groups of frames to draw into (each a real frame and its made ones): one being drawn, one
+/// waiting and one being shown.
+const GROUPS: usize = 3;
 
 /// `HORIZON_FRAMEGEN_DEBUG=generated`: show only made frames (AMD's debug view), so a
 /// screenshot or an offscreen frame is the made one; `motion`: the same, each made frame
@@ -84,6 +85,98 @@ pub struct FrameGen {
     made: u32,
     shown_since: Instant,
     pub made_share: Option<f32>,
+    /// With a shader pack: its `depthtex0` as the world's depth (`pack_depth`).
+    pack_depth: Option<PackDepth>,
+    /// Frames shown per real one: 2 (one made frame halfway, FSR 3.1's), up to 5 (Horizon's
+    /// experimental multi-frame generation: made frames at 1/n, 2/n... of the way).
+    multiplier: u32,
+    /// This frame's made frames after the first (`frames`), for a multiplier above 2.
+    extra: Vec<wgpu::Texture>,
+}
+
+/// A shader pack's depth turned into the world's (`FrameGen::pack_depth`).
+struct PackDepth {
+    pipeline: wgpu::RenderPipeline,
+    layout: wgpu::BindGroupLayout,
+    target: Option<([u32; 2], wgpu::TextureView)>,
+}
+
+/// One triangle over the target; each texel is the pack's at the same place in GL's rows,
+/// reversed (GL's window depth is 0 at the near plane, Horizon's 1).
+const PACK_DEPTH_WGSL: &str = "
+@group(0) @binding(0) var pack_depth: texture_depth_2d;
+
+@vertex
+fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
+    let uv = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u));
+    return vec4<f32>(uv * 2.0 - 1.0, 0.0, 1.0);
+}
+
+@fragment
+fn fs(@builtin(position) p: vec4<f32>) -> @builtin(frag_depth) f32 {
+    let size = vec2<i32>(textureDimensions(pack_depth));
+    let at = clamp(vec2<i32>(i32(p.x), size.y - 1 - i32(p.y)), vec2<i32>(0), size - 1);
+    return 1.0 - textureLoad(pack_depth, at, 0);
+}
+";
+
+impl PackDepth {
+    fn new(device: &wgpu::Device) -> Self {
+        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("Frame generation shader pack depth"),
+            source: wgpu::ShaderSource::Wgsl(PACK_DEPTH_WGSL.into()),
+        });
+        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("Frame generation shader pack depth"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Depth,
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            }],
+        });
+        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("Frame generation shader pack depth"),
+            bind_group_layouts: &[Some(&layout)],
+            ..Default::default()
+        });
+        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("Frame generation shader pack depth"),
+            layout: Some(&pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some("vs"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            primitive: Default::default(),
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: wgpu::TextureFormat::Depth32Float,
+                depth_write_enabled: Some(true),
+                depth_compare: Some(wgpu::CompareFunction::Always),
+                stencil: Default::default(),
+                bias: Default::default(),
+            }),
+            multisample: Default::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some("fs"),
+                compilation_options: Default::default(),
+                targets: &[],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
+        Self {
+            pipeline,
+            layout,
+            target: None,
+        }
+    }
 }
 
 /// What runs on the GPU for one screen size.
@@ -99,6 +192,9 @@ struct Gpu {
     output_group: wgpu::BindGroup,
     /// The next interpolation has no previous frame.
     reset: bool,
+    /// Each made frame's world, copied from the interpolation's output in turn, and its
+    /// binding (a multiplier above 2).
+    made: Vec<(wgpu::Texture, wgpu::BindGroup)>,
 }
 
 /// This frame's camera, for the interpolation.
@@ -114,6 +210,8 @@ pub struct Camera {
     pub near: f32,
     pub far: f32,
     pub fov_y: f32,
+    /// `depth` is a shader pack's, with its first-person hand in it (`Inputs::pack_hand`).
+    pub pack_hand: bool,
 }
 
 impl FrameGen {
@@ -136,6 +234,19 @@ impl FrameGen {
             made: 0,
             shown_since: Instant::now(),
             made_share: None,
+            pack_depth: None,
+            multiplier: 2,
+            extra: Vec::new(),
+        }
+    }
+
+    /// Frames shown per real one (2 to 5): above 2, several frames are made between two real
+    /// ones (experimental). A change starts the present thread again with room for them.
+    pub fn set_multiplier(&mut self, multiplier: u32) {
+        let multiplier = multiplier.clamp(2, interpolation::MAX_MADE as u32 + 1);
+        if multiplier != self.multiplier {
+            self.multiplier = multiplier;
+            self.stop();
         }
     }
 
@@ -160,6 +271,7 @@ impl FrameGen {
     /// reconfigured or the renderer acquires from it itself.
     pub fn stop(&mut self) {
         self.presenter = None;
+        self.extra.clear();
         self.made_share = None;
         (self.real, self.made) = (0, 0);
         self.last = None;
@@ -232,6 +344,70 @@ impl FrameGen {
         previous.map(|(p, pc)| super::world_post::reprojection(p, pc, current, camera).as_mat4())
     }
 
+    /// With a shader pack, the world's depth for this frame: the pack's `depthtex0` (`pack`,
+    /// GL's rows and window depth, 0 at the near plane) drawn in the screen's rows and reversed,
+    /// as Horizon's own world keeps its depth: `Depth32Float`, 1 at the near plane. The made
+    /// frame then follows the camera over the pack's picture as over Horizon's.
+    pub fn pack_depth(
+        &mut self,
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        pack: &wgpu::TextureView,
+        size: [u32; 2],
+    ) -> wgpu::TextureView {
+        let state = self
+            .pack_depth
+            .get_or_insert_with(|| PackDepth::new(device));
+        if state.target.as_ref().is_none_or(|(s, _)| *s != size) {
+            let view = device
+                .create_texture(&wgpu::TextureDescriptor {
+                    label: Some("Frame generation shader pack depth"),
+                    size: wgpu::Extent3d {
+                        width: size[0].max(1),
+                        height: size[1].max(1),
+                        depth_or_array_layers: 1,
+                    },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: wgpu::TextureFormat::Depth32Float,
+                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                        | wgpu::TextureUsages::TEXTURE_BINDING,
+                    view_formats: &[],
+                })
+                .create_view(&Default::default());
+            state.target = Some((size, view));
+        }
+        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("Frame generation shader pack depth"),
+            layout: &state.layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(pack),
+            }],
+        });
+        let target = state.target.as_ref().expect("made above").1.clone();
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("Frame generation shader pack depth"),
+                color_attachments: &[],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &target,
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(0.0),
+                        store: wgpu::StoreOp::Store,
+                    }),
+                    stencil_ops: None,
+                }),
+                ..Default::default()
+            });
+            pass.set_pipeline(&state.pipeline);
+            pass.set_bind_group(0, &group, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        target
+    }
+
     /// Frames to draw the real and the made frame into, from the present thread's
     /// (started for this `config`'s surface) or, offscreen, the offscreen target and
     /// one of its own. `None` once the present thread failed or died: it is stopped and
@@ -257,23 +433,43 @@ impl FrameGen {
             let generated = self.offscreen_generated.clone().expect("made above");
             return Some((real, generated));
         };
-        if self.presenter.as_ref().is_some_and(|p| p.config != *config) {
+        let group = self.multiplier as usize;
+        if self
+            .presenter
+            .as_ref()
+            .is_some_and(|p| p.config != *config || p.group != group)
+        {
             self.presenter = None;
         }
         let presenter = self.presenter.get_or_insert_with(|| {
-            Presenter::start(device, queue, surface.clone(), window.clone(), config)
+            Presenter::start(
+                device,
+                queue,
+                surface.clone(),
+                window.clone(),
+                config,
+                group,
+            )
         });
-        // A closed channel: the thread died.
-        let pair = if presenter.failed() {
-            None
-        } else {
-            presenter.free.recv().ok().zip(presenter.free.recv().ok())
-        };
-        if pair.is_none() {
+        // A closed channel: the thread died. A real frame, its made one and the extra ones.
+        let mut frames = Vec::with_capacity(group);
+        if !presenter.failed() {
+            while frames.len() < group {
+                match presenter.free.recv() {
+                    Ok(frame) => frames.push(frame),
+                    Err(_) => break,
+                }
+            }
+        }
+        if frames.len() < group {
             self.stop();
             self.paused = true;
+            return None;
         }
-        pair
+        let real = frames.remove(0);
+        let generated = frames.remove(0);
+        self.extra = frames;
+        Some((real, generated))
     }
 
     /// The world's target at the screen's size this frame, where `Post::finish` draws, in
@@ -320,6 +516,7 @@ impl FrameGen {
                 interpolation,
                 world,
                 reset: true,
+                made: Vec::new(),
             });
         }
         self.gpu.as_ref().expect("made above").world.clone()
@@ -375,7 +572,49 @@ impl FrameGen {
         let object_motion = motion.draw(device, encoder, &camera.depth);
         gpu.flow
             .dispatch(device, queue, encoder, &gpu.world, peak, reset);
-        gpu.interpolation.dispatch(
+        // Above x2, every made frame's world is kept apart (`show_made`) as the next one is made.
+        let times = if self.extra.is_empty() {
+            vec![0.5]
+        } else {
+            let n = self.multiplier;
+            (1..n).map(|k| k as f32 / n as f32).collect()
+        };
+        let several = times.len() > 1;
+        if several && gpu.made.len() < times.len() {
+            let size = gpu.size;
+            gpu.made = (0..times.len())
+                .map(|_| {
+                    let texture = device.create_texture(&wgpu::TextureDescriptor {
+                        label: Some("Frame generation made frame"),
+                        size: wgpu::Extent3d {
+                            width: size[0],
+                            height: size[1],
+                            depth_or_array_layers: 1,
+                        },
+                        mip_level_count: 1,
+                        sample_count: 1,
+                        dimension: wgpu::TextureDimension::D2,
+                        format: wgpu::TextureFormat::Rgba16Float,
+                        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                        view_formats: &[],
+                    });
+                    let group = post.bind(device, &texture.create_view(&Default::default()));
+                    (texture, group)
+                })
+                .collect();
+        }
+        let output = gpu.interpolation.output().texture().clone();
+        let made_worlds: Vec<wgpu::Texture> = gpu.made.iter().map(|(t, _)| t.clone()).collect();
+        let mut keep = |encoder: &mut wgpu::CommandEncoder, k: usize| {
+            if several && let Some(target) = made_worlds.get(k) {
+                encoder.copy_texture_to_texture(
+                    output.as_image_copy(),
+                    target.as_image_copy(),
+                    output.size(),
+                );
+            }
+        };
+        gpu.interpolation.dispatch_times(
             device,
             queue,
             encoder,
@@ -392,7 +631,10 @@ impl FrameGen {
                 reset,
                 flow_vectors: gpu.flow.vectors(),
                 scene_change: gpu.flow.scene_change(),
+                pack_hand: camera.pack_hand,
             },
+            &times,
+            &mut keep,
         );
         gpu.reset = false;
         if debug() == Some("motion") {
@@ -401,10 +643,31 @@ impl FrameGen {
         }
         if reset {
             post.finish_with(encoder, generated, &gpu.world_group, None);
+        } else if several {
+            post.finish_with(encoder, generated, &gpu.made[0].1, None);
         } else {
             post.finish_with(encoder, generated, &gpu.output_group, None);
         }
         !reset
+    }
+
+    /// The made frames after the first this frame (a multiplier above 2), to draw with
+    /// `show_made` and hand over with the rest (`present`).
+    pub fn extra_frames(&self) -> Vec<wgpu::Texture> {
+        self.extra.clone()
+    }
+
+    /// Draw the made frame `k` (0 is the first, `generate`'s) onto `screen`.
+    pub fn show_made(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        post: &super::world_post::Post,
+        screen: &wgpu::TextureView,
+        k: usize,
+    ) {
+        if let Some((_, group)) = self.gpu.as_ref().and_then(|g| g.made.get(k)) {
+            post.finish_with(encoder, screen, group, None);
+        }
     }
 
     /// The present thread presented a frame.
@@ -425,7 +688,8 @@ impl FrameGen {
         }
         self.last = Some(now);
         self.real += 1;
-        self.made += u32::from(made && !generated_only());
+        let extra = std::mem::take(&mut self.extra);
+        self.made += u32::from(made && !generated_only()) * (1 + extra.len() as u32);
         if now - self.shown_since >= Duration::from_millis(500) {
             self.made_share = Some(self.made as f32 / self.real as f32);
             (self.real, self.made, self.shown_since) = (0, 0, now);
@@ -433,29 +697,35 @@ impl FrameGen {
         let Some(send) = self.presenter.as_ref().and_then(|p| p.send.as_ref()) else {
             return;
         };
-        let pair = if generated_only() {
-            Pair {
-                first: None,
-                second: generated,
-                spare: Some(real),
+        let group = if generated_only() {
+            let mut spare = extra;
+            spare.push(real);
+            Group {
+                made: Vec::new(),
+                real: generated,
+                spare,
                 interval: self.interval,
             }
         } else if made {
-            Pair {
-                first: Some(generated),
-                second: real,
-                spare: None,
+            let mut made = vec![generated];
+            made.extend(extra);
+            Group {
+                made,
+                real,
+                spare: Vec::new(),
                 interval: self.interval,
             }
         } else {
-            Pair {
-                first: None,
-                second: real,
-                spare: Some(generated),
+            let mut spare = extra;
+            spare.push(generated);
+            Group {
+                made: Vec::new(),
+                real,
+                spare,
                 interval: self.interval,
             }
         };
-        let _ = send.send(pair);
+        let _ = send.send(group);
     }
 }
 
@@ -477,14 +747,16 @@ impl super::Renderer {
         camera: &Camera,
         overlay: &super::Overlay,
         (view_target, target, generated): (&wgpu::TextureView, &wgpu::Texture, &wgpu::Texture),
+        pack_drew_world: bool,
     ) -> bool {
         let format = self.output.frame.format;
         let world = self
             .frame_gen
             .world(&self.device, &self.world_post, &self.config, format);
-        let timing = self.own_timing.as_mut();
-        self.world_post
-            .finish(&mut self.uploads, encoder, &world, timing);
+        // A shader pack's `final` drew the world there already (`pack_post::run`).
+        if !pack_drew_world {
+            self.finish_world(encoder, &world);
+        }
         let peak = self
             .hdr
             .as_ref()
@@ -516,6 +788,26 @@ impl super::Renderer {
             self.draw_overlay(encoder, frame, made_onto.0, made_onto.1, overlay);
             if let Some(hdr) = &self.hdr {
                 hdr.present_staged(&mut self.uploads, encoder, generated, None);
+            }
+        }
+        // Above x2, the made frames after the first: each takes its world, the hand and HUD over
+        // it and, with HDR output, the frame's last pass, as the first does.
+        if made && !generated_only() {
+            for (i, extra) in self.frame_gen.extra_frames().into_iter().enumerate() {
+                let extra_view = extra.create_view(&wgpu::TextureViewDescriptor {
+                    format: Some(extra.format().remove_srgb_suffix()),
+                    ..Default::default()
+                });
+                let (onto_view, onto) = match peak {
+                    Some(_) => (view_target, target),
+                    None => (&extra_view, &extra),
+                };
+                self.frame_gen
+                    .show_made(encoder, &self.world_post, onto_view, i + 1);
+                self.draw_overlay(encoder, frame, onto_view, onto, overlay);
+                if let Some(hdr) = &self.hdr {
+                    hdr.present_staged(&mut self.uploads, encoder, &extra, None);
+                }
             }
         }
         if peak.is_some() {
@@ -562,13 +854,28 @@ fn frame(device: &wgpu::Device, config: &wgpu::SurfaceConfiguration) -> wgpu::Te
     })
 }
 
-/// One real frame's frames for the present thread: `first` (the made frame) now,
-/// `second` (the real one) half an `interval` later; `spare` goes straight back.
-struct Pair {
-    first: Option<wgpu::Texture>,
-    second: wgpu::Texture,
-    spare: Option<wgpu::Texture>,
+/// One real frame's frames for the present thread: the `made` ones and then the `real` one,
+/// spread evenly over an `interval` (the first now); `spare` goes straight back.
+struct Group {
+    made: Vec<wgpu::Texture>,
+    real: wgpu::Texture,
+    spare: Vec<wgpu::Texture>,
     interval: Duration,
+}
+
+/// Waits until `due`: a sleep to a millisecond before, then a spin, so that the made frames
+/// show evenly spaced (a sleep alone can be late by a scheduler tick).
+fn wait_until(due: Instant) {
+    let now = Instant::now();
+    if due <= now {
+        return;
+    }
+    if let Some(sleep) = (due - now).checked_sub(Duration::from_millis(1)) {
+        thread::sleep(sleep);
+    }
+    while Instant::now() < due {
+        std::hint::spin_loop();
+    }
 }
 
 /// Whether the present thread may call `Window::pre_present_notify`.
@@ -585,7 +892,9 @@ fn notify_before_present(vsync: bool) -> bool {
 /// The thread that copies frames to the swapchain and presents them on time.
 struct Presenter {
     config: wgpu::SurfaceConfiguration,
-    send: Option<mpsc::SyncSender<Pair>>,
+    /// Frames per group (the multiplier): the pool holds `GROUPS` of them.
+    group: usize,
+    send: Option<mpsc::SyncSender<Group>>,
     free: mpsc::Receiver<wgpu::Texture>,
     /// The surface gave something other than a frame: the renderer takes it back.
     failed: Arc<AtomicBool>,
@@ -601,11 +910,12 @@ impl Presenter {
         surface: Arc<wgpu::Surface<'static>>,
         window: Arc<winit::window::Window>,
         config: &wgpu::SurfaceConfiguration,
+        group: usize,
     ) -> Self {
-        // One pair waiting at most: the renderer then waits as for a swapchain image.
-        let (send, receive) = mpsc::sync_channel::<Pair>(1);
+        // One group waiting at most: the renderer then waits as for a swapchain image.
+        let (send, receive) = mpsc::sync_channel::<Group>(1);
         let (give, free) = mpsc::channel();
-        for _ in 0..FRAMES {
+        for _ in 0..GROUPS * group {
             let _ = give.send(frame(device, config));
         }
         let (device, queue) = (device.clone(), queue.clone());
@@ -651,21 +961,21 @@ impl Presenter {
                     queue.present(target);
                     shown_here.store(true, Ordering::Relaxed);
                 };
-                while let Ok(pair) = receive.recv() {
-                    if let Some(first) = pair.first {
-                        let shown = Instant::now();
-                        show(&first);
-                        let _ = give.send(first);
-                        // ponytail: sleep pacing; a spin for the last half millisecond
-                        // if it shows uneven on some systems.
-                        let due = shown + pair.interval / 2;
-                        if let Some(wait) = due.checked_duration_since(Instant::now()) {
-                            thread::sleep(wait);
-                        }
+                while let Ok(group) = receive.recv() {
+                    // The made frames and the real one, a share of the interval apart each.
+                    let shown = group.made.len() as u32 + 1;
+                    let start = Instant::now();
+                    for (k, made) in group.made.into_iter().enumerate() {
+                        wait_until(start + group.interval * k as u32 / shown);
+                        show(&made);
+                        let _ = give.send(made);
                     }
-                    show(&pair.second);
-                    let _ = give.send(pair.second);
-                    if let Some(spare) = pair.spare {
+                    if shown > 1 {
+                        wait_until(start + group.interval * (shown - 1) / shown);
+                    }
+                    show(&group.real);
+                    let _ = give.send(group.real);
+                    for spare in group.spare {
                         let _ = give.send(spare);
                     }
                 }
@@ -673,6 +983,7 @@ impl Presenter {
             .expect("spawn the frame generation present thread");
         Self {
             config: config.clone(),
+            group,
             send: Some(send),
             free,
             failed,

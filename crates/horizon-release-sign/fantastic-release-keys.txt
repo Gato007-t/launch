@@ -1,0 +1,4 @@
+# Las claves públicas de las Releases de Fantastic Edition (Gato007-t/launch): una clave Ed25519 en base64 por
+# línea. Vacía: el launcher instala sus Nightly comprobando el SHA-256 de su SHA256SUMS, sin firma
+# (horizon_release_sign::unsigned_sums_for). Cuando el dueño del repo añada el secreto FANTASTIC_RELEASE_KEY
+# (horizon-release-sign keygen), su clave pública va aquí y desde entonces solo se instalan builds firmadas.

@@ -231,6 +231,8 @@ fn real_packs_read() {
                     println!("    {note}");
                 }
                 let post = load_post(&pack, &folder, &shaders, &macros, &inputs);
+                // Its own TAA jitter: DLSS then adds none of its own (`Post::jitters`).
+                println!("    jitters its own projection: {}", post.jitters());
                 if std::env::var_os("BACKENDS").is_some() {
                     backends(&post);
                 }

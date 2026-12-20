@@ -1489,16 +1489,17 @@ impl<'a> Context<'a> {
                 }
             }
             HirExprKind::Sequence { ref exprs } if pos != ExprPos::Lhs => {
-                let mut last_handle = None;
-                for expr in exprs.iter() {
-                    let (handle, _) =
-                        self.lower_expect_inner(stmt, frontend, *expr, ExprPos::Rhs)?;
-                    last_handle = Some(handle);
+                // Fantastic Edition: the comma operator takes a `void` call before its last
+                // operand, as GL drivers do (`J *= 1.2, UnderwaterFog(J), J /= 1.2;`, SEUS
+                // PTGI): only the last one has to give the sequence its value.
+                let Some((last, rest)) = exprs.split_last() else {
+                    unreachable!()
+                };
+                for expr in rest {
+                    self.lower_inner(stmt, frontend, *expr, ExprPos::Rhs)?;
                 }
-                match last_handle {
-                    Some(handle) => handle,
-                    None => unreachable!(),
-                }
+                self.lower_expect_inner(stmt, frontend, *last, ExprPos::Rhs)?
+                    .0
             }
             _ => {
                 return Err(Error {

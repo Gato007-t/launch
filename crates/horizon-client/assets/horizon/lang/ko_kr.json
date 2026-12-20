@@ -244,7 +244,6 @@
   "Shadow Cache": "그림자 캐시",
   "Sharpens the upscaled picture. Higher: crisper edges, more shimmer.": "업스케일된 화면을 선명하게 합니다. 높을수록 가장자리가 또렷해지고 깜빡임이 늘어납니다.",
   "Show the buttons for what you can do, while you play with a controller.": "컨트롤러로 플레이하는 동안 할 수 있는 동작의 버튼을 표시합니다.",
-  "Shows a made-up frame between each two real ones: smoother, a little more lag.": "실제 프레임 사이에 가상의 프레임을 삽입합니다: 더 부드러워지지만 지연이 약간 증가합니다.",
   "Shows attack cooldown.": "공격 재사용 대기시간을 표시합니다.",
   "Shows only what you can do with what you're looking at, and the main inventory buttons.": "바라보는 대상으로 할 수 있는 동작과 주요 인벤토리 버튼만 표시합니다.",
   "Shows the buttons of the controller you're using.": "사용 중인 컨트롤러의 버튼을 표시합니다.",

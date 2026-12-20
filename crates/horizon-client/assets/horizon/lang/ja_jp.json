@@ -244,7 +244,6 @@
   "Shadow Cache": "シャドウキャッシュ",
   "Sharpens the upscaled picture. Higher: crisper edges, more shimmer.": "アップスケーリング後の映像を鮮明にします。高いほどエッジがくっきりし、ちらつきが増えます。",
   "Show the buttons for what you can do, while you play with a controller.": "コントローラーでプレイ中、できることのボタンを表示します。",
-  "Shows a made-up frame between each two real ones: smoother, a little more lag.": "2 つの実際のフレームの間に構成されたフレームを表示します。よりスムーズで、少し遅れが生じます。",
   "Shows attack cooldown.": "攻撃のクールダウンを表示します。",
   "Shows only what you can do with what you're looking at, and the main inventory buttons.": "見ているものに対してできることと、インベントリの主なボタンだけを表示します。",
   "Shows the buttons of the controller you're using.": "使用中のコントローラーのボタンを表示します。",

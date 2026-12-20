@@ -53,7 +53,8 @@ mod tests {
     fn lists_folders_and_zips_with_their_problems() {
         let dir = temp_dir("discover");
         fs::create_dir_all(dir.join("Zeta/shaders")).unwrap();
-        fs::create_dir_all(dir.join("Extracted wrong/Inner/shaders")).unwrap();
+        fs::create_dir_all(dir.join("Extracted inside/Inner/shaders")).unwrap();
+        fs::create_dir_all(dir.join("Extracted wrong/Inner/textures")).unwrap();
         fs::create_dir_all(dir.join(".hidden/shaders")).unwrap();
         fs::write(dir.join("alpha.ZIP"), zip(&[("shaders/final.fsh", "")])).unwrap();
         fs::write(dir.join("broken.zip"), "not a zip").unwrap();
@@ -68,12 +69,13 @@ mod tests {
             [
                 ("alpha.ZIP", true),
                 ("broken.zip", false),
+                ("Extracted inside", true),
                 ("Extracted wrong", false),
                 ("Zeta", true)
             ]
         );
         assert_eq!(
-            found[2].problem.as_deref(),
+            found[3].problem.as_deref(),
             Some("no shaders folder at the root of the pack")
         );
         assert!(discover(&dir.join("missing")).is_empty());

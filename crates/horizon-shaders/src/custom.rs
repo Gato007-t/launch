@@ -287,6 +287,25 @@ impl Custom {
             .map(|i| (i.name.as_str(), i.ty.as_str()))
     }
 
+    /// The uniforms whose value follows the game's `name`, directly or through the items
+    /// before them, as they are evaluated in file order (BSL's `framemod8` from `frameCounter`,
+    /// Photon's `taa_offset` through `variable`s of it).
+    pub fn following<'a>(&'a self, name: &'a str) -> Vec<&'a str> {
+        let mut follows = HashSet::from([name]);
+        let mut out = Vec::new();
+        for item in &self.items {
+            let mut names = Vec::new();
+            names_in(&item.expr, &mut names);
+            if names.iter().any(|n| follows.contains(n)) {
+                follows.insert(&item.name);
+                if item.uniform {
+                    out.push(item.name.as_str());
+                }
+            }
+        }
+        out
+    }
+
     /// Evaluates everything for a frame `dt` seconds after the last; `builtin` gives the
     /// values of the game's uniforms and constants (`BIOME_*`...). Returns the uniforms'
     /// values, in the order of `uniforms`.

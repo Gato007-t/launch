@@ -301,6 +301,37 @@ fn with_declaration(pp: &Preprocessed, declaration: &str) -> Preprocessed {
     Preprocessed { code, ..pp.clone() }
 }
 
+/// The core profile's vertex inputs, with their types: a gbuffers program may read one without
+/// declaring it (Complementary Reimagined's `gbuffers_line` reads `vaPosition` and `vaNormal`
+/// undeclared, and the pack is published working that way).
+const CORE_INPUTS: [(&str, &str); 6] = [
+    ("vaPosition", "vec3"),
+    ("vaColor", "vec4"),
+    ("vaUV0", "vec2"),
+    ("vaUV1", "ivec2"),
+    ("vaUV2", "ivec2"),
+    ("vaNormal", "vec3"),
+];
+
+/// `vertex` with a declaration of each of [`CORE_INPUTS`] it reads without declaring and the
+/// game gives (`inputs.attributes`); None when it reads none.
+fn with_core_inputs(vertex: &Preprocessed, inputs: &GbuffersInputs) -> Option<Preprocessed> {
+    let scanned = Stage::scan(vertex, ShaderStage::Vertex);
+    let known = |name: &str| {
+        scanned.attributes.iter().any(|a| a.0 == name)
+            || scanned.uniforms.iter().any(|u| u.0 == name)
+            || scanned.outs.iter().any(|var| var.name == name)
+    };
+    let old = vertex.version.as_ref().is_none_or(|(v, _)| *v < 130);
+    let declarations: Vec<String> = CORE_INPUTS
+        .iter()
+        .filter(|(name, _)| inputs.attributes.iter().any(|a| a.0 == *name))
+        .filter(|(name, _)| uses_name(&vertex.code, name) && !known(name))
+        .map(|(name, ty)| format!("{} {ty} {name};", if old { "attribute" } else { "in" }))
+        .collect();
+    (!declarations.is_empty()).then(|| with_declaration(vertex, &declarations.join("\n")))
+}
+
 /// Whether `code` names `name` (a whole identifier).
 fn uses_name(code: &str, name: &str) -> bool {
     let ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
@@ -361,6 +392,9 @@ fn translate(
         )
     });
     let fragment = patch_fragment.as_ref().unwrap_or(fragment);
+    // The core profile's inputs a program reads undeclared, declared for it.
+    let core_inputs = gbuffers.and_then(|inputs| with_core_inputs(vertex, inputs));
+    let vertex = core_inputs.as_ref().unwrap_or(vertex);
     let mut v = Stage::scan(vertex, ShaderStage::Vertex);
     let mut f = Stage::scan(fragment, ShaderStage::Fragment);
     v.gbuffers = gbuffers.is_some();
@@ -511,6 +545,11 @@ fn translate(
     let chunk_fade = gbuffers
         .and_then(|g| g.attributes.iter().find(|(n, _)| n == "mc_chunkFade"))
         .filter(|_| uses_name(&vertex.code, "mc_chunkFade") && !v.globals.contains("mc_chunkFade"));
+    // Elsewhere (entities, block entities, other programs a pack shares terrain's vertex code
+    // with, as Eclipse does) it reads 1, fully faded in: nothing else fades.
+    let chunk_fade_fixed = chunk_fade.is_none()
+        && uses_name(&vertex.code, "mc_chunkFade")
+        && !v.globals.contains("mc_chunkFade");
     let header = |stage: &Stage| {
         let mut h = resources(&uniforms, &samplers, &images);
         match (alpha_test_ref, &part_ref) {
@@ -557,6 +596,9 @@ fn translate(
         if stage.kind == ShaderStage::Vertex {
             for decl in &private {
                 writeln!(h, "{decl}").unwrap();
+            }
+            if chunk_fade_fixed {
+                h.push_str("const float mc_chunkFade = 1.0;\n");
             }
         }
         if let (Some(inputs), ShaderStage::Vertex) = (gbuffers, stage.kind) {
@@ -1352,8 +1394,8 @@ fn compile(stage: &Stage, text: &str, header_lines: usize) -> Result<naga::Modul
     };
     // naga's frontend refuses a few things GL takes: a scalar's swizzle (`f.x`, GLSL 4.20), a
     // matrix column's component written to (`m[1].y =`) and `min`/`max`/`clamp` of a `uint` and
-    // integer literals, and a function prototype declared again. Each refusal is rewritten where
-    // naga points, and the source parsed again.
+    // integer literals, a function prototype declared again, and a variable named as its struct.
+    // Each refusal is rewritten where naga points, and the source parsed again.
     let mut text = std::borrow::Cow::Borrowed(text);
     let mut tries = 0;
     let mut module = loop {
@@ -1364,6 +1406,7 @@ fn compile(stage: &Stage, text: &str, header_lines: usize) -> Result<naga::Modul
                 scalar_swizzle(&text, e)
                     .or_else(|| unsigned_literals(&text, e))
                     .or_else(|| repeated_prototype(&text, e))
+                    .or_else(|| shadowed_type(&text, e))
             }) {
                 Some(fixed) if tries < 256 => text = fixed.into(),
                 _ => return parse(&text),
@@ -1491,6 +1534,125 @@ fn scalar_swizzle(text: &str, e: &naga::front::glsl::Error) -> Option<String> {
         out.replace_range(r, ")");
         out.insert_str(start, &format!("vec{}(", field.len()));
     }
+    Some(out)
+}
+
+/// `text` with a variable that takes its own struct's name (`faceData faceData = getFaceData(...)`,
+/// Complementary's reflections) renamed: GLSL lets the name hide the type in its scope, naga keeps
+/// reading it as the type and refuses its first use (`e`). The last such declaration before the
+/// error is renamed from its name to the end of its block (a parameter's: its function's body).
+fn shadowed_type(text: &str, e: &naga::front::glsl::Error) -> Option<String> {
+    let b = text.as_bytes();
+    let error = e.meta.to_range()?.start.min(b.len());
+    let word = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
+    let word_at = |i: usize, name: &str| {
+        text[i..].starts_with(name)
+            && (i == 0 || !word(b[i - 1]))
+            && !b.get(i + name.len()).is_some_and(|&c| word(c))
+    };
+    let skip_space = |mut i: usize| {
+        while b.get(i).is_some_and(u8::is_ascii_whitespace) {
+            i += 1;
+        }
+        i
+    };
+    let is_struct = |name: &str| {
+        let mut from = 0;
+        while let Some(k) = text[from..].find("struct") {
+            let s = from + k;
+            from = s + 6;
+            let n = skip_space(from);
+            if word_at(s, "struct") && n > from && word_at(n, name) {
+                return true;
+            }
+        }
+        false
+    };
+    // The last `T T` before the error, `T` a struct.
+    let mut found = None;
+    let mut i = 0;
+    while i < error {
+        if !word(b[i]) || i > 0 && word(b[i - 1]) {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < b.len() && word(b[i]) {
+            i += 1;
+        }
+        let name = &text[start..i];
+        let var = skip_space(i);
+        if var > i && var < error && !b[start].is_ascii_digit() && word_at(var, name) {
+            let next = skip_space(var + name.len());
+            if matches!(b.get(next), Some(b'=' | b';' | b',' | b'[' | b')')) && is_struct(name) {
+                found = Some((start, var, name));
+            }
+        }
+    }
+    let (start, var, name) = found?;
+    // Where its scope ends: a parameter's (or a `for`'s) after the body that follows its `)`,
+    // a local's at its block's `}`.
+    let mut level = 0i32;
+    let mut in_parens = false;
+    for &c in b[..start].iter().rev() {
+        match c {
+            b')' => level += 1,
+            b'(' if level == 0 => {
+                in_parens = true;
+                break;
+            }
+            b'(' => level -= 1,
+            b';' | b'{' | b'}' if level == 0 => break,
+            _ => {}
+        }
+    }
+    let matching = |from: usize, open: u8, close: u8| {
+        let mut level = 0i32;
+        for (k, &c) in b.iter().enumerate().skip(from) {
+            if c == open {
+                level += 1;
+            } else if c == close {
+                level -= 1;
+                if level < 0 {
+                    return Some(k);
+                }
+            }
+        }
+        None
+    };
+    let end = if in_parens {
+        let close = matching(var, b'(', b')')?;
+        let after = skip_space(close + 1);
+        if b.get(after) == Some(&b'{') {
+            matching(after + 1, b'{', b'}').map_or(b.len(), |k| k + 1)
+        } else {
+            text[after..].find(';').map_or(b.len(), |k| after + k + 1)
+        }
+    } else {
+        matching(var, b'{', b'}').unwrap_or(b.len())
+    };
+    if error >= end {
+        return None;
+    }
+    let mut renamed = format!("{name}_v");
+    while (text.match_indices(renamed.as_str())).any(|(k, _)| word_at(k, &renamed)) {
+        renamed.push_str("_v");
+    }
+    let mut out = String::with_capacity(text.len() + 64);
+    out.push_str(&text[..var]);
+    let mut k = var;
+    while k < end {
+        let member = text[..k].trim_end().ends_with('.');
+        if word_at(k, name) && !member {
+            out.push_str(&renamed);
+            k += name.len();
+        } else {
+            let c = text[k..].chars().next()?;
+            out.push(c);
+            k += c.len_utf8();
+        }
+    }
+    out.push_str(&text[end..]);
     Some(out)
 }
 
@@ -1888,6 +2050,49 @@ mod tests {
         );
     }
 
+    /// A core-profile line program that reads `vaPosition` and `vaNormal` without declaring
+    /// them (Complementary Reimagined's `gbuffers_line`) translates: they are the game's
+    /// inputs; one the program declares itself is not declared twice.
+    #[test]
+    fn undeclared_core_inputs_are_declared_for_the_program() {
+        let undeclared = "#version 330 core\nuniform mat4 projectionMatrix, modelViewMatrix;\n\
+             void main() { gl_Position = projectionMatrix * modelViewMatrix * \
+             vec4(vaPosition + vaNormal, 1.0); }\n";
+        core_matrix_program_with(undeclared, &[("vaNormal", "hz_Normal")])
+            .unwrap_or_else(|e| panic!("{e:?}"));
+        let declared = "#version 330 core\nin vec3 vaPosition;\n\
+             void main() { gl_Position = vec4(vaPosition, 1.0); }\n";
+        core_matrix_program(declared, false).unwrap_or_else(|e| panic!("{e:?}"));
+        // One the game doesn't give stays unknown, as before.
+        let ungiven = "#version 330 core\nvoid main() { gl_Position = vec4(vaUV0, 0.0, 1.0); }\n";
+        assert!(core_matrix_program(ungiven, false).is_err());
+    }
+
+    fn core_matrix_program_with(
+        source: &str,
+        more: &[(&str, &str)],
+    ) -> Result<Program, Vec<Error>> {
+        let files = [
+            ("shaders/gbuffers_line.vsh", source),
+            (
+                "shaders/gbuffers_line.fsh",
+                "#version 330\nout vec4 color; void main() { color = vec4(1.0); }",
+            ),
+        ];
+        let pack = Pack::from_zip_bytes("core-inputs.zip", zip(&files)).unwrap();
+        let macros = Macros::standard();
+        let vertex = preprocess(&pack, "gbuffers_line.vsh", &macros);
+        let fragment = preprocess(&pack, "gbuffers_line.fsh", &macros);
+        let mut attributes = vec![("vaPosition".to_owned(), "hz_Vertex.xyz".to_owned())];
+        attributes.extend(more.iter().map(|(n, v)| (n.to_string(), v.to_string())));
+        let inputs = GbuffersInputs {
+            body: "hz_Vertex = vec4(0.25, 0.5, -2.0, 1.0);".into(),
+            attributes,
+            ..Default::default()
+        };
+        translate_gbuffers(&vertex, &fragment, Target::Buffers, &inputs)
+    }
+
     fn core_matrix_program(source: &str, shadow: bool) -> Result<Program, Vec<Error>> {
         let files = [
             ("shaders/gbuffers_line.vsh", source),
@@ -2058,6 +2263,51 @@ mod tests {
                    vec2 size = atlasSize;\nvec3 a = vec3(rainStrength), b = a * 2.0, c;\n\
                    const float k = rainStrength > 0.5 ? 1.0 : 0.0;\nfloat w[] = float[](rainStrength, 1.0);\n\
                    void main() { c = b; gl_FragColor = vec4(a + c, size.x * k + w[0]); }\n";
+        let p = program(
+            &[("composite.vsh", VSH_120), ("composite.fsh", fsh)],
+            Target::Window,
+        );
+        assert!(p.is_ok(), "{:?}", p.err());
+    }
+
+    /// SEUS PTGI HRR 3 writes its globals with nothing after the comma
+    /// (`ivec2 v=ivec2(viewWidth,viewHeight),s=ivec2(6144,6144);`): the second declarator keeps
+    /// its type apart from its name.
+    #[test]
+    fn unspaced_global_declarators_read_uniforms() {
+        let fsh = "#version 330 compatibility\nuniform float viewWidth, viewHeight;\n\
+                   ivec2 v=ivec2(viewWidth,viewHeight),s=ivec2(6144,6144);\n\
+                   int z=v.x*v.y,y=37748736;\n\
+                   void main() { gl_FragColor = vec4(float(v.x + s.y + z + y)); }\n";
+        let p = program(
+            &[("composite.vsh", VSH_120), ("composite.fsh", fsh)],
+            Target::Window,
+        );
+        assert!(p.is_ok(), "{:?}", p.err());
+    }
+
+    /// Eclipse's vertex code, shared by terrain, entities and block entities, reads
+    /// `mc_chunkFade` (Iris's chunk fade-in) everywhere: outside terrain it reads 1.
+    #[test]
+    fn chunk_fade_reads_one_outside_terrain() {
+        let vsh = "#version 330 compatibility\nout float fade;\n\
+                   void main() { fade = abs(mc_chunkFade); gl_Position = ftransform(); }\n";
+        let fsh = "#version 330 compatibility\nin float fade;\n\
+                   void main() { gl_FragColor = vec4(fade); }\n";
+        let p = program(
+            &[("composite.vsh", vsh), ("composite.fsh", fsh)],
+            Target::Window,
+        );
+        assert!(p.is_ok(), "{:?}", p.err());
+    }
+
+    /// SEUS PTGI HRR 3's `J*=1.2,UnderwaterFog(J),J/=1.2;`: a `void` call inside the comma
+    /// operator, which GL drivers take.
+    #[test]
+    fn a_void_call_in_a_comma_sequence_translates() {
+        let fsh = "#version 330 compatibility\nvoid fog(inout vec3 c) { c *= 0.5; }\n\
+                   void main() { vec3 j = vec3(1.0); j *= 1.2, fog(j), j /= 1.2; \
+                   gl_FragColor = vec4(j, 1.0); }\n";
         let p = program(
             &[("composite.vsh", VSH_120), ("composite.fsh", fsh)],
             Target::Window,
@@ -3880,6 +4130,26 @@ in VertexData {{ {member} }} vIn;
             ("lib/bad.glsl", 3),
             "{errors:?}"
         );
+    }
+
+    /// A variable named as its own struct hides the type in its scope (Complementary's
+    /// `faceData faceData = getFaceData(...)`); outside it the name is the type again.
+    #[test]
+    fn variables_named_as_their_struct_translate() {
+        let fsh = "#version 330\nuniform float k;\nout vec4 c;\n\
+                   struct faceData { vec2 bounds; float light; };\n\
+                   faceData getFaceData(float x) { return faceData(vec2(x), x * 0.5); }\n\
+                   float lit(faceData faceData) { return faceData.light; }\n\
+                   void main() {\n    float s = 0.0;\n    {\n        \
+                   faceData faceData = getFaceData(k);\n        \
+                   if (faceData.bounds.x < 1e-6) s = 1.0;\n        \
+                   faceData.light = faceData.light * 2.0;\n        s += lit(faceData);\n    }\n    \
+                   faceData other = faceData(vec2(s), k);\n    c = vec4(other.bounds, other.light, s);\n}\n";
+        let p = program(
+            &[("composite.vsh", VSH_120), ("composite.fsh", fsh)],
+            Target::Buffers,
+        );
+        assert!(p.is_ok(), "{:?}", p.err());
     }
 
     /// Swizzled scalars, GLSL 4.20's (Kappa's weather map: `noise(p).x`).

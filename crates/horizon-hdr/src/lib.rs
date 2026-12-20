@@ -56,6 +56,26 @@ pub fn experimental_features() -> wgpu::ExperimentalFeatures {
     unsafe { wgpu::ExperimentalFeatures::enabled() }
 }
 
+/// A shader module without the runtime guards wgpu adds to code it doesn't trust (an index clamp
+/// on each array read, a counter in each loop, a check on each integer division), for the crates
+/// that forbid unsafe code: a shader pack's programs (`gfx/pack_post.rs` `program_module`), which
+/// run without them under OpenGL. Buffers and images keep the driver's own robustness.
+pub fn shader_module_without_guards(
+    device: &wgpu::Device,
+    desc: wgpu::ShaderModuleDescriptor<'_>,
+) -> wgpu::ShaderModule {
+    let checks = wgpu::ShaderRuntimeChecks {
+        bounds_checks: false,
+        force_loop_bounding: false,
+        int_div_checks: false,
+        ..wgpu::ShaderRuntimeChecks::checked()
+    };
+    // Safety: the guards only decide what an out-of-range array index, an endless loop or an
+    // integer division by zero does. OpenGL runs a pack's GLSL without them, so a program does
+    // here what it does under Iris; a pack that needs them gets them back from the caller.
+    unsafe { device.create_shader_module_trusted(desc, checks) }
+}
+
 /// Tells the compositor, through `VK_EXT_hdr_metadata`, that the swapchain's
 /// content is BT.709, peaks at `peak` nits and is no darker than `black`. Needs a
 /// device from `open_vulkan_device` and a configured surface; does nothing otherwise.

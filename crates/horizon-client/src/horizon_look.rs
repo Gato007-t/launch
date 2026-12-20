@@ -21,19 +21,24 @@ pub(crate) fn give() {
     }
     let (blocks, dark) = (theme::BLOCKS_DARK, theme::DARK);
     horizon_client::menu_style::install(MenuStyle {
+        // Fantastic Edition: the settings pages in Fantastic Launcher's look (night blue and gold,
+        // `launcher/src/fantastic/estilo.rs`), darker over the world than Horizon's glass: the
+        // owner asked for a darker background. Every text colour keeps AA on the page colour.
         settings: SettingsColours {
-            page: blocks.page,
-            ink: blocks.ink,
-            ink_soft: blocks.ink_soft,
-            muted: blocks.muted,
+            page: 0x070b14,
+            ink: 0xeef2f8,
+            ink_soft: 0xc3cad6,
+            muted: 0x8d97a8,
             outline: blocks.outline,
-            accent: blocks.accent,
-            face: blocks.face,
-            // The face's hover, lighter than `face`: the settings screen's own shade.
-            face_hover: 0x6a50e6,
+            accent: 0xe8c36a,
+            face: 0xe8c36a,
+            face_hover: 0xf3d68a,
             success: blocks.success,
             warn: blocks.warn,
             danger: blocks.danger,
+            on_face: 0x1a1205,
+            veil_alpha: 205,
+            glass_alpha: 228,
         },
         overlay: OverlayColours {
             page: dark.page,
@@ -65,5 +70,6 @@ pub(crate) fn give() {
             mono: theme::fonts::GEIST_MONO,
         }),
         surfaces: Surfaces::Flat,
+        brand: "Fantastic",
     });
 }

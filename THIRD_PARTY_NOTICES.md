@@ -86,7 +86,9 @@ developers, with upstream fixes applied
 ([gfx-rs/wgpu#10124](https://github.com/gfx-rs/wgpu/pull/10124),
 [gfx-rs/wgpu#10714](https://github.com/gfx-rs/wgpu/pull/10714)). On NVIDIA with a Wayland surface
 its Vulkan backend also waits for each swapchain image on the CPU (an acquire fence), so no frame
-waits on the GPU for an image the compositor still holds. Its GL backend also reports
+waits on the GPU for an image the compositor still holds. On Windows with VSync, the renderer can
+have that wait made right before the frame's submission instead of inside the acquire, so a GPU
+slower than the display isn't left idle while the frame is recorded. Its GL backend also reports
 the context's sampled textures and samplers per shader stage (usually 32 on desktop GL,
 where WebGL2's minimum 16 was reported before), so a pipeline layout the driver accepts is
 not refused. Its GL backend copies depth and stencil textures with a framebuffer blit, where
@@ -171,6 +173,34 @@ stroke in `currentColor`.
 `crates/horizon-theme/icons/glass/discord.svg` is Discord's logo as drawn by
 [Simple Icons](https://github.com/simple-icons/simple-icons) 13.21.0 (CC0 1.0). The logo is Discord's
 trademark, used only on the button that opens Horizon's Discord server.
+
+## NVIDIA DLSS and dlss_wgpu
+
+Fantastic Edition's Windows build can upscale with NVIDIA DLSS Super Resolution
+(`crates/horizon-client-render/src/gfx/dlss.rs`, the `dlss` feature) through
+[dlss_wgpu](https://github.com/bevyengine/dlss_wgpu) 6.0.1, MIT OR Apache-2.0. The NVIDIA DLSS SDK
+v310.9.1 is downloaded when the game is built and never committed; only `nvngx_dlss.dll` ships beside
+the game, with NVIDIA's licence (`NVIDIA-DLSS-LICENSE.txt`) and `packaging/windows/DLSS-NOTICE.txt`.
+NVIDIA, GeForce RTX and DLSS are trademarks of NVIDIA Corporation.
+
+## NVIDIA Streamline (DLSS Frame Generation, Reflex)
+
+With Frame Generation set to DLSS x2, x3 or x4, the Windows build runs NVIDIA DLSS Frame Generation
+through [NVIDIA Streamline](https://github.com/NVIDIA-RTX/Streamline) 2.14.16, MIT
+(`crates/horizon-streamline`, which mirrors the C ABI of its headers, and
+`crates/horizon-client-render/src/gfx/dlss_g.rs`). Its signed DLLs (`sl.interposer.dll`, `sl.common.dll`,
+`sl.dlss_g.dll`, `sl.reflex.dll`, `sl.pcl.dll`, `nvngx_dlssg.dll`, `NvLowLatencyVk.dll`) come from
+NVIDIA's release when the game is built, are never committed, and ship beside the game with their
+licences and `packaging/windows/DLSS-G-NOTICE.txt`. NVIDIA, GeForce RTX, DLSS and Reflex are
+trademarks of NVIDIA Corporation.
+
+## Iris Shaders (compatibility, no code)
+
+Fantastic Edition's shader pack loader says it is compatible with
+[Iris Shaders](https://www.irisshaders.dev) (LGPL-3.0): it defines `IS_IRIS`, `IRIS_VERSION` and
+`IRIS_FEATURE_*` for the features it has (`crates/horizon-shaders/src/macros.rs`), so packs written
+for Iris take their Iris path. No Iris code is included; the format is Iris's and OptiFine's, and
+the credit for it is theirs.
 
 ## AMD FidelityFX SDK (FSR 3.1 frame generation)
 

@@ -98,7 +98,8 @@
     "horizon-telemetry": "horizon",
     "horizon-telemetry-server": "horizon",
     "horizon-mod-vocab": "engine",
-    "horizon-engine-slots": "engine"
+    "horizon-engine-slots": "engine",
+    "horizon-streamline": "platform"
   },
   "portable": {
     "_doc": "docs/layers.md#engine: vanilla's rules and data with no desktop in them, which a port builds on. They depend only on each other, and never on a forbidden library.",
@@ -140,6 +141,10 @@
     {
       "edge": "horizon-mod-package -> horizon-shader-api",
       "reason": "The optional `index` feature validates shader packages in the registry index; the portable crates take horizon-mod-package without it."
+    },
+    {
+      "edge": "horizon-client-render -> horizon-streamline",
+      "reason": "Fantastic Edition's `dlss` feature: NVIDIA's DLSS Frame Generation through Streamline's DLLs, only in the Windows build made with NVIDIA's SDKs."
     }
   ],
   "allowed": [

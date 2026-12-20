@@ -96,11 +96,14 @@ impl Properties {
                     // A custom uniform's or variable's line is read with the macros expanded, as
                     // Iris 1.11.7 reads it (probe pack): options, standard macros and this
                     // file's own `#define`s, in the name too. An image's value is read the same
-                    // way, at its own line: a later `#define` doesn't reach back to it.
+                    // way, at its own line: a later `#define` doesn't reach back to it, and so is
+                    // a buffer's size (Complementary's `size.buffer.colortex1 = REFLECTION_RES
+                    // REFLECTION_RES`, which it says Iris reads from 1.7 on: its reflections at
+                    // half the render size).
                     if key.starts_with("uniform.") || key.starts_with("variable.") {
                         key = macros.expand(&key).trim().to_owned();
                         value = macros.expand(&value).trim().to_owned();
-                    } else if key.starts_with("image.") {
+                    } else if key.starts_with("image.") || key.starts_with("size.buffer.") {
                         value = macros.expand(&value).trim().to_owned();
                     }
                     out.insert(Entry {

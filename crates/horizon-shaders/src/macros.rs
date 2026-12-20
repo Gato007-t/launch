@@ -4,9 +4,12 @@
 use std::collections::BTreeMap;
 
 /// The feature flags of `iris.features.*` (spec 3.2) Horizon has. A pack that requires one of
-/// them loads; one it lacks is noted. Horizon defines no `IRIS_FEATURE_<name>` macro for them
-/// (spec OQ-2, docs/cleanroom/README.md): that macro family names another loader, so packs take
-/// the path they take without it. `BLOCK_EMISSION_ATTRIBUTE`: terrain's
+/// them loads; one it lacks is noted. Fantastic Edition defines `IRIS_FEATURE_<name>` for each,
+/// beside `IS_IRIS` and `IRIS_VERSION` ([`IRIS_VERSION`]): its owners decided (2 Dec 2026) that
+/// the game says it is compatible with Iris, the loader the packs are written for, so packs take
+/// their Iris path (Complementary's colored lighting needs `IS_IRIS` and `CUSTOM_IMAGES`; without
+/// them it fills the screen with an error). Horizon's own rule was the opposite (spec OQ-2,
+/// docs/cleanroom/README.md). Only what is here is announced. `BLOCK_EMISSION_ATTRIBUTE`: terrain's
 /// `at_midBlock.w` is the light its block gives. `SEPARATE_HARDWARE_SAMPLERS` (ShaderDoc,
 /// "Separate Hardware Shadow Samplers"): `shadowtex0`/`shadowtex1` stay plain depth samplers when
 /// hardware filtering is on, `shadowtex0HW`/`shadowtex1HW` compare; Horizon picks a comparison
@@ -26,6 +29,12 @@ const FEATURES: [&str; 10] = [
     "SEPARATE_HARDWARE_SAMPLERS",
     "SSBO",
 ];
+
+/// The Iris version Fantastic Edition says it is compatible with, as packs compare it
+/// (`major * 10000 + minor * 100 + patch`): 1.11.7, the one this crate's behaviour is checked
+/// against (`MC_GL_VERSION`, `MC_NORMAL_MAP`). Below 1.11.3 Complementary's colored lighting
+/// stops with an "old Iris" error; packs' other checks (1.8.0, 1.8.5, 1.8.14, 1.10.5) are older.
+pub const IRIS_VERSION: u32 = 11107;
 
 /// Whether `name` is one of [`FEATURES`], in any case.
 fn is_feature(name: &str) -> bool {
@@ -148,8 +157,14 @@ impl Macros {
         // default; Iris 1.11.7 defines both too, with or without a resource pack's maps).
         m.define("MC_NORMAL_MAP", "");
         m.define("MC_SPECULAR_MAP", "");
-        // No `IS_IRIS`, `IRIS_VERSION` or `IRIS_HAS_*`: Horizon is not that loader and does not
-        // claim its identity (spec OQ-2, docs/cleanroom/README.md). Packs take their other path.
+        // Compatible with Iris (see `FEATURES`): its identity, its version and the features
+        // this loader has. Credit: Iris Shaders (irisshaders.dev, LGPL-3.0), whose shader format
+        // the packs are written for; no Iris code is in Fantastic Edition.
+        m.define("IS_IRIS", "");
+        m.define("IRIS_VERSION", IRIS_VERSION.to_string());
+        for feature in FEATURES {
+            m.define(format!("IRIS_FEATURE_{feature}"), "");
+        }
         // Distant Horizons' block materials, which Iris defines with or without the mod (packs
         // compare ids with them unguarded: Exposa's `blockID == DH_BLOCK_LEAVES`), numbered as
         // the mod's `EDhApiBlockMaterial` numbers them.
@@ -181,7 +196,7 @@ impl Macros {
     }
 
     /// A note for each feature `iris.features.required` names that Horizon lacks; a name matches
-    /// in any case. Optional features need nothing: no macro is defined for them (see `FEATURES`).
+    /// in any case. Optional features need nothing: the ones Horizon has are defined (`FEATURES`).
     pub fn feature_notes(properties: &crate::Properties) -> Vec<String> {
         properties
             .get("iris.features.required")
@@ -543,13 +558,14 @@ mod tests {
         .map_err(|e| format!("{e:?}"))
     }
 
-    /// Packs see GL and GLSL 3.3, and no other loader's identity (spec OQ-2): a declaration made
-    /// only under that condition is seen.
+    /// Packs see GL and GLSL 3.3 and an Iris-compatible loader, new enough for Complementary's
+    /// colored lighting (it stops below 1.11.3): a declaration made only under that condition is
+    /// seen.
     #[test]
-    fn programs_see_gl_33_and_no_other_loader() {
+    fn programs_see_gl_33_and_iris() {
         let fsh = "#version 330\nout vec4 c;\n\
-                   #if MC_GL_VERSION == 330 && MC_GLSL_VERSION == 330 && !defined IS_IRIS \\\n\
-                   && !defined IRIS_VERSION && !defined IRIS_HAS_TRANSLUCENCY_SORTING\n\
+                   #if MC_GL_VERSION == 330 && MC_GLSL_VERSION == 330 && defined IS_IRIS \\\n\
+                   && IRIS_VERSION >= 11103\n\
                    const float v = 1.0;\n#endif\n\
                    void main() { c = vec4(v); }\n";
         translates(fsh, &Macros::standard()).unwrap();
@@ -581,9 +597,9 @@ mod tests {
     }
 
     /// A required feature Horizon has loads without a note, one it lacks gets a note, whatever the
-    /// case it is written in; no `IRIS_FEATURE_*` macro is defined either way (spec OQ-2).
+    /// case it is written in; `IRIS_FEATURE_*` is defined for the ones it has, never for others.
     #[test]
-    fn required_features_are_noted_and_never_defined() {
+    fn required_features_are_noted_and_defined_only_when_had() {
         let properties = crate::Properties::parse(
             "iris.features.optional = COMPUTE_SHADERS ssbo NOT_A_FEATURE\n\
              iris.features.required = BLOCK_EMISSION_ATTRIBUTE HIGHER_SHADOWCOLOR custom_images \
@@ -596,8 +612,9 @@ mod tests {
         );
         let mut m = Macros::standard();
         m.define_renderer(4);
-        let iris: Vec<_> = m.0.keys().filter(|name| name.contains("IRIS")).collect();
-        assert!(iris.is_empty(), "{iris:?}");
+        assert!(m.is_defined("IRIS_FEATURE_CUSTOM_IMAGES"));
+        assert!(m.is_defined("IRIS_FEATURE_BLOCK_EMISSION_ATTRIBUTE"));
+        assert!(!m.is_defined("IRIS_FEATURE_NOT_A_FEATURE"));
     }
 
     #[test]

@@ -51,6 +51,61 @@ use wgt::InternalCounter;
 
 use semaphore_list::SemaphoreList;
 
+/// Horizon's own change: the mip LOD bias of samplers labelled `... [material]` (a world's block
+/// textures), as `f32` bits. NVIDIA DLSS asks for `log2(render width / output width) - 1` while the
+/// world renders smaller, so textures keep the output's detail; 0 leaves samplers as wgpu makes
+/// them. Read when a sampler is made.
+static MATERIAL_MIP_BIAS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
+/// The mip LOD bias samplers labelled `... [material]` are made with from now on.
+pub fn set_material_mip_bias(bias: f32) {
+    MATERIAL_MIP_BIAS.store(bias.to_bits(), core::sync::atomic::Ordering::Relaxed);
+}
+
+/// What [`set_material_mip_bias`] set last.
+pub fn material_mip_bias() -> f32 {
+    f32::from_bits(MATERIAL_MIP_BIAS.load(core::sync::atomic::Ordering::Relaxed))
+}
+
+/// Horizon's own change: where the CPU waits for a swapchain image of a Windows swapchain in FIFO
+/// (VSync). wgpu waits for it inside the acquire (an acquire fence, for frame pacing over the
+/// driver's DXGI swapchain), before the frame's commands are even recorded: with the GPU the
+/// slower side, the presentation engine gives the image back on a vertical blank, the frame is
+/// recorded only then, and the GPU sits idle while it is (about 6% to 15% of the frame rate
+/// below the display's refresh rate). With this on, the acquire returns at once and the wait is
+/// made by the image's first submission, after the frame is recorded: the GPU never waits for an
+/// image the presentation engine still holds, and the CPU is paced by the display as before.
+static ACQUIRE_WAIT_AT_SUBMIT: core::sync::atomic::AtomicBool =
+    core::sync::atomic::AtomicBool::new(false);
+
+/// Nanoseconds submissions waited for swapchain images since the last [`take_acquire_waited`].
+static ACQUIRE_WAITED: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// Whether the next acquires leave their wait for the image to its first submission
+/// ([`ACQUIRE_WAIT_AT_SUBMIT`]). Only a swapchain whose acquire fence is there for frame pacing
+/// (Windows in FIFO) does; one that keeps its fence so the GPU never waits on an image (NVIDIA on
+/// Wayland) waits in the acquire, as before.
+pub fn set_acquire_wait_at_submit(on: bool) {
+    ACQUIRE_WAIT_AT_SUBMIT.store(on, core::sync::atomic::Ordering::Relaxed);
+}
+
+fn acquire_wait_at_submit() -> bool {
+    ACQUIRE_WAIT_AT_SUBMIT.load(core::sync::atomic::Ordering::Relaxed)
+}
+
+/// Waits for the swapchain image the last acquire left its wait for to the submission
+/// ([`set_acquire_wait_at_submit`]), if nobody has yet: called right before the submission, the
+/// wait happens outside wgpu's locks, where other threads' queue writes don't wait with it.
+pub fn wait_for_acquired_image() {
+    swapchain::wait_last_unwaited();
+}
+
+/// How long submissions waited for swapchain images since the last call (the display holding
+/// the frame back, not work).
+pub fn take_acquire_waited() -> core::time::Duration {
+    core::time::Duration::from_nanos(ACQUIRE_WAITED.swap(0, core::sync::atomic::Ordering::Relaxed))
+}
+
 use crate::vulkan::semaphore_list::{SemaphoreListMode, SemaphoreType};
 
 const MAX_TOTAL_ATTACHMENTS: usize = crate::MAX_COLOR_ATTACHMENTS * 2 + 1;
@@ -1395,6 +1450,12 @@ impl crate::Queue for Queue {
             },
             "More than one surface texture is being used from the same swapchain. This will cause a deadlock in release."
         );
+
+        // Horizon: an image acquired without waiting for it is waited for here, once the frame
+        // is recorded (`set_acquire_wait_at_submit`).
+        for st in surface_textures {
+            st.metadata.wait_before_submit();
+        }
 
         let locked_swapchain_semaphores = surface_textures
             .iter()

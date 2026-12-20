@@ -380,7 +380,22 @@ struct Gpu {
     /// `clear_texture`; without it images are cleared by copying zeros.
     clear: bool,
     adapter_formats: bool,
+    /// Which of [`SNORM_TARGETS`] this adapter blends into (a bit each). wgpu's table says they
+    /// blend once `TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES` is on, but that is the adapter's
+    /// to say: Mesa's llvmpipe can't, and a pipeline blending into one is refused there (the
+    /// translucent programs of Complementary Reimagined and Rethinking Voxels were skipped).
+    snorm_blends: u8,
 }
+
+/// The SNORM formats a pack's buffers can have ([`snorm_format`]).
+const SNORM_TARGETS: [wgpu::TextureFormat; 6] = [
+    wgpu::TextureFormat::R8Snorm,
+    wgpu::TextureFormat::Rg8Snorm,
+    wgpu::TextureFormat::Rgba8Snorm,
+    wgpu::TextureFormat::R16Snorm,
+    wgpu::TextureFormat::Rg16Snorm,
+    wgpu::TextureFormat::Rgba16Snorm,
+];
 
 impl Gpu {
     fn of(adapter: &wgpu::Adapter, features: wgpu::Features) -> Self {
@@ -395,6 +410,14 @@ impl Gpu {
             clear: features.contains(wgpu::Features::CLEAR_TEXTURE),
             adapter_formats: features
                 .contains(wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES),
+            snorm_blends: SNORM_TARGETS
+                .iter()
+                .enumerate()
+                .filter(|(_, f)| {
+                    (adapter.get_texture_format_features(**f).flags)
+                        .contains(wgpu::TextureFormatFeatureFlags::BLENDABLE)
+                })
+                .fold(0, |bits, (i, _)| bits | 1 << i),
         };
         // `HORIZON_SHADER_PACK_WITHOUT=compute,indirect,fragment-storage,vertex-storage,clear` tries the
         // fallbacks on a device that has it all.
@@ -410,6 +433,15 @@ impl Gpu {
             }
         }
         gpu
+    }
+
+    /// Whether this adapter blends into `format`, as far as wgpu's table doesn't say: false only
+    /// for a SNORM format the adapter can't blend into ([`Gpu::snorm_blends`]).
+    fn blends(self, format: wgpu::TextureFormat) -> bool {
+        SNORM_TARGETS
+            .iter()
+            .position(|f| *f == format)
+            .is_none_or(|i| self.snorm_blends & 1 << i != 0)
     }
 
     /// Whether textures of `format` can be bound as images.
@@ -668,6 +700,8 @@ pub struct PackPost {
     shadow_cache: ShadowCache,
     /// Immutable eligibility of the finalized shadow programs for temporal reuse.
     shadow_cache_eligible: bool,
+    /// The pack jitters its own projection for its TAA (`Post::jitters`).
+    jitters: bool,
     /// What draws terrain (`gbuffers_terrain` or its fallback), between `prepare` and `deferred`;
     /// when the pack draws terrain in two parts, solid terrain only (`gbuffers_terrain_solid` or
     /// its fallback).
@@ -1050,6 +1084,32 @@ fn sampler(
         min_filter: filter,
         ..Default::default()
     })
+}
+
+/// Whether a pack's programs keep wgpu's runtime guards (`Graphics::pack_shader_checks`).
+static PACK_CHECKS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Sets whether the next pack built keeps wgpu's guards in its programs; true when that changed
+/// (the running pack has to be built again for it to apply).
+pub(super) fn set_checks(on: bool) -> bool {
+    PACK_CHECKS.swap(on, std::sync::atomic::Ordering::Relaxed) != on
+}
+
+/// One of the pack's programs as a module. Without `PACK_CHECKS` (the default), as the pack's
+/// author wrote and tested it under Iris on OpenGL: none of the guards wgpu adds for code it
+/// does not trust, which run in every pixel (an index clamp on each array read, a counter in each
+/// loop, a check on each integer division; buffers and images keep the driver's own robustness).
+fn program_module(device: &wgpu::Device, label: &str, module: naga::Module) -> wgpu::ShaderModule {
+    let desc = wgpu::ShaderModuleDescriptor {
+        label: Some(label),
+        source: wgpu::ShaderSource::Naga(std::borrow::Cow::Owned(module)),
+    };
+    if PACK_CHECKS.load(std::sync::atomic::Ordering::Relaxed) {
+        return device.create_shader_module(desc);
+    }
+    // A pack that relies on the guards anyway gets them back with Graphics'
+    // `packShaderChecks` (the Shader Packs screen).
+    horizon_hdr::shader_module_without_guards(device, desc)
 }
 
 /// Runs `create` and returns its validation error, if any, or the backend's (a shader the
@@ -1996,10 +2056,13 @@ fn build_pass(
                 t.write_mask = wgpu::ColorWrites::COLOR;
             }
             let own = p.buffer_blends.iter().find(|(n, _)| *n == buffer);
+            // A buffer the device can't blend into is written without blending (GL would blend
+            // it): the program still draws, instead of being refused.
             let blendable = format
                 .guaranteed_format_features(features)
                 .flags
-                .contains(wgpu::TextureFormatFeatureFlags::BLENDABLE);
+                .contains(wgpu::TextureFormatFeatureFlags::BLENDABLE)
+                && pack.gpu.blends(format);
             if let (Some(t), Some(b)) = (&mut state, own.map_or(p.blend, |(_, b)| *b))
                 && blendable
             {
@@ -2077,10 +2140,7 @@ fn build_pass(
         let module = |mut m: naga::Module| {
             share_samplers(&mut m, &slots);
             storage_formats_of(&mut m, &entries);
-            device.create_shader_module(wgpu::ShaderModuleDescriptor {
-                label: Some(&p.name),
-                source: wgpu::ShaderSource::Naga(std::borrow::Cow::Owned(m)),
-            })
+            program_module(device, &p.name, m)
         };
         let mut fragment = program.fragment;
         packed::quantise_outputs(&mut fragment, &packed_outputs);
@@ -2320,10 +2380,7 @@ fn build_compute(
         let mut module = c.module;
         share_samplers(&mut module, &slots);
         storage_formats_of(&mut module, &entries);
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some(&name),
-            source: wgpu::ShaderSource::Naga(std::borrow::Cow::Owned(module)),
-        });
+        let module = program_module(device, &name, module);
         let job = ComputeJob {
             label: name.clone(),
             layout: pipeline_layout,
@@ -2482,6 +2539,7 @@ impl PackPost {
     ) -> Result<(Self, Vec<Job>), Refused> {
         // What the pack's shaders need of its storage buffers, before its parts move out.
         let minimums = post.buffer_minimums();
+        let jitters = post.jitters();
         let features = device.features();
         let formats: [wgpu::TextureFormat; BUFFERS] = std::array::from_fn(|i| {
             let f = post.config.buffers[i].format;
@@ -3453,6 +3511,7 @@ impl PackPost {
             timing: None,
             center_depth: None,
             export_depth_since: None,
+            jitters,
             custom,
             atlas: world.atlas.as_ref().map(|a| a.0.clone()),
             material_maps: world.material_maps,
@@ -3557,7 +3616,8 @@ impl PackPost {
             repeat: sampler(device, wgpu::FilterMode::Linear, wgpu::AddressMode::Repeat),
             nearest_repeat: sampler(device, wgpu::FilterMode::Nearest, wgpu::AddressMode::Repeat),
             atlas_sampler: device.create_sampler(&wgpu::SamplerDescriptor {
-                label: Some("Shader pack atlas"),
+                // ` [material]`: NVIDIA DLSS's mip bias reaches it (`Renderer::set_upscaler`).
+                label: Some("Shader pack atlas [material]"),
                 address_mode_u: wgpu::AddressMode::Repeat,
                 address_mode_v: wgpu::AddressMode::Repeat,
                 mipmap_filter: wgpu::MipmapFilterMode::Linear,
@@ -5411,6 +5471,25 @@ impl PackPost {
             }
         }
         hasher.finish()
+    }
+
+    /// Whether the pack jitters its own projection for a TAA of its own (`Post::jitters`): its
+    /// picture comes out of that TAA, and DLSS adds no jitter to it.
+    #[cfg_attr(not(feature = "dlss"), allow(dead_code))]
+    pub fn jitters(&self) -> bool {
+        self.jitters
+    }
+
+    /// Sub-pixel jitter for this frame's projection, in clip space (`gbufferProjection` and what
+    /// it draws): NVIDIA DLSS rebuilds the pack's smaller picture from it (`Dlss::pack_jitter`).
+    pub fn set_jitter(&mut self, jitter: [f32; 2]) {
+        self.uniforms.jitter = jitter;
+    }
+
+    /// `depthtex0` as the pack left it this frame, in GL's rows and window depth (0 at the near
+    /// plane): frame generation follows the camera through it (`FrameGen::pack_depth`).
+    pub fn scene_depth(&self) -> Option<&wgpu::TextureView> {
+        self.targets.as_ref().map(|t| &t.depth)
     }
 
     /// Runs the pack over the world drawn into `world` (colour) and `world_depth`, then draws

@@ -480,7 +480,6 @@
   "Screenshot Quality": "Качество скриншотов",
   "F2 screenshots at this many times the game's resolution. Higher takes longer.": "Скриншоты по F2 в столько раз крупнее разрешения игры. Больше — дольше.",
   "Frame Generation": "Генерация кадров",
-  "Shows a made-up frame between each two real ones: smoother, a little more lag.": "Показывает придуманный кадр между каждыми двумя настоящими: плавнее, чуть больше задержки.",
   "Shadow Cache": "Кэш теней",
   "Shaders": "Шейдеры",
   "Shader packs, Horizon's and shaders/ folder ones, and their options.": "Наборы шейдеров Horizon и из папки shaders/, и их настройки.",

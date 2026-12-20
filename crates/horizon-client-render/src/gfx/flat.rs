@@ -274,12 +274,19 @@ pub fn is_broken_intel_vulkan(info: &wgpu::AdapterInfo) -> bool {
     .any(|tag| info.name.contains(tag))
 }
 
+/// The smallest storage binding flat draws take: DirectX 12's, and Mesa's software Vulkan's,
+/// 128 MiB. The arena's pages follow the device's binding size (`Arena::with_usage`), so with a
+/// smaller one they are smaller, not refused. Asking for a whole `PAGE_BYTES` (256 MiB) left
+/// DirectX 12 without flat draws, and a shader pack's terrain without its block ids there
+/// (`mc_Entity` -1, `at_midBlock` 0: no waving plants, no colored lighting).
+const MIN_BINDING_BYTES: u64 = 128 << 20;
+
 fn supported(adapter: &wgpu::Adapter, device: &wgpu::Device) -> bool {
     let flags = adapter.get_downlevel_capabilities().flags;
     let limits = device.limits();
     flags.contains(wgpu::DownlevelFlags::VERTEX_STORAGE | wgpu::DownlevelFlags::COMPUTE_SHADERS)
         && limits.max_storage_buffers_per_shader_stage >= 3
-        && limits.max_storage_buffer_binding_size >= super::arena::PAGE_BYTES
+        && limits.max_storage_buffer_binding_size >= MIN_BINDING_BYTES
 }
 
 fn storage(binding: u32, stage: wgpu::ShaderStages, read_only: bool) -> wgpu::BindGroupLayoutEntry {

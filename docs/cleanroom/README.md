@@ -79,6 +79,11 @@ needed, the spec team records the observation (what was seen, with which pack an
 
 - The implementation team **may read the Khronos GLSL and OpenGL specifications** directly. They are public language standards, not any loader.
 - **OQ-2: Horizon does not define another loader's identity macros** (`IS_IRIS`, `IRIS_VERSION`, `IRIS_FEATURE_*`, or OptiFine's version macro if one names OptiFine itself). Horizon is not that loader, and pretending to be it is how the complaint started. Packs that branch on those macros get their non-Iris path. The format's documented `MC_*` macros are defined.
+- **Fantastic Edition (this fork), 2 Dec 2026: OQ-2 is reversed.** Its owners decided the game says it is
+  compatible with Iris: `IS_IRIS`, `IRIS_VERSION` (11107) and `IRIS_FEATURE_*` for the features the loader has
+  (`crates/horizon-shaders/src/macros.rs`), credited in `THIRD_PARTY_NOTICES.md`. Without them Complementary's
+  colored lighting covers the screen with an error. The rest of these rules stands: no Iris or OptiFine code is read
+  or copied.
 - The old Rust spike is no longer in this folder. It was moved out of every agent's reach, to a private archive outside every repository.
 - The implementation starts only after the removal PR (shaders-remove-1) has merged, in a fresh worktree of that main.
 

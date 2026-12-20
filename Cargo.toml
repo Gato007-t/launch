@@ -22,6 +22,7 @@ members = [
     "crates/horizon-narrator",
     "crates/horizon-threads",
     "crates/horizon-hdr",
+    "crates/horizon-streamline",
     "crates/horizon-world",
     "crates/horizon-client",
     "crates/horizon-engine-slots",
@@ -105,10 +106,16 @@ large_enum_variant = "allow"
 # images on the CPU (swapchain/native.rs, `acquire_on_cpu`): a frame that waited for
 # one on the GPU while the compositor held it (screen capture running, KDE Wayland)
 # hung the GPU until the kernel's Xid 109 timeout lost the device.
+# Fantastic Edition: samplers labelled `... [material]` take a mip LOD bias the renderer sets
+# (vulkan/mod.rs `set_material_mip_bias`), the one NVIDIA DLSS asks for (`gfx/dlss.rs`).
+# And a trusted module (`create_shader_module_trusted`) drops the loop bound and the integer
+# division checks on Vulkan's direct path too, not only the bounds checks (vulkan/device.rs):
+# shader packs' programs run without them (`gfx/pack_post.rs` `program_module`).
 # Drop this and the folder once a wgpu release has these fixes.
 [patch.crates-io]
 wgpu-hal = { path = "third_party/wgpu-hal" }
-# naga 30.0.1, with the fixes to its GLSL frontend that shader packs need (THIRD_PARTY_NOTICES.md).
+# naga 30.0.1, with the fixes to its GLSL frontend that shader packs need (THIRD_PARTY_NOTICES.md),
+# and Fantastic Edition's: a `void` call inside the comma operator (front/glsl/context.rs).
 naga = { path = "third_party/naga" }
 # libmimalloc-sys 0.1.49 whose mimalloc v3 counts bits without POPCNT when MSVC builds it: the
 # game died before main on CPUs without it (Core 2, #7264; THIRD_PARTY_NOTICES.md). Drop this and

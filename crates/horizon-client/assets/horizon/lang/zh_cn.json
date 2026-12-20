@@ -244,7 +244,6 @@
   "Shadow Cache": "阴影缓存",
   "Sharpens the upscaled picture. Higher: crisper edges, more shimmer.": "锐化放大后的画面。越高边缘越清晰，闪烁也越多。",
   "Show the buttons for what you can do, while you play with a controller.": "使用手柄游玩时，显示你能做什么的按键。",
-  "Shows a made-up frame between each two real ones: smoother, a little more lag.": "在每两个真实帧之间插入一个生成帧：更流畅，延迟略增。",
   "Shows attack cooldown.": "显示攻击冷却。",
   "Shows only what you can do with what you're looking at, and the main inventory buttons.": "只显示你能对注视目标做的事，以及主要物品栏按键。",
   "Shows the buttons of the controller you're using.": "显示你正在使用的手柄的按键。",

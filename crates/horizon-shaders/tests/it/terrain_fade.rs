@@ -102,7 +102,7 @@ fn authored_fade_globals_keep_their_own_meaning() {
 }
 
 #[test]
-fn fade_feature_negotiation_ignores_case_and_defines_no_macro() {
+fn fade_feature_negotiation_ignores_case_and_defines_its_macro() {
     for (request, rejected) in [
         ("", false),
         ("iris.features.required=FADE_VARIABLE\n", false),
@@ -113,12 +113,13 @@ fn fade_feature_negotiation_ignores_case_and_defines_no_macro() {
         let macros = Macros::standard();
         let properties = Properties::parse(request, &macros);
         assert_eq!(!Macros::feature_notes(&properties).is_empty(), rejected);
-        // No `IRIS_FEATURE_*` (spec OQ-2): the pack keeps its base path.
+        // `IRIS_FEATURE_FADE_VARIABLE` is defined (Fantastic Edition announces the features it
+        // has), so the pack takes its transition path; the macro's name is case-sensitive.
         let selected = Properties::parse(
-            "#ifdef IRIS_FEATURE_fade_variable\nprobe=transition\n#else\nprobe=opaque\n#endif\n",
+            "#ifdef IRIS_FEATURE_FADE_VARIABLE\nprobe=transition\n#else\nprobe=opaque\n#endif\n",
             &macros,
         );
-        assert_eq!(selected.get("probe"), Some("opaque"));
+        assert_eq!(selected.get("probe"), Some("transition"));
     }
 }
 

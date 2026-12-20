@@ -717,19 +717,21 @@ impl PassTiming {
         }
     }
 
-    /// Each top-level pass's median ms over its last timed frames, in first-run order.
+    /// Each top-level pass's median ms over its last timed frames, in first-run order. A pass
+    /// that ran in none of them (the menu's blur, once the menu is closed) is left out.
     pub fn medians(&self) -> Vec<(String, f32)> {
-        self.samples
-            .iter()
-            .filter(|s| !s.1.is_empty())
-            .map(|(name, v)| (name.clone(), median(v)))
-            .collect()
+        medians(&self.samples)
     }
 
     /// Each pass's parts with their median times in milliseconds, in the order they first ran.
     pub fn part_medians(&self) -> Vec<(String, Vec<(String, f32)>)> {
         let mut out: Vec<(String, Vec<(String, f32)>)> = Vec::new();
-        for (pass, part, v) in self.part_samples.iter().filter(|s| !s.2.is_empty()) {
+        let shown = |pass: &str| self.samples.iter().any(|s| s.0 == pass && ran(&s.1));
+        for (pass, part, v) in self
+            .part_samples
+            .iter()
+            .filter(|s| shown(&s.0) && ran(&s.2))
+        {
             let entry = (part.clone(), median(v));
             match out.iter_mut().find(|o| o.0 == *pass) {
                 Some(o) => o.1.push(entry),
@@ -970,10 +972,25 @@ fn median_counters(window: &VecDeque<Counters>) -> Counters {
     }
 }
 
+/// The median of the frames that ran the pass (a frame that didn't is NaN): NaN if none did.
 fn median(window: &VecDeque<f32>) -> f32 {
-    let mut v: Vec<f32> = window.iter().copied().collect();
+    let mut v: Vec<f32> = window.iter().copied().filter(|t| !t.is_nan()).collect();
     v.sort_by(f32::total_cmp);
-    v[v.len() / 2]
+    v.get(v.len() / 2).copied().unwrap_or(f32::NAN)
+}
+
+/// Whether the pass ran in any frame of its window.
+fn ran(window: &VecDeque<f32>) -> bool {
+    window.iter().any(|t| !t.is_nan())
+}
+
+/// Each pass that ran in its window, with its median.
+fn medians(samples: &[(String, VecDeque<f32>)]) -> Vec<(String, f32)> {
+    samples
+        .iter()
+        .filter(|s| ran(&s.1))
+        .map(|(name, v)| (name.clone(), median(v)))
+        .collect()
 }
 
 fn begin<'e>(
@@ -1139,7 +1156,8 @@ pub fn counted<'e>(
 /// Adds one timed frame's pass times to `samples`, each pass's window of its last `WINDOW`
 /// frames. Passes of one name in a frame (a program drawn over several render passes) count as
 /// one sample, their sum: as separate samples they shared one window, and its median was the
-/// time of neither. Unnamed and unstamped passes are left out.
+/// time of neither. Unnamed and unstamped passes are left out. A known pass that didn't run gets
+/// NaN: after a window of frames without it, it is no longer shown.
 fn record<'a>(
     samples: &mut Vec<(String, VecDeque<f32>)>,
     frame: impl Iterator<Item = (&'a String, Option<f32>)>,
@@ -1154,7 +1172,7 @@ fn record<'a>(
             None => sums.push((name, ms)),
         }
     }
-    for (name, ms) in sums {
+    for &(name, ms) in &sums {
         let i = match samples.iter().position(|s| s.0 == name) {
             Some(i) => i,
             None => {
@@ -1167,6 +1185,14 @@ fn record<'a>(
             window.pop_front();
         }
         window.push_back(ms);
+    }
+    for (name, window) in samples.iter_mut() {
+        if !sums.iter().any(|s| s.0 == name) {
+            if window.len() == WINDOW {
+                window.pop_front();
+            }
+            window.push_back(f32::NAN);
+        }
     }
 }
 
@@ -1256,8 +1282,9 @@ fn frame_span(
 #[cfg(test)]
 mod tests {
     use super::{
-        Counters, DetailSupport, FragmentUnit, PartsMode, PassCounters, PassTiming, compute_parts,
-        counted, counters_by_pass_json, detail_json, entry_times, frame_span, record,
+        Counters, DetailSupport, FragmentUnit, PartsMode, PassCounters, PassTiming, WINDOW,
+        compute_parts, counted, counters_by_pass_json, detail_json, entry_times, frame_span,
+        medians, record,
     };
     use serde_json::json;
     use std::collections::VecDeque;
@@ -1285,6 +1312,25 @@ mod tests {
             .map(|(n, w)| (n.as_str(), w.iter().copied().collect()))
             .collect();
         assert_eq!(got, [("terrain", vec![4.0]), ("sky", vec![2.0])]);
+    }
+
+    /// A pass that stops running (the menu's blur, once the menu closes) leaves the readings
+    /// after a window of frames without it; one that runs now and then keeps its time.
+    #[test]
+    fn a_pass_that_stopped_running_is_no_longer_shown() {
+        let mut samples: Vec<(String, VecDeque<f32>)> = Vec::new();
+        let names = ["terrain", "blur"].map(String::from);
+        record(&mut samples, names.iter().zip([Some(2.0), Some(0.25)]));
+        for frame in 0..WINDOW {
+            let blur = (frame == 3).then_some(0.5);
+            record(&mut samples, names.iter().zip([Some(2.0), blur]));
+        }
+        let terrain = ("terrain".to_string(), 2.0);
+        assert_eq!(medians(&samples), [terrain.clone(), ("blur".into(), 0.5)]);
+        for _ in 0..WINDOW {
+            record(&mut samples, names[..1].iter().zip([Some(2.0)]));
+        }
+        assert_eq!(medians(&samples), [terrain]);
     }
 
     #[test]
