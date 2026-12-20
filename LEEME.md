@@ -91,6 +91,11 @@ Lo que pidió el dueño, literal: «osea no hiciste ni mierda? mods nativos que 
   en la versión para la que se hicieron. La API de los mods de Majestic Edition es idéntica a la de Horizon de hoy
   (misma huella de `surface.json`): lo nuestro (DLSS, shaders) no la toca, así que encaja lo mismo que en Horizon.
   Para que sigan encajando los mods nuevos, hay que seguir al día con Horizon (`tools/majestic/sincronizar.sh`).
+- **El catálogo dice cuáles funcionan antes de instalarlos.** `encaje.yml` juzga cada pocas horas (y al publicarse
+  una versión) las últimas versiones de cada mod nativo del catálogo con las mismas reglas, y publica la lista en la
+  Release `encaje`. En Mods, los que funcionan con la versión de tu instalación llevan «Funciona», salen primero y
+  cuentan en «Funcionan ya»; los demás dicen «No encaja», por qué, y su botón «Aún no funciona». Los mods que sube
+  alguien al catálogo salen marcados el mismo día.
 - **Con mods nativos el juego va sin DLSS por ahora** (el DLSS de NVIDIA es para el compilador de Microsoft y el SDK
   es GNU). Sin mods nativos, el juego es el de siempre, con DLSS. Arreglo pendiente: DLSS con Streamline (`sl.dlss`).
 
@@ -117,6 +122,7 @@ Siempre con GitHub Actions: se fusiona en `main` y los workflows publican solos.
 |---|---|---|
 | `launcher-windows.yml` | `majestic-launcher` | `MajesticLauncher.exe` |
 | `juego-windows.yml` | `nightly` | `horizon-windows-x64.zip` (Majestic Edition, con el nombre interno) |
+| `encaje.yml` | `encaje` | `encaje.json` y `encaje-<commit>.json`: qué mods nativos funcionan con cada versión |
 
 Enlace fijo del launcher: `https://github.com/Gato007-t/launch/releases/download/majestic-launcher/MajesticLauncher.exe`.
 

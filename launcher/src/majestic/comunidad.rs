@@ -10,7 +10,10 @@
 //!
 //! Los nativos (código Rust que se compila con el juego) se instalan igual, tras el permiso de los
 //! mods nativos la primera vez (`nativos.rs`), y se compilan al pulsar JUGAR con el SDK que Majestic
-//! Edition publica con cada versión.
+//! Edition publica con cada versión. Los que funcionan con la versión de la instalación elegida
+//! llevan «Funciona» y cuentan en «Funcionan ya»; los que no, lo dicen y no se instalan
+//! (`encaje.rs`).
+use super::encaje::{self, Encajado};
 use super::*;
 use horizon_launcher::browser::{self, horizon, installed, Source};
 use std::sync::Arc;
@@ -31,8 +34,12 @@ pub(crate) struct Comunidad {
     pub pagina: String,
     pub icono_url: Option<String>,
     pub icono: Option<Arc<gpui::Image>>,
-    /// Necesita el SDK de la compilación del juego (aún no lo hay de Majestic Edition).
+    /// Código Rust que se compila con el juego (con el SDK de su versión).
     pub nativo: bool,
+    /// El SHA-256 del paquete que instalaría el launcher ahora (vacío si no hay ninguno).
+    pub sha256: String,
+    /// Si un nativo funciona con la versión de la instalación elegida (`None`: no se sabe).
+    pub encaje: Option<Encajado>,
     /// Del propio proyecto Horizon (autor Horizon y código en su organización).
     pub oficial: bool,
     /// El día de su última versión, `AAAA-MM-DD`.
@@ -50,14 +57,32 @@ impl Comunidad {
 /// Los filtros del catálogo.
 pub(crate) const FILTROS: [&str; 4] = ["Funcionan ya", "Oficiales", "Nuevos", "Nativos"];
 
-/// Si `m` entra en el filtro `filtro` ([`FILTROS`]).
+/// Si `m` entra en el filtro `filtro` ([`FILTROS`]): «Funcionan ya» son los que no se compilan y
+/// los nativos que funcionan con la versión del jugador.
 fn entra(m: &Comunidad, filtro: usize, hoy: chrono::NaiveDate) -> bool {
     match filtro {
         1 => m.oficial,
         2 => m.nuevo(hoy),
         3 => m.nativo,
-        _ => !m.nativo,
+        _ => !m.nativo || m.encaje == Some(Encajado::Funciona),
     }
+}
+
+/// Lo que dice la lista de encaje de cada nativo de `mods`.
+fn aplicar(mods: &mut [Comunidad], lista: Option<&encaje::Lista>) {
+    for m in mods.iter_mut().filter(|m| m.nativo) {
+        m.encaje = lista.and_then(|l| l.de(&m.id, &m.sha256));
+    }
+}
+
+/// En «Nativos», primero los que funcionan, luego los que no se sabe y al final los que no van
+/// (sin mover el orden de cada grupo).
+fn primero_los_que_funcionan(mods: &mut [Comunidad]) {
+    mods.sort_by_key(|m| match m.encaje {
+        Some(Encajado::Funciona) => 0,
+        None => 1,
+        Some(Encajado::NoAun(_)) => 2,
+    });
 }
 
 /// Lee el catálogo: los mods del registro para la versión del juego, de más a menos descargados.
@@ -74,14 +99,22 @@ pub(crate) fn leer() -> Result<Vec<Comunidad>, String> {
         .into_iter()
         .filter(|p| p.blocked.is_none())
         .map(|p| {
-            let publicado = indice
-                .as_ref()
-                .and_then(|i| i.project(&p.id))
+            let proyecto = indice.as_ref().and_then(|i| i.project(&p.id));
+            let publicado = proyecto
                 .and_then(|q| q.versions.first())
                 .map(|v| v.published.clone())
                 .unwrap_or_default();
+            // La versión que instalaría el launcher (la más nueva para este juego que se puede).
+            let sha256 = indice
+                .as_ref()
+                .zip(proyecto)
+                .and_then(|(i, q)| i.installable(q, browser::GAME))
+                .map(|v| v.file.sha256.clone())
+                .unwrap_or_default();
             Comunidad {
                 nativo: horizon::is_native_mod(&p.id),
+                sha256,
+                encaje: None,
                 oficial: horizon::is_official(&p.id),
                 id: p.id,
                 titulo: p.title,
@@ -166,8 +199,22 @@ impl Launcher {
             return;
         }
         self.majestic.comunidad.cargando = true;
+        let instancia = self.selected_instance().cloned();
         cx.spawn(async move |this, cx| {
-            let r = cx.background_spawn(async move { leer() }).await;
+            let r = cx
+                .background_spawn(async move {
+                    let mut mods = leer()?;
+                    // La lista de la versión que juega la instalación elegida; sin ella, el
+                    // catálogo queda como siempre.
+                    let revision = instancia
+                        .as_ref()
+                        .and_then(horizon_launcher::native_fit::plays)
+                        .map(|p| p.revision);
+                    let lista = encaje::leer(revision.as_deref()).ok().flatten();
+                    aplicar(&mut mods, lista.as_ref());
+                    Ok::<_, String>(mods)
+                })
+                .await;
             let para_iconos = r.as_ref().ok().cloned();
             let _ = this.update(cx, |this, cx| {
                 let p = &mut this.majestic.comunidad;
@@ -321,19 +368,16 @@ impl Launcher {
             seccion = seccion.child(
                 texto(13., FontWeight::NORMAL, c(AMBAR))
                     .line_height(px(20.))
-                    .child(
-                        "Los mods nativos se compilan con tu juego: la primera vez que pulsas \
-                         JUGAR tras instalarlos tarda unos minutos. Funcionan los hechos para tu \
-                         versión y los que encajan con ella (usan solo la API y nada de lo que \
-                         usan cambió); en Mods ves cómo queda cada uno. Con mods nativos el juego \
-                         va sin DLSS por ahora.",
-                    ),
+                    .child(nota_nativos(&lista)),
             );
         }
-        let visibles: Vec<Comunidad> = lista
+        let mut visibles: Vec<Comunidad> = lista
             .into_iter()
             .filter(|m| entra(m, filtro, hoy))
             .collect();
+        if filtro == 3 {
+            primero_los_que_funcionan(&mut visibles);
+        }
         if visibles.is_empty() {
             return seccion.child(
                 plano().p(px(22.)).child(
@@ -390,11 +434,23 @@ impl Launcher {
         if m.nativo {
             sellos = sellos.child(sello("Nativo", AMBAR));
         }
+        match &m.encaje {
+            Some(Encajado::Funciona) => sellos = sellos.child(sello("Funciona", VERDE_TEXTO)),
+            Some(Encajado::NoAun(_)) => sellos = sellos.child(sello("No encaja", TENUE)),
+            None => {}
+        }
+        // Un nativo que no va con tu versión dice por qué en vez de su resumen.
+        let resumen = match &m.encaje {
+            Some(Encajado::NoAun(motivo)) => (c(TENUE), motivo.to_string()),
+            _ => (c(SUAVE), m.resumen.clone()),
+        };
         let id_boton = ElementId::named_usize("comunidad-instalar", i);
         let boton_instalar = if ya.contains(&m.id) {
             boton(id_boton, Tono::Estado, Tam::Chico)
                 .child(icono("check", 15., c(Tono::Estado.letra())))
                 .child("Instalado")
+        } else if matches!(m.encaje, Some(Encajado::NoAun(_))) {
+            apagado(boton(id_boton, Tono::Secundario, Tam::Chico).child("Aún no funciona"))
         } else if self.majestic.comunidad_instalando.as_deref() == Some(m.id.as_str()) {
             apagado(boton(id_boton, Tono::Principal, Tam::Chico).child("Instalando…"))
         } else if self.majestic.comunidad_instalando.is_some() {
@@ -457,11 +513,11 @@ impl Launcher {
             )
             .child(sellos)
             .child(
-                texto(13., FontWeight::NORMAL, c(SUAVE))
+                texto(13., FontWeight::NORMAL, resumen.0)
                     .line_height(px(19.))
                     .line_clamp(3)
                     .h(px(57.))
-                    .child(m.resumen.clone()),
+                    .child(resumen.1),
             )
             .child(
                 div()
@@ -482,6 +538,30 @@ impl Launcher {
     }
 }
 
+/// La nota de «Nativos»: cuántos funcionan con tu versión, si se sabe, y cómo se compilan.
+fn nota_nativos(lista: &[Comunidad]) -> String {
+    let nativos: Vec<&Comunidad> = lista.iter().filter(|m| m.nativo).collect();
+    let funcionan = nativos
+        .iter()
+        .filter(|m| m.encaje == Some(Encajado::Funciona))
+        .count();
+    let sabidos = nativos.iter().filter(|m| m.encaje.is_some()).count();
+    let compilan = "Se compilan con tu juego: la primera vez que pulsas JUGAR tras instalarlos \
+                    tarda unos minutos. Con mods nativos el juego va sin DLSS por ahora.";
+    if sabidos == 0 {
+        return format!(
+            "{compilan} Funcionan los hechos para tu versión y los que encajan con ella (usan \
+             solo la API y nada de lo que usan cambió); en Mods ves cómo queda cada uno."
+        );
+    }
+    format!(
+        "{funcionan} de {} funcionan ya con tu versión (los de «Funciona», primero). Los demás se \
+         hicieron para una versión anterior del juego o cambian su motor: funcionarán cuando su \
+         autor los ponga al día. {compilan}",
+        nativos.len()
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -497,9 +577,33 @@ mod tests {
             icono_url: None,
             icono: None,
             nativo,
+            sha256: format!("sha-{id}"),
+            encaje: None,
             oficial,
             publicado: publicado.into(),
         }
+    }
+
+    #[test]
+    fn los_nativos_que_funcionan_cuentan_en_funcionan_ya_y_van_primero() {
+        let hoy = chrono::NaiveDate::from_ymd_opt(2026, 12, 20).unwrap();
+        let mut l = vec![
+            m("no", false, true, 90, ""),
+            m("nose", false, true, 80, ""),
+            m("si", false, true, 10, ""),
+        ];
+        l[0].encaje = Some(Encajado::NoAun("x"));
+        l[2].encaje = Some(Encajado::Funciona);
+        assert!(entra(&l[2], 0, hoy) && !entra(&l[0], 0, hoy) && !entra(&l[1], 0, hoy));
+        primero_los_que_funcionan(&mut l);
+        let ids: Vec<&str> = l.iter().map(|m| m.id.as_str()).collect();
+        assert_eq!(ids, ["si", "nose", "no"]);
+        assert!(nota_nativos(&l).starts_with("1 de 3 funcionan ya"));
+        let sin_lista: Vec<Comunidad> = l
+            .into_iter()
+            .map(|m| Comunidad { encaje: None, ..m })
+            .collect();
+        assert!(nota_nativos(&sin_lista).contains("en Mods ves cómo queda cada uno"));
     }
 
     #[test]

@@ -13,6 +13,7 @@ mod avisos;
 mod barra;
 mod comunidad;
 mod consola;
+mod encaje;
 pub(crate) mod estilo;
 mod fondo;
 mod inicio;

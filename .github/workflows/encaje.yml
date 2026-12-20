@@ -1,0 +1,135 @@
+name: encaje
+# La lista de encaje: qué mods nativos del catálogo de la comunidad funcionan con cada versión publicada de Majestic
+# Edition, para que el launcher lo diga en el catálogo antes de instalarlos (launcher/src/majestic/encaje.rs).
+#
+# Por cada Release `sdk-<commit>` (las que deja juego-windows.yml) juzga con tools/majestic/encaje.py y la herramienta
+# tools/majestic/encaje (las reglas de launcher/src/native_mods/fit.rs, las mismas con las que el launcher decide si
+# compila un mod con el juego) las últimas versiones de cada mod nativo del catálogo. Los paquetes solo se leen: de
+# cada uno se sacan su horizon-mod.toml, su uses.json y su Cargo.toml; nada de los mods se compila ni se ejecuta aquí.
+# Publica en la Release `encaje` (prerelease, nunca «latest») `encaje-<commit>.json` de cada versión y `encaje.json`
+# con la más nueva, y borra las de versiones que ya no están. Se rehace cada tres horas y al publicarse una versión,
+# así que los mods que sube alguien al catálogo salen marcados el mismo día.
+# En otras ramas (o a mano desde ellas) solo juzga y deja la lista en la ejecución (Artifacts).
+
+on:
+  schedule:
+    - cron: '17 */3 * * *'
+  workflow_run:
+    workflows: [juego-windows]
+    types: [completed]
+    branches: [main]
+  push:
+    branches: ['claude/**']
+    paths:
+      - 'tools/majestic/encaje.py'
+      - 'tools/majestic/encaje/**'
+      - 'crates/horizon-mod-package/**'
+      - 'crates/horizon-mod-surface/**'
+      - '.github/workflows/encaje.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: encaje-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  juzgar:
+    name: Juzgar los mods nativos
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust
+        shell: bash
+        run: |
+          rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal
+          rustup default "$(cat tools/ci/rust-version)"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: tools/majestic/encaje -> target
+      # Lo que se sacó de cada paquete, por su SHA-256 (unos KB cada uno): solo se bajan los paquetes nuevos.
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ~/.cache/majestic-encaje
+          key: encaje-paquetes-${{ github.run_id }}
+          restore-keys: encaje-paquetes-
+      - name: La herramienta
+        run: cargo build --release --locked --manifest-path tools/majestic/encaje/Cargo.toml
+      - name: Las listas de las versiones publicadas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p listas
+          # Las Releases del SDK, de la más nueva a la más vieja.
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select(.tag_name | test("^sdk-[0-9a-f]{40}$")) | .tag_name' > sdks.txt
+          if [ ! -s sdks.txt ]; then
+            echo "::error::No hay ninguna Release sdk-<commit>: no hay versiones que juzgar"
+            exit 1
+          fi
+          while read -r tag; do
+            commit=${tag#sdk-}
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "sdk/$commit" \
+              --pattern sdk.json --pattern surface.json --pattern build-data.tar.xz
+            python3 tools/majestic/encaje.py --sdk "sdk/$commit" \
+              --herramienta tools/majestic/encaje/target/release/majestic-encaje \
+              --salida "listas/encaje-$commit.json" --cache ~/.cache/majestic-encaje
+          done < sdks.txt
+          cp "listas/encaje-$(head -n1 sdks.txt | cut -c5-).json" listas/encaje.json
+          {
+            echo "### Lista de encaje"
+            echo
+            echo "| Versión | Mods nativos | Funcionan ya |"
+            echo "| --- | --- | --- |"
+            for f in listas/encaje-*.json; do
+              jq -r '"| \(.build[0:7]) | \(.mods | length) | \([.mods[] | .[0].encaja | select(.)] | length) |"' "$f"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: encaje
+          path: listas/
+          if-no-files-found: error
+
+  publicar:
+    name: Publicar la lista
+    needs: juzgar
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: encaje
+          path: listas
+      - name: La Release encaje
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          gh release view encaje --repo "$repo" > /dev/null 2>&1 \
+            || gh release create encaje --repo "$repo" --prerelease --latest=false --target "$GITHUB_SHA" \
+                 --title "Lista de encaje de los mods nativos" \
+                 --notes "Qué mods nativos del catálogo de la comunidad funcionan con cada versión de Majestic Edition: la lee el launcher para marcarlos en el catálogo. La rehace .github/workflows/encaje.yml cada tres horas."
+          gh release upload encaje --repo "$repo" --clobber listas/*.json
+          # Las listas de versiones que ya no se publican.
+          gh release view encaje --repo "$repo" --json assets --jq '.assets[].name' | while read -r nombre; do
+            if [ ! -f "listas/$nombre" ]; then
+              gh release delete-asset encaje "$nombre" --repo "$repo" --yes
+            fi
+          done
+          gh release view encaje --repo "$repo" --json assets --jq '[.assets[] | "\(.name) \(.size)"]'

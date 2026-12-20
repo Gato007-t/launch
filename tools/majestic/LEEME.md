@@ -121,7 +121,8 @@ de Horizon es de sus versiones; Majestic Edition es otra, así que publicamos **
 | `objects` | El código fuente de cada versión: archivo con el nombre de su SHA-256 y la etiqueta `horizon@<commit>` | Los mods que cambian código del juego (`[[native.mixin]]`, `[[native.loop]]`) |
 
 `tools/majestic/podar_releases.py --conservar 3` (al final de la publicación) deja las 3 últimas versiones con su
-SDK y su fuente y borra lo demás; `--seco` enseña lo que borraría sin borrar nada.
+SDK y su fuente y borra lo demás; `--seco` enseña lo que borraría sin borrar nada. La Release `encaje` (la lista de qué mods
+nativos funcionan, más abajo) no la toca: `encaje.yml` borra sus listas viejas.
 
 **Cómo se hace el SDK.** El job `sdk-windows` es la pata de Windows de `prebuilt-game-build.yml` de Horizon, tal
 cual: `tools/prebuilt_game.py` `build` (el juego como biblioteca de Rust con la cadena `x86_64-pc-windows-gnu` de
@@ -146,6 +147,34 @@ lista (20 de ellos con mixins) y 38 exactos (37 `module`, 1 `bridge`). Nuestro `
 Horizon de la base (`aa3b2806`, huella `11aacec33de8678f7afc57b97c8658fe`): encaja lo mismo que en Horizon. Se
 genera sin compilar el juego: `cargo run --release -p horizon-stage --bin horizon-stage -- surface . surface.json
 --calls calls.json`.
+
+**La lista de encaje: qué funciona, en el catálogo.** `.github/workflows/encaje.yml` (cada tres horas, al publicar
+`juego-windows.yml` en `main` y a mano) juzga con esas reglas, por cada Release `sdk-<commit>`, las 4 versiones más
+nuevas de cada mod nativo del catálogo que no estén retiradas, de los dos índices: el que pinza la lista firmada de
+Horizon (el que lee el launcher; puede ir días por detrás) y el público. `tools/majestic/encaje.py` baja cada paquete
+solo de las Releases del catálogo, comprueba su tamaño y su SHA-256 y saca su `horizon-mod.toml`, su `uses.json` y su
+`Cargo.toml` (nada de los mods se compila ni se ejecuta; eso se guarda en la caché de Actions por SHA-256, unos KB
+cada uno). `tools/majestic/encaje` (`majestic-encaje <surface.json> <build-data/> <commit> <mods/>`, crate aparte con
+su propio workspace y su `Cargo.lock`) es el juicio de `fit.rs` (`judge_with_game_loader`) sobre esos archivos, con
+los crates `horizon-mod-package` y `horizon-mod-surface` del juego. Publica en la Release `encaje` (prerelease, nunca
+«latest») `encaje-<commit>.json` de cada versión y `encaje.json` con la más nueva, y borra las de versiones podadas
+(`podar_releases.py` no la toca):
+
+    {"schema": 1, "build": "<commit>", "game": "26.3", "generado": "...", "indice": "...",
+     "mods": {"<id>": [{"version", "sha256", "encaja", "porque", "cambios"}, ...]}}
+
+`porque`: `hecho-para`, `solo-api`, `codigo-del-juego` (encajan) o `cambio`, `sin-lista`, `motor`, `internals`,
+`invalido` (no). El launcher (`launcher/src/majestic/encaje.rs`) baja la de la versión que juega la instalación
+elegida y usa un juicio solo si su SHA-256 es el del paquete que instalaría (`Lista::de`); si no está, el mod sale
+como siempre, sin marca. Con `MAJESTIC_ENCAJE=<archivo>` lee esa lista en vez de bajarla (para ver la interfaz sin
+red). A mano, con un SDK bajado (`gh release download sdk-<commit> -p sdk.json -p surface.json -p
+build-data.tar.xz`):
+
+    cargo build --release --locked --manifest-path tools/majestic/encaje/Cargo.toml
+    python3 tools/majestic/encaje.py --sdk <carpeta> --herramienta tools/majestic/encaje/target/release/majestic-encaje --salida encaje.json
+
+Medido el 20 dic con `595f8552` y el índice público: 778 paquetes de 307 mods nativos, 74 funcionan en la versión
+más nueva de cada uno (de 289 a 307 en dos días: la comunidad sube mods todo el rato).
 
 **Sin DLSS con mods nativos, de momento.** El juego con mods nativos es el ejecutable que sale del SDK, y el SDK es
 de la cadena GNU: el DLSS de NVIDIA (`dlss_wgpu`) se enlaza con una biblioteca estática de Microsoft (MSVC) que GNU
