@@ -106,8 +106,13 @@ cuenta de Microsoft que tenga Minecraft: Java Edition (la regla de Horizon, `lau
 Mojang para aprobar la app), y sin app no se puede iniciar sesión. Lo hace el dueño con su cuenta (20 dic 2026):
 
 1. **La app en Azure.** En [portal.azure.com](https://portal.azure.com) con su cuenta de Microsoft → «Microsoft Entra
-   ID». Si no tiene directorio («Default Directory»), primero la cuenta gratis de Azure (azure.microsoft.com/free), que
-   lo crea. Luego App registrations → New registration: nombre **Majestic Launcher** (Mojang no acepta nombres con
+   ID». Una cuenta personal sin directorio no puede crear apps («The ability to create applications outside of a
+   directory has been deprecated»; el ID `f8cdef31-a31e-4b4a-93e4-5f571e91255a` que sale entonces es el de «Microsoft
+   Services», el de todas las cuentas personales, no uno propio). El M365 Developer Program no sirve (solo para
+   suscriptores de Visual Studio o socios): se crea el directorio con Entra ID Free
+   ([azure.microsoft.com/free/entra-id](https://azure.microsoft.com/free/entra-id)) o la cuenta gratis de Azure, que
+   piden teléfono y tarjeta solo para comprobar quién eres (sin cobro). Luego, en el engranaje → Directories +
+   subscriptions, se cambia al directorio nuevo. Luego App registrations → New registration: nombre **Majestic Launcher** (Mojang no acepta nombres con
    Mojang, Minecraft, Microsoft, Live, Xbox, Discord ni Hypixel), cuentas **Personal Microsoft accounts only**, sin
    redirect URI → Register. En Authentication: **Allow public client flows = Yes** (el launcher usa el código de
    dispositivo, `…/consumers/oauth2/v2.0/devicecode`, con `XboxLive.signin offline_access`) → Save. API permissions no
