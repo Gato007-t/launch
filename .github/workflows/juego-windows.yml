@@ -507,6 +507,10 @@ jobs:
           Majestic Edition, el juego de Majestic Launcher (basado en [Horizon](https://github.com/horizon-rust/horizon), LGPL-3.0), compilado de \`${GITHUB_SHA}\`.
 
           No hace falta bajar nada a mano: el launcher la instala sola al pulsar **JUGAR**. El código de esta versión está en este repositorio, en ese commit.
+
+          Necesitas una cuenta de Microsoft con Minecraft: Java Edition; no trae archivos de Minecraft: el launcher los prepara desde el juego que compraste.
+
+          NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.
           EOF
           # La versión con su nombre (la que lista el launcher, con su SDK) y la copia `nightly` (la que leen los
           # launchers de antes). Si ya existían (otra ejecución del mismo commit), se rehacen. La etiqueta, en este

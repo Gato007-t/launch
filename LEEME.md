@@ -21,10 +21,9 @@ diciembre Majestic está al día con él (commit `aa3b2806e9b0`, del 19 de dicie
 
 ## El cambio a Majestic (19 dic 2026)
 
-Lo que pidió el dueño, literal: «VAMOS A CAMBIAR TODO, NUESTRO LAUNCHER TODO SE LLAMARA Majestic Launcher. Debes
-cambiar todo el repo donde tenemos todo del launcher, cambialo a nombre Majestic […] vamos a registrar nuestro propio
-launcher. Cambia toda referencia de horizon a majestic por favor. Crea la interfaz rework desde 0 olvidate de
-tierras estafadoras […] la paleta de colores del logo todo debes cambiar tooodooooooo.»
+Lo que pidió el dueño: que todo se llame Majestic Launcher (el repositorio, los textos, lo que ve el jugador), una
+interfaz nueva desde cero con la paleta del logo, nada del proyecto anterior, y registrar nuestra propia app para
+iniciar sesión.
 
 Lo hecho:
 
@@ -32,7 +31,7 @@ Lo hecho:
   nombre de los programas en Windows. El 19 de diciembre se renombró también lo interno (`crates/majestic-*`); el
   20 volvió a los nombres de Horizon (`crates/horizon-*`, `horizon-client.exe`, `HORIZON_*`) para que los mods de
   la comunidad funcionen y para poder traer lo nuevo de Horizon con una fusión normal: «Al día con Horizon», abajo.
-- **Fuera Tierras Fantásticas**: su servidor, su tienda, la web, el WhatsApp, sus skins y su arte.
+- **Fuera lo del proyecto anterior**: su servidor, su tienda, la web, el grupo, sus skins y su arte.
 - **Los servicios de Horizon, apagados**: el servidor oficial, cosméticos, telemetría, rendimiento y tienda apuntan a
   hosts `.invalid` (`crates/horizon-addresses`): nunca se resuelven, así que nada sale hacia dominios que no son
   nuestros, y la telemetría está apagada (`HAS_TELEMETRY = false`). Cuando haya servidor propio, se pone su
@@ -56,9 +55,8 @@ Lo hecho:
 
 ## Al día con Horizon (20 dic 2026)
 
-Lo que pidió el dueño, literal: «pues si entonces ponlo al dia, sin perder nuestras mejoras, recuerda que siempre
-nosotros seguiremos mejorando tambien nuestro juego, pero haz que este al dia con lo de horizon tambien y que todo
-este en orden para los mods.»
+Lo que pidió el dueño: ponerlo al día con Horizon sin perder nuestras mejoras (seguiremos mejorando nuestro juego) y
+con todo en orden para los mods.
 
 - **El código es el de Horizon de hoy** (`aa3b2806e9b0`) con lo nuestro encima: DLSS, DLSS Frame Generation
   (x2, x3, x4), los arreglos de shaders, las macros de Iris, Pack Safety Checks, MAJESTIC EDITION y la interfaz del
@@ -74,7 +72,7 @@ este en orden para los mods.»
 
 ## Mods nativos con Majestic Edition (20 dic 2026)
 
-Lo que pidió el dueño, literal: «osea no hiciste ni mierda? mods nativos que no nos van a servir?»
+Lo que pidió el dueño: que los mods nativos de la comunidad sirvan con nuestro juego.
 
 - **Cada versión sale con su SDK** (`juego-windows.yml`, jobs `sdk-windows` y `sdk`): el juego como biblioteca de
   Rust para la cadena GNU de Windows, probado con dos mods de ejemplo, y el código fuente de la versión. Va en las
@@ -112,11 +110,12 @@ Mojang para aprobar la app), y sin app no se puede iniciar sesión. Lo hace el d
    suscriptores de Visual Studio o socios): se crea el directorio con Entra ID Free
    ([azure.microsoft.com/free/entra-id](https://azure.microsoft.com/free/entra-id)) o la cuenta gratis de Azure, que
    piden teléfono y tarjeta solo para comprobar quién eres (sin cobro). Luego, en el engranaje → Directories +
-   subscriptions, se cambia al directorio nuevo. Luego App registrations → New registration: nombre **Majestic Launcher** (Mojang no acepta nombres con
-   Mojang, Minecraft, Microsoft, Live, Xbox, Discord ni Hypixel), cuentas **Personal Microsoft accounts only**, sin
-   redirect URI → Register. En Authentication: **Allow public client flows = Yes** (el launcher usa el código de
-   dispositivo, `…/consumers/oauth2/v2.0/devicecode`, con `XboxLive.signin offline_access`) → Save. API permissions no
-   se toca. De Overview se apuntan **Application (client) ID** y **Directory (tenant) ID**.
+   subscriptions, se cambia al directorio nuevo. Luego App registrations → New registration: nombre **Majestic
+   Launcher** (Mojang no acepta nombres con Mojang, Minecraft, Microsoft, Live, Xbox, Discord ni Hypixel), cuentas
+   **Personal Microsoft accounts only** (o «Any Entra ID Tenant + Personal Microsoft accounts», la que eligió el dueño,
+   que también sirve), sin redirect URI → Register. En Authentication: **Allow public client flows = Yes** (el
+   launcher usa el código de dispositivo, `…/consumers/oauth2/v2.0/devicecode`, con `XboxLive.signin
+   offline_access`) → Save. API permissions no se toca. De Overview se apuntan **Application (client) ID** y **Directory (tenant) ID**.
 2. **La aprobación de Mojang**, en [aka.ms/mce-reviewappid](https://aka.ms/mce-reviewappid) («AppID Review», las
    revisan cada semana; no se manda dos veces): 1 Yes (tras leer el EULA y las Usage Guidelines), 2 el correo de la
    misma cuenta con la que se hizo la app en Azure (lo cruzan), 3 **New AppID for Approval**, 4 `Majestic Launcher`,
@@ -128,18 +127,21 @@ Mojang para aprobar la app), y sin app no se puede iniciar sesión. Lo hace el d
 
 Nunca el ID de Horizon ni el del launcher oficial.
 
-Texto para la justificación (punto 8), en inglés, que es lo que leen:
+Texto para la justificación (punto 8), en inglés, que es lo que leen (el README tiene arriba una sección en inglés
+con lo mismo, por si miran el repositorio):
 
 > Majestic Launcher is a free, open-source (LGPL-3.0) desktop launcher for Windows made by a small community team
 > (source: https://github.com/Gato007-t/launch). It launches Majestic Edition, our game client based on the
 > open-source Horizon project, which plays Minecraft: Java Edition 26.3 worlds and servers. We need the Minecraft
 > services APIs to sign players in with their own Microsoft account and to verify that they own Minecraft: Java
 > Edition before they can play: Microsoft sign-in with the OAuth 2.0 device code flow (XboxLive.signin
-> offline_access), Xbox Live and XSTS tokens for rp://api.minecraftservices.com/, then login_with_xbox,
-> /entitlements/mcstore and /minecraft/profile for game ownership and the player's profile, the profile skins
-> endpoint for the skin page, and the session server join when the player joins an online server. The launcher does
-> not start the game unless a signed-in account owns Minecraft: Java Edition; it has no way to play without such an
-> account and does not bypass authentication, ownership or license checks on any server. Game files are prepared
+> offline_access), Xbox Live and XSTS tokens for rp://api.minecraftservices.com/, then /launcher/login (falling
+> back to /authentication/login_with_xbox), /entitlements/mcstore and /minecraft/profile for game ownership and the
+> player's profile, the profile skins endpoint for the skin page, and in game the session server join, player
+> attributes and certificates, like the official game. The launcher does not start the game unless a signed-in
+> account owns Minecraft: Java Edition; our published builds have no way to play without such an account (an
+> account-free single-player test mode exists only for developers who compile the game from source) and do not bypass
+> authentication, ownership or license checks on any server. Game files are prepared
 > from the player's own Minecraft installation or downloaded from Mojang for the account that owns the game; we do
 > not redistribute Mojang's files. Tokens are kept in the operating system's credential store and only sent to
 > Microsoft, Xbox Live and Mojang. The name uses no protected names, and the launcher says it is not an official

@@ -161,7 +161,11 @@ jobs:
           Descarga **MajesticLauncher.exe** y ábrelo: al pulsar **JUGAR** baja y prepara el juego solo.
           Enlace fijo (siempre la última): https://github.com/${GITHUB_REPOSITORY}/releases/download/majestic-launcher/MajesticLauncher.exe
 
+          Necesitas una cuenta de Microsoft con Minecraft: Java Edition: sin ella el launcher no abre el juego (requires a Microsoft account that owns Minecraft: Java Edition).
+
           Basado en [Horizon](https://github.com/horizon-rust/horizon) (LGPL-3.0); el código de esta versión está en este repositorio, en ese commit.
+
+          NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.
           EOF
           # Una sola, que se pone al día en su sitio: el enlace fijo no deja de funcionar aunque algo falle a medias
           # (antes se borraba y se creaba otra; el 20 dic GitHub no dejó crearla y el enlace se quedó sin nada). La
