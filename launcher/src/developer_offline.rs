@@ -9,8 +9,14 @@ pub const ENV: &str = "HORIZON_LAUNCHER_DEVELOPER_OFFLINE";
 pub const FLAG: &str = "--developer-single-player";
 pub const NOTICE: &str = "Offline developer session: single-player only; no account features.";
 
+/// Majestic: account-free Play is off in every build, whatever `ENV` says. Playing always needs a
+/// signed-in account that owns Minecraft: Java Edition, developer installations included (what
+/// Mojang asks of the app). The rest of Horizon's code stays, so syncing with Horizon stays a
+/// plain merge; `account_gate_is_preserved_without_opt_in_and_for_signed_lineage` checks it.
+const ALLOWED: bool = false;
+
 pub fn enabled(tag: &str) -> bool {
-    if std::env::var_os(ENV).as_deref() != Some(std::ffi::OsStr::new("1")) {
+    if !ALLOWED || std::env::var_os(ENV).as_deref() != Some(std::ffi::OsStr::new("1")) {
         return false;
     }
     let native = crate::native_mods::about(tag);
@@ -163,6 +169,8 @@ mod tests {
             return;
         }
         for (tag, opt_in) in [
+            // Majestic: the developer installation Horizon would let play without an account.
+            ("developer-local", Some("1")),
             ("developer-local", None),
             ("v2026.11.10", Some("1")),
             ("nightly-abcdef", Some("1")),

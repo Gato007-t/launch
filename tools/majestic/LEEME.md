@@ -4,9 +4,8 @@ Majestic es **Horizon** ([horizon-rust/horizon](https://github.com/horizon-rust/
 Horizon sigue avanzando, y nosotros también: esta carpeta tiene lo que hace falta para traer lo nuevo de Horizon
 sin perder nada nuestro. La última sincronización: Horizon `aa3b2806e9b0` (19 dic 2026).
 
-Lo que pidió el dueño, literal: «pues si entonces ponlo al dia, sin perder nuestras mejoras, recuerda que siempre
-nosotros seguiremos mejorando tambien nuestro juego, pero haz que este al dia con lo de horizon tambien y que todo
-este en orden para los mods.»
+Lo que pidió el dueño: ponerlo al día con Horizon sin perder nuestras mejoras (seguiremos mejorando nuestro juego) y
+con todo en orden para los mods.
 
 ## Por qué los nombres internos siguen siendo los de Horizon
 
@@ -96,7 +95,9 @@ Lo nuestro, por zonas. Si Horizon cambia lo mismo, se queda lo de los dos: lo nu
   `comunidad.rs`); se engancha en `main.rs`, `launcher_render.rs`, `window_root.rs` y `startup.rs`. Además:
   `dist/majestic.rs` y `dist.rs` (las versiones del juego, su SDK y su fuente salen de nuestras Releases, el resto
   de la lista firmada de Horizon), `account.rs` (nuestro ID de Microsoft, el llavero), `look.rs` (la paleta), `links.json`,
-  `backend.rs` (dónde se descarga el launcher), `shop.rs`, `build.rs` y `assets/majestic/`.
+  `backend.rs` (dónde se descarga el launcher), `shop.rs`, `build.rs` y `assets/majestic/`. `developer_offline.rs`:
+  `ALLOWED = false` (sin juego sin cuenta, ni para desarrolladores; si Horizon lo cambia, se queda apagado) y su
+  línea en `cli_tools.rs` (la ayuda que genera `docs/launcher-commands.md`).
 - **Workflows** — `.github/` solo tiene los nuestros (`juego-windows.yml`, `launcher-windows.yml`); el script quita
   los de Horizon de cada instantánea, así que ahí no hay conflictos.
   `juego-windows.yml` hace también el SDK con los pasos de `prebuilt-game-build.yml` de Horizon: si Horizon cambia

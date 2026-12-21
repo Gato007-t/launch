@@ -127,6 +127,13 @@ Mojang para aprobar la app), y sin app no se puede iniciar sesión. Lo hace el d
 
 Nunca el ID de Horizon ni el del launcher oficial.
 
+**Sin modo sin cuenta (21 dic 2026).** Horizon trae un modo para desarrolladores que juega en un jugador sin cuenta
+(`HORIZON_LAUNCHER_DEVELOPER_OFFLINE=1`, solo con el juego compilado en tu PC). Lo pidió quitar el dueño para que la
+aprobación no tenga ninguna excepción que explicar: `launcher/src/developer_offline.rs` lo deja apagado siempre
+(`ALLOWED = false`) y la prueba `account_gate_is_preserved_without_opt_in_and_for_signed_lineage` comprueba que una
+instalación de desarrollador con la variable puesta pide la cuenta igual. Para los jugadores no cambia nada (nunca lo
+pudieron usar); para probar un juego compilado a mano hay que iniciar sesión como cualquiera.
+
 Texto para la justificación (punto 8), en inglés, que es lo que leen (el README tiene arriba una sección en inglés
 con lo mismo, por si miran el repositorio):
 
@@ -139,9 +146,9 @@ con lo mismo, por si miran el repositorio):
 > back to /authentication/login_with_xbox), /entitlements/mcstore and /minecraft/profile for game ownership and the
 > player's profile, the profile skins endpoint for the skin page, and in game the session server join, player
 > attributes and certificates, like the official game. The launcher does not start the game unless a signed-in
-> account owns Minecraft: Java Edition; our published builds have no way to play without such an account (an
-> account-free single-player test mode exists only for developers who compile the game from source) and do not bypass
-> authentication, ownership or license checks on any server. Game files are prepared
+> account owns Minecraft: Java Edition; it has no way to play without such an account, not even for developers
+> (Horizon's account-free developer mode is turned off in every build), and does not bypass authentication, ownership
+> or license checks on any server. Game files are prepared
 > from the player's own Minecraft installation or downloaded from Mojang for the account that owns the game; we do
 > not redistribute Mojang's files. Tokens are kept in the operating system's credential store and only sent to
 > Microsoft, Xbox Live and Mojang. The name uses no protected names, and the launcher says it is not an official

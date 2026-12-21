@@ -46,10 +46,9 @@ the open-source [Horizon](https://github.com/horizon-rust/horizon) project.
   the game.
 - **Tokens** are kept in the operating system's credential store and are only sent to Microsoft, Xbox Live and
   Mojang. Horizon's own online services (official server, cosmetics, telemetry) are turned off in this build.
-- **Developer builds:** contributors who compile the game from source themselves can test it in single-player without
-  an account (`HORIZON_LAUNCHER_DEVELOPER_OFFLINE=1`, inherited from Horizon). It only works with an unsigned
-  developer build installed from a local checkout, never with the builds we publish, and it refuses servers, LAN and
-  every account feature ([`launcher/src/developer_offline.rs`](launcher/src/developer_offline.rs)).
+- **No account-free mode at all.** Horizon has a developer option to play single-player without an account
+  (`HORIZON_LAUNCHER_DEVELOPER_OFFLINE`); Majestic turns it off in every build, developer builds included
+  ([`launcher/src/developer_offline.rs`](launcher/src/developer_offline.rs), with a test that checks it).
 
 NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT. Minecraft is a trademark of
 Mojang Synergies AB.
