@@ -96,8 +96,12 @@ hilos cuando conviene, y sin el tope de 120 FPS.
 - Cómo se mide: `HORIZON_LAUNCHER_STEPS=1` escribe en la consola cuándo llega cada paso, y `horizon-launcher benchmark`
   lo abre varias veces, cambia de pantalla sin parar, deja una dibujándose y la deja quieta. `launcher-windows` lo hace
   en Windows en cada versión (paso «Medir el arranque»). Hasta el 24 dic no veía nuestra interfaz.
-- En Linux, con la tarjeta gráfica por software: leer la carpeta, los ajustes, las instancias y preparar la ventana son
-  15 ms de 800. El resto es abrir la ventana y la tarjeta gráfica (GPUI): no hay más nuestro que quitar.
+- Windows (la máquina de Actions, sin tarjeta gráfica, 24 dic): **165 ms** hasta el primer fotograma, 4 veces seguidas
+  entre 161 y 170. 28 eran leer los ajustes y montar los comandos de consola, 62 abrir GPUI, 48 la ventana y 5 todo lo
+  nuestro. Los comandos ya no se montan al abrirlo desde el icono (`cli::run`).
+- Dibujar la pantalla más cargada (Juego) cuesta 5 ms de procesador por fotograma, sin optimizar nuestro código. Lo demás
+  es la tarjeta gráfica, que aquí es por software.
+- El `.exe` pesaba 91 MB y se compilaba sin optimización entre crates: desde el 25 dic lleva ThinLTO y una unidad por crate.
 - Quieto gasta un 0,5 % de un núcleo (Inicio y Juego, 10 s): solo dibuja cuando algo cambia.
 - La barra de arriba se reparte según el ancho (`majestic/barra.rs`, `reparto`): en ventanas pequeñas se salía.
 

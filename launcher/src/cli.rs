@@ -1235,6 +1235,11 @@ fn validate_cli(cli: &Cli) -> Result<(), String> {
 /// Runs a subcommand and returns the exit code, or None when the window should open.
 pub fn run() -> Option<i32> {
     use clap::FromArgMatches;
+    // Majestic Launcher: abierto sin argumentos (el icono) no hay nada que leer, y montar todos los
+    // comandos con su ayuda eran 25 de los 165 ms que tardaba en verse la ventana en Windows.
+    if std::env::args_os().len() <= 1 {
+        return None;
+    }
     let no_ai = backend::no_ai();
     let mut definition = command();
     if no_ai {
