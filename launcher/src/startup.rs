@@ -141,6 +141,9 @@ fn run_launcher() {
         // opt in separately so reading the log never appends to it.
         horizon_launcher::launcher_log::start();
         horizon_launcher::launcher_log::info("Opening the launcher window");
+        if majestic::activo() {
+            majestic::fondo::adelantar(settings.majestic_background.as_deref());
+        }
         horizon_launcher::held_update::finish_started();
     }
     // Steam's Game Mode: a scale for its screen, not the one gamescope's made-up monitor size

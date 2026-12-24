@@ -1,20 +1,49 @@
-//! Lo que Majestic Launcher trae dentro: el logo y el fondo, los iconos de línea y sus letras
-//! (Chakra Petch y Outfit, con licencia SIL OFL 1.1: `assets/majestic/fuentes/OFL-*.txt`).
+//! Lo que Majestic Launcher trae dentro: el logo, las escenas del fondo (`tema`), los iconos
+//! de línea y sus letras (Chakra Petch y Outfit, con licencia SIL OFL 1.1:
+//! `assets/majestic/fuentes/OFL-*.txt`).
 //! `blocks::Assets` sirve las rutas que empiezan por `majestic/`.
 
 /// Rutas y bytes de cada archivo.
 pub static ARCHIVOS: &[(&str, &[u8])] = &[
     (
-        "majestic/img/brillo.png",
-        include_bytes!("../../assets/majestic/img/brillo.png"),
+        "majestic/img/fondo-portal.webp",
+        include_bytes!("../../assets/majestic/img/fondo-portal.webp"),
     ),
     (
-        "majestic/img/fondo.webp",
-        include_bytes!("../../assets/majestic/img/fondo.webp"),
+        "majestic/img/fondo-pelea.webp",
+        include_bytes!("../../assets/majestic/img/fondo-pelea.webp"),
     ),
     (
-        "majestic/img/logo-completo.png",
-        include_bytes!("../../assets/majestic/img/logo-completo.png"),
+        "majestic/img/fondo-emblema.webp",
+        include_bytes!("../../assets/majestic/img/fondo-emblema.webp"),
+    ),
+    (
+        "majestic/img/fondo-salon.webp",
+        include_bytes!("../../assets/majestic/img/fondo-salon.webp"),
+    ),
+    (
+        "majestic/img/fondo-cristales.webp",
+        include_bytes!("../../assets/majestic/img/fondo-cristales.webp"),
+    ),
+    (
+        "majestic/img/mini-portal.webp",
+        include_bytes!("../../assets/majestic/img/mini-portal.webp"),
+    ),
+    (
+        "majestic/img/mini-pelea.webp",
+        include_bytes!("../../assets/majestic/img/mini-pelea.webp"),
+    ),
+    (
+        "majestic/img/mini-emblema.webp",
+        include_bytes!("../../assets/majestic/img/mini-emblema.webp"),
+    ),
+    (
+        "majestic/img/mini-salon.webp",
+        include_bytes!("../../assets/majestic/img/mini-salon.webp"),
+    ),
+    (
+        "majestic/img/mini-cristales.webp",
+        include_bytes!("../../assets/majestic/img/mini-cristales.webp"),
     ),
     (
         "majestic/img/logo-m.png",

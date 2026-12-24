@@ -79,7 +79,7 @@ impl Launcher {
             pagina.child(
                 plano().p(px(22.)).child(
                     texto(14., FontWeight::NORMAL, c(TENUE))
-                        .child("Esta instalación no tiene mods de Majestic todavía."),
+                        .child("Esta instancia no tiene mods de Majestic todavía."),
                 ),
             )
         } else {
@@ -88,7 +88,7 @@ impl Launcher {
                 lista = lista.child(self.majestic_fila_hmod(i, fila, cx));
             }
             pagina
-                .child(titulo("Instalados en esta instalación"))
+                .child(titulo("Instalados en esta instancia"))
                 .child(lista)
         };
         pagina.child(self.majestic_comunidad(cx))

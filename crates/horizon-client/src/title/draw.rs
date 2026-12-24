@@ -446,13 +446,9 @@ impl Title {
                         ];
                     }
                 }
-                let version = format!("Majestic Edition {}", horizon_core::VANILLA_VERSION);
-                batch.text(atlas, &version, 2.0, h - 10.0, u32::MAX, true);
-                // A nightly names its build in the top-left corner, the one spot no button reaches at any GUI
-                // scale, so screenshots and reports say which build they come from.
-                if let Some(nightly) = horizon_core::release::nightly_label() {
-                    batch.text(atlas, &nightly, 2.0, 2.0, u32::MAX, true);
-                }
+                // Majestic Edition: the owner wants a clean menu, without the version or the build
+                // (vanilla's corner line, Horizon's nightly label). F3, `/version`, the launcher and
+                // the crash report still name them.
                 if !self.is_child_removed(Self::NOTICE_CHILD_ID) {
                     self.draw_notice(atlas, batch, cursor);
                 } else {

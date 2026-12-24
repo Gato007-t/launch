@@ -412,7 +412,7 @@ impl Launcher {
         let icono_mod = div()
             .flex_none()
             .size(px(46.))
-            .rounded(px(12.))
+            .rounded(px(4.))
             .overflow_hidden()
             .bg(degradado_suave(0.3))
             .border_1()

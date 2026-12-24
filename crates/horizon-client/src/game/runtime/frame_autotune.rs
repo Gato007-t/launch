@@ -31,7 +31,11 @@ pub(super) fn observe(
         && horizon_client::graphics::gpu_culling_offer()
             .reason()
             .is_none()
-        && let Some(on) = culling.observe(cpu_ms, gpu_ms, frame_ms)
+        && let Some(on) = if r.gpu_culling_fits() {
+            culling.observe(cpu_ms, gpu_ms, frame_ms)
+        } else {
+            culling.skip()
+        }
     {
         log::info!(
             "Majestic: GPU Culling Auto turns it {} ({})",

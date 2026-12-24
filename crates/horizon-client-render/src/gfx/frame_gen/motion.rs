@@ -785,4 +785,202 @@ mod tests {
             assert!(near(sky[i], texels[i]), "the guide's sky {i}: {:?}", sky[i]);
         }
     }
+
+    /// What NVIDIA DLSS and its Frame Generation read (`gfx::dlss_motion`), in rendered pixels:
+    /// a mob's own motion where the guide has one, the camera's elsewhere, and the camera's
+    /// everywhere on a frame without the guide. A shader pack's depth has its rows upside down
+    /// and the near plane at 0; the guide's rows are the screen's.
+    #[test]
+    fn dlss_reads_what_moves_on_its_own_and_the_camera_elsewhere() {
+        use crate::gfx::dlss_motion::{INPUTS_WGSL, MOTION_WGSL, no_objects};
+        let Some((device, queue)) = super::super::optical_flow::tests::device() else {
+            return;
+        };
+        let size = [4, 2];
+        // A mob on the top row's first pixel; next to it, one with no last frame; then the sky.
+        let mut texels = [[0.0f32; 4]; 8];
+        texels[0] = [0.25, -0.5, 1.0, 0.0];
+        texels[1] = [0.0, 0.0, 0.0, 1.0];
+        texels[2] = [0.3, 0.4, 0.0, 0.0];
+        let bytes: Vec<u8> = texels
+            .iter()
+            .flatten()
+            .flat_map(|v| half::f16::from_f32(*v).to_le_bytes())
+            .collect();
+        let extent = wgpu::Extent3d {
+            width: size[0],
+            height: size[1],
+            depth_or_array_layers: 1,
+        };
+        let texture = |format, usage| {
+            device.create_texture(&wgpu::TextureDescriptor {
+                label: None,
+                size: extent,
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage,
+                view_formats: &[],
+                texture_binding_view_dimension: None,
+            })
+        };
+        let guide = texture(
+            FORMAT,
+            wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        );
+        queue.write_texture(
+            guide.as_image_copy(),
+            &bytes,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(32),
+                rows_per_image: None,
+            },
+            extent,
+        );
+        let guide = guide.create_view(&Default::default());
+        let blank = no_objects(&device);
+        // The camera turned: everything a tenth of the screen to the right last frame.
+        let reproject = Mat4::from_translation(Vec3::new(0.2, 0.0, 0.0));
+        let still = [0.1 * size[0] as f32, 0.0];
+        let drawn = |wgsl: &str, objects: bool, pack: bool| -> Vec<[f32; 2]> {
+            let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: None,
+                source: wgpu::ShaderSource::Wgsl(wgsl.to_string().into()),
+            });
+            let formats: &[wgpu::TextureFormat] = if wgsl == MOTION_WGSL {
+                &[wgpu::TextureFormat::Rg16Float]
+            } else {
+                &[FORMAT, wgpu::TextureFormat::R32Float]
+            };
+            let targets: Vec<_> = formats.iter().map(|f| Some((*f).into())).collect();
+            let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: None,
+                layout: None,
+                vertex: wgpu::VertexState {
+                    module: &module,
+                    entry_point: Some("vs"),
+                    compilation_options: Default::default(),
+                    buffers: &[],
+                },
+                primitive: Default::default(),
+                depth_stencil: None,
+                multisample: Default::default(),
+                fragment: Some(wgpu::FragmentState {
+                    module: &module,
+                    entry_point: Some("fs"),
+                    compilation_options: Default::default(),
+                    targets: &targets,
+                }),
+                multiview_mask: None,
+                cache: None,
+            });
+            let flag = |on| if on { 1.0f32 } else { 0.0 };
+            let mut uniform = reproject.to_cols_array().to_vec();
+            uniform.extend([0.0, 0.0, flag(pack), flag(objects)]);
+            let params = device.create_buffer(&wgpu::BufferDescriptor {
+                label: None,
+                size: 80,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            queue.write_buffer(&params, 0, bytemuck::cast_slice(&uniform));
+            // Away from the depths of a pack's hand, which stays where it is.
+            let depth = depth(&device, &queue, size, 0.8);
+            let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: None,
+                layout: &pipeline.get_bind_group_layout(0),
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::TextureView(&depth),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: params.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: wgpu::BindingResource::TextureView(if objects {
+                            &guide
+                        } else {
+                            &blank
+                        }),
+                    },
+                ],
+            });
+            let made: Vec<_> = formats
+                .iter()
+                .map(|f| {
+                    texture(
+                        *f,
+                        wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+                    )
+                })
+                .collect();
+            let views: Vec<_> = made
+                .iter()
+                .map(|t| t.create_view(&Default::default()))
+                .collect();
+            let attachments: Vec<_> = views
+                .iter()
+                .map(|view| {
+                    Some(wgpu::RenderPassColorAttachment {
+                        view,
+                        resolve_target: None,
+                        depth_slice: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                            store: wgpu::StoreOp::Store,
+                        },
+                    })
+                })
+                .collect();
+            let mut encoder = device.create_command_encoder(&Default::default());
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                color_attachments: &attachments,
+                ..Default::default()
+            });
+            pass.set_pipeline(&pipeline);
+            pass.set_bind_group(0, &group, &[]);
+            pass.draw(0..3, 0..1);
+            drop(pass);
+            queue.submit([encoder.finish()]);
+            let texel = if wgsl == MOTION_WGSL { 4 } else { 8 };
+            super::super::optical_flow::tests::read(&device, &queue, &made[0], texel)
+                .chunks(texel as usize)
+                .map(|t| {
+                    std::array::from_fn(|c| {
+                        half::f16::from_le_bytes([t[2 * c], t[2 * c + 1]]).to_f32()
+                    })
+                })
+                .collect()
+        };
+        let near = |a: [f32; 2], b: [f32; 2]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 4e-3);
+        for (wgsl, pack) in [
+            (MOTION_WGSL, false),
+            (INPUTS_WGSL, false),
+            (INPUTS_WGSL, true),
+        ] {
+            let with = drawn(wgsl, true, pack);
+            let mob = [0.25 * size[0] as f32, -0.5 * size[1] as f32];
+            assert!(
+                near(with[0], mob),
+                "the mob's own (pack {pack}): {:?}",
+                with[0]
+            );
+            let without = drawn(wgsl, false, pack);
+            for i in 0..8 {
+                assert!(
+                    near(without[i], still),
+                    "without, {i} (pack {pack}): {:?}",
+                    without[i]
+                );
+                if i > 0 {
+                    assert!(near(with[i], still), "{i} (pack {pack}): {:?}", with[i]);
+                }
+            }
+        }
+    }
 }

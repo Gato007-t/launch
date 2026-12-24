@@ -18,14 +18,16 @@ pub struct Back {
     pub dim: bool,
     /// Majestic Launcher's own background, instead of all of the above.
     pub majestic: Option<Fondo>,
+    /// The scene the player keeps behind Majestic Launcher; without one they take turns.
+    pub scene: Option<usize>,
 }
 
 /// What Majestic Launcher shows behind itself.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Fondo {
-    /// The black and violet night with the M's chevrons, as it is (Home and signing in).
+    /// The scene as it is (Home and signing in).
     Inicio,
-    /// The same night darker, behind the work screens.
+    /// The same scene almost dark, behind the work screens.
     Trabajo,
 }
 
@@ -34,6 +36,7 @@ pub struct Backdrop {
     scene: Entity<scene::Scene>,
     sky: Entity<sky::SkyView>,
     rain: Entity<rain::Rain>,
+    pub(crate) pase: crate::majestic::Pase,
 }
 
 impl Backdrop {
@@ -47,7 +50,13 @@ impl Backdrop {
             scene,
             sky,
             rain,
+            pase: Default::default(),
         }
+    }
+
+    /// What Majestic Launcher shows now, and the scene the player keeps.
+    pub(crate) fn a_la_vista(&self) -> (Option<Fondo>, Option<usize>) {
+        self.back.map_or((None, None), |b| (b.majestic, b.scene))
     }
 
     /// Called from the launcher's frame: draws again only when something changed.
@@ -60,14 +69,14 @@ impl Backdrop {
 }
 
 impl Render for Backdrop {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let mut back = div().absolute().top_0().left_0().size_full();
         let Some(b) = self.back else {
             return back;
         };
         back = back.bg(b.side);
         if let Some(fondo) = b.majestic {
-            return back.child(crate::majestic::fondo(fondo));
+            return back.child(self.pase.dibujar(fondo, b.scene, window, cx));
         }
         back = if b.sunset {
             back.child(self.scene.clone())

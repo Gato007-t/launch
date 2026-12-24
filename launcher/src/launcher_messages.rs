@@ -249,6 +249,10 @@ impl Launcher {
                     self.installing = Some((tag, p));
                 }
                 Msg::Installed(tag, result) => {
+                    let bajada = result
+                        .as_ref()
+                        .map(|()| tag.clone())
+                        .map_err(|_| tag.clone());
                     self.installing = None;
                     self.bar = (0., 0.);
                     self.refresh_installed();
@@ -346,6 +350,7 @@ impl Launcher {
                         }
                     }
                     self.check_held();
+                    self.majestic_descargada(&bajada);
                     self.start_next_install();
                     // After the selection and the queued install: a build waiting for this
                     // install sees both.
@@ -407,7 +412,10 @@ impl Launcher {
                     if self.settings.auto_install() {
                         self.install_update();
                     }
-                    if let Some(release) = self.updates.launcher.clone() {
+                    // Majestic tells of its updates and waits for the player.
+                    if majestic::activo() {
+                        self.majestic_mirar_launcher();
+                    } else if let Some(release) = self.updates.launcher.clone() {
                         self.update_launcher(release);
                     }
                 }
@@ -875,6 +883,7 @@ impl Launcher {
         // Stop among it) to finish, starts as soon as nothing else is starting.
         changed |= self.start_queued_play();
         changed |= self.refresh_native_prepare();
+        changed |= self.majestic_reloj();
         if changed {
             cx.notify();
         }

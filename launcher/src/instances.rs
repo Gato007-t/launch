@@ -2280,7 +2280,10 @@ pub fn play_time(played: Duration) -> String {
 pub fn apply(cmd: &mut Command, instance: &Instance) -> Result<(), String> {
     instance.horizon()?;
     match instance.kind {
-        Kind::Default => return Ok(()),
+        Kind::Default => {
+            crate::ajustes_juego::al_abrir(cmd, instance);
+            return Ok(());
+        }
         Kind::Own => {
             fs::create_dir_all(&instance.home)
                 .map_err(|e| format!("{}: {e}", instance.home.display()))?;
@@ -2290,6 +2293,7 @@ pub fn apply(cmd: &mut Command, instance: &Instance) -> Result<(), String> {
         Kind::Port | Kind::Pack => modpacks::apply_profile(cmd, &instance.work)?,
     }
     follow_player(&backend::game_home(), &instance.home);
+    crate::ajustes_juego::al_abrir(cmd, instance);
     Ok(())
 }
 

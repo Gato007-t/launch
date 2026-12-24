@@ -154,7 +154,7 @@ impl Launcher {
         let cabecera = Self::majestic_cabecera(
             "Mods y shaders",
             if pestana_elegida == 0 {
-                "Los mods de esta instalación y el catálogo de la comunidad, que se actualiza solo."
+                "Los mods de esta instancia y el catálogo de la comunidad, que se actualiza solo."
                     .into()
             } else if clase == "shader" {
                 "Primero los probados en Majestic Edition; después, lo más descargado de Modrinth."
@@ -255,7 +255,7 @@ impl Launcher {
             div()
                 .flex_none()
                 .size(px(size))
-                .rounded(px(size * 0.26))
+                .rounded(px(size * 0.1))
                 .overflow_hidden()
                 .bg(degradado_suave(0.3))
                 .border_1()

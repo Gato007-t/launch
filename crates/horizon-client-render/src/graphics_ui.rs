@@ -373,7 +373,7 @@ pub fn rows() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
                         h(
                             H::Antialiasing,
                             Medium,
-                            "FXAA: softer. TAA: may trail. 4x MSAA: terrain and foliage, more GPU memory.",
+                            "FXAA: softer. TAA: may trail. 4x MSAA: heaviest, and no DLSS or Upscaling meanwhile.",
                         ),
                         h(
                             H::Upscaler,
@@ -1472,9 +1472,7 @@ impl H {
             // DLSS rebuilds TAA's jittered frames: it turns MSAA off, as TAA does.
             H::Upscaler => {
                 g.upscaler = step(&crate::graphics::Upscaler::ALL, g.upscaler, back);
-                if g.upscaler == crate::graphics::Upscaler::Dlss {
-                    g.msaa4x = false;
-                }
+                set_upscaler(g, g.upscaler);
             }
             // Upscaling is TAA's: picking a ratio turns it on.
             H::Upscaling => {
@@ -1557,13 +1555,20 @@ fn select_preset(s: &mut Settings, preset: Preset) {
 
 fn set_antialiasing(g: &mut crate::graphics::Graphics, fxaa: bool, taa: bool, msaa4x: bool) {
     (g.fxaa, g.taa, g.msaa4x) = (fxaa, taa, msaa4x);
-    if !g.taa {
-        g.upscaling = Upscaling::Native;
+    g.settle_upscaling();
+}
+
+/// DLSS rebuilds TAA's jittered frames: it turns MSAA off, as TAA does.
+fn set_upscaler(g: &mut crate::graphics::Graphics, upscaler: crate::graphics::Upscaler) {
+    g.upscaler = upscaler;
+    if g.upscaler == crate::graphics::Upscaler::Dlss {
+        g.msaa4x = false;
     }
+    g.settle_upscaling();
 }
 
 fn set_upscaling(g: &mut crate::graphics::Graphics, upscaling: Upscaling) {
-    g.upscaling = upscaling;
+    (g.upscaling, g.upscaling_kept) = (upscaling, Upscaling::Native);
     if g.upscaling != Upscaling::Native {
         (g.fxaa, g.taa, g.msaa4x) = (false, true, false);
     }
@@ -1663,7 +1668,12 @@ pub fn set_key(s: &mut Settings, key: &str, value: &str) -> Result<(), String> {
     if key.contains([':', '\n', '\r'])
         || matches!(
             key,
-            "hdrFailedStart" | "safeStart" | "watchdogApi" | "watchdogDriver" | "pickedShaderPack"
+            "hdrFailedStart"
+                | "safeStart"
+                | "watchdogApi"
+                | "watchdogDriver"
+                | "pickedShaderPack"
+                | "upscalingKept"
         )
     {
         return Err(invalid());
@@ -1710,6 +1720,7 @@ pub fn set_key(s: &mut Settings, key: &str, value: &str) -> Result<(), String> {
             }
         }
         "upscaling" => set_upscaling(&mut s.horizon, parsed.upscaling),
+        "upscaler" => set_upscaler(&mut s.horizon, parsed.upscaler),
         "hdr" => set_hdr(&mut s.horizon, parsed.hdr),
         "graphicsApi" => set_graphics_api(s, parsed.api),
         _ => {
@@ -3039,6 +3050,50 @@ mod tests {
         assert_eq!(H::UploadBudget.slider(&s), Some(1.0));
         H::UploadBudget.set_slider(&mut s, 0.0);
         assert_eq!(s.horizon.upload_budget_kib, 0);
+    }
+
+    /// Majestic Edition: trying 4x MSAA and leaving it gives back the DLSS or TAA ratio that was
+    /// there, in the session and through the file; a ratio the player set to Native stays so.
+    #[test]
+    fn leaving_msaa_gives_the_upscaling_back() {
+        use crate::graphics::{Graphics, Upscaler};
+        let msaa = EffectiveOutput { msaa: true, ..NONE };
+        let item = Item::Horizon(H::Antialiasing);
+        for upscaler in [Upscaler::Taa, Upscaler::Dlss] {
+            let mut s = Settings::default();
+            s.horizon.upscaler = upscaler;
+            set_key(&mut s, "upscaling", "performance").unwrap();
+            assert!(s.horizon.taa);
+            item.cycle(&mut s, false, [854, 480], &msaa);
+            assert!(s.horizon.msaa4x);
+            assert_eq!(s.horizon.upscaling, Upscaling::Native);
+            // The game closed with it on, and opened again.
+            s.horizon = Graphics::parse(&s.horizon.serialize());
+            assert!(s.horizon.msaa4x);
+            // Back to TAA.
+            item.cycle(&mut s, true, [854, 480], &msaa);
+            assert!(s.horizon.taa && !s.horizon.msaa4x);
+            assert_eq!(s.horizon.upscaling, Upscaling::Performance);
+            // On to Off: DLSS upscales without TAA, Horizon's own upscaling doesn't.
+            item.cycle(&mut s, false, [854, 480], &msaa);
+            item.cycle(&mut s, false, [854, 480], &msaa);
+            let off = if upscaler == Upscaler::Dlss {
+                Upscaling::Performance
+            } else {
+                Upscaling::Native
+            };
+            assert_eq!(s.horizon.upscaling, off);
+            // Native by choice is not undone.
+            set_key(&mut s, "upscaling", "native").unwrap();
+            set_key(&mut s, "msaa4x", "true").unwrap();
+            set_key(&mut s, "taa", "true").unwrap();
+            assert_eq!(s.horizon.upscaling, Upscaling::Native);
+        }
+        // Choosing DLSS under 4x MSAA leaves MSAA, whichever way it is chosen.
+        let mut s = Settings::default();
+        set_key(&mut s, "msaa4x", "true").unwrap();
+        set_key(&mut s, "upscaler", "dlss").unwrap();
+        assert!(!s.horizon.msaa4x);
     }
 
     #[test]

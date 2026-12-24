@@ -363,13 +363,6 @@ impl Launcher {
                     .h(px(400.))
                     .w_full()
                     .child(
-                        imagen("brillo.png")
-                            .absolute()
-                            .top(px(40.))
-                            .size(px(320.))
-                            .opacity(0.7),
-                    )
-                    .child(
                         div()
                             .absolute()
                             .bottom(px(4.))
@@ -428,7 +421,7 @@ impl Launcher {
                             .top(px(8.))
                             .right(px(8.))
                             .size(px(26.))
-                            .rounded(px(8.))
+                            .rounded(px(4.))
                             .flex()
                             .items_center()
                             .justify_center()

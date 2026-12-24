@@ -144,6 +144,7 @@ impl Render for Launcher {
             accent,
             painted,
             back: window_root::Back {
+                scene: None,
                 side: t.side,
                 sunset,
                 rains,

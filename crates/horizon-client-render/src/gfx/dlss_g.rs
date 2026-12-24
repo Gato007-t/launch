@@ -7,8 +7,8 @@
 //! is then made through Streamline's `sl.interposer.dll` ([`instance`]), whose device, present and
 //! acquire make and show the frames between the game's. Each frame the game hands it:
 //! - the camera (`sl::Constants`): projection, reprojection to the previous frame, position;
-//! - the depth and the camera's motion vectors at the world's size, from one pass here
-//!   (`INPUTS_WGSL`, Horizon's TAA reprojection as `dlss.rs` writes it for DLSS), from Horizon's
+//! - the depth and the motion vectors at the world's size (the camera's, and each mob's, player's
+//!   and item's own from the motion guide), from one pass here (`dlss_motion::INPUTS_WGSL`, Horizon's TAA reprojection as `dlss.rs` writes it for DLSS), from Horizon's
 //!   depth or a shader pack's `depthtex0`;
 //! - the world as shown before the hand and HUD (the HUD-less colour), so the HUD is not moved
 //!   with the world. With HDR output the frame's light is not what the screen gets, so there it is
@@ -89,61 +89,7 @@ pub(super) fn instance(
     }
 }
 
-/// The depth and motion vectors DLSS-G reads, at the world's size: one triangle over the target;
-/// each pixel's motion is from this frame's (unjittered) position to the previous frame's, in
-/// pixels, and its depth Horizon's (1 at the near plane). A shader pack's depth (`pack`) is GL's:
-/// its rows upside down and 0 at the near plane.
-const INPUTS_WGSL: &str = "
-struct Inputs {
-    reproject: mat4x4<f32>,
-    // xy: this frame's jitter in clip space; z: 1 for a shader pack's depth.
-    jitter: vec4<f32>,
-}
-@group(0) @binding(0) var depth: texture_depth_2d;
-@group(0) @binding(1) var<uniform> inputs: Inputs;
-
-struct Out {
-    @location(0) motion: vec4<f32>,
-    @location(1) depth: f32,
-}
-
-@vertex
-fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
-    let uv = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u));
-    return vec4<f32>(uv * 2.0 - 1.0, 0.0, 1.0);
-}
-
-@fragment
-fn fs(@builtin(position) p: vec4<f32>) -> Out {
-    let size = vec2<f32>(textureDimensions(depth));
-    let last = vec2<i32>(textureDimensions(depth)) - 1;
-    let pack = inputs.jitter.z > 0.5;
-    var at = vec2<i32>(p.xy);
-    if pack {
-        at.y = last.y - at.y;
-    }
-    var d = textureLoad(depth, clamp(at, vec2<i32>(0), last), 0);
-    if pack {
-        d = 1.0 - d;
-    }
-    // The point this pixel shows, without the jitter that moved it.
-    let uv = p.xy / size - inputs.jitter.xy * vec2(0.5, -0.5);
-    let ndc = vec2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
-    let previous = inputs.reproject * vec4(ndc, d, 1.0);
-    let before = vec2(0.5, -0.5) * previous.xy / previous.w + 0.5;
-    var out: Out;
-    out.motion = vec4((before - uv) * size, 0.0, 0.0);
-    // A shader pack's first-person hand (its depth scaled by `MC_HAND_DEPTH`, 0.4375 to
-    // 0.5625) stays where it is on screen while the camera turns.
-    if pack && d >= 0.4375 && d <= 0.5625 {
-        out.motion = vec4(0.0);
-    }
-    out.depth = d;
-    return out;
-}
-";
-
-/// `INPUTS_WGSL`'s `Inputs`.
+/// `dlss_motion::INPUTS_WGSL`'s `Inputs`.
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct InputsUniform {
@@ -215,6 +161,8 @@ pub struct DlssG {
     pipeline: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
     uniform: wgpu::Buffer,
+    /// What `objects` reads on a frame without them.
+    no_objects: wgpu::TextureView,
     /// Motion vectors and depth at the world's size, the HUD-less colour at the screen's.
     inputs: Option<([u32; 2], Kept, Kept)>,
     hudless: Option<Kept>,
@@ -251,7 +199,7 @@ impl DlssG {
         };
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("DLSS-G inputs"),
-            source: wgpu::ShaderSource::Wgsl(INPUTS_WGSL.into()),
+            source: wgpu::ShaderSource::Wgsl(super::dlss_motion::INPUTS_WGSL.into()),
         });
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("DLSS-G inputs"),
@@ -273,6 +221,16 @@ impl DlssG {
                         ty: wgpu::BufferBindingType::Uniform,
                         has_dynamic_offset: false,
                         min_binding_size: None,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
                     },
                     count: None,
                 },
@@ -334,6 +292,7 @@ impl DlssG {
             pipeline,
             layout,
             uniform,
+            no_objects: super::dlss_motion::no_objects(device),
             inputs: None,
             hudless: None,
             previous: None,
@@ -410,7 +369,7 @@ impl DlssG {
     }
 
     /// Depth and motion vectors from this frame's world `depth` (Horizon's, or a shader pack's
-    /// `pack` one), at its size.
+    /// `pack` one), at its size. `objects`: the motion guide's, in the screen's rows.
     #[allow(clippy::too_many_arguments)]
     pub fn inputs(
         &mut self,
@@ -419,6 +378,7 @@ impl DlssG {
         encoder: &mut wgpu::CommandEncoder,
         depth: &wgpu::TextureView,
         pack: bool,
+        objects: Option<&wgpu::TextureView>,
         camera: &Camera,
     ) {
         if self.generated() == 0 {
@@ -450,7 +410,12 @@ impl DlssG {
             0,
             bytemuck::bytes_of(&InputsUniform {
                 reproject,
-                jitter: [jitter[0], jitter[1], if pack { 1.0 } else { 0.0 }, 0.0],
+                jitter: [
+                    jitter[0],
+                    jitter[1],
+                    if pack { 1.0 } else { 0.0 },
+                    if objects.is_some() { 1.0 } else { 0.0 },
+                ],
             }),
         );
         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -464,6 +429,12 @@ impl DlssG {
                 wgpu::BindGroupEntry {
                     binding: 1,
                     resource: self.uniform.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::TextureView(
+                        objects.unwrap_or(&self.no_objects),
+                    ),
                 },
             ],
         });

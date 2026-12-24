@@ -130,7 +130,7 @@ impl Launcher {
                     .gap(px(12.))
                     .px(px(18.))
                     .py(px(12.))
-                    .rounded(px(12.))
+                    .rounded(px(4.))
                     .bg(ca(fondo, 0.94))
                     .border_1()
                     .border_color(ca(borde, 0.5))
@@ -208,7 +208,7 @@ impl Launcher {
                     })),
             );
         let por_que = if crash.leases_refused {
-            "Otra partida o el launcher aún usaban la carpeta de la instalación. Cierra el juego \
+            "Otra partida o el launcher aún usaban la carpeta de la instancia. Cierra el juego \
              que siga abierto y pulsa JUGAR otra vez."
                 .to_string()
         } else if crash.summary.is_empty() {
@@ -223,7 +223,7 @@ impl Launcher {
             .gap(px(6.))
             .px(px(20.))
             .py(px(16.))
-            .rounded(px(12.))
+            .rounded(px(4.))
             .bg(ca(0x2a0a18, 0.95))
             .border_1()
             .border_color(ca(ROJO, 0.5))

@@ -116,7 +116,7 @@ impl Launcher {
             .child(
                 div()
                     .size(px(48.))
-                    .rounded(px(14.))
+                    .rounded(px(4.))
                     .bg(ca(AMBAR, 0.14))
                     .border_1()
                     .border_color(ca(AMBAR, 0.4))
@@ -217,7 +217,7 @@ impl Launcher {
                     div()
                         .w(px(540.))
                         .p(px(30.))
-                        .rounded(px(20.))
+                        .rounded(px(6.))
                         .bg(c(PANEL))
                         .border_1()
                         .border_color(ca(VIOLETA, 0.45))

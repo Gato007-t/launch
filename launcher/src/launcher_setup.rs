@@ -61,6 +61,9 @@ impl Launcher {
         })
         .detach();
         let mut settings = Settings::load();
+        if majestic::activo() && settings.majestic_migrate() {
+            let _ = settings.save();
+        }
         startup::after_first_frame(window, startup::cleanup_updates);
         if migration_error.is_some() {
             settings.instance_versions_migrated = false;
@@ -754,6 +757,10 @@ impl Launcher {
     /// (`min_launcher`).
     pub(crate) fn follow_min_launcher(&mut self, cx: &mut App) {
         use horizon_launcher::min_launcher::{self, Activity, Now};
+        // Majestic only updates when the player says so (`majestic::novedades`).
+        if majestic::activo() {
+            return;
+        }
         let now = Now {
             self_update_allowed: backend::self_update_allowed(),
             package_managed: backend::package_managed_launcher(),

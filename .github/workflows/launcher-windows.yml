@@ -66,6 +66,8 @@ jobs:
           # Settings → Secrets and variables → Actions → Variables → MAJESTIC_MSA_CLIENT_ID. Vacía: el
           # launcher dice que el inicio de sesión aún no está activado. Nunca el de Horizon ni el oficial.
           MAJESTIC_MSA_CLIENT_ID: ${{ vars.MAJESTIC_MSA_CLIENT_ID }}
+          # Con su commit sabe si el publicado es otro y lo ofrece (launcher/src/majestic_update.rs).
+          MAJESTIC_COMMIT: ${{ github.sha }}
       - name: El .exe es de Windows x64
         run: python ../tools/check_pe_arch.py x64 target/release/horizon-launcher.exe
       - name: Solo usa bibliotecas del sistema
@@ -142,7 +144,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: tools/ci/destino_etiqueta.sh
+          sparse-checkout: |
+            tools/ci/destino_etiqueta.sh
+            launcher/NOVEDADES.md
           sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -155,10 +159,12 @@ jobs:
           set -euo pipefail
           mv dist/horizon-launcher.exe dist/MajesticLauncher.exe
           sha256sum dist/MajesticLauncher.exe | tee dist/MajesticLauncher.exe.sha256
-          cat > notas.md <<EOF
+          # Las notas del parche (launcher/NOVEDADES.md) van antes de la primera raya: es lo que enseña el launcher.
+          { cat launcher/NOVEDADES.md; printf '\n---\n\n'; } > notas.md
+          cat >> notas.md <<EOF
           Majestic Launcher para Windows, compilado de \`${GITHUB_SHA}\`.
 
-          Descarga **MajesticLauncher.exe** y ábrelo: al pulsar **JUGAR** baja y prepara el juego solo.
+          Descarga **MajesticLauncher.exe** y ábrelo: al pulsar **Descargar y jugar** baja y prepara el juego.
           Enlace fijo (siempre la última): https://github.com/${GITHUB_REPOSITORY}/releases/download/majestic-launcher/MajesticLauncher.exe
 
           Necesitas una cuenta de Microsoft con Minecraft: Java Edition: sin ella el launcher no abre el juego (requires a Microsoft account that owns Minecraft: Java Edition).

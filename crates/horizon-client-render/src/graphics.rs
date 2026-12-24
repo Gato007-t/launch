@@ -1176,6 +1176,9 @@ pub struct Graphics {
     pub msaa4x: bool,
     /// TAA upscaling; anything but `Native` comes with `taa` on.
     pub upscaling: Upscaling,
+    /// Majestic Edition: the Upscaling ratio an anti-aliasing mode without it set aside (4x MSAA,
+    /// say), back when upscaling can run again ([`Graphics::settle_upscaling`]).
+    pub upscaling_kept: Upscaling,
     /// What upscales: TAA or DLSS (`Upscaler`).
     pub upscaler: Upscaler,
     /// How much the upscaled picture is sharpened, 0..=100 (percent of the most).
@@ -1301,6 +1304,7 @@ impl Default for Graphics {
             taa: false,
             msaa4x: false,
             upscaling: Upscaling::Native,
+            upscaling_kept: Upscaling::Native,
             upscaler: Upscaler::Taa,
             upscaling_sharpness: 85,
             screenshot_quality: 1,
@@ -1482,6 +1486,7 @@ impl Graphics {
                 "taa" => g.taa = flag(g.taa),
                 "msaa4x" => g.msaa4x = flag(g.msaa4x),
                 "upscaling" => g.upscaling = Upscaling::parse(value),
+                "upscalingKept" => g.upscaling_kept = Upscaling::parse(value),
                 "upscaler" => g.upscaler = Upscaler::parse(value),
                 "upscalingSharpness" => {
                     g.upscaling_sharpness = number(g.upscaling_sharpness).min(100)
@@ -1544,9 +1549,27 @@ impl Graphics {
         // 4x MSAA replaces FXAA and TAA, and TAA's upscaling with it: a file naming them too
         // (edited by hand) keeps it, as the Anti-aliasing button would.
         if g.msaa4x {
-            (g.fxaa, g.taa, g.upscaling) = (false, false, Upscaling::Native);
+            (g.fxaa, g.taa) = (false, false);
+            g.settle_upscaling();
         }
         g
+    }
+    /// Whether the picture can be rebuilt from a smaller one: DLSS or TAA runs, and 4x MSAA doesn't.
+    pub fn upscales(&self) -> bool {
+        !self.msaa4x && (self.taa || self.upscaler == Upscaler::Dlss)
+    }
+    /// Majestic Edition: after a change of anti-aliasing or upscaler, the ratio goes back to Native
+    /// where nothing can upscale, remembered, and comes back where something can. Without it, a
+    /// player on DLSS Performance who tried 4x MSAA and left it stayed at the full resolution, at a
+    /// fraction of the frame rate, with nothing on screen saying why.
+    pub fn settle_upscaling(&mut self) {
+        if !self.upscales() {
+            if self.upscaling != Upscaling::Native {
+                self.upscaling_kept = std::mem::take(&mut self.upscaling);
+            }
+        } else if self.upscaling == Upscaling::Native {
+            self.upscaling = std::mem::take(&mut self.upscaling_kept);
+        }
     }
     /// Whether near-terrain greedy meshing is active: requires opt-in (`greedy_meshing`),
     /// Smooth Lighting off, and Biome Blend 0.
@@ -1643,6 +1666,9 @@ impl Graphics {
         }
         text += &format!("msaa4x:{}\n", bool_text(self.msaa4x));
         text += &format!("upscaler:{}\n", self.upscaler.name());
+        if self.upscaling_kept != Upscaling::Native {
+            text += &format!("upscalingKept:{}\n", self.upscaling_kept.name());
+        }
         text += &format!("terrainPipeline:{}\n", self.terrain_pipeline.name());
         text
     }
@@ -2038,6 +2064,7 @@ mod tests {
             taa: true,
             msaa4x: false,
             upscaling: Upscaling::Balanced,
+            upscaling_kept: Upscaling::Quality,
             upscaler: Upscaler::Dlss,
             upscaling_sharpness: 40,
             screenshot_quality: 4,

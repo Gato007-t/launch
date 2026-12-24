@@ -43,7 +43,7 @@ const fn version_or(injected: Option<&'static str>) -> &'static str {
     }
 }
 
-#[derive(Clone, Debug, serde::Serialize)]
+#[derive(Clone, Debug, Default, serde::Serialize)]
 pub struct Release {
     pub tag: String,
     pub name: String,
@@ -847,6 +847,7 @@ fn game_releases_with(
     for r in out.iter_mut().filter(|r| r.nightly.is_some()) {
         r.prerelease = r.asset.is_none() || !std::mem::take(&mut current);
     }
+    crate::dist::majestic::with_notes(&mut out);
     out
 }
 
@@ -2624,25 +2625,29 @@ pub fn java_game(
     }
     let version =
         crate::java_launch::resolve(crate::java_launch::read(&file(&start)?)?, &minecraft)?;
-    let jvm_args = split_args(&game.jvm_args);
+    let mut jvm_args = split_args(&game.jvm_args);
+    jvm_args.extend(crate::ajustes_juego::argumentos(&instance.id, "l.jvm"));
+    let memory_mb = crate::ajustes_juego::Guardado::cargar()
+        .memoria_java(&instance.id, game.memory_mb)
+        .unwrap_or(crate::instances::DEFAULT_MEMORY_MB);
     fs::create_dir_all(&instance.home).map_err(|e| format!("{}: {e}", instance.home.display()))?;
-    crate::java_launch::command(
+    let mut cmd = crate::java_launch::command(
         &version,
         &crate::java_launch::Launch {
             minecraft: &minecraft,
             game_dir: &instance.home,
             natives: &natives,
             java: &runtime.java(),
-            memory_mb: game
-                .memory_mb
-                .unwrap_or(crate::instances::DEFAULT_MEMORY_MB),
+            memory_mb,
             jvm_args: &jvm_args,
             player: &player,
             os: crate::java_launch::os_name(),
             window: game.window,
             server,
         },
-    )
+    )?;
+    crate::ajustes_juego::al_abrir(&mut cmd, instance);
+    Ok(cmd)
 }
 
 /// What [`download_for_owner`] does with the owner gate's answer: Mojang's files only for its
@@ -4744,6 +4749,12 @@ fn replace_binary(new: &Path, exe: &Path, before_swap: SwapCheck) -> std::io::Re
         });
     }
     Ok(())
+}
+
+/// Puts the launcher file `new` where `target` is, under the lock every launcher takes for it.
+pub(crate) fn put_launcher(new: &Path, target: &Path) -> Result<(), String> {
+    let _lock = lock_update(&update_lock_file(target))?;
+    replace_binary(new, target, &|_| Ok(())).map_err(|e| e.to_string())
 }
 
 /// What [`replace_binary`] does with the copy about to take the launcher's place.

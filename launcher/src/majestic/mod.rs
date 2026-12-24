@@ -1,5 +1,5 @@
-//! Majestic Launcher: la interfaz propia sobre el launcher. Una barra lateral con la M, las
-//! secciones y JUGAR siempre a mano; arriba, la barra de título; a la derecha, la pantalla. Usa el
+//! Majestic Launcher: la interfaz propia sobre el launcher. Arriba, la barra con la M, las
+//! secciones, tu cuenta y los botones de la ventana; debajo, la pantalla sobre el fondo. Usa el
 //! mismo estado que el launcher de siempre (cuentas, versiones, el juego en marcha, su registro),
 //! así que iniciar sesión, preparar y jugar son los de siempre. `MAJESTIC_CLASICO=1` abre la
 //! interfaz clásica.
@@ -15,35 +15,38 @@ mod comunidad;
 mod consola;
 mod encaje;
 pub(crate) mod estilo;
-mod fondo;
+pub(crate) mod fondo;
 mod inicio;
 mod instalaciones;
+mod juego;
 mod jugar;
 mod mods;
 mod mods_majestic;
 mod nativos;
+mod novedades;
 pub(crate) mod recursos;
 mod skins;
+pub(crate) mod tema;
 mod ventana;
 mod versiones;
 pub(crate) mod web;
 
-pub(crate) use fondo::fondo;
+pub(crate) use fondo::Pase;
 
 /// Si la ventana usa esta interfaz (sí, salvo con `MAJESTIC_CLASICO`).
 pub(crate) fn activo() -> bool {
     std::env::var_os("MAJESTIC_CLASICO").is_none()
 }
 
-/// La barra lateral y la de título, en píxeles.
-pub(crate) const ANCHO_BARRA: f32 = 256.;
-pub(crate) const ALTO_TITULO: f32 = 52.;
+/// La barra de arriba, en píxeles.
+pub(crate) const ALTO_TITULO: f32 = 72.;
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum Pagina {
     #[default]
     Inicio,
     Instalaciones,
+    Juego,
     Mods,
     Skins,
     Consola,
@@ -51,9 +54,10 @@ pub(crate) enum Pagina {
 }
 
 impl Pagina {
-    pub(crate) const TODAS: [Pagina; 6] = [
+    pub(crate) const TODAS: [Pagina; 7] = [
         Pagina::Inicio,
         Pagina::Instalaciones,
+        Pagina::Juego,
         Pagina::Mods,
         Pagina::Skins,
         Pagina::Consola,
@@ -63,7 +67,8 @@ impl Pagina {
     pub(crate) fn nombre(self) -> &'static str {
         match self {
             Pagina::Inicio => "Inicio",
-            Pagina::Instalaciones => "Instalaciones",
+            Pagina::Instalaciones => "Instancias",
+            Pagina::Juego => "Juego",
             Pagina::Mods => "Mods y shaders",
             Pagina::Skins => "Skins",
             Pagina::Consola => "Consola",
@@ -75,6 +80,7 @@ impl Pagina {
         match self {
             Pagina::Inicio => "casa",
             Pagina::Instalaciones => "cubo",
+            Pagina::Juego => "barras",
             Pagina::Mods => "pieza",
             Pagina::Skins => "camiseta",
             Pagina::Consola => "terminal",
@@ -153,7 +159,21 @@ pub(crate) struct Estado {
     /// la última.
     pub skins_propias: Vec<skins::Propia>,
     pub skins_leidas: bool,
+    /// Lo que Inicio cuenta de la instalación elegida (`inicio`): se vuelve a leer cada poco.
+    pub shader: Pedido<(std::path::PathBuf, Option<String>)>,
+    /// La lista de instalaciones de Inicio está abierta.
+    pub elegir_instalacion: bool,
     pub aplicar: Option<skins::Aplicar>,
+    /// La configuración del juego (`juego`).
+    pub juego: juego::Juego,
+    /// Los segundos que lleva la preparación, los del último dibujo.
+    pub segundo: Option<u64>,
+    /// La versión que se descarga para jugar en cuanto llegue (`jugar`).
+    pub tras_descargar: Option<String>,
+    /// Las versiones nuevas y sus notas (`novedades`).
+    pub novedades: novedades::Novedades,
+    /// Lo que se está haciendo con las instancias: crear, renombrar, borrar (`instalaciones`).
+    pub instancias: instalaciones::Instancias,
 }
 
 impl Launcher {
@@ -179,6 +199,11 @@ impl Launcher {
                     rains: false,
                     dim: false,
                     majestic: Some(fondo),
+                    scene: self
+                        .settings
+                        .majestic_background
+                        .as_deref()
+                        .and_then(tema::escena),
                 },
                 cx,
             )
@@ -199,9 +224,12 @@ impl Launcher {
                 .child(self.majestic_acceso(window, cx))
                 .into_any_element();
         }
+        let ventana = window.viewport_size();
+        let (ancho, alto) = (f32::from(ventana.width), f32::from(ventana.height));
         let contenido: AnyElement = match pagina {
-            Pagina::Inicio => self.majestic_inicio(cx).into_any_element(),
+            Pagina::Inicio => self.majestic_inicio(ancho, alto, cx).into_any_element(),
             Pagina::Instalaciones => self.majestic_instalaciones(cx).into_any_element(),
+            Pagina::Juego => self.majestic_juego(cx).into_any_element(),
             Pagina::Mods => self.majestic_mods(cx).into_any_element(),
             Pagina::Skins => self.majestic_skins(cx).into_any_element(),
             Pagina::Consola => self.majestic_consola(cx).into_any_element(),
@@ -224,31 +252,29 @@ impl Launcher {
                 .left_0()
                 .size_full()
                 .flex()
-                .child(self.majestic_barra(cx))
+                .flex_col()
+                .child(self.majestic_barra(ancho, cx))
                 .child(
                     div()
+                        .relative()
                         .flex_1()
-                        .min_w_0()
-                        .h_full()
-                        .flex()
-                        .flex_col()
-                        .child(self.majestic_titulo(cx))
-                        .child(
-                            div()
-                                .relative()
-                                .flex_1()
-                                .min_h_0()
-                                .child(contenido)
-                                .children(avisos),
-                        ),
+                        .min_h_0()
+                        .child(contenido)
+                        .children(avisos),
                 ),
         )
+        .children(self.majestic_novedades(ancho, alto, cx))
+        .children(self.majestic_crear(alto, cx))
         .children(self.majestic_permiso_nativos(cx))
         .into_any_element()
     }
 
     pub(crate) fn majestic_ir(&mut self, pagina: Pagina) {
         self.majestic.pagina = pagina;
+        self.majestic.elegir_instalacion = false;
+        if pagina == Pagina::Juego {
+            self.majestic.juego.releer();
+        }
     }
 
     /// Una sola vez: sin la bienvenida del launcher clásico ni su aviso de «jugando ahora» (iba a
@@ -258,11 +284,20 @@ impl Launcher {
             return;
         }
         self.majestic.preparado = true;
+        // Para revisar un color de botón y una escena (capturas): `MAJESTIC_TEMA=oro,portal`.
+        if let Ok(t) = std::env::var("MAJESTIC_TEMA") {
+            let (acento, escena) = t.split_once(',').unwrap_or((&t, ""));
+            tema::usar(acento);
+            if tema::escena(escena).is_some() {
+                self.settings.majestic_background = Some(escena.to_string());
+            }
+        }
         // Para revisar una pantalla concreta (capturas): `MAJESTIC_PAGINA=mods`, y
         // `MAJESTIC_SIN_CUENTA=1` para pasar la de acceso sin iniciar sesión.
         if let Ok(p) = std::env::var("MAJESTIC_PAGINA") {
             self.majestic.pagina = match p.as_str() {
                 "instalaciones" => Pagina::Instalaciones,
+                "juego" => Pagina::Juego,
                 "mods" => Pagina::Mods,
                 "skins" => Pagina::Skins,
                 "consola" => Pagina::Consola,
@@ -278,6 +313,12 @@ impl Launcher {
             .and_then(|n| n.parse().ok())
         {
             self.majestic.ajustes = n;
+        }
+        if let Some(n) = std::env::var("MAJESTIC_JUEGO")
+            .ok()
+            .and_then(|n| n.parse().ok())
+        {
+            self.majestic.juego.seccion = n;
         }
         if let Some(n) = std::env::var("MAJESTIC_MODS")
             .ok()
@@ -400,8 +441,8 @@ pub(crate) fn cuerpo(id: &'static str) -> Stateful<Div> {
         .id(id)
         .size_full()
         .overflow_y_scroll()
-        .px(px(40.))
-        .pt(px(8.))
+        .px(px(48.))
+        .pt(px(32.))
         .pb(px(32.))
         .flex()
         .flex_col()

@@ -802,6 +802,8 @@ mod cull;
 pub mod dlss;
 #[cfg(feature = "dlss")]
 pub mod dlss_g;
+#[cfg(any(feature = "dlss", test))]
+mod dlss_motion;
 
 /// NVIDIA DLSS (`gfx/dlss.rs`) and DLSS Frame Generation (`gfx/dlss_g.rs`) as the player's saved
 /// `settings` ask for them, before the game opens its first device: Vulkan's instance and device
@@ -2231,6 +2233,10 @@ pub struct Renderer {
     gpu_culling: Option<gpu_culling::GpuCulling>,
     gpu_culling_offer: crate::graphics::GpuCullingOffer,
     gpu_frame: bool,
+    /// The last frame's terrain could be culled on the GPU, the setting aside: 4x MSAA, a shader
+    /// pack's terrain or shadow, the water mirror or mesh shaders keep it on the CPU
+    /// ([`Renderer::gpu_culling_fits`]).
+    gpu_culling_fits: bool,
     /// Whether the last frame drew its terrain flat (`flat_frame`).
     drew_flat: bool,
     /// GPU frames since GPU culling was switched on: the first and every 64th after it
@@ -2627,6 +2633,9 @@ pub struct Renderer {
     /// NVIDIA DLSS Frame Generation, when the device was opened for it (`gfx/dlss_g.rs`).
     #[cfg(feature = "dlss")]
     dlss_g: Option<dlss_g::DlssG>,
+    /// This frame's motion guide, for both of them (`dlss_reads_objects`).
+    #[cfg(feature = "dlss")]
+    dlss_objects: Option<wgpu::TextureView>,
     /// The entities' texture atlas (`entity_group`'s), for frame generation's motion.
     entity_atlas: wgpu::TextureView,
     /// HDR output (Horizon setting): `Some` while the swapchain is HDR.
@@ -6007,6 +6016,7 @@ impl Renderer {
             quad_cull,
             gpu_culling_offer,
             gpu_frame: false,
+            gpu_culling_fits: false,
             drew_flat: false,
             #[cfg(debug_assertions)]
             gpu_checks: 0,
@@ -6248,6 +6258,8 @@ impl Renderer {
             dlss_color: None,
             #[cfg(feature = "dlss")]
             dlss_g: dlss_g_state,
+            #[cfg(feature = "dlss")]
+            dlss_objects: None,
             entity_atlas: atlas_view.clone(),
             hdr: None,
             hdr_lighting_setting: true,
@@ -6979,6 +6991,11 @@ impl Renderer {
     pub fn gpu_frame(&self) -> bool {
         self.gpu_frame
     }
+    /// Whether the last frame's terrain could be culled on the GPU, whatever the setting says:
+    /// GPU Culling's Auto only learns from such frames (`autotune`).
+    pub fn gpu_culling_fits(&self) -> bool {
+        self.gpu_culling_fits
+    }
     /// Of the sections GPU culling keeps records of, those it leaves to the CPU
     /// while they fade (`SectionGpu::gpu_fading`); `None` while it is off.
     pub fn gpu_fading(&self) -> Option<u32> {
@@ -7414,7 +7431,31 @@ impl Renderer {
     /// Whether the motion guide is drawn: for a `[motion]` pack's post passes, or for an
     /// upscaler that reads per-pixel motion (`Post::upscaler_wants_motion`).
     fn draws_motion_guide(&self) -> bool {
-        self.executor.is_some_and(|c| c.motion) || self.world_post.upscaler_wants_motion()
+        self.executor.is_some_and(|c| c.motion)
+            || self.world_post.upscaler_wants_motion()
+            || self.dlss_reads_objects()
+    }
+
+    /// Whether NVIDIA DLSS or its Frame Generation runs, and so reads the motion of what moves
+    /// on its own (`gfx/dlss_motion.rs`) from the motion guide. `HORIZON_DLSS_OBJECTS=0`, read
+    /// once, leaves them the camera's motion alone, for A/B runs.
+    fn dlss_reads_objects(&self) -> bool {
+        #[cfg(feature = "dlss")]
+        {
+            static OFF: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+                std::env::var("HORIZON_DLSS_OBJECTS").is_ok_and(|v| v == "0")
+            });
+            let window = [self.config.width, self.config.height];
+            // Over a shader pack DLSS runs only from a smaller picture (`dlss_color`).
+            let upscales = self.dlss_runs()
+                && (self.pack_post.as_ref().is_none_or(|p| p.1.is_none())
+                    || self.world_post.size() != Some(window));
+            let generates =
+                self.surface.is_some() && self.dlss_g.as_ref().is_some_and(|d| d.wanted > 0);
+            !*OFF && (upscales || generates)
+        }
+        #[cfg(not(feature = "dlss"))]
+        false
     }
 
     /// Whether the layers tagged `OIT_ENTITY` (the eyes render type's, horse
@@ -7498,9 +7539,16 @@ impl Renderer {
         {
             let hdr = frame_is_float(self.output.frame.format);
             let upscale = self.world_post.upscale_ratio();
-            if let Some((commands, output)) =
-                dlss.evaluate(&self.device, &self.queue, encoder, &frame, upscale, hdr)
-            {
+            let objects = self.dlss_objects.as_ref();
+            if let Some((commands, output)) = dlss.evaluate(
+                &self.device,
+                &self.queue,
+                encoder,
+                &frame,
+                objects,
+                upscale,
+                hdr,
+            ) {
                 // NGX's commands go between the two encoders: timed from the end of the first
                 // to the start of the second, F3 lists them with Horizon's passes.
                 let span =
@@ -7596,14 +7644,21 @@ impl Renderer {
                 motion: bytemuck::Zeroable::zeroed(),
                 reset,
                 index: 0,
-                // DLSS reads a pack's motion from its depth and `reproject`: no per-pixel field.
+                // DLSS reads a pack's motion from its depth, `reproject` and `dlss_objects`.
                 motion_field: None,
             };
             let hdr = frame_is_float(self.output.frame.format);
             let upscale = output_size[0] as f32 / size[0].max(1) as f32;
-            if let Some((commands, output)) =
-                dlss.evaluate(&self.device, &self.queue, encoder, &frame, upscale, hdr)
-            {
+            let objects = self.dlss_objects.as_ref();
+            if let Some((commands, output)) = dlss.evaluate(
+                &self.device,
+                &self.queue,
+                encoder,
+                &frame,
+                objects,
+                upscale,
+                hdr,
+            ) {
                 // NGX's commands go between the two encoders: timed from the end of the first
                 // to the start of the second, F3 lists them with Horizon's passes.
                 let span =
@@ -9279,8 +9334,7 @@ impl Renderer {
         let displaced = self.executor.is_some_and(|c| c.displacement);
         // A warped world is culled on the CPU, whose tests bend each box (`Frustum::warped`);
         // GPU culling's boxes stay flat.
-        let mut gpu_frame = self.gpu_culling.is_some()
-            && self.mesh_terrain.is_none()
+        let gpu_fits = self.mesh_terrain.is_none()
             && frame.world_warp.is_none()
             && !msaa_on
             && !frame.title
@@ -9289,6 +9343,8 @@ impl Renderer {
             && mirror_plane.is_none()
             && !displaced
             && !gpu_culling::looks_lose_base_vertex(&self.info, self.terrain_looks);
+        self.gpu_culling_fits = gpu_fits;
+        let mut gpu_frame = self.gpu_culling.is_some() && gpu_fits;
         #[cfg(debug_assertions)]
         if gpu_frame {
             if self.gpu_checks.is_multiple_of(64) {
@@ -13849,8 +13905,11 @@ impl Renderer {
         // The `[motion]` pack's guide, at the world's size, before its post passes read it,
         // and the upscaler's per-pixel motion from it.
         let upscale_motion = self.world_post.upscaler_wants_motion();
+        // DLSS reads it too; over a shader pack, from the pack's own depth, once that is drawn.
+        let dlss_objects = !frame.title && self.dlss_reads_objects();
+        let guide_now = native_post || upscale_motion || (dlss_objects && !pack_post);
         let motion_view = match (&scaled, &mut self.motion_guide) {
-            (Some((_, depth)), Some(guide)) if native_post || upscale_motion => Some(guide.draw(
+            (Some((_, depth)), Some(guide)) if guide_now => Some(guide.draw(
                 &self.device,
                 &self.queue,
                 &mut encoder,
@@ -13867,6 +13926,10 @@ impl Renderer {
         };
         if upscale_motion && let Some(guide) = &motion_view {
             (self.world_post).resolve_motion(&self.device, &self.queue, &mut encoder, guide);
+        }
+        #[cfg(feature = "dlss")]
+        {
+            self.dlss_objects = motion_view.clone().filter(|_| dlss_objects);
         }
         // A shader pack's depth for frame generation, when it ran with it (`FrameGen::pack_depth`).
         let mut pack_fg_depth: Option<wgpu::TextureView> = None;
@@ -14134,6 +14197,28 @@ impl Renderer {
                     uniforms: frame.world_primitives.pack_uniforms,
                 },
             );
+            #[cfg(feature = "dlss")]
+            if let Some(scene) = post.scene_depth().filter(|_| dlss_objects)
+                && self.motion_guide.is_some()
+            {
+                let depth = (self.frame_gen).pack_depth(&self.device, &mut encoder, scene, size);
+                let jitter = glam::Vec2::from(pack_jitter).extend(0.0);
+                self.dlss_objects = self.motion_guide.as_mut().map(|guide| {
+                    guide.draw(
+                        &self.device,
+                        &self.queue,
+                        &mut encoder,
+                        &motion_guide::GuideFrame {
+                            depth: &depth,
+                            size,
+                            jittered: Mat4::from_translation(jitter) * view_proj,
+                            view_proj,
+                            camera: frame.camera,
+                            sky_view_proj: views.primary().view_proj(pose),
+                        },
+                    )
+                });
+            }
             if let Some(picture) = &dlss_color {
                 let screen = fg_world.clone().unwrap_or_else(|| view_target.clone());
                 self.pack_dlss(
@@ -14497,6 +14582,7 @@ impl Renderer {
                             &mut encoder,
                             depth,
                             pack,
+                            self.dlss_objects.as_ref(),
                             &camera,
                         );
                     }

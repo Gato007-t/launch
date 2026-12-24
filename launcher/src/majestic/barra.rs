@@ -1,10 +1,56 @@
-//! La barra lateral, en todas las pantallas: la M y el nombre arriba (se arrastra para mover la
-//! ventana), las secciones, el bloque de JUGAR con la versión y, abajo del todo, tu cuenta.
+//! La barra de arriba, en todas las pantallas: la M y el nombre (se arrastra para mover la ventana),
+//! las secciones, JUGAR cuando no se está en Inicio, tu cuenta y los botones de la ventana.
 use super::*;
 
+/// Lo que cabe en la barra.
+#[derive(Debug, PartialEq)]
+struct Reparto {
+    /// El nombre junto a la M del logo.
+    palabra: bool,
+    /// El nombre de la cuenta junto a su cara.
+    nombre: bool,
+    /// Entre sección y sección.
+    hueco: f32,
+}
+
+/// Lo que ocupa siempre la barra: el logo, las letras de las siete secciones, la cara de la cuenta y
+/// los tres botones de la ventana.
+const SIEMPRE: f32 = 102. + 384. + 58. + 138.;
+
+/// En una ventana estrecha se van, por este orden, la palabra del logo y el nombre de la cuenta, y
+/// las secciones se juntan: nada pisa a nada. `mas`: lo que ocupan JUGAR y la campana, si están.
+fn reparto(ancho: f32, mas: f32, letras: usize) -> Reparto {
+    let libre = ancho - SIEMPRE - mas;
+    let (palabra, nombre) = (154., 10. + (letras as f32 * 8.6).min(150.));
+    let entre = |pone: f32| (libre - pone) / 6.;
+    let con_nombre = entre(nombre) >= 18.;
+    let con_palabra = con_nombre && entre(nombre + palabra) >= 20.;
+    let puesto = if con_nombre { nombre } else { 0. } + if con_palabra { palabra } else { 0. };
+    Reparto {
+        palabra: con_palabra,
+        nombre: con_nombre,
+        hueco: entre(puesto).clamp(10., 30.),
+    }
+}
+
 impl Launcher {
-    pub(super) fn majestic_barra(&mut self, cx: &mut Context<Self>) -> Div {
+    pub(super) fn majestic_barra(&mut self, ancho: f32, cx: &mut Context<Self>) -> Div {
         let actual = self.majestic.pagina;
+        let cuenta = self.majestic_cuenta();
+        let jugar_ancho = if ancho >= 1360. { 176. } else { 148. };
+        let Reparto {
+            palabra: con_palabra,
+            nombre: con_nombre,
+            hueco,
+        } = reparto(
+            ancho,
+            if actual == Pagina::Inicio {
+                0.
+            } else {
+                jugar_ancho + 14.
+            } + if self.majestic_hay_nuevo() { 48. } else { 0. },
+            cuenta.as_ref().map_or(10, |(n, _)| n.chars().count()),
+        );
         let marca = ventana::arrastre(
             div()
                 .id("barra-marca")
@@ -12,20 +58,16 @@ impl Launcher {
                 .flex_none()
                 .items_center()
                 .gap(px(12.))
-                .h(px(86.))
-                .px(px(22.)),
+                .h_full()
+                .pl(px(32.))
+                .pr(px(if con_palabra { 44. } else { 26. })),
         )
-        .child(imagen("logo-m.png").w(px(46.)).h(px(30.)))
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(5.))
-                .child(imagen("marca-texto.png").w(px(122.)).h(px(10.)))
-                .child(texto(9.5, FontWeight::BOLD, c(LILA)).child(espaciado("LAUNCHER"))),
+        .child(imagen("logo-m.png").flex_none().w(px(44.)).h(px(28.)))
+        .children(
+            con_palabra.then(|| imagen("marca-texto.png").flex_none().w(px(124.)).h(px(10.))),
         );
 
-        let mut secciones = div().flex().flex_col().gap(px(4.)).px(px(14.));
+        let mut secciones = div().flex().flex_none().h_full().gap(px(hueco));
         for pagina in Pagina::TODAS {
             let on = pagina == actual;
             secciones = secciones.child(
@@ -34,35 +76,21 @@ impl Launcher {
                     .relative()
                     .flex()
                     .items_center()
-                    .gap(px(13.))
-                    .h(px(44.))
-                    .px(px(14.))
-                    .rounded(px(12.))
+                    .h_full()
                     .cursor_pointer()
-                    .when(on, |d| {
-                        d.bg(degradado_suave(0.24))
-                            .border_1()
-                            .border_color(ca(VIOLETA, 0.38))
-                            .child(
-                                div()
-                                    .absolute()
-                                    .left(px(-1.))
-                                    .top(px(11.))
-                                    .w(px(3.))
-                                    .h(px(20.))
-                                    .rounded_full()
-                                    .bg(degradado()),
-                            )
-                    })
-                    .when(!on, |d| d.hover(|s| s.bg(ca(0xffffff, 0.05))))
-                    .child(icono(
-                        pagina.icono(),
-                        19.,
-                        if on { c(0xffffff) } else { c(TENUE) },
-                    ))
+                    .group("seccion")
+                    .children(on.then(|| {
+                        div()
+                            .absolute()
+                            .left_0()
+                            .right_0()
+                            .bottom_0()
+                            .h(px(3.))
+                            .bg(c(VIOLETA))
+                    }))
                     .child(
                         texto(
-                            14.5,
+                            15.,
                             if on {
                                 FontWeight::SEMIBOLD
                             } else {
@@ -70,6 +98,8 @@ impl Launcher {
                             },
                             if on { c(0xffffff) } else { c(SUAVE) },
                         )
+                        .whitespace_nowrap()
+                        .group_hover("seccion", |s| s.text_color(c(0xffffff)))
                         .child(pagina.nombre()),
                     )
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
@@ -79,129 +109,144 @@ impl Launcher {
             );
         }
 
-        // JUGAR, con la versión encima.
-        let (version, estado) = self.majestic_version_actual();
-        let jugar = self.majestic_boton_jugar("barra-jugar", 52., cx);
-        let debajo = self.majestic_debajo_jugar(cx);
-        let bloque_jugar = tarjeta()
-            .mx(px(14.))
-            .p(px(14.))
-            .flex()
-            .flex_col()
-            .gap(px(12.))
-            .child(
-                div()
-                    .id("barra-version")
-                    .flex()
-                    .items_center()
-                    .gap(px(10.))
-                    .cursor_pointer()
-                    .child(hueco_icono("cubo", 34., VIOLETA))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .flex_col()
-                            .gap(px(2.))
-                            .child(
-                                texto(13., FontWeight::SEMIBOLD, c(TINTA))
-                                    .truncate()
-                                    .child(version),
-                            )
-                            .child(texto(11.5, FontWeight::MEDIUM, c(TENUE)).child(estado)),
-                    )
-                    .child(icono("chevron", 13., c(TENUE)))
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.majestic_ir(Pagina::Instalaciones);
-                        cx.notify();
-                    })),
-            )
-            .child(jugar)
-            .children(debajo.map(|d| div().flex().justify_center().child(d)));
+        // JUGAR en pequeño, en las pantallas que no lo tienen en grande.
+        let jugar = (actual != Pagina::Inicio).then(|| {
+            div()
+                .flex_none()
+                .w(px(jugar_ancho))
+                .mr(px(14.))
+                .child(self.majestic_boton_jugar("barra-jugar", 42., cx))
+        });
 
-        // Tu cuenta. Sin la app de Microsoft de Majestic Launcher, una cuenta guardada no puede
-        // renovar su sesión, que dura 24 horas: se dice, en vez de «En línea».
-        let cuenta = self.majestic_cuenta();
-        let jugando = self.client.is_some();
-        let sin_app = horizon_launcher::account::client_id().is_none();
-        let (nombre, estado, color) = match (&cuenta, jugando) {
-            (Some((n, _)), true) => (n.clone(), "Jugando ahora", VERDE),
-            (Some((n, _)), false) if sin_app => (n.clone(), "Sesión sin renovar", AMBAR),
-            (Some((n, _)), false) => (n.clone(), "En línea", VERDE),
-            (None, _) => ("Sin cuenta".to_string(), "Juegas sin conexión", TENUE),
-        };
-        let tu_cuenta = div()
-            .id("barra-cuenta")
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(px(11.))
-            .mx(px(14.))
-            .px(px(10.))
-            .py(px(9.))
-            .rounded(px(12.))
-            .cursor_pointer()
-            .hover(|s| s.bg(ca(0xffffff, 0.05)))
-            .child(
+        // Hay una versión nueva: una campana que abre las novedades.
+        let campana = self.majestic_hay_nuevo().then(|| {
+            corte_vivo(
                 div()
+                    .id("barra-novedades")
+                    .flex()
                     .flex_none()
-                    .size(px(36.))
-                    .rounded(px(9.))
-                    .overflow_hidden()
-                    .border_1()
-                    .border_color(ca(0xffffff, 0.12))
-                    .child(self.majestic_cabeza(36.)),
+                    .items_center()
+                    .justify_center()
+                    .size(px(42.))
+                    .mr(px(6.))
+                    .cursor_pointer(),
+                8.,
+                ca(0xffffff, 0.),
+                ca(0xffffff, 0.08),
             )
             .child(
                 div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .gap(px(3.))
-                    .child(
-                        texto(14., FontWeight::SEMIBOLD, c(TINTA))
-                            .truncate()
-                            .child(nombre),
-                    )
+                    .relative()
+                    .child(icono("campana", 19., c(TINTA)))
                     .child(
                         div()
-                            .flex()
-                            .items_center()
-                            .gap(px(6.))
-                            .child(punto(color))
-                            .child(texto(11.5, FontWeight::MEDIUM, c(SUAVE)).child(estado)),
+                            .absolute()
+                            .right(px(-4.))
+                            .top(px(-4.))
+                            .child(punto(VIOLETA)),
                     ),
             )
-            .child(icono("chevron", 13., c(TENUE)))
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                this.majestic.ajustes = 0;
-                this.majestic_ir(Pagina::Ajustes);
+                this.majestic.novedades.panel = Some(novedades::Panel::Nuevo);
                 cx.notify();
-            }));
+            }))
+        });
+
+        // Tu cuenta: lleva a Ajustes. El punto dice cómo está; con el ratón encima, en palabras.
+        // Sin la app de Microsoft de Majestic Launcher, una cuenta guardada no puede renovar su
+        // sesión, que dura 24 horas: se dice, en vez de «En línea».
+        let sin_app = horizon_launcher::account::client_id().is_none();
+        let (nombre, color) = match (&cuenta, self.client.is_some()) {
+            (Some((n, _)), true) => (n.clone(), VERDE),
+            (Some((n, _)), false) if sin_app => (n.clone(), AMBAR),
+            (Some((n, _)), false) => (n.clone(), VERDE),
+            (None, _) => ("Sin cuenta".to_string(), TENUE),
+        };
+        let tu_cuenta = corte_vivo(
+            div()
+                .id("barra-cuenta")
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(10.))
+                .h(px(48.))
+                .px(px(10.))
+                .mr(px(8.))
+                .cursor_pointer(),
+            8.,
+            ca(0xffffff, 0.),
+            ca(0xffffff, 0.08),
+        )
+        .child(
+            div()
+                .relative()
+                .flex_none()
+                .size(px(30.))
+                .child(self.majestic_cabeza(30.))
+                .child(
+                    div()
+                        .absolute()
+                        .right(px(-4.))
+                        .bottom(px(-4.))
+                        .child(punto(color)),
+                ),
+        )
+        .children(con_nombre.then(|| {
+            texto(15., FontWeight::SEMIBOLD, c(TINTA))
+                .max_w(px(150.))
+                .truncate()
+                .child(nombre)
+        }))
+        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+            this.majestic.ajustes = 0;
+            this.majestic_ir(Pagina::Ajustes);
+            cx.notify();
+        }));
 
         div()
             .flex()
-            .flex_col()
             .flex_none()
-            .w(px(ANCHO_BARRA))
-            .h_full()
-            .pb(px(14.))
-            .bg(vertical(ca(PANEL, 0.82), ca(FONDO, 0.9)))
-            .border_r_1()
-            .border_color(ca(0xffffff, 0.06))
+            .items_center()
+            .w_full()
+            .h(px(ALTO_TITULO))
+            .bg(ca(FONDO, 0.72))
             .child(marca)
-            .child(
-                div()
-                    .px(px(28.))
-                    .pb(px(10.))
-                    .child(texto(10.5, FontWeight::BOLD, c(TENUE)).child(espaciado("MENÚ"))),
-            )
             .child(secciones)
-            .child(div().flex_1())
-            .child(bloque_jugar)
-            .child(div().h(px(10.)))
+            .child(ventana::arrastre(
+                div().id("barra-arrastre").flex_1().min_w_0().h_full(),
+            ))
+            .children(jugar)
+            .children(campana)
             .child(tu_cuenta)
+            .child(ventana::controles())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_bar_fits_every_window() {
+        for ancho in (980..2600).step_by(20) {
+            for mas in [0., 162., 210.] {
+                for letras in [3, 10, 16] {
+                    let r = reparto(ancho as f32, mas, letras);
+                    let nombre = 10. + (letras as f32 * 8.6).min(150.);
+                    let usado = SIEMPRE
+                        + mas
+                        + r.hueco * 6.
+                        + if r.nombre { nombre } else { 0. }
+                        + if r.palabra { 154. } else { 0. };
+                    assert!(
+                        usado <= ancho as f32 + 0.5,
+                        "{ancho} {mas} {letras}: {r:?} {usado}"
+                    );
+                }
+            }
+        }
+        // En la ventana de siempre, con todo.
+        assert_eq!(reparto(1280., 0., 10).hueco, 30.);
+        assert!(reparto(1280., 162., 10).palabra);
     }
 }

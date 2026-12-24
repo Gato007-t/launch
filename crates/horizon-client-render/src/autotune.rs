@@ -129,6 +129,24 @@ impl GpuCullingAuto {
         *self = Self::with_integrated(integrated);
     }
 
+    /// A frame whose terrain GPU Culling can't draw, on or off (4x MSAA, a shader pack's terrain):
+    /// it says nothing about it. What was being measured is dropped, and a trial under way ends
+    /// undecided, so that it isn't rejected, and kept from running again for minutes, for frames
+    /// it never drew. Answers `Some(false)` when that switched it off.
+    pub fn skip(&mut self) -> Option<bool> {
+        self.cpu.clear();
+        self.gpu.clear();
+        self.frame.clear();
+        self.streak = 0;
+        self.settling = 0;
+        if self.state != State::Trial {
+            return None;
+        }
+        self.state = State::Watching;
+        self.on = false;
+        Some(false)
+    }
+
     /// One frame's CPU time, a GPU time where its timestamps have arrived, and its whole time,
     /// in milliseconds. Answers the new state when this frame completed a window that changed it.
     pub fn observe(&mut self, cpu_ms: f32, gpu_ms: Option<f32>, frame_ms: f32) -> Option<bool> {
@@ -383,6 +401,28 @@ mod tests {
         // Frame improves: kept.
         assert_eq!(window(&mut auto, 1.4, 1.8), None);
         assert_eq!(auto.state(), "kept");
+        assert!(auto.on());
+    }
+
+    /// Frames it can't draw (4x MSAA) neither start a trial nor reject one: once they are over it
+    /// is tried at once, not after the minutes a rejection waits.
+    #[test]
+    fn frames_it_cannot_draw_decide_nothing() {
+        let mut auto = GpuCullingAuto::new();
+        window(&mut auto, 5.0, 2.0);
+        assert_eq!(window(&mut auto, 5.0, 2.0), Some(true));
+        assert_eq!(auto.skip(), Some(false));
+        assert!(!auto.on());
+        for _ in 0..WINDOW * 10 {
+            assert_eq!(auto.skip(), None);
+        }
+        assert_eq!(window(&mut auto, 5.0, 2.0), None);
+        assert_eq!(window(&mut auto, 5.0, 2.0), Some(true));
+        window(&mut auto, 5.0, 2.0);
+        assert_eq!(window(&mut auto, 3.0, 2.0), None);
+        assert_eq!(auto.state(), "kept");
+        // A choice already made stays through them.
+        assert_eq!(auto.skip(), None);
         assert!(auto.on());
     }
 

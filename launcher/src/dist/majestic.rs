@@ -43,10 +43,13 @@ pub const BASE: &str = "https://github.com/Gato007-t/launch/releases/download/{t
 const API: &str = "https://api.github.com/repos/Gato007-t/launch/releases?per_page=100";
 /// How many of Majestic's newest versions are offered, each with its SDK. The workflow keeps as
 /// many (`tools/majestic/podar_releases.py`).
-pub const VERSIONS: usize = 3;
+pub const VERSIONS: usize = 8;
 /// The Release that holds each version's source, each file named by its SHA-256 and labelled
 /// `horizon@<commit>`: what a list's `objects` are fetched from (`(objects, <sha256>)`).
 pub const OBJECTS: &str = "objects";
+/// The Release of the launcher itself: always the newest one, put up to date in its place
+/// (`.github/workflows/launcher-windows.yml`).
+pub const LAUNCHER: &str = "majestic-launcher";
 /// The file the last list read is kept in, in the launcher's `dist` folder.
 pub const RECORD: &str = "majestic-releases.json";
 /// The most the API's answer is read to.
@@ -62,6 +65,22 @@ pub struct Kept {
     /// code build from. Absent from a list kept by an older launcher.
     #[serde(default)]
     pub objects: std::collections::BTreeMap<String, KeptObject>,
+    /// The launcher Majestic publishes now ([`LAUNCHER`]).
+    #[serde(default)]
+    pub launcher: Option<KeptLauncher>,
+}
+
+/// The launcher on GitHub: what `majestic_update` compares with this one and downloads.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KeptLauncher {
+    /// The first characters of the commit it was built from.
+    pub commit: String,
+    pub title: String,
+    /// When it was published (RFC 3339, UTC).
+    pub published: String,
+    /// Its patch notes, in Markdown ([`notes_of`]).
+    pub notes: String,
+    pub size: u64,
 }
 
 /// A version's source in the `objects` Release: the file named by its SHA-256.
@@ -75,7 +94,7 @@ pub struct KeptObject {
 }
 
 /// One of Majestic's builds, as it is kept.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KeptTag {
     pub tag: String,
     pub title: String,
@@ -83,6 +102,12 @@ pub struct KeptTag {
     pub sums: String,
     /// Each file the `SHA256SUMS` names, with its SHA-256 there and its size on GitHub.
     pub files: Vec<KeptFile>,
+    /// When it was published (RFC 3339, UTC): a build published again is read again.
+    #[serde(default)]
+    pub published: String,
+    /// Its patch notes, in Markdown ([`notes_of`]).
+    #[serde(default)]
+    pub notes: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -103,6 +128,9 @@ struct ApiRelease {
     /// When it came out (RFC 3339, UTC); none for a draft.
     #[serde(default)]
     published_at: Option<String>,
+    /// Its text: the patch notes, a line `---`, and what every Release says.
+    #[serde(default)]
+    body: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -113,6 +141,52 @@ struct ApiAsset {
     label: Option<String>,
     #[serde(default)]
     updated_at: Option<String>,
+}
+
+/// The patch notes in a Release's text: what comes before its first line `---`. A Release from
+/// before they were written has none.
+pub fn notes_of(body: &str) -> String {
+    let body = body.replace("\r\n", "\n");
+    match body.split_once("\n---\n") {
+        Some((notes, _)) => notes.trim().to_owned(),
+        None => String::new(),
+    }
+}
+
+/// The launcher in `releases`, from [`LAUNCHER`]: its commit is in its title («Majestic Launcher
+/// 1.1 (6dc3589)»).
+fn launcher_in(releases: &[ApiRelease]) -> Option<KeptLauncher> {
+    let release = releases.iter().find(|r| r.tag_name == LAUNCHER)?;
+    let title = release.name.clone().unwrap_or_default();
+    let commit = title.rsplit_once('(')?.1.strip_suffix(')')?.to_owned();
+    if commit.len() < 7 || !commit.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    Some(KeptLauncher {
+        commit,
+        published: release.published_at.clone().unwrap_or_default(),
+        notes: notes_of(release.body.as_deref().unwrap_or_default()),
+        size: (release.assets.iter())
+            .find(|a| a.name == crate::majestic_update::FILE)?
+            .size,
+        title,
+    })
+}
+
+/// Puts each version's patch notes in `releases`, from the list kept.
+pub fn with_notes(releases: &mut [crate::backend::Release]) {
+    let Some(kept) = kept_in(&super::record_dir()) else {
+        return;
+    };
+    for release in releases {
+        if let Some(tag) = kept.tags.iter().find(|t| {
+            t.tag == release.tag
+                || sign::build_title_version(Channel::Nightly, &t.title).as_ref()
+                    == Some(&release.tag)
+        }) {
+            release.body = tag.notes.clone();
+        }
+    }
 }
 
 /// Majestic's links: the launcher's own `links.json`.
@@ -277,6 +351,8 @@ fn build_of(
         title,
         sums: sign::sha256_hex(sums),
         files,
+        published: release.published_at.clone().unwrap_or_default(),
+        notes: notes_of(release.body.as_deref().unwrap_or_default()),
     }))
 }
 
@@ -388,9 +464,23 @@ pub fn refresh_in(dir: &Path) -> Result<(), String> {
                 .map_err(|e| format!("GitHub's list of Majestic's releases doesn't read: {e}"))?
         }
     };
+    let before = kept_in(dir).unwrap_or_default();
     let mut tags = Vec::new();
     for release in chosen(&releases) {
         let tag = release.tag_name.as_str();
+        // A build read before and not published again is as it was: its sums aren't fetched again.
+        let same = before.tags.iter().find(|t| {
+            t.tag == tag
+                && !t.published.is_empty()
+                && Some(&t.published) == release.published_at.as_ref()
+        });
+        if let (true, Some(same)) = (keys.is_empty(), same) {
+            tags.push(KeptTag {
+                notes: notes_of(release.body.as_deref().unwrap_or_default()),
+                ..same.clone()
+            });
+            continue;
+        }
         let small = |name: &str| -> Result<Option<Vec<u8>>, String> {
             super::small_from(&[BASE.to_owned()], tag, name, super::MAX_SUMS, |_| Ok(()))
         };
@@ -414,6 +504,7 @@ pub fn refresh_in(dir: &Path) -> Result<(), String> {
             read_at,
             tags,
             objects,
+            launcher: launcher_in(&releases),
         },
     )
 }
@@ -458,8 +549,9 @@ mod tests {
                     sha256: "bb".into(),
                     size: 10,
                 }],
+                ..Default::default()
             }],
-            objects: Default::default(),
+            ..Default::default()
         }
     }
 
@@ -572,6 +664,7 @@ mod tests {
             name: Some(title.into()),
             assets: vec![],
             published_at: None,
+            body: None,
         }
     }
 
@@ -580,6 +673,37 @@ mod tests {
             published_at: Some(at.into()),
             ..release(tag, title)
         }
+    }
+
+    #[test]
+    fn the_patch_notes_are_what_comes_before_the_rule() {
+        assert_eq!(
+            notes_of("# 1.1\r\n\r\n- Uno\r\n---\r\nLegal"),
+            "# 1.1\n\n- Uno"
+        );
+        // A Release from before they were written.
+        assert_eq!(
+            notes_of("Majestic Edition, el juego de Majestic Launcher."),
+            ""
+        );
+    }
+
+    #[test]
+    fn the_launcher_published_is_read_from_its_release() {
+        let mut r = ApiRelease {
+            assets: vec![asset(crate::majestic_update::FILE, 95)],
+            body: Some("# Majestic Launcher 1.1\n---\nLegal".into()),
+            ..published(
+                LAUNCHER,
+                "Majestic Launcher 1.1 (6dc3589)",
+                "2026-12-24T17:22:57Z",
+            )
+        };
+        let found = launcher_in(std::slice::from_ref(&r)).unwrap();
+        assert_eq!((found.commit.as_str(), found.size), ("6dc3589", 95));
+        assert_eq!(found.notes, "# Majestic Launcher 1.1");
+        r.name = Some("Majestic Launcher".into());
+        assert_eq!(launcher_in(&[r]), None);
     }
 
     fn tags(releases: &[&ApiRelease]) -> Vec<String> {
@@ -601,22 +725,30 @@ mod tests {
             release("majestic-launcher", "Majestic Launcher"),
             release("nightly-2026-12-21-bbbbbbb", "Nightly 2026-12-21 · bbbbbbb"),
             sdk(B),
-            release("nightly-2026-12-20-aaaaaaa", "Nightly 2026-12-20 · aaaaaaa"),
-            sdk(a),
             release(OBJECTS, "Sources"),
             // Not one of Majestic's SDKs by its name.
             release("sdk-ddddddd", "SDK"),
         ];
-        assert_eq!(
-            tags(&chosen(&releases)),
-            [
-                "nightly-2026-12-23-ddddddd".to_string(),
-                format!("sdk-{}", "d".repeat(40)),
-                "nightly-2026-12-22-ccccccc".into(),
-                "nightly-2026-12-21-bbbbbbb".into(),
-                format!("sdk-{B}"),
-            ]
-        );
+        let newest = [
+            "nightly-2026-12-23-ddddddd".to_string(),
+            format!("sdk-{}", "d".repeat(40)),
+            "nightly-2026-12-22-ccccccc".into(),
+            "nightly-2026-12-21-bbbbbbb".into(),
+            format!("sdk-{B}"),
+        ];
+        assert_eq!(tags(&chosen(&releases)), newest);
+        // With more of them than the launcher offers, the oldest stay out, SDK and all.
+        let mut many = releases;
+        for day in 0..VERSIONS {
+            let day = 20 - day;
+            let title = format!("Nightly 2026-12-{day} · aaaaaaa");
+            many.push(release(&format!("nightly-2026-12-{day}-aaaaaaa"), &title));
+        }
+        many.push(sdk(a));
+        let offered = tags(&chosen(&many));
+        assert_eq!(offered[..newest.len()], newest);
+        let versions = offered.iter().filter(|t| !t.starts_with("sdk-")).count();
+        assert_eq!(versions, VERSIONS);
     }
 
     #[test]
@@ -696,7 +828,7 @@ mod tests {
             tag: format!("sdk-{a}"),
             title: "SDK".into(),
             sums: "00".into(),
-            files: vec![],
+            ..Default::default()
         };
         let found = sources(&[objects], &[offered]);
         assert_eq!(

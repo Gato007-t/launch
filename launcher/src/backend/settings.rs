@@ -200,9 +200,23 @@ pub struct Settings {
     /// move even when the system asks for less.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reduce_motion: Option<bool>,
+    /// The scene kept behind Majestic Launcher (`majestic::tema::FONDOS`); unset, they take turns.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub majestic_background: Option<String>,
+    /// How far Majestic's own one-time changes to these settings have gone
+    /// ([`Settings::majestic_migrate`]).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub majestic_revision: u32,
+    /// The update whose notice the player put off («Más tarde»): the next one shows again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub majestic_dismissed: Option<String>,
     /// A hosted server's port is opened on the router by itself while it runs (`router_port`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub router_port: bool,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 /// Writes `bytes` to `path`, owner-only on Unix (`0600`): `settings.json` can hold a proxy's
@@ -590,6 +604,9 @@ impl Settings {
             drop_bad::<Option<bool>>(fields, "performance");
             drop_bad::<bool>(fields, "router_port");
             drop_bad::<Option<String>>(fields, "background");
+            drop_bad::<Option<String>>(fields, "majestic_background");
+            drop_bad::<u32>(fields, "majestic_revision");
+            drop_bad::<Option<String>>(fields, "majestic_dismissed");
             drop_bad::<Option<bool>>(fields, "mods_auto_update");
             drop_bad::<Option<u64>>(fields, "native_mods_allowed_at");
             // A malformed migration flag counts as migrated: dropping it would re-run the
@@ -642,6 +659,18 @@ impl Settings {
     /// Whether new Horizon versions are installed automatically.
     pub fn auto_install(&self) -> bool {
         self.install_new_versions.unwrap_or(true)
+    }
+    /// Majestic never installs a version or deletes one by itself unless the player asks for it:
+    /// both are turned off once, whatever an earlier launcher had saved (they were on unless
+    /// turned off, with nothing on the screen that said so). True when something changed.
+    pub fn majestic_migrate(&mut self) -> bool {
+        if self.majestic_revision >= 1 {
+            return false;
+        }
+        self.majestic_revision = 1;
+        self.install_new_versions = Some(false);
+        self.prune_old_versions = Some(false);
+        true
     }
     /// Whether old versions are deleted after an install.
     pub fn auto_prune(&self) -> bool {
@@ -696,6 +725,20 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn majestic_turns_automatic_installs_off_once_and_keeps_what_the_player_picks_after() {
+        let mut s = Settings::parse(r#"{"install_new_versions": true}"#);
+        assert!(s.majestic_migrate());
+        assert!(!s.auto_install() && !s.auto_prune());
+        s.install_new_versions = Some(true);
+        let mut again = Settings::parse(&serde_json::to_string(&s).unwrap());
+        assert!(!again.majestic_migrate());
+        assert!(again.auto_install());
+        // Mistyped, nothing else is lost with it.
+        let bad = Settings::parse(r#"{"majestic_revision": "x", "router_port": true}"#);
+        assert!(bad.router_port && bad.majestic_revision == 0);
+    }
 
     #[test]
     fn the_router_port_switch_is_off_until_turned_on_and_kept_when_saved() {

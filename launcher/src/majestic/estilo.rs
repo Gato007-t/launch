@@ -1,9 +1,12 @@
 //! El estilo de Majestic Launcher, sacado del logo: negro, el violeta de la M (#AE2AFB) que baja al
-//! índigo (#6202D5) y el blanco de la palabra. Títulos en Chakra Petch (angular, como las letras del
+//! índigo (#6202D5) y el blanco de la palabra; `tema` los cambia por los de la paleta elegida. Las
+//! formas llevan dos esquinas cortadas, como las puntas de la M ([`corte`]). Títulos en Chakra Petch (angular, como las letras del
 //! logo) y el resto en Outfit, las dos con licencia SIL OFL 1.1 (`assets/majestic/fuentes`).
+use super::tema;
 use gpui::{
-    div, img, linear_color_stop, linear_gradient, point, prelude::*, px, relative, svg, Background,
-    BoxShadow, Div, ElementId, FontWeight, Hsla, ObjectFit, SharedString, Stateful, Svg,
+    canvas, div, img, linear_color_stop, linear_gradient, point, prelude::*, px, relative, svg,
+    Background, BoxShadow, Div, ElementId, FontWeight, Hsla, ObjectFit, PathBuilder, SharedString,
+    Stateful, Svg,
 };
 
 /// Las letras.
@@ -11,11 +14,11 @@ pub const TITULOS: &str = "Chakra Petch";
 pub const LETRA: &str = "Outfit";
 
 pub fn c(hex: u32) -> Hsla {
-    gpui::rgb(hex).into()
+    gpui::rgb(tema::color(hex)).into()
 }
 
 pub fn ca(hex: u32, alpha: f32) -> Hsla {
-    let mut color: Hsla = gpui::rgb(hex).into();
+    let mut color = c(hex);
     color.a = alpha;
     color
 }
@@ -35,10 +38,12 @@ pub const VIOLETA_VIVO: u32 = 0x9109fa;
 pub const INDIGO: u32 = 0x6202d5;
 /// El violeta claro de los textos que tienen que destacar sobre negro.
 pub const LILA: u32 = 0xd3a6ff;
+/// La letra encima de un botón principal: blanca sobre violeta, oscura en las paletas claras.
+pub const SOBRE: u32 = 0xfefefe;
 /// Estados: listo, aviso y error.
 pub const VERDE: u32 = 0x3ddc97;
 pub const VERDE_TEXTO: u32 = 0x8ef2c6;
-pub const AMBAR: u32 = 0xffc46b;
+pub const AMBAR: u32 = 0xff9a52;
 pub const ROJO: u32 = 0xff5d73;
 pub const ROJO_TEXTO: u32 = 0xffb8c2;
 
@@ -111,15 +116,6 @@ pub fn degradado_suave(alfa: f32) -> Background {
     )
 }
 
-/// Degradado de arriba abajo.
-pub fn vertical(arriba: Hsla, abajo: Hsla) -> Background {
-    linear_gradient(
-        180.,
-        linear_color_stop(arriba, 0.),
-        linear_color_stop(abajo, 1.),
-    )
-}
-
 /// Degradado de izquierda a derecha.
 pub fn horizontal(izquierda: Hsla, derecha: Hsla) -> Background {
     linear_gradient(
@@ -139,12 +135,62 @@ pub fn sombra(x: f32, y: f32, blur: f32, color: Hsla) -> BoxShadow {
     }
 }
 
+/// Una caja con la esquina de arriba a la izquierda y la de abajo a la derecha cortadas `lado` px,
+/// pintada con `relleno`: va detrás del contenido, como primer hijo de una caja `relative`.
+pub fn cortada(lado: f32, relleno: Background) -> Div {
+    div().absolute().top_0().left_0().size_full().child(
+        canvas(
+            |_, _, _| {},
+            move |b, (), window, _| {
+                let lado = px(lado).min(b.size.height / 2.).min(b.size.width / 2.);
+                let (x0, y0) = (b.origin.x, b.origin.y);
+                let (x1, y1) = (x0 + b.size.width, y0 + b.size.height);
+                let mut p = PathBuilder::fill();
+                p.move_to(point(x0 + lado, y0));
+                p.line_to(point(x1, y0));
+                p.line_to(point(x1, y1 - lado));
+                p.line_to(point(x1 - lado, y1));
+                p.line_to(point(x0, y1));
+                p.line_to(point(x0, y0 + lado));
+                p.close();
+                if let Ok(p) = p.build() {
+                    window.paint_path(p, relleno);
+                }
+            },
+        )
+        .size_full(),
+    )
+}
+
+/// `d` con dos esquinas cortadas `lado` px y pintada con `relleno`; las llamadas que siguen le
+/// ponen el contenido.
+pub fn corte<D: ParentElement + Styled>(d: D, lado: f32, relleno: impl Into<Background>) -> D {
+    d.relative().child(cortada(lado, relleno.into()))
+}
+
+/// [`corte`] que al pasar el ratón se pinta con `encima`.
+pub fn corte_vivo(
+    d: Stateful<Div>,
+    lado: f32,
+    relleno: impl Into<Background>,
+    encima: impl Into<Background>,
+) -> Stateful<Div> {
+    d.relative()
+        .group("corte")
+        .child(cortada(lado, relleno.into()))
+        .child(
+            cortada(lado, encima.into())
+                .invisible()
+                .group_hover("corte", |s| s.visible()),
+        )
+}
+
 /// Cómo es un botón.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Tono {
-    /// JUGAR, Instalar, Entrar, Aplicar: el degradado de la M, con resplandor.
+    /// JUGAR, Instalar, Entrar, Aplicar: el color de la paleta.
     Principal,
-    /// Lo demás: cristal oscuro con filo.
+    /// Lo demás: cristal oscuro.
     Secundario,
     /// Instalado, Aplicada: un estado, no una acción.
     Estado,
@@ -157,7 +203,9 @@ pub enum Tono {
 impl Tono {
     pub fn letra(self) -> u32 {
         match self {
-            Tono::Principal | Tono::Peligro | Tono::Jugando => 0xffffff,
+            Tono::Principal => SOBRE,
+            Tono::Peligro => 0xffffff,
+            Tono::Jugando => 0x00190e,
             Tono::Secundario => TINTA,
             Tono::Estado => VERDE_TEXTO,
         }
@@ -195,7 +243,7 @@ impl Tam {
     }
 }
 
-/// Un botón: esquinas de 12 px, el degradado o el cristal, y al pasar el ratón se enciende.
+/// Un botón: dos esquinas cortadas, y al pasar el ratón se enciende.
 pub fn boton(id: impl Into<ElementId>, tono: Tono, tam: Tam) -> Stateful<Div> {
     let base = div()
         .id(id)
@@ -207,59 +255,24 @@ pub fn boton(id: impl Into<ElementId>, tono: Tono, tam: Tam) -> Stateful<Div> {
         .gap(px(9.))
         .h(px(tam.alto()))
         .px(px(tam.relleno()))
-        .rounded(px(12.))
-        .overflow_hidden()
         .cursor_pointer()
         .font_family(LETRA)
         .font_weight(FontWeight::BOLD)
         .text_size(px(tam.letra()))
         .text_color(c(tono.letra()))
         .whitespace_nowrap();
+    let lado = tam.alto() * 0.2;
     match tono {
-        Tono::Principal => base
-            .bg(degradado())
-            .border_1()
-            .border_color(ca(0xffffff, 0.16))
-            .shadow(vec![sombra(0., 8., 24., ca(VIOLETA_VIVO, 0.28))])
-            .hover(|s| {
-                s.bg(linear_gradient(
-                    135.,
-                    linear_color_stop(c(0xbd4cff), 0.),
-                    linear_color_stop(c(0x7414ee), 1.),
-                ))
-                .shadow(vec![sombra(0., 10., 32., ca(VIOLETA_VIVO, 0.5))])
-            })
-            .active(|s| s.opacity(0.88)),
-        Tono::Secundario => base
-            .bg(ca(0xffffff, 0.055))
-            .border_1()
-            .border_color(ca(0xffffff, 0.12))
-            .hover(|s| s.bg(ca(0xffffff, 0.1)).border_color(ca(LILA, 0.4)))
+        Tono::Principal => {
+            corte_vivo(base, lado, c(VIOLETA_VIVO), c(VIOLETA)).active(|s| s.opacity(0.88))
+        }
+        Tono::Secundario => corte_vivo(base, lado, ca(0xffffff, 0.09), ca(0xffffff, 0.16))
             .active(|s| s.opacity(0.85)),
-        Tono::Estado => base
-            .bg(ca(VERDE, 0.1))
-            .border_1()
-            .border_color(ca(VERDE, 0.35))
-            .cursor_default(),
-        Tono::Peligro => base
-            .bg(linear_gradient(
-                135.,
-                linear_color_stop(c(0xff6b7f), 0.),
-                linear_color_stop(c(0xc4253a), 1.),
-            ))
-            .border_1()
-            .border_color(ca(0xffffff, 0.16))
-            .hover(|s| s.shadow(vec![sombra(0., 8., 26., ca(ROJO, 0.45))]))
-            .active(|s| s.opacity(0.88)),
-        Tono::Jugando => base
-            .bg(linear_gradient(
-                135.,
-                linear_color_stop(c(0x4be3a3), 0.),
-                linear_color_stop(c(0x16936a), 1.),
-            ))
-            .border_1()
-            .border_color(ca(0xffffff, 0.16))
-            .shadow(vec![sombra(0., 8., 24., ca(VERDE, 0.25))]),
+        Tono::Estado => corte(base, lado, ca(VERDE, 0.14)).cursor_default(),
+        Tono::Peligro => {
+            corte_vivo(base, lado, c(0xc4253a), c(0xe03a50)).active(|s| s.opacity(0.88))
+        }
+        Tono::Jugando => corte(base, lado, c(VERDE)),
     }
 }
 
@@ -268,25 +281,24 @@ pub fn apagado(boton: Stateful<Div>) -> Stateful<Div> {
     boton.opacity(0.45).cursor_default()
 }
 
-/// Una tarjeta: cristal oscuro, filo fino y esquinas de 16 px.
+/// Una tarjeta: cristal oscuro y filo fino.
 pub fn tarjeta() -> Div {
     div()
         .relative()
-        .rounded(px(16.))
-        .bg(ca(PANEL, 0.78))
+        .rounded(px(4.))
+        .bg(ca(PANEL, 0.86))
         .border_1()
         .border_color(ca(0xffffff, 0.07))
 }
 
-/// Una tarjeta elegida: el filo y un velo con el degradado de la M.
+/// Una tarjeta elegida: el filo y un velo con el acento.
 pub fn tarjeta_elegida() -> Div {
     div()
         .relative()
-        .rounded(px(16.))
-        .bg(degradado_suave(0.16))
+        .rounded(px(4.))
+        .bg(ca(PANEL, 0.94))
         .border_1()
-        .border_color(ca(VIOLETA, 0.6))
-        .shadow(vec![sombra(0., 0., 28., ca(VIOLETA_VIVO, 0.22))])
+        .border_color(ca(VIOLETA, 0.8))
 }
 
 /// El título de una sección: una raya con el degradado, el nombre en mayúsculas y un filo que se
@@ -317,7 +329,7 @@ pub fn titulo(s: &str) -> Div {
         )
 }
 
-/// Una etiqueta en píldora.
+/// Una etiqueta.
 pub fn sello(s: &str, color: u32) -> Div {
     div()
         .flex()
@@ -325,7 +337,7 @@ pub fn sello(s: &str, color: u32) -> Div {
         .items_center()
         .h(px(22.))
         .px(px(9.))
-        .rounded(px(7.))
+        .rounded(px(3.))
         .bg(ca(color, 0.12))
         .border_1()
         .border_color(ca(color, 0.35))
@@ -337,7 +349,7 @@ pub fn sello(s: &str, color: u32) -> Div {
 pub fn sello_encima(s: &str, color: u32) -> Div {
     div()
         .flex_none()
-        .rounded(px(7.))
+        .rounded(px(3.))
         .bg(ca(0x0b0614, 0.82))
         .shadow(vec![sombra(0., 2., 8., ca(0x000000, 0.45))])
         .child(sello(s, color))
@@ -366,7 +378,7 @@ pub fn interruptor(id: impl Into<ElementId>, on: bool) -> Stateful<Div> {
                 .size(px(18.))
                 .rounded_full()
                 .ml(px(if on { 20. } else { 0. }))
-                .bg(c(0xffffff)),
+                .bg(if on { c(SOBRE) } else { c(0xffffff) }),
         )
 }
 
@@ -380,7 +392,7 @@ pub fn punto(color: u32) -> Div {
         .shadow(vec![sombra(0., 0., 8., ca(color, 0.7))])
 }
 
-/// Una pestaña de un grupo segmentado: la elegida, en una píldora con el degradado.
+/// Una pestaña de un grupo segmentado: la elegida, del color de los botones.
 pub fn pestana(
     id: impl Into<ElementId>,
     nombre: &str,
@@ -395,29 +407,23 @@ pub fn pestana(
         .gap(px(7.))
         .h(px(34.))
         .px(px(14.))
-        .rounded(px(10.))
+        .rounded(px(3.))
         .cursor_pointer()
-        .when(on, |d| {
-            d.bg(degradado())
-                .shadow(vec![sombra(0., 4., 14., ca(VIOLETA_VIVO, 0.3))])
-        })
+        .when(on, |d| d.bg(c(VIOLETA_VIVO)))
         .when(!on, |d| d.hover(|s| s.bg(ca(0xffffff, 0.06))))
         .child(
             texto(
                 13.5,
                 FontWeight::SEMIBOLD,
-                if on { c(0xffffff) } else { c(SUAVE) },
+                if on { c(SOBRE) } else { c(SUAVE) },
             )
             .child(nombre.to_string()),
         )
-        .children(cuenta.map(|n| {
-            texto(
-                11.5,
-                FontWeight::BOLD,
-                if on { ca(0xffffff, 0.75) } else { c(TENUE) },
-            )
-            .child(n)
-        }))
+        .children(
+            cuenta.map(|n| {
+                texto(11.5, FontWeight::BOLD, if on { c(SOBRE) } else { c(TENUE) }).child(n)
+            }),
+        )
 }
 
 /// El carril de un grupo de pestañas.
@@ -428,7 +434,7 @@ pub fn pestanas() -> Div {
         .items_center()
         .gap(px(4.))
         .p(px(4.))
-        .rounded(px(13.))
+        .rounded(px(5.))
         .bg(ca(0xffffff, 0.04))
         .border_1()
         .border_color(ca(0xffffff, 0.07))
@@ -450,15 +456,6 @@ pub fn progreso(p: f32) -> Div {
         )
 }
 
-/// Separador vertical.
-pub fn separador(alto: f32) -> Div {
-    div()
-        .flex_none()
-        .w(px(1.))
-        .h(px(alto))
-        .bg(ca(0xffffff, 0.1))
-}
-
 /// Separador horizontal.
 pub fn raya() -> Div {
     div().flex_none().w_full().h(px(1.)).bg(ca(0xffffff, 0.07))
@@ -472,7 +469,7 @@ pub fn hueco_icono(nombre: &str, size: f32, color: u32) -> Div {
         .items_center()
         .justify_center()
         .size(px(size))
-        .rounded(px(size * 0.3))
+        .rounded(px(4.))
         .bg(ca(color, 0.12))
         .border_1()
         .border_color(ca(color, 0.3))
@@ -483,7 +480,7 @@ pub fn hueco_icono(nombre: &str, size: f32, color: u32) -> Div {
 pub fn plano() -> Div {
     div()
         .relative()
-        .rounded(px(12.))
+        .rounded(px(4.))
         .bg(ca(0xffffff, 0.03))
         .border_1()
         .border_color(ca(0xffffff, 0.06))

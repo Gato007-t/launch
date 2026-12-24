@@ -103,6 +103,10 @@ pub(crate) fn command(
         after.arg(flag).arg(value);
     }
     backend::append_game_args(&mut after);
+    after.args(horizon_launcher::ajustes_juego::argumentos(
+        &instance.id,
+        "l.argumentos",
+    ));
     let after: Vec<_> = after.get_args().map(ToOwned::to_owned).collect();
     // Last, around every argument: the instance's pre-launch command, wrapper and variables.
     found.vars = instance.vars(cmd.get_program());
@@ -111,7 +115,10 @@ pub(crate) fn command(
     // A pack's carried mods are read whole for its profile.
     let profile = move |cmd: &mut std::process::Command| {
         match &pack {
-            Some(work) => horizon_launcher::modpacks::apply_profile(cmd, work)?,
+            Some(work) => {
+                horizon_launcher::modpacks::apply_profile(cmd, work)?;
+                horizon_launcher::ajustes_juego::al_abrir(cmd, &instance);
+            }
             None => instances::apply(cmd, &instance)?,
         }
         cmd.args(after);

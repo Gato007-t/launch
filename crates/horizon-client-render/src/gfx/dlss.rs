@@ -7,7 +7,7 @@
 //! It takes the place of Horizon's TAA resolve: the world renders at the Upscaling ratio's
 //! share of the screen with TAA's sub-pixel jitter (Halton 2,3 over 8 frames per output pixel,
 //! the sequence DLSS suggests too), a pass here writes the camera's motion vectors from the
-//! depth (`MOTION_WGSL`), and DLSS rebuilds the picture at the output size. Upscaling Native is
+//! depth, and what moves on its own from the motion guide (`dlss_motion::MOTION_WGSL`), and DLSS rebuilds the picture at the output size. Upscaling Native is
 //! DLAA: anti-aliasing at the screen's own size.
 //!
 //! NGX records its work in a command buffer of its own that has to be submitted right after
@@ -131,38 +131,7 @@ pub fn device_ready() -> bool {
         .is_some_and(|s| s.super_resolution_supported)
 }
 
-/// The camera's motion vectors, in rendered pixels from this frame's (unjittered) position of a
-/// pixel to the previous frame's, as DLSS reads them (`LowResolutionMotionVectors`, not
-/// jittered): Horizon's TAA reprojection (`world_post.wgsl`'s `fs_taa`), written out.
-const MOTION_WGSL: &str = "
-struct Motion {
-    reproject: mat4x4<f32>,
-    // xy: this frame's jitter in clip space.
-    jitter: vec4<f32>,
-}
-@group(0) @binding(0) var depth: texture_depth_2d;
-@group(0) @binding(1) var<uniform> motion: Motion;
-
-@vertex
-fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
-    let uv = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u));
-    return vec4<f32>(uv * 2.0 - 1.0, 0.0, 1.0);
-}
-
-@fragment
-fn fs(@builtin(position) p: vec4<f32>) -> @location(0) vec2<f32> {
-    let size = vec2<f32>(textureDimensions(depth));
-    // The point this pixel shows, without the jitter that moved it.
-    let uv = p.xy / size - motion.jitter.xy * vec2(0.5, -0.5);
-    let d = textureLoad(depth, vec2<i32>(p.xy), 0);
-    let ndc = vec2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
-    let previous = motion.reproject * vec4(ndc, d, 1.0);
-    let before = vec2(0.5, -0.5) * previous.xy / previous.w + 0.5;
-    return (before - uv) * size;
-}
-";
-
-/// `MOTION_WGSL`'s `Motion`.
+/// `dlss_motion::MOTION_WGSL`'s `Motion`.
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct MotionUniform {
@@ -187,6 +156,8 @@ pub struct Dlss {
     pipeline: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
     uniform: wgpu::Buffer,
+    /// What `objects` reads on a frame without them.
+    no_objects: wgpu::TextureView,
     targets: Option<Targets>,
     /// Why it stopped, said once: DLSS is then off until the renderer is made again.
     pub failed: Option<String>,
@@ -240,7 +211,7 @@ impl Dlss {
         };
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("DLSS motion vectors"),
-            source: wgpu::ShaderSource::Wgsl(MOTION_WGSL.into()),
+            source: wgpu::ShaderSource::Wgsl(super::dlss_motion::MOTION_WGSL.into()),
         });
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("DLSS motion vectors"),
@@ -262,6 +233,16 @@ impl Dlss {
                         ty: wgpu::BufferBindingType::Uniform,
                         has_dynamic_offset: false,
                         min_binding_size: None,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
                     },
                     count: None,
                 },
@@ -311,6 +292,7 @@ impl Dlss {
             pipeline,
             layout,
             uniform,
+            no_objects: super::dlss_motion::no_objects(device),
             targets: None,
             failed: None,
             previous: None,
@@ -329,6 +311,7 @@ impl Dlss {
         queue: &wgpu::Queue,
         encoder: &mut wgpu::CommandEncoder,
         frame: &super::world_post::UpscaleFrame<'_>,
+        objects: Option<&wgpu::TextureView>,
         upscale: f32,
         hdr: bool,
     ) -> Option<(wgpu::CommandBuffer, wgpu::TextureView)> {
@@ -419,7 +402,12 @@ impl Dlss {
             0,
             bytemuck::bytes_of(&MotionUniform {
                 reproject: frame.reproject,
-                jitter: [frame.jitter_clip[0], frame.jitter_clip[1], 0.0, 0.0],
+                jitter: [
+                    frame.jitter_clip[0],
+                    frame.jitter_clip[1],
+                    0.0,
+                    if objects.is_some() { 1.0 } else { 0.0 },
+                ],
             }),
         );
         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -433,6 +421,12 @@ impl Dlss {
                 wgpu::BindGroupEntry {
                     binding: 1,
                     resource: self.uniform.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::TextureView(
+                        objects.unwrap_or(&self.no_objects),
+                    ),
                 },
             ],
         });

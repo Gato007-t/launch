@@ -849,10 +849,19 @@ const ALLOW_THP: libmimalloc_sys::mi_option_t = 43;
 /// give them too), and a 2 MiB huge page stays resident whole while one
 /// 64 KiB mimalloc page in it is used: in a world at render distance 12 the
 /// game held 200 MiB more that way, at the same load time and frame rate.
+///
+/// `HORIZON_MEMORY=fast` (Majestic Launcher's «Memoria RAM: Rendimiento») keeps freed pages for
+/// [`KEPT_MS`] instead: what the next chunks need is then already there, without asking the system
+/// for it and taking its page faults again, at the price of a larger resident set.
 pub fn configure_allocator() {
+    let purge = if keeps_memory(std::env::var("HORIZON_MEMORY").ok().as_deref()) {
+        KEPT_MS
+    } else {
+        0
+    };
     // SAFETY: sets integer options, which mimalloc reads at each purge and each new page.
     unsafe {
-        libmimalloc_sys::mi_option_set(PURGE_DELAY, 0);
+        libmimalloc_sys::mi_option_set(PURGE_DELAY, purge);
         libmimalloc_sys::mi_option_set(PAGE_COMMIT_ON_DEMAND, 1);
     }
     #[cfg(target_os = "linux")]
@@ -863,6 +872,13 @@ pub fn configure_allocator() {
         libmimalloc_sys::mi_option_set(ALLOW_THP, 0);
         libc::prctl(libc::PR_SET_THP_DISABLE, 1, 0, 0, 0);
     }
+}
+
+/// How long `HORIZON_MEMORY=fast` keeps a freed page before giving it back, in milliseconds.
+const KEPT_MS: std::ffi::c_long = 10_000;
+
+fn keeps_memory(value: Option<&str>) -> bool {
+    value.map(str::trim) == Some("fast")
 }
 
 /// The bytes the allocator has committed now and at its peak (mimalloc's

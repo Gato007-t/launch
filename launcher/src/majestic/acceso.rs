@@ -84,7 +84,7 @@ impl Launcher {
                             .justify_center()
                             .w(px(40.))
                             .h(px(54.))
-                            .rounded(px(10.))
+                            .rounded(px(4.))
                             .bg(degradado_suave(0.14))
                             .border_1()
                             .border_color(ca(VIOLETA, 0.5))
@@ -181,7 +181,7 @@ impl Launcher {
                 .child(
                     div()
                         .size(px(104.))
-                        .rounded(px(20.))
+                        .rounded(px(6.))
                         .overflow_hidden()
                         .border_2()
                         .border_color(ca(VIOLETA, 0.6))
@@ -239,7 +239,7 @@ impl Launcher {
                             .mb(px(14.))
                             .px(px(14.))
                             .py(px(10.))
-                            .rounded(px(10.))
+                            .rounded(px(4.))
                             .bg(ca(ROJO, 0.1))
                             .border_1()
                             .border_color(ca(ROJO, 0.35))
@@ -275,7 +275,7 @@ impl Launcher {
                             .gap(px(10.))
                             .px(px(14.))
                             .py(px(11.))
-                            .rounded(px(10.))
+                            .rounded(px(4.))
                             .bg(ca(AMBAR, 0.08))
                             .border_1()
                             .border_color(ca(AMBAR, 0.3))
@@ -336,43 +336,13 @@ impl Launcher {
             .child(cuerpo)
             .children(sin_conexion);
 
-        let lado_logo = div()
-            .relative()
+        let marca = div()
             .flex()
-            .flex_col()
-            .gap(px(26.))
-            .child(
-                div()
-                    .relative()
-                    .w(px(480.))
-                    .h(px(198.))
-                    .child(
-                        imagen("brillo.png")
-                            .absolute()
-                            .top(px(-140.))
-                            .left(px(-80.))
-                            .w(px(640.))
-                            .h(px(480.))
-                            .opacity(0.6),
-                    )
-                    .child(
-                        imagen("logo-completo.png")
-                            .absolute()
-                            .top_0()
-                            .left_0()
-                            .w(px(480.))
-                            .h(px(198.)),
-                    ),
-            )
-            .child(
-                texto(18., FontWeight::NORMAL, c(SUAVE))
-                    .max_w(px(460.))
-                    .line_height(px(28.))
-                    .child(format!(
-                        "Minecraft: Java Edition {} reescrito en Rust. Tu launcher, a tu medida.",
-                        horizon_platform::version::VANILLA_VERSION
-                    )),
-            );
+            .flex_none()
+            .items_center()
+            .gap(px(20.))
+            .child(imagen("logo-m.png").w(px(94.)).h(px(60.)))
+            .child(imagen("marca-texto.png").w(px(272.)).h(px(22.)));
 
         // Arrastrar por arriba mueve la ventana.
         let arriba = div()
@@ -396,11 +366,12 @@ impl Launcher {
                     .left_0()
                     .size_full()
                     .flex()
-                    .items_center()
+                    .flex_col()
+                    .items_start()
                     .justify_center()
-                    .gap(px(80.))
+                    .gap(px(32.))
                     .px(px(64.))
-                    .child(lado_logo)
+                    .child(marca)
                     .child(tarjeta_acceso),
             )
             .child(

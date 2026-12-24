@@ -1,5 +1,5 @@
-//! La barra de título: dónde estás, el espacio para arrastrar la ventana y sus botones (minimizar,
-//! maximizar, cerrar). Arrastrarla mueve la ventana.
+//! Los botones de la ventana (minimizar, maximizar, cerrar) y lo que se arrastra para moverla. Van
+//! en la barra de arriba (`barra`) y en la pantalla de acceso.
 use super::*;
 use gpui::{MouseButton, WindowControlArea};
 
@@ -79,35 +79,4 @@ pub(super) fn controles() -> Div {
         .child(control(Control::Minimizar))
         .child(control(Control::Maximizar))
         .child(control(Control::Cerrar))
-}
-
-impl Launcher {
-    pub(super) fn majestic_titulo(&mut self, _cx: &mut Context<Self>) -> Div {
-        let pagina = self.majestic.pagina;
-        let migas = div()
-            .flex()
-            .items_center()
-            .gap(px(10.))
-            .child(texto(13., FontWeight::SEMIBOLD, c(TENUE)).child("Majestic Launcher"))
-            .child(icono("chevron", 12., c(TENUE)))
-            .child(texto(13., FontWeight::SEMIBOLD, c(SUAVE)).child(pagina.nombre()));
-        div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .h(px(ALTO_TITULO))
-            .child(
-                arrastre(
-                    div()
-                        .id("titulo-arrastre")
-                        .flex_1()
-                        .h_full()
-                        .flex()
-                        .items_center()
-                        .pl(px(40.)),
-                )
-                .child(migas),
-            )
-            .child(controles())
-    }
 }

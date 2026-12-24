@@ -36,6 +36,13 @@ impl Control {
             let _ = done.recv_timeout(SHUTDOWN);
         }
     }
+
+    /// Whether its work has ended (its thread dropped the sender). One waited for has not.
+    fn ended(&self) -> bool {
+        self.done
+            .try_lock()
+            .is_ok_and(|done| !matches!(done.try_recv(), Err(mpsc::TryRecvError::Empty)))
+    }
 }
 
 pub fn stop_on_quit() {
@@ -81,7 +88,8 @@ impl Preparation {
             stopped: AtomicBool::new(false),
             done: Mutex::new(done),
         });
-        *ACTIVE.lock().unwrap() = Arc::downgrade(&control);
+        let before =
+            std::mem::replace(&mut *ACTIVE.lock().unwrap(), Arc::downgrade(&control)).upgrade();
         let job = Self {
             tag: tag.clone(),
             control: control.clone(),
@@ -91,6 +99,10 @@ impl Preparation {
                 let _ = tx.send(Msg::Line(Job::Prepare, line));
             };
             let stop = Stop::Window(&control.stopped);
+            // A preparation cancelled just before may still be letting its files go.
+            if let Some(before) = before {
+                before.shutdown();
+            }
             let result = work(&tag, &log, &stop).and_then(|status| {
                 if status.success() {
                     Ok(())
@@ -126,9 +138,16 @@ impl Preparation {
     }
 }
 
+/// Dropped by the window, which must not wait for the worker to end (it froze for up to
+/// [`SHUTDOWN`]): cancelled here, and waited for on a thread of its own, or by the next preparation.
 impl Drop for Preparation {
     fn drop(&mut self) {
-        self.control.shutdown();
+        if self.control.ended() {
+            return;
+        }
+        self.control.cancel();
+        let control = self.control.clone();
+        std::thread::spawn(move || control.shutdown());
     }
 }
 

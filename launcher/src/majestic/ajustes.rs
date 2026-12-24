@@ -99,6 +99,82 @@ fn por_que_version(version: &str) -> (String, String) {
 }
 
 impl Launcher {
+    /// Los fondos: que vayan pasando solos, o uno fijo.
+    fn majestic_elegir_fondo(&mut self, cx: &mut Context<Self>) -> Div {
+        let fija = self
+            .settings
+            .majestic_background
+            .as_deref()
+            .and_then(tema::escena);
+        let mut fotos = div().flex().flex_wrap().gap(px(10.));
+        for (i, (id, nombre)) in tema::FONDOS.into_iter().enumerate() {
+            let on = fija == Some(i);
+            fotos = fotos.child(
+                div()
+                    .id(("ajuste-escena", i))
+                    .w(px(122.))
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.))
+                    .cursor_pointer()
+                    .child(
+                        div()
+                            .w_full()
+                            .h(px(77.))
+                            .overflow_hidden()
+                            .border_2()
+                            .border_color(if on { c(VIOLETA) } else { ca(0xffffff, 0.08) })
+                            .hover(|s| s.border_color(c(LILA)))
+                            .child(
+                                imagen(&tema::archivo_mini(i))
+                                    .object_fit(gpui::ObjectFit::Cover)
+                                    .size_full(),
+                            ),
+                    )
+                    .child(
+                        texto(
+                            13.,
+                            FontWeight::MEDIUM,
+                            if on { c(TINTA) } else { c(SUAVE) },
+                        )
+                        .truncate()
+                        .child(nombre),
+                    )
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.settings.majestic_background = Some(id.to_string());
+                        this.save_settings();
+                        cx.notify();
+                    })),
+            );
+        }
+        let pasan = fija.is_none();
+        div()
+            .flex()
+            .flex_col()
+            .child(
+                fila(
+                    "Fondos que cambian solos",
+                    "En Inicio va pasando una escena detrás de otra. Pulsa una para dejarla fija.",
+                    interruptor("ajuste-pase", pasan).on_click(cx.listener(
+                        move |this, _: &ClickEvent, _, cx| {
+                            // Al apagarlo se queda la primera; se cambia pulsando otra.
+                            this.settings.majestic_background =
+                                pasan.then(|| tema::FONDOS[0].0.to_string());
+                            this.save_settings();
+                            cx.notify();
+                        },
+                    )),
+                )
+                .border_b_0(),
+            )
+            .child(
+                fotos
+                    .pb(px(18.))
+                    .border_b_1()
+                    .border_color(ca(0xffffff, 0.06)),
+            )
+    }
+
     pub(super) fn majestic_ajustes(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
         let seccion = (self.majestic.ajustes as usize).min(SECCIONES.len() - 1);
         let mut lateral = div().w(px(250.)).flex_none().flex().flex_col().gap(px(6.));
@@ -112,7 +188,7 @@ impl Launcher {
                     .gap(px(12.))
                     .h(px(48.))
                     .px(px(18.))
-                    .rounded(px(12.))
+                    .rounded(px(4.))
                     .cursor_pointer()
                     .when(on, |d| {
                         d.bg(degradado_suave(0.22))
@@ -184,6 +260,7 @@ impl Launcher {
                         "El del launcher.",
                         sello("Español", LILA),
                     ))
+                    .child(self.majestic_elegir_fondo(cx))
                     .child(fila(
                         "Minimizar el launcher al jugar",
                         "Se aparta mientras juegas y vuelve al cerrar el juego.",
@@ -237,6 +314,7 @@ impl Launcher {
                     .child(
                         div()
                             .flex_1()
+                            .min_w_0()
                             .flex()
                             .flex_col()
                             .gap(px(4.))
@@ -294,7 +372,9 @@ impl Launcher {
                 ))
             }
             2 => {
-                let nuevas = self.settings.install_new_versions.unwrap_or(true);
+                let nuevas = self.settings.auto_install();
+                let mods_solos = self.settings.auto_updates_mods();
+                let hay_nuevo = self.majestic_hay_nuevo();
                 let carpeta = backend::game_home();
                 panel
                     .child(
@@ -308,34 +388,66 @@ impl Launcher {
                             .child(
                                 div()
                                     .flex_1()
+                                    .min_w_0()
                                     .flex()
                                     .flex_col()
                                     .gap(px(4.))
-                                    .child(texto(15., FontWeight::EXTRA_BOLD, c(TINTA)).child(format!(
-                                        "Majestic Launcher {}",
-                                        env!("CARGO_PKG_VERSION")
-                                    )))
+                                    .child(texto(15., FontWeight::EXTRA_BOLD, c(TINTA)).child(
+                                        match horizon_launcher::majestic_update::COMMIT {
+                                            Some(commit) => format!(
+                                                "Majestic Launcher · {}",
+                                                commit.get(..7).unwrap_or(commit)
+                                            ),
+                                            None => "Majestic Launcher".to_string(),
+                                        },
+                                    ))
                                     .child(
                                         texto(13., FontWeight::NORMAL, c(TENUE))
                                             .line_height(px(19.))
-                                            .child("Se actualiza solo: baja la versión nueva en segundo plano y la instala al reiniciar, sin volver a instalar nada."),
+                                            .child(if hay_nuevo {
+                                                "Hay una actualización disponible."
+                                            } else {
+                                                "Cuando salga una versión nueva del juego o del launcher, te avisa con lo que trae. Nada se instala hasta que tú quieras."
+                                            }),
                                     ),
                             )
                             .child(
                                 boton("ajuste-buscar", Tono::Secundario, Tam::Chico)
-                                    .child("Buscar ahora")
-                                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                        this.check_updates(true);
+                                    .child(if hay_nuevo {
+                                        "Ver qué trae"
+                                    } else if self.checking_updates {
+                                        "Buscando…"
+                                    } else {
+                                        "Buscar ahora"
+                                    })
+                                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                        if hay_nuevo {
+                                            this.majestic.novedades.panel =
+                                                Some(novedades::Panel::Nuevo);
+                                        } else {
+                                            this.check_updates(true);
+                                        }
                                         cx.notify();
                                     })),
                             ),
                     )
                     .child(fila(
                         "Instalar solas las versiones nuevas del juego",
-                        "Cuando sale una versión nueva, se descarga sola.",
+                        "Apagado, solo te avisa y tú decides cuándo.",
                         interruptor("ajuste-nuevas", nuevas).on_click(cx.listener(
                             move |this, _: &ClickEvent, _, cx| {
                                 this.settings.install_new_versions = Some(!nuevas);
+                                this.save_settings();
+                                cx.notify();
+                            },
+                        )),
+                    ))
+                    .child(fila(
+                        "Actualizar solos los mods de la comunidad",
+                        "Al abrir el launcher, los mods instalados pasan a su última versión.",
+                        interruptor("ajuste-mods-solos", mods_solos).on_click(cx.listener(
+                            move |this, _: &ClickEvent, _, cx| {
+                                this.settings.mods_auto_update = Some(!mods_solos);
                                 this.save_settings();
                                 cx.notify();
                             },

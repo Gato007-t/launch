@@ -89,6 +89,12 @@ pub(super) enum Field {
     JavaArgs,
     WindowWidth,
     WindowHeight,
+    /// The game's settings in Majestic (`majestic/juego.rs`): the game's and Java's extra
+    /// arguments, a new profile's name and the search.
+    JuegoArgumentos,
+    JuegoJvm,
+    PerfilNombre,
+    JuegoBuscar,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -1158,6 +1164,9 @@ impl Launcher {
                     this.servers.text(f).select_all();
                 }
                 match line_edit::handle(this.servers.text(f), ev, cx) {
+                    Key::Enter if f == Field::InstanceName && majestic::activo() => {
+                        this.majestic_nombre_listo(cx)
+                    }
                     Key::Enter if matches!(f, Field::InstanceName | Field::InstanceGroup) => {
                         this.save_instance(cx)
                     }
@@ -1230,7 +1239,10 @@ impl Launcher {
             | Field::WindowWidth
             | Field::WindowHeight
             | Field::DeleteServer
+            | Field::JuegoBuscar
             | Field::AccentHex => {}
+            Field::JuegoArgumentos | Field::JuegoJvm => self.juego_guardar_textos(),
+            Field::PerfilNombre => self.juego_guardar_perfil(),
             Field::PreLaunch | Field::Wrapper | Field::LaunchEnv | Field::PostExit => {
                 self.save_launch()
             }

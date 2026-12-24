@@ -20,7 +20,7 @@ name: juego-windows
 # `sdk-<commit>`, el índice sdk.json dentro de la versión y su código fuente en la Release `objects`. Con eso el
 # launcher compila los mods nativos de la comunidad contra nuestro juego (launcher/src/dist/majestic.rs). La versión
 # sale con su nombre, `nightly-<fecha>-<commit>`, y en la copia `nightly` que leen los launchers de antes; se quedan
-# las tres últimas (tools/majestic/podar_releases.py).
+# las ocho últimas (tools/majestic/podar_releases.py).
 # En otras ramas compila (el juego y el SDK) y deja todo en la ejecución (Artifacts), sin publicar nada.
 
 on:
@@ -503,10 +503,13 @@ jobs:
           archivos=("dist/horizon-windows-x64.zip#Majestic Edition para Windows (lo instala el launcher)" dist/SHA256SUMS)
           [[ -f dist/sdk.json ]] && archivos+=("dist/sdk.json#Índice del SDK de los mods nativos de esta versión")
           [[ -f dist/SHA256SUMS.v2.sig ]] && archivos+=(dist/SHA256SUMS.v2.sig)
-          cat > notas.md <<EOF
+          # Las notas del parche (las escribe quien publica, en tools/majestic/novedades-juego.md) van antes de la
+          # primera raya: es lo que el launcher enseña al jugador (launcher/src/dist/majestic.rs, notes_of).
+          { cat tools/majestic/novedades-juego.md; printf '\n---\n\n'; } > notas.md
+          cat >> notas.md <<EOF
           Majestic Edition, el juego de Majestic Launcher (basado en [Horizon](https://github.com/horizon-rust/horizon), LGPL-3.0), compilado de \`${GITHUB_SHA}\`.
 
-          No hace falta bajar nada a mano: el launcher la instala sola al pulsar **JUGAR**. El código de esta versión está en este repositorio, en ese commit.
+          No hace falta bajar nada a mano: el launcher avisa de ella y la instala cuando tú quieras. El código de esta versión está en este repositorio, en ese commit.
 
           Necesitas una cuenta de Microsoft con Minecraft: Java Edition; no trae archivos de Minecraft: el launcher los prepara desde el juego que compraste.
 
@@ -522,7 +525,8 @@ jobs:
               --title "Nightly $DATE · $SHORT" --notes-file notas.md "${archivos[@]}"
             gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json tagName,name,assets --jq '{tagName, name, assets: [.assets[].name]}'
           done
-      - name: Borrar las versiones viejas (se quedan las 3 últimas, con su SDK)
+      # Las que ofrece el launcher para volver a una anterior (VERSIONS en launcher/src/dist/majestic.rs).
+      - name: Borrar las versiones viejas (se quedan las 8 últimas, con su SDK)
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 tools/majestic/podar_releases.py --conservar 3
+        run: python3 tools/majestic/podar_releases.py --conservar 8
