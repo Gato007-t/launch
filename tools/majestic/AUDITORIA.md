@@ -93,6 +93,13 @@ hilos cuando conviene, y sin el tope de 120 FPS.
 
 - La primera escena del fondo se leía al dibujar por primera vez, con la ventana esperando: ahora se lee en otro hilo
   desde antes de abrirla (`fondo::adelantar`).
+- Cómo se mide: `HORIZON_LAUNCHER_STEPS=1` escribe en la consola cuándo llega cada paso, y `horizon-launcher benchmark`
+  lo abre varias veces, cambia de pantalla sin parar, deja una dibujándose y la deja quieta. `launcher-windows` lo hace
+  en Windows en cada versión (paso «Medir el arranque»). Hasta el 24 dic no veía nuestra interfaz.
+- En Linux, con la tarjeta gráfica por software: leer la carpeta, los ajustes, las instancias y preparar la ventana son
+  15 ms de 800. El resto es abrir la ventana y la tarjeta gráfica (GPUI): no hay más nuestro que quitar.
+- Quieto gasta un 0,5 % de un núcleo (Inicio y Juego, 10 s): solo dibuja cuando algo cambia.
+- La barra de arriba se reparte según el ancho (`majestic/barra.rs`, `reparto`): en ventanas pequeñas se salía.
 
 ## F. MSAA 4x
 
@@ -114,6 +121,8 @@ hilos cuando conviene, y sin el tope de 120 FPS.
   `frames_ahead`). `HORIZON_FRAMES_AHEAD=2` deja lo de antes, para comparar. Con pruebas; la mejora está calculada, no
   medida en una pantalla.
 - El hilo que dibuja va por delante de los de los chunks, y en un portátil con dos gráficas el juego elige la dedicada.
+- Los trabajadores del mundo (generar, luz, mallas) usan solo los núcleos rápidos, uno menos de los que hay: en Windows
+  los distingue el propio juego (`horizon-threads/src/lib.rs`, `performance_cores`).
 - Windows ya da la velocidad máxima al juego que está delante: pedírsela aparte no cambia nada, y no se ha hecho.
 
 ## H. DLSS y Frame Generation

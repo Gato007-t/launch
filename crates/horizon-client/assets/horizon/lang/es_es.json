@@ -1124,6 +1124,7 @@
   "0%: exact colours. More: stretched to your display's range, as SDR often is.": "0%: colores exactos. Más: estirado al rango de tu pantalla, como lo es a menudo SDR.",
   "Raises Resolution Scale toward 100% while the frame rate allows it.": "Aumenta la escala de resolución hacia el 100% mientras que la velocidad de fotogramas lo permite.",
   "The frame rate Dynamic Resolution keeps.": "La cantidad de fotogramas que la Resolución Dinámica guarda.",
+  "FXAA: softer. TAA: may trail. 4x MSAA: heaviest, turns DLSS off.": "FXAA: suave. TAA: puede dejar rastro. 4x MSAA: el más pesado, apaga el DLSS.",
   "FXAA: softer. TAA: may trail. 4x MSAA: terrain and foliage, more GPU memory.": "FXAA: suave. TAA: puede seguir. 4x MSAA: terreno y follaje, más memoria de GPU.",
   "horizon.multiplayer.incoming_too_large": "El servidor envió más de lo que el juego soporta al mismo tiempo. (%s bytes)",
   "horizon.multiplayer.build_mismatch": "Este servidor funciona con %s, tu juego es %s.",

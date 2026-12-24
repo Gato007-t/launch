@@ -472,6 +472,7 @@
   "World pixels per screen pixel. Below 100% is faster on the GPU.": "World pixels per screen pixel. Below 100% is faster on the GPU.",
   "Raises Resolution Scale toward 100% while the frame rate allows it.": "Raises Resolution Scale toward 100% while the frame rate allows it.",
   "The frame rate Dynamic Resolution keeps.": "The frame rate Dynamic Resolution keeps.",
+  "FXAA: softer. TAA: may trail. 4x MSAA: heaviest, turns DLSS off.": "FXAA: softer. TAA: may trail. 4x MSAA: heaviest, turns DLSS off.",
   "FXAA: softer. TAA: may trail. 4x MSAA: terrain and foliage, more GPU memory.": "FXAA: softer. TAA: may trail. 4x MSAA: terrain and foliage, more GPU memory.",
   "Renders the world smaller and rebuilds it with TAA. Faster, softer.": "Renders the world smaller and rebuilds it with TAA. Faster, softer.",
   "Sharpens the upscaled picture. Higher: crisper edges, more shimmer.": "Sharpens the upscaled picture. Higher: crisper edges, more shimmer.",

@@ -373,7 +373,7 @@ pub fn rows() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
                         h(
                             H::Antialiasing,
                             Medium,
-                            "FXAA: softer. TAA: may trail. 4x MSAA: heaviest, and no DLSS or Upscaling meanwhile.",
+                            "FXAA: softer. TAA: may trail. 4x MSAA: heaviest, turns DLSS off.",
                         ),
                         h(
                             H::Upscaler,
