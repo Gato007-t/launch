@@ -7598,6 +7598,8 @@ impl Renderer {
                 motion: bytemuck::Zeroable::zeroed(),
                 reset,
                 index: 0,
+                // DLSS reads a pack's motion from its depth and `reproject`: no per-pixel field.
+                motion_field: None,
             };
             let hdr = frame_is_float(self.output.frame.format);
             let upscale = output_size[0] as f32 / size[0].max(1) as f32;
