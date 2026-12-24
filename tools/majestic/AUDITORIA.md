@@ -35,6 +35,8 @@ Su PC: portátil con GeForce RTX 4070, pantalla de 1080p a 240 Hz.
    `launcher/src/dist/majestic.rs` y `podar_releases.py --conservar 8`, siempre iguales).
 4. **Toda opción nueva del juego entra también en el launcher** (`launcher/src/ajustes_juego/catalogo.rs`), global y
    por instancia.
+   La prueba `el_launcher_tiene_todas_las_opciones_de_majestic_edition` lee los archivos del juego y falla si aparece
+   una que no está ni apuntada en su lista de excepciones (así salieron las de PvP, HUD, chat y pantalla dividida).
 5. **Al sincronizar con Horizon, primero se compara**: qué trae de nuevo, si ya lo tenemos y cuál de los dos está
    mejor. Lo nuestro no se pierde (`LEEME.md`, «Cómo se sincroniza»).
 6. **El rendimiento se mide**, antes y después, con las mismas escenas. Lo que solo se ha leído se dice así.

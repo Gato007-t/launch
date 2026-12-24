@@ -186,6 +186,10 @@ pub static ARCHIVOS: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/majestic/iconos/microsoft.svg"),
     ),
     (
+        "majestic/iconos/mira.svg",
+        include_bytes!("../../assets/majestic/iconos/mira.svg"),
+    ),
+    (
         "majestic/iconos/minimizar.svg",
         include_bytes!("../../assets/majestic/iconos/minimizar.svg"),
     ),

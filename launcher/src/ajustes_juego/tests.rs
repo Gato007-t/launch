@@ -6,6 +6,8 @@ const PRESETS: &str = include_str!("../../../crates/horizon-client-render/src/gr
 const OPCIONES: &str = include_str!("../../../crates/horizon-client-render/src/options_file.rs");
 const SONIDOS: &str = include_str!("../../../crates/horizon-client-core/src/sound_source.rs");
 const EXTRAS: &str = include_str!("../../../crates/horizon-client-render/src/extras.rs");
+const PVP: &str = include_str!("../../../crates/horizon-client-render/src/pvp.rs");
+const ESQUINAS: &str = include_str!("../../../crates/horizon-mod-vocab/src/client/extras.rs");
 const VERSION: &str = include_str!("../../../crates/horizon-core/src/version.rs");
 
 fn v(pares: &[(&str, &str)]) -> Valores {
@@ -27,7 +29,7 @@ fn las_claves_son_las_del_juego() {
         let entre = format!("\"{nombre}\"");
         let esta = match &clave[..2] {
             "g." => GRAFICOS.contains(&entre),
-            "e." => EXTRAS.contains(&entre),
+            "e." => EXTRAS.contains(&entre) || PVP.contains(&entre),
             _ => match nombre.strip_prefix("soundCategory_") {
                 Some(fuente) => SONIDOS.contains(&format!("\"{fuente}\"")),
                 None => OPCIONES.contains(&entre),
@@ -38,19 +40,124 @@ fn las_claves_son_las_del_juego() {
     assert!(VERSION.contains(&format!("DATA_VERSION: i32 = {VERSION_DATOS};")));
 }
 
-/// Los valores con nombre de `horizon-graphics.txt` también existen en el juego.
+/// Y al revés: una opción nueva del juego (al sincronizar con Horizon, por ejemplo) entra también
+/// en el launcher, o se apunta aquí por qué no (`tools/majestic/AUDITORIA.md`, regla 4).
 #[test]
-fn los_valores_de_los_graficos_son_los_del_juego() {
+fn el_launcher_tiene_todas_las_opciones_de_majestic_edition() {
+    const FUERA: [&str; 37] = [
+        // Los pone el launcher solo, con lo que elige el jugador.
+        "g.preset",
+        "g.upscalingKept",
+        // Nombres viejos, que el juego solo lee para pasarlos a los de ahora.
+        "g.entityCullingPrecheck",
+        "g.blockEntityCache",
+        "g.hdrLighting",
+        "g.hdrUiBrightness",
+        "e.titleBannerParallax",
+        // Lo que el juego apunta para sí mismo.
+        "g.hdrFailedStart",
+        "g.safeStart",
+        "g.watchdogDriver",
+        "g.watchdogApi",
+        "e.lastShaderPack",
+        "e.movedToMods",
+        "e.hudPlace",
+        "e.musicOff",
+        // El paquete de shaders se elige en Mods; sus comprobaciones son para quien los hace.
+        "g.pickedShaderPack",
+        "g.packShaderChecks",
+        // Las llevan los mods oficiales (`extras.rs`, `MOVED_KEYS`): aquí ya no hacen nada.
+        "e.fps",
+        "e.fpsCorner",
+        "e.fpsLows",
+        "e.keystrokes",
+        "e.keystrokesCorner",
+        "e.keystrokesCps",
+        "e.minimap",
+        "e.minimapCorner",
+        "e.minimapSize",
+        "e.minimapShape",
+        "e.minimapZoom",
+        "e.minimapRotate",
+        "e.zoom",
+        "e.zoomLevel",
+        "e.zoomSmooth",
+        "e.zoomSensitivity",
+        // Herramientas para quien hace mods, y el de macOS (Majestic es de Windows).
+        "e.agentControl",
+        "e.reproKeys",
+        "e.skipModdedSplashesIfVanillaModified",
+        "e.macosShiftHotbarScrollFix",
+    ];
+    // Las que tienen su fila en el launcher (no basta con que las ponga un perfil).
+    let puestas: Vec<&str> = AJUSTES
+        .iter()
+        .flat_map(|a| {
+            a.clave
+                .archivo()
+                .into_iter()
+                .chain(a.clave.todas().iter().copied())
+        })
+        .collect();
+    let mut faltan = Vec::new();
+    for (letra, codigo, sangrado, pocas) in [
+        ("g.", GRAFICOS, 16, 50),
+        ("e.", EXTRAS, 16, 30),
+        ("e.", PVP, 12, 60),
+    ] {
+        // Las ramas del `match` que lee el archivo: una por clave, con ese sangrado.
+        let inicio = format!("{}\"", " ".repeat(sangrado));
+        let del_juego: Vec<String> = codigo
+            .lines()
+            .filter_map(|l| l.strip_prefix(&inicio))
+            .filter_map(|l| l.split_once("\" =>"))
+            .map(|(clave, _)| format!("{letra}{clave}"))
+            // Valores, no claves (los del césped).
+            .filter(|k| !["true", "false", "off", "fast", "fancy"].contains(&&k[2..]))
+            .collect();
+        assert!(
+            del_juego.len() >= pocas,
+            "ya no se leen así: {}",
+            del_juego.len()
+        );
+        faltan.extend(
+            del_juego
+                .into_iter()
+                .filter(|k| !FUERA.contains(&k.as_str()) && !puestas.contains(&k.as_str())),
+        );
+    }
+    assert!(faltan.is_empty(), "el launcher no tiene: {faltan:?}");
+}
+
+/// Cada ajuste tiene su id (con él se guarda qué fila está abierta) y su clave, una sola vez.
+#[test]
+fn ni_ids_ni_claves_repetidos() {
+    let mut ids = std::collections::BTreeSet::new();
+    let mut claves = std::collections::BTreeSet::new();
+    for a in AJUSTES {
+        assert!(ids.insert(a.id), "{} está dos veces", a.id);
+        if let Some(clave) = a.clave.archivo() {
+            assert!(claves.insert(clave), "{clave} está dos veces");
+        }
+    }
+}
+
+/// Los valores con nombre de los archivos de Majestic Edition también existen en el juego.
+#[test]
+fn los_valores_con_nombre_son_los_del_juego() {
     for a in AJUSTES {
         let (Clave::Una(clave), Control::Lista(valores)) = (a.clave, a.control) else {
             continue;
         };
-        if !clave.starts_with("g.") {
-            continue;
-        }
+        let donde: &[&str] = match &clave[..2] {
+            "g." => &[GRAFICOS],
+            "e." => &[EXTRAS, PVP, ESQUINAS],
+            _ => continue,
+        };
         for (valor, _) in valores {
             assert!(
-                valor.parse::<f64>().is_ok() || GRAFICOS.contains(&format!("\"{valor}\"")),
+                valor.parse::<f64>().is_ok()
+                    || donde.iter().any(|d| d.contains(&format!("\"{valor}\""))),
                 "{}: el juego no conoce {valor}",
                 a.id
             );
