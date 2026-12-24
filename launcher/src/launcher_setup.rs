@@ -10,6 +10,7 @@ fn download_page_offered(website: &str, package_managed: bool) -> bool {
 
 impl Launcher {
     pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        perf::step("launcher: start");
         let migration_error = instances::absorb_held_selection().err();
         horizon_launcher::game_shader_api::draws_here();
         horizon_launcher::native_status::draws_here();
@@ -109,6 +110,7 @@ impl Launcher {
                 }
             });
         }
+        perf::step("launcher: settings");
         let installed = backend::installed();
         let installed_minecraft = installed
             .iter()
@@ -126,11 +128,13 @@ impl Launcher {
         // Pin the window's chrome (macOS title bar) to the choice before the theme reads
         // `window.appearance()`, so both draw the same look.
         titlebar::apply_appearance(window, settings.appearance);
+        perf::step("launcher: installed versions");
         let scene = cx.new(|_| scene::Scene::new());
         let sky = cx.new(|cx| sky::SkyView::new(window, cx));
         let rain = cx.new(|_| rain::Rain::new());
         let backdrop =
             cx.new(|_| window_root::Backdrop::new(scene.clone(), sky.clone(), rain.clone()));
+        perf::step("launcher: views");
         let mut this = Self {
             theme: crate::theme::from_settings(&settings, window.appearance()),
             page: Page::from_env(),
@@ -401,7 +405,9 @@ impl Launcher {
         if this.location_error.is_some() || this.location_note.is_some() {
             this.page = Page::Settings;
         }
+        perf::step("launcher: state");
         this.reload_instances();
+        perf::step("launcher: instances");
         if this.bench.is_some() {
             this.perf.keep_local_log(false);
         }
@@ -462,6 +468,7 @@ impl Launcher {
             telemetry::watch_official(this.tx.clone());
         }
         Self::read_controllers(window, cx);
+        perf::step("launcher: ready");
         this
     }
 

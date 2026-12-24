@@ -95,12 +95,18 @@ impl Renderer {
     }
     /// Frames presented without VSync: no swapchain pacing holds them back (the swapchain
     /// keeps more images only for direct scanout, `output_apply::frame_latency`), so
-    /// `wait_frames` keeps at most two on the GPU here.
+    /// `wait_frames` keeps at most two on the GPU here, and one while the GPU is the slower side
+    /// (`Pacing::frames_ahead`).
     pub(super) fn unpaced(&self) -> bool {
         self.config.present_mode != wgpu::PresentMode::Fifo
     }
     pub(super) fn wait_frames(&mut self) {
-        while self.in_flight.len() > 2 {
+        let ahead = if self.surface.is_some() {
+            self.vsync.frames_ahead()
+        } else {
+            2
+        };
+        while self.in_flight.len() > ahead {
             let index = self.in_flight.pop_front();
             let _ = self.device.poll(wgpu::PollType::Wait {
                 submission_index: index,

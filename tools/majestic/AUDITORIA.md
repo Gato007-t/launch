@@ -51,10 +51,10 @@ Su PC: portátil con GeForce RTX 4070, pantalla de 1080p a 240 Hz.
 | 6 | Juego: MSAA 4x lento, y lento también al quitarlo | hecho, ver F |
 | 7 | Juego: menú sin «Nightly» ni versión | hecho |
 | 8 | Juego: valores de fábrica, tope de FPS, refresco, presentación y ritmo | en marcha, ver G |
-| 9 | Juego: DLSS y Frame Generation | pendiente, ver H |
+| 9 | Juego: DLSS y Frame Generation | hecho, falta verlo en una RTX, ver H |
 | 10 | Juego: shaders, FPS de antes y de ahora con los mismos packs | pendiente, ver I |
 | 11 | Juego: hilos, memoria, chunks, simulación | pendiente |
-| 12 | Horizon: lo nuevo desde `9f858b267568` | pendiente, comparar primero |
+| 12 | Horizon: 107 parches, de `9f858b267568` a `ef925fa49302` | hecho, ver J |
 
 ## A. El launcher se quedaba pegado
 
@@ -108,13 +108,43 @@ hilos cuando conviene, y sin el tope de 120 FPS.
 - `maxFps` sale de fábrica en 120, como en Minecraft: la mitad de una pantalla de 240 Hz. Lo quita el launcher (C).
 - VSync usa FIFO en Vulkan y deja como mucho un fotograma esperando en la GPU (`gfx/vsync_pacing.rs`).
 - El limitador duerme con el temporizador de alta resolución de Windows y reparte los fotogramas en una rejilla fija.
+- **Respuesta sin VSync:** con la gráfica al límite (lo normal con shaders) se guardaban dos fotogramas en cola mientras
+  se hacía el siguiente: el ratón llegaba a la pantalla un fotograma más tarde (17 ms a 60 FPS) sin dar ni uno más.
+  Ahora solo espera uno cuando la que frena es la gráfica, y dos cuando es el procesador (`gfx/vsync_pacing.rs`,
+  `frames_ahead`). `HORIZON_FRAMES_AHEAD=2` deja lo de antes, para comparar. Con pruebas; la mejora está calculada, no
+  medida en una pantalla.
+- El hilo que dibuja va por delante de los de los chunks, y en un portátil con dos gráficas el juego elige la dedicada.
+- Windows ya da la velocidad máxima al juego que está delante: pedírsela aparte no cambia nada, y no se ha hecho.
 
 ## H. DLSS y Frame Generation
 
-Pendiente.
+- **Fallo encontrado y arreglado:** DLSS y DLSS Frame Generation solo recibían el movimiento de la cámara. Lo que se
+  mueve por su cuenta (mobs, jugadores, objetos) dejaba un rastro detrás, y los fotogramas generados lo ponían donde
+  iba el mundo, no donde iba él. El motor ya calculaba ese movimiento (`motion_guide.rs`) para el FSR; ahora lo leen
+  los dos (`gfx/dlss_motion.rs`), también con un paquete de shaders puesto. Cuesta que las criaturas se coloquen en el
+  procesador, como ya hacía con FSR. `HORIZON_DLSS_OBJECTS=0` lo apaga, para comparar.
+  Comprobado con una prueba que dibuja los vectores y los lee; **sin ver en una RTX** (aquí no hay).
+- La nitidez de las texturas (mip bias) sigue al modo de DLSS, y los modos usan los tamaños de NVIDIA. Bien.
+- Frame Generation va sin VSync, como pide NVIDIA en Vulkan, y lleva Reflex y sus marcas en cada fotograma. Bien.
+- El límite de FPS cuenta los fotogramas reales, no los generados: con ×2, limitar a 120 da 240 en pantalla.
 
 ## I. Shaders
 
 - La causa probable de los que «se ven mal» era un cambio de Horizon en la lectura del atlas con filtro anisótropo,
   que Horizon ya corrigió y tenemos desde el 24 dic; y uno nuestro en el orden de los bloques anidados (`6dc3589fc`).
+- Horizon encontró terreno corrupto al viajar en Windows con Vulkan, en GeForce y en Radeon (#28198), y quitó allí el
+  formato compacto del terreno; también corrigió el orden del terreno que dibuja la gráfica (#28245), sombreadores que
+  Vulkan no aceptaba (#28240) y el terreno que faltaba al recargar un paquete en mundos altos (#28283). Los tenemos.
 - Los FPS de antes y de ahora están sin medir.
+
+## J. Lo nuevo de Horizon (24 dic, de `9f858b267568` a `ef925fa49302`)
+
+107 parches, comparados uno a uno por su título y su código donde tocaban lo nuestro:
+
+- **No teníamos ninguno.** Los del terreno en Vulkan (I), los del mundo (`perf(worldgen)`: menos trabajo por columna,
+  biomas y densidad), los de guardado, incursiones, comandos, mods y servidores entran tal cual.
+- **Parecido a algo nuestro:** el límite al leer shaders (#28234). Horizon limita a 64 los macros y los `#if` uno dentro
+  de otro; el nuestro, de 256, es el de las expresiones, y se queda: con el de Horizon no cargaban Rethinking Voxels
+  ni Solas (`154a6341d`). Los dos conviven.
+- **Juntar a mano:** solo `launcher/src/console_page.rs` (nuestra Consola lee dos campos que en Horizon son privados).
+- **`gfx.rs` cambió de forma** (#28298: lo que se dibuja con el mundo, a `gfx/world_features.rs`): lo de DLSS encajó solo.

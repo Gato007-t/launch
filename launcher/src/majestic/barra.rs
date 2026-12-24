@@ -13,9 +13,9 @@ struct Reparto {
     hueco: f32,
 }
 
-/// Lo que ocupa siempre la barra: el logo, las letras de las siete secciones, la cara de la cuenta y
-/// los tres botones de la ventana.
-const SIEMPRE: f32 = 102. + 384. + 58. + 138.;
+/// Lo que ocupa siempre la barra: el logo, las letras de las siete secciones, el aire que las separa
+/// de lo de la derecha, la cara de la cuenta y los tres botones de la ventana.
+const SIEMPRE: f32 = 102. + 384. + 24. + 58. + 138.;
 
 /// En una ventana estrecha se van, por este orden, la palabra del logo y el nombre de la cuenta, y
 /// las secciones se juntan: nada pisa a nada. `mas`: lo que ocupan JUGAR y la campana, si están.

@@ -311,7 +311,7 @@ impl DlssG {
     }
 
     /// Made frames per real one this frame: what the player chose, within what the GPU allows.
-    fn generated(&self) -> u32 {
+    pub(super) fn generated(&self) -> u32 {
         match self.state.max_generated {
             0 => self.wanted.min(1),
             max => self.wanted.min(max),

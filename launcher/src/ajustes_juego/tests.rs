@@ -369,3 +369,20 @@ fn se_guarda_y_se_vuelve_a_leer() {
     std::fs::write(&ruta, "{roto").unwrap();
     assert_eq!(Guardado::cargar_de(&ruta), Guardado::default());
 }
+
+/// Para comprobarlo con el juego de verdad (tools/majestic/AUDITORIA.md, C): pone cada perfil de
+/// fábrica en su carpeta de `MAJESTIC_PRUEBA_PERFILES`, con lo que hay que leer luego en el juego.
+#[test]
+#[ignore = "necesita MAJESTIC_PRUEBA_PERFILES"]
+fn escribe_los_perfiles_para_el_juego() {
+    let raiz = std::path::PathBuf::from(std::env::var_os("MAJESTIC_PRUEBA_PERFILES").unwrap());
+    for p in &DE_FABRICA {
+        let home = raiz.join(p.id);
+        std::fs::create_dir_all(&home).unwrap();
+        let mut g = Guardado::default();
+        p.poner(&mut g.global);
+        g.aplicar("horizon", &home, false).unwrap();
+        let pedido = serde_json::to_string_pretty(&g.global).unwrap();
+        std::fs::write(raiz.join(format!("{}.json", p.id)), pedido).unwrap();
+    }
+}

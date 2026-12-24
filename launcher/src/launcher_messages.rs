@@ -22,6 +22,14 @@ impl Launcher {
         self.read_after_late_keychain();
         self.perf.tick();
         match self.bench.as_mut().map(|b| b.tick(&self.perf)) {
+            Some(perf::Step::Go(page)) if majestic::activo() => {
+                self.majestic_medir_pagina(page);
+                changed = true;
+            }
+            Some(perf::Step::Scroll) if majestic::activo() => {
+                self.majestic_medir_pagina(majestic::PAGINA_LARGA);
+                changed = true;
+            }
             Some(perf::Step::Go(page)) => {
                 let pages: Vec<Page> = (Page::ALL.iter().map(|p| p.0))
                     .filter(|p| !matches!(p, Page::Wardrobe | Page::Shop) || self.wardrobe_shown())

@@ -123,6 +123,7 @@ fn run_launcher() {
     }
     // What the launcher downloads goes through the player's proxy, if they set one: the parts
     // that build their own agents (`horizon-port-pack`) are told before anything starts.
+    perf::step("data folder");
     let settings = horizon_launcher::backend::Settings::load();
     horizon_launcher::proxy::announce(settings.proxy.clone(), settings.custom_cert_path.clone());
 
@@ -137,6 +138,7 @@ fn run_launcher() {
         if let Some(code) = cli::run() {
             std::process::exit(code);
         }
+        perf::step("command line");
         // No subcommand, even with global flags: this is a desktop launch. CLI operations
         // opt in separately so reading the log never appends to it.
         horizon_launcher::launcher_log::start();
@@ -152,11 +154,14 @@ fn run_launcher() {
     crate::gamescope::set_scale();
     // The GPU's texture limit, which caps the pictures made from disk (`picture_cache`).
     horizon_launcher::pictures::probe_gpu_limit();
+    perf::step("before the UI");
     gpui_platform::application()
         .with_assets(blocks::Assets)
         // `move`: the closure owns `setup_window`; `run` wants it to outlive this frame.
         .run(move |cx: &mut App| {
+            perf::step("UI started");
             add_fonts(cx);
+            perf::step("fonts");
             cx.bind_keys(key_bindings());
             cx.on_action(|_: &Quit, cx| shut_down(cx));
             // The key press is being handled inside the window, so the window can only be
@@ -228,6 +233,7 @@ fn run_launcher() {
                 |window, cx| cx.new(|cx| crate::window_root::Shell::new(window, cx)),
             )
             .expect("window");
+            perf::step("window open");
             cx.on_window_closed(|cx, _| shut_down(cx)).detach();
             cx.activate(true);
         });

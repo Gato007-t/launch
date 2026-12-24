@@ -53,6 +53,9 @@ pub(crate) enum Pagina {
     Ajustes,
 }
 
+/// La que más tiene que dibujar (la configuración del juego), para `horizon-launcher benchmark`.
+pub(crate) const PAGINA_LARGA: usize = 2;
+
 impl Pagina {
     pub(crate) const TODAS: [Pagina; 7] = [
         Pagina::Inicio,
@@ -275,6 +278,18 @@ impl Launcher {
         if pagina == Pagina::Juego {
             self.majestic.juego.releer();
         }
+    }
+
+    /// `horizon-launcher benchmark`: pasa a otra pantalla, sin pedir la cuenta.
+    pub(crate) fn majestic_medir_pagina(&mut self, pagina: usize) {
+        self.majestic.sin_cuenta = true;
+        self.majestic_ir(Pagina::TODAS[pagina % Pagina::TODAS.len()]);
+    }
+
+    /// `horizon-launcher benchmark`: vuelve a dibujarla en cada fotograma, que es lo que cuesta
+    /// desplazarla (GPUI dibuja la ventana entera en cada paso de la rueda).
+    pub(crate) fn majestic_medir_lista(&mut self, window: &mut Window) {
+        window.request_animation_frame();
     }
 
     /// Una sola vez: sin la bienvenida del launcher clásico ni su aviso de «jugando ahora» (iba a

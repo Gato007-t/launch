@@ -80,6 +80,18 @@ jobs:
           echo "$out"
           expected="horizon-launcher $(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
           [[ "$out" == "$expected" ]] || { echo "::error::esperaba $expected"; exit 1; }
+      # Cuánto tarda en abrir y en qué se le va, en un Windows sin gráfica (WARP): para comparar versiones, no para
+      # decidir si se publica. El primero es en frío. tools/majestic/AUDITORIA.md, E.
+      - name: Medir el arranque
+        continue-on-error: true
+        timeout-minutes: 4
+        env:
+          HORIZON_LAUNCHER_STEPS: '1'
+          HORIZON_LAUNCHER_NO_SELF_UPDATE: '1'
+        run: |
+          base="$(cygpath -m "$RUNNER_TEMP")/arranque"; mkdir -p "$base"
+          export HORIZON_LAUNCHER_HOME="$base/launcher" HORIZON_HOME="$base/game" HORIZON_LAUNCHER_LOCATION_FILE="$base/location.json"
+          target/release/horizon-launcher.exe benchmark --repeats 4
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: majestic-launcher-windows-x64

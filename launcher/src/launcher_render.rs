@@ -20,6 +20,10 @@ impl Render for Launcher {
             self.window_width = f32::from(size.width);
             self.window_long_side = f32::from(size.width).max(f32::from(size.height));
             self.scale_factor = window.scale_factor();
+            self.perf.frame();
+            if self.bench.as_ref().is_some_and(perf::Bench::scrolling) {
+                self.majestic_medir_lista(window);
+            }
             return div().size_full().child(self.majestic(window, cx));
         }
         motion::begin_frame();

@@ -21,6 +21,16 @@ pub fn process_started() -> Instant {
     *STARTED.get_or_init(Instant::now)
 }
 
+/// With `HORIZON_LAUNCHER_STEPS` set, writes how long after the start `step` was reached: where the
+/// time before the first frame goes.
+pub fn step(step: &str) {
+    static WANTED: OnceLock<bool> = OnceLock::new();
+    if *WANTED.get_or_init(|| std::env::var_os("HORIZON_LAUNCHER_STEPS").is_some()) {
+        let ms = process_started().elapsed().as_secs_f64() * 1000.0;
+        eprintln!("[{ms:8.1} ms] {step}");
+    }
+}
+
 /// Frames further apart than this are the UI resting, not UI frame times.
 const IDLE_GAP: Duration = Duration::from_millis(250);
 pub use horizon_launcher::backend::GAME_FIRST_FRAME;
@@ -112,6 +122,7 @@ impl Perf {
         let first = self.first_frame.is_none();
         if first {
             self.first_frame = Some(now);
+            step("first frame");
             self.record_since("launcher.start_ms", process_started());
             let (sender, receiver) = mpsc::channel();
             self.hardware = Some(receiver);
