@@ -292,6 +292,14 @@ impl Launcher {
                     _ => line.clone(),
                 }
             }
+            // Hecho para otra versión: solo la compilación dice si sirve (si falla, se queda
+            // fuera del juego), y la línea lo explica.
+            Some(horizon_launcher::native_mods::Route::Untested { line }) => {
+                match foto.mod_unbuilt(id) {
+                    Some(true) => format!("{line} Se compila al pulsar JUGAR."),
+                    _ => line.clone(),
+                }
+            }
             Some(horizon_launcher::native_mods::Route::Unfit { headline, line, .. }) => {
                 format!("{headline} {line}")
             }

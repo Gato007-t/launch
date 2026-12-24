@@ -10,7 +10,7 @@ name: juego-windows
 #
 # Sale de game-build.yml y nightly-build.yml de Horizon (el proyecto original), con tres diferencias:
 # - Los exportadores (las clases Java que preparan el juego en el PC del jugador) se compilan en una máquina de
-#   GitHub con el Minecraft 26.3 fijado en research-lock.json, bajado de Mojang y comprobado por su sha1
+#   GitHub con el Minecraft fijado en research-lock.json, bajado de Mojang y comprobado por su sha1
 #   (tools/ci/descargar_minecraft.py). Solo nuestras clases salen de esa máquina, como en Horizon.
 # - Solo Windows x64 (lo que usan nuestros jugadores).
 # - La firma de SHA256SUMS es opcional: con el secreto MAJESTIC_RELEASE_KEY (que solo puede añadir el dueño del
@@ -93,7 +93,7 @@ jobs:
         run: |
           rustup toolchain install "$(cat tools/ci/rust-version)" --profile minimal
           rustup default "$(cat tools/ci/rust-version)"
-      - name: Minecraft 26.3 de Mojang (el fijado en research-lock.json)
+      - name: Minecraft de Mojang (el fijado en research-lock.json)
         run: python3 tools/ci/descargar_minecraft.py "$RUNNER_TEMP/minecraft" --assets
       - name: horizon-prepare
         run: cargo build --release --locked -p horizon-prepare
@@ -257,7 +257,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-      - name: Minecraft 26.3 de Mojang, preparado como en el PC de un jugador
+      - name: Minecraft de Mojang (el de research-lock.json), preparado como en el PC de un jugador
         run: |
           set -euo pipefail
           python tools/ci/descargar_minecraft.py "$RUNNER_TEMP/minecraft" --assets --os windows

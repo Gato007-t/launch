@@ -2,7 +2,7 @@
 
 Majestic es **Horizon** ([horizon-rust/horizon](https://github.com/horizon-rust/horizon)) con nuestro trabajo encima.
 Horizon sigue avanzando, y nosotros también: esta carpeta tiene lo que hace falta para traer lo nuevo de Horizon
-sin perder nada nuestro. La última sincronización: Horizon `aa3b2806e9b0` (19 dic 2026).
+sin perder nada nuestro. La última sincronización: Horizon `5204d24083fc` (24 dic 2026, Minecraft 26.4.1).
 
 Lo que pidió el dueño: ponerlo al día con Horizon sin perder nuestras mejoras (seguiremos mejorando nuestro juego) y
 con todo en orden para los mods.
@@ -161,7 +161,7 @@ los crates `horizon-mod-package` y `horizon-mod-surface` del juego. Publica en l
 «latest») `encaje-<commit>.json` de cada versión y `encaje.json` con la más nueva, y borra las de versiones podadas
 (`podar_releases.py` no la toca):
 
-    {"schema": 1, "build": "<commit>", "game": "26.3", "generado": "...", "indice": "...",
+    {"schema": 1, "build": "<commit>", "game": "26.4.1", "generado": "...", "indice": "...",
      "mods": {"<id>": [{"version", "sha256", "encaja", "porque", "cambios"}, ...]}}
 
 `porque`: `hecho-para`, `solo-api`, `codigo-del-juego` (encajan) o `cambio`, `sin-lista`, `motor`, `internals`,
@@ -179,7 +179,7 @@ más nueva de cada uno (de 289 a 307 en dos días: la comunidad sube mods todo e
 
 **La prueba de punta a punta** es `.github/workflows/prueba-nativos.yml` (a mano, o al cambiarlo en una rama
 `claude/**`): en un Windows limpio de GitHub, el `.exe` del launcher de la rama instala la última versión publicada,
-la prepara con el Minecraft 26.3 bajado de Mojang (`tools/ci/descargar_minecraft.py`, como el jugador con el suyo),
+la prepara con el Minecraft de `research-lock.json` bajado de Mojang (`tools/ci/descargar_minecraft.py`, como el jugador con el suyo),
 instala mods nativos del catálogo que encajan y los compila con su Rust contra nuestro SDK (`native-build`); luego,
 uno que no encaja (el juego se compila sin él) y, si se le da, uno que cambia código del juego.
 

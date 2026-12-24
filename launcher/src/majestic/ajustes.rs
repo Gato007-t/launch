@@ -1,5 +1,5 @@
 //! Ajustes: general, la cuenta, descargas y versiones, y «acerca de» (qué es Minecraft Rust y por
-//! qué la versión es 26.3). Cada interruptor cambia el ajuste de verdad y se guarda solo.
+//! qué la versión se numera así). Cada interruptor cambia el ajuste de verdad y se guarda solo.
 use super::*;
 use horizon_launcher::backend::WhilePlaying;
 
@@ -63,6 +63,39 @@ fn explica(icono_nombre: &str, color: u32, titulo_texto: &str, cuerpo_texto: &st
                         .child(cuerpo_texto.to_string()),
                 ),
         )
+}
+
+/// Por qué la versión del juego (`26.4.1`) se llama así y no 1.21: desde 2026 Mojang numera las
+/// versiones por año. Sale de la versión que juega el juego, para no quedarse atrás al
+/// sincronizar con Horizon.
+fn por_que_version(version: &str) -> (String, String) {
+    const ORDEN: [&str; 6] = ["primera", "segunda", "tercera", "cuarta", "quinta", "sexta"];
+    let mut partes = version.split('.');
+    let (anio, gran, arreglo) = (partes.next(), partes.next(), partes.next());
+    let gran_n = gran.and_then(|g| g.parse::<usize>().ok());
+    let titulo = format!("¿Por qué {version} y no 1.21?");
+    let Some((anio, gran_n)) = anio.zip(gran_n) else {
+        return (
+            titulo,
+            format!(
+                "Desde 2026, Mojang numera las versiones por año. {version} viene después de la 1.21: es la más nueva."
+            ),
+        );
+    };
+    let gran_texto = match ORDEN.get(gran_n.wrapping_sub(1)) {
+        Some(orden) => format!("el {gran_n} es la {orden} gran actualización del año"),
+        None => format!("el {gran_n} es su gran actualización número {gran_n}"),
+    };
+    let arreglo_texto = match arreglo {
+        Some(a) => format!(" y el .{a}, su arreglo número {a}"),
+        None => String::new(),
+    };
+    (
+        titulo,
+        format!(
+            "Desde 2026, Mojang numera las versiones por año: {anio} es 20{anio}, {gran_texto}{arreglo_texto}. {version} viene después de la 1.21: es la más nueva."
+        ),
+    )
 }
 
 impl Launcher {
@@ -292,7 +325,7 @@ impl Launcher {
                                 boton("ajuste-buscar", Tono::Secundario, Tam::Chico)
                                     .child("Buscar ahora")
                                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                        this.check_updates();
+                                        this.check_updates(true);
                                         cx.notify();
                                     })),
                             ),
@@ -324,12 +357,11 @@ impl Launcher {
                     "¿Qué es Majestic Edition?",
                     "Es Minecraft: Java Edition reescrito entero en el lenguaje Rust, sin Java. Mismas reglas y mismos mundos; cambia el motor que lo mueve. Hace falta tu cuenta de Minecraft: la primera vez, el launcher prepara el juego con tus archivos de Minecraft.",
                 ))
-                .child(explica(
-                    "calendario",
-                    LILA,
-                    "¿Por qué 26.3 y no 1.21?",
-                    "Desde 2026, Mojang numera las versiones por año: 26 es 2026 y el 3 es la tercera gran actualización del año. 26.3 viene después de la 1.21: es la más nueva.",
-                ))
+                .child({
+                    let (titulo, cuerpo) =
+                        por_que_version(horizon_platform::version::VANILLA_VERSION);
+                    explica("calendario", LILA, &titulo, &cuerpo)
+                })
                 .child(
                     div()
                         .flex()
@@ -386,5 +418,22 @@ impl Launcher {
                 .map(|()| accounts.has_owner(account::store()));
             let _ = tx.send(Msg::AccountRemoved(uuid, generation, result));
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn la_version_se_explica_desde_la_del_juego() {
+        let (titulo, cuerpo) = super::por_que_version("26.4.1");
+        assert_eq!(titulo, "¿Por qué 26.4.1 y no 1.21?");
+        assert_eq!(
+            cuerpo,
+            "Desde 2026, Mojang numera las versiones por año: 26 es 2026, el 4 es la cuarta gran \
+             actualización del año y el .1, su arreglo número 1. 26.4.1 viene después de la 1.21: \
+             es la más nueva."
+        );
+        let (_, cuerpo) = super::por_que_version("26.3");
+        assert!(cuerpo.contains("el 3 es la tercera gran actualización del año. 26.3 viene"));
     }
 }

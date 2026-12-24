@@ -104,27 +104,31 @@ impl ApplicationHandler for Missing {
         if self.window.is_some() {
             return;
         }
-        let attributes = horizon_client::window::with_icon(
-            Window::default_attributes().with_title("Majestic Edition"),
-        )
-        .with_inner_size(winit::dpi::LogicalSize::new(1040.0, 700.0));
-        let made = event_loop
-            .create_window(attributes)
-            .map_err(Into::into)
-            .and_then(|window| {
-                let window = Arc::new(window);
-                let renderer = loading_renderer(
-                    window.clone(),
-                    false,
-                    Some(&self.gui.atlas),
-                    Some(&self.gui.panorama),
-                    None,
-                    self.api,
-                    false,
-                    horizon_client::graphics::RayTracingMode::Auto,
-                )?;
-                Ok((window, renderer))
-            });
+        let attributes =
+            horizon_client::window::with_icon(Window::default_attributes().with_title("Majestic Edition"))
+                .with_inner_size(winit::dpi::LogicalSize::new(1040.0, 700.0));
+        let create = || -> Result<Arc<Window>> {
+            Ok(Arc::new(event_loop.create_window(attributes.clone())?))
+        };
+        let made = create().and_then(|window| {
+            #[cfg(windows)]
+            let mut create = create;
+            #[cfg(windows)]
+            let window = horizon_client::gfx::RendererWindow::startup(window, &mut create);
+            #[cfg(not(windows))]
+            let window = window.into();
+            let renderer = loading_renderer(
+                window,
+                false,
+                Some(&self.gui.atlas),
+                Some(&self.gui.panorama),
+                None,
+                self.api,
+                false,
+                horizon_client::graphics::RayTracingMode::Auto,
+            )?;
+            Ok((renderer.surface_window().clone(), renderer))
+        });
         match made {
             Ok((window, renderer)) => {
                 window.request_redraw();

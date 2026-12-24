@@ -81,9 +81,9 @@ jobs:
           echo "VERSION=$tag" >> "$GITHUB_ENV"
           bin/horizon-launcher.exe install "$tag"
           bin/horizon-launcher.exe versions --installed
-      # Lo que hace el jugador la primera vez con su Minecraft: el launcher prepara la versión con el 26.3 de su
+      # Lo que hace el jugador la primera vez con su Minecraft: el launcher prepara la versión con el de su
       # carpeta (aquí, la del launcher oficial bajada de Mojang y comprobada por su sha1). Sin eso no compila.
-      - name: Preparar la versión con el Minecraft 26.3 de Mojang
+      - name: Preparar la versión con el Minecraft de Mojang (el de research-lock.json)
         timeout-minutes: 30
         run: |
           set -euo pipefail

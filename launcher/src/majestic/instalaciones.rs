@@ -74,7 +74,10 @@ impl Launcher {
                                 if inst.java.is_some() {
                                     "Minecraft Java".to_string()
                                 } else {
-                                    "Majestic Edition 26.3".to_string()
+                                    format!(
+                                        "Majestic Edition {}",
+                                        horizon_platform::version::VANILLA_VERSION
+                                    )
                                 },
                             )),
                     )
@@ -107,7 +110,7 @@ impl Launcher {
         let version = self
             .selected()
             .map(|t| backend::game_version(t))
-            .unwrap_or_else(|| "26.3".into());
+            .unwrap_or_else(|| horizon_platform::version::VANILLA_VERSION.into());
         let preparada = self.selected().is_some_and(|t| backend::is_prepared(t));
         let home = inst.home.clone();
         let home_abrir = home.clone();

@@ -368,9 +368,10 @@ impl Launcher {
                 texto(18., FontWeight::NORMAL, c(SUAVE))
                     .max_w(px(460.))
                     .line_height(px(28.))
-                    .child(
-                        "Minecraft: Java Edition 26.3 reescrito en Rust. Tu launcher, a tu medida.",
-                    ),
+                    .child(format!(
+                        "Minecraft: Java Edition {} reescrito en Rust. Tu launcher, a tu medida.",
+                        horizon_platform::version::VANILLA_VERSION
+                    )),
             );
 
         // Arrastrar por arriba mueve la ventana.

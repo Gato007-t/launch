@@ -7,43 +7,12 @@ use std::time::Duration;
 /// Modrinth pide que cada cliente diga quién es.
 const AGENTE: &str = concat!("MajesticLauncher/", env!("CARGO_PKG_VERSION"));
 
-/// Las raíces de siempre más las de `SSL_CERT_FILE`, si lo hay: un proxy de empresa (o de pruebas)
-/// que firma sus propios certificados.
-fn tls() -> Option<Arc<rustls::ClientConfig>> {
-    static TLS: std::sync::OnceLock<Option<Arc<rustls::ClientConfig>>> = std::sync::OnceLock::new();
-    TLS.get_or_init(|| {
-        use rustls_pki_types::pem::PemObject;
-        let archivo = std::env::var_os("SSL_CERT_FILE")?;
-        let mut raices = rustls::RootCertStore::empty();
-        raices.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-        for cert in rustls_pki_types::CertificateDer::pem_file_iter(archivo)
-            .ok()?
-            .flatten()
-        {
-            let _ = raices.add(cert);
-        }
-        // El proveedor de ring, como el de ureq: solo cuando hay un SSL_CERT_FILE (un proxy que
-        // descifra, como el de las pruebas), así que sus algoritmos postcuánticos no hacen falta.
-        #[allow(deprecated)]
-        let proveedor = rustls::crypto::ring::default_provider();
-        let config = rustls::ClientConfig::builder_with_provider(Arc::new(proveedor))
-            .with_safe_default_protocol_versions()
-            .ok()?
-            .with_root_certificates(raices)
-            .with_no_client_auth();
-        Some(Arc::new(config))
-    })
-    .clone()
-}
-
 fn pedir(url: &str) -> Result<ureq::Response, String> {
-    let mut agente = ureq::AgentBuilder::new()
+    let agente = ureq::AgentBuilder::new()
         .user_agent(AGENTE)
         .timeout(Duration::from_secs(12));
-    if let Some(tls) = tls() {
-        agente = agente.tls_config(tls);
-    }
-    // El proxy del jugador, si puso uno (como las descargas del launcher).
+    // El proxy del jugador, si puso uno, y los certificados del sistema, de `SSL_CERT_FILE` y el
+    // de los Ajustes (un proxy que firma los suyos), como las descargas del launcher.
     horizon_launcher::proxy::agent(agente, url)
         .build()
         .get(url)

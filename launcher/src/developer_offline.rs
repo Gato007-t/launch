@@ -15,8 +15,12 @@ pub const NOTICE: &str = "Offline developer session: single-player only; no acco
 /// plain merge; `account_gate_is_preserved_without_opt_in_and_for_signed_lineage` checks it.
 const ALLOWED: bool = false;
 
+fn opted_in() -> bool {
+    ALLOWED && std::env::var_os(ENV).as_deref() == Some(std::ffi::OsStr::new("1"))
+}
+
 pub fn enabled(tag: &str) -> bool {
-    if !ALLOWED || std::env::var_os(ENV).as_deref() != Some(std::ffi::OsStr::new("1")) {
+    if !opted_in() {
         return false;
     }
     let native = crate::native_mods::about(tag);
@@ -134,17 +138,49 @@ pub fn validate(cmd: &Command) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether the selected instance plays under developer-offline mode. Checks the opt-in before
+/// touching the selected instance: resolving its version can fingerprint native mods.
 pub fn selected() -> bool {
-    let instance = crate::instances::selected();
-    instance.java.is_none()
-        && instance
-            .resolve_version(None)
-            .is_ok_and(|tag| enabled(&tag))
+    selected_when_opted_in(opted_in(), || {
+        let instance = crate::instances::selected();
+        if instance.java.is_some() {
+            return None;
+        }
+        instance.resolve_version(None).ok()
+    })
+}
+
+fn selected_when_opted_in(opted_in: bool, resolve: impl FnOnce() -> Option<String>) -> bool {
+    opted_in && resolve().is_some_and(|tag| enabled(&tag))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn selected_checks_the_opt_in_before_resolving_the_instance() {
+        let mut resolved = false;
+        let answer = selected_when_opted_in(false, || {
+            resolved = true;
+            Some("developer-local".to_owned())
+        });
+        assert!(!answer);
+        assert!(
+            !resolved,
+            "no selected instance resolution without the opt-in"
+        );
+        let mut opted_in_resolved = false;
+        let answer = selected_when_opted_in(true, || {
+            opted_in_resolved = true;
+            None
+        });
+        assert!(!answer);
+        assert!(
+            opted_in_resolved,
+            "an opted-in launcher still resolves the instance"
+        );
+    }
+
     #[test]
     fn startup_failure_bounds_unicode_details_without_changing_short_diagnostics() {
         let short = "dyld[4321]: Library not loaded: @rpath/libhorizon_mod_host.dylib";

@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <b>Majestic Launcher y Majestic Edition: Minecraft 26.3 reescrito en Rust.</b><br>
+  <b>Majestic Launcher y Majestic Edition: Minecraft 26.4.1 reescrito en Rust.</b><br>
   Tus mundos y los servidores de siempre, con un launcher propio.
 </p>
 
@@ -21,7 +21,7 @@
 ## In English
 
 **Majestic Launcher** is a free, open-source (LGPL-3.0-or-later) launcher for Windows, made by a small community team
-for Spanish-speaking players. It starts **Majestic Edition**: Minecraft: Java Edition 26.3 rewritten in Rust, based on
+for Spanish-speaking players. It starts **Majestic Edition**: Minecraft: Java Edition 26.4.1 rewritten in Rust, based on
 the open-source [Horizon](https://github.com/horizon-rust/horizon) project.
 
 **You need your own copy of Minecraft: Java Edition.** How the launcher handles accounts and game files:
@@ -60,7 +60,7 @@ Questions or problems: [open an issue](https://github.com/Gato007-t/launch/issue
 - **Majestic Launcher** (`launcher/`): inicia sesión con Microsoft, instala y actualiza el juego, instalaciones con
   sus propios mundos, shaders y paquetes de recursos de Modrinth, los mods del catálogo de la comunidad (se
   actualiza solo), skins y la consola del juego.
-- **Majestic Edition** (`crates/`): el juego. Minecraft: Java Edition 26.3 en Rust: supervivencia, creativo y
+- **Majestic Edition** (`crates/`): el juego. Minecraft: Java Edition 26.4.1 en Rust: supervivencia, creativo y
   extremo en todas las dimensiones, multijugador con servidores vanilla y LAN, shaders, mods y servidor dedicado.
   Con lo nuestro encima: NVIDIA DLSS, DLSS Frame Generation (x2, x3, x4), los arreglos de shaders y el rótulo
   MAJESTIC EDITION. Se mantiene al día con Horizon (`tools/majestic/LEEME.md`).

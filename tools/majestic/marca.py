@@ -106,8 +106,10 @@ def marcar(texto):
 
     for p in PROTEGER:
         texto = p.sub(apartar, texto)
-    texto = re.sub(r"(?<![\w-])Horizon(?![\w])", "Majestic", texto)
-    texto = re.sub(r"(?<![\w-])HORIZON(?![\w])", "MAJESTIC", texto)
+    # Suelta también tras un escape de salto o tabulación (`"\n\tHorizon Version"`): la letra del
+    # escape no es parte de la palabra.
+    texto = re.sub(r"(?:(?<![\w-])|(?<=\\[ntr]))Horizon(?![\w])", "Majestic", texto)
+    texto = re.sub(r"(?:(?<![\w-])|(?<=\\[ntr]))HORIZON(?![\w])", "MAJESTIC", texto)
     return re.sub(r"\x00(\d+)\x00", lambda m: apartados[int(m.group(1))], texto)
 
 

@@ -360,7 +360,7 @@ impl Launcher {
         match self.majestic_cuenta() {
             Some((_, uuid)) => self
                 .profile_heads
-                .draw(Some(&uuid), size, self.scale, &self.theme)
+                .draw(Some(&uuid), size, 0., self.scale, &self.theme)
                 .into_any_element(),
             None => div()
                 .flex()

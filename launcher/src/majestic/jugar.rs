@@ -214,7 +214,7 @@ impl Launcher {
         let version = self
             .selected()
             .map(|t| backend::game_version(t))
-            .unwrap_or_else(|| "26.3".into());
+            .unwrap_or_else(|| horizon_platform::version::VANILLA_VERSION.into());
         let estado = match self.majestic_fase() {
             Fase::Listo(Accion::Nada) => "sin descargar",
             Fase::Listo(Accion::PrepararYJugar) => "falta prepararla",

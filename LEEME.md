@@ -1,6 +1,6 @@
 # Majestic Launcher — léelo primero
 
-Majestic Launcher es el launcher propio del dueño, y Majestic Edition su juego (Minecraft: Java Edition 26.3 en
+Majestic Launcher es el launcher propio del dueño, y Majestic Edition su juego (Minecraft: Java Edition 26.4.1 en
 Rust). Este repositorio (`Gato007-t/launch`) tiene los dos. Lo de antes del 19 de diciembre de 2026 (shaders, DLSS,
 cómo se compila el juego) está en [`docs/majestic-historial.md`](docs/majestic-historial.md); cómo se mantiene al
 día con Horizon, en [`tools/majestic/LEEME.md`](tools/majestic/LEEME.md).
@@ -9,8 +9,8 @@ día con Horizon, en [`tools/majestic/LEEME.md`](tools/majestic/LEEME.md).
 
 El código de partida es **[Horizon](https://github.com/horizon-rust/horizon)** (Ludovic Marie y los colaboradores de
 Horizon), con licencia **LGPL-3.0-or-later**; lo que Horizon fusionó antes de cambiar de licencia sigue también bajo
-MIT. Su repositorio (`horizon-rust/horizon`) desapareció de GitHub en noviembre de 2026 y volvió; desde el 20 de
-diciembre Majestic está al día con él (commit `aa3b2806e9b0`, del 19 de diciembre). Para cumplir la licencia:
+MIT. Su repositorio (`horizon-rust/horizon`) desapareció de GitHub en noviembre de 2026 y volvió; desde el 24 de
+diciembre Majestic está al día con él (commit `5204d24083fc`, del 24 de diciembre). Para cumplir la licencia:
 
 - No se tocan `LICENSE` ni `LICENSES/`. En `THIRD_PARTY_NOTICES.md` solo se añade, arriba, una nota que dice que
   Majestic está basado en Horizon (y las versiones de DLSS); los créditos siguen igual. Los avisos de copyright de los archivos siguen diciendo «the Horizon contributors» (es el nombre de quien
@@ -52,6 +52,28 @@ Lo hecho:
   comprueba que cada icono que se usa está dentro).
 - **El juego**: el rótulo del menú dice «MAJESTIC EDITION» en blanco y violeta (`title_edition.rs`, con la M y la J
   nuevas), y el icono de la ventana y la marca junto al nombre son la M.
+
+## Al día con Horizon otra vez: Minecraft 26.4.1 (24 dic 2026)
+
+Lo que pidió el dueño: «Quiero que te pongas al dia con toda actualizacion de horizon, quiero que todos los parches
+los apliques al nuestro».
+
+- **Todo Horizon hasta `5204d24083fc`** (24 dic): los 1509 commits que fusionó desde `aa3b2806e9b0`, sus nightlies
+  del 20 al 24 de diciembre, sin dejar ninguno fuera. El juego pasa de **Minecraft 26.3 a 26.4.1** (protocolo 779,
+  DataVersion 5141, `research-lock.json`), como Horizon: sirve en los servidores 26.4.1.
+- **Lo nuestro, encima de lo suyo**: DLSS y DLSS Frame Generation x2/x3/x4 (también con un pack `shaders/`), las
+  Comprobaciones de seguridad del pack (Pack Safety Checks, también en los módulos nuevos de Horizon:
+  `pack_post.rs`, `make_module`), el `mc_chunkFade` sin declarar, el jitter de DLSS, MAJESTIC EDITION en el título y
+  la ventana, y la interfaz del launcher. Donde Horizon arregló lo mismo que nosotros, queda su arreglo (el HDR con
+  generación de fotogramas: `present_format` en `gfx/frame_gen.rs`, en lugar de nuestro `hdr`).
+- **Las conexiones del launcher** van por el `proxy.rs` nuevo de Horizon (proxy del jugador, certificados del
+  sistema, de `SSL_CERT_FILE` y el de los Ajustes), también las de Majestic (`launcher/src/majestic/web.rs`).
+- **La versión del juego en el launcher** sale de `horizon_platform::version::VANILLA_VERSION`, no escrita a mano:
+  la próxima sincronización no deja textos con la versión vieja.
+- Los mods nativos hechos para un Horizon anterior (26.3) se juzgan otra vez contra el SDK nuevo: la lista de encaje
+  (`encaje.yml`) lo hace sola al publicar el juego.
+- **`marca.py`** cambia también la palabra que va tras un escape (`"\n\tHorizon Version"`): el informe de errores
+  del launcher decía «Horizon launcher» y dos pruebas del informe de fallos del juego no casaban con su texto.
 
 ## Al día con Horizon (20 dic 2026)
 
@@ -200,7 +222,7 @@ contra el `SHA256SUMS` de la Release.
 
 1. ~~La app de Azure y la aprobación de Mojang~~: hechas el 24 dic 2026 (arriba). Falta que el dueño lo pruebe:
    iniciar sesión en el launcher publicado y jugar.
-2. Un servidor 26.3 propio, si se quiere (`crates/horizon-addresses`).
+2. Un servidor 26.4.1 propio, si se quiere (`crates/horizon-addresses`).
 3. La presencia de Discord («Jugando Majestic» en el perfil): está apagada hasta registrar una aplicación «Majestic»
    en el portal de desarrolladores de Discord (la de Horizon diría «Jugando Horizon»). Su ID va en la variable
    `MAJESTIC_DISCORD_APP_ID` del repositorio y `juego-windows.yml` la pasa al compilar (`crates/horizon-discord`).

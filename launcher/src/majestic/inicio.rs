@@ -71,10 +71,11 @@ impl Launcher {
                 texto(17., FontWeight::NORMAL, c(SUAVE))
                     .max_w(px(500.))
                     .line_height(px(26.))
-                    .child(
-                        "Minecraft: Java Edition 26.3 reescrito en Rust. Tus mundos, tus \
+                    .child(format!(
+                        "Minecraft: Java Edition {} reescrito en Rust. Tus mundos, tus \
                          shaders y tus mods, en un launcher a tu medida.",
-                    ),
+                        horizon_platform::version::VANILLA_VERSION
+                    )),
             )
             .child(
                 div()

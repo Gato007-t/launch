@@ -41,6 +41,9 @@ pub const WEBSITE: &str = "https://github.com/Gato007-t/launch";
 pub const LAUNCHER_DOWNLOAD: &str =
     "https://github.com/Gato007-t/launch/releases/tag/majestic-launcher";
 
+/// The CurseForge website, where the launcher opens a project's listing.
+pub const CURSEFORGE: &str = "https://www.curseforge.com";
+
 /// Minecraft's product links, offered by the official build's Mods screen.
 pub const MINECRAFT_WEBSITE: &str = "https://minecraft.net";
 pub const MINECRAFT_ISSUES: &str = "https://bugs.mojang.com";

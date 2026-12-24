@@ -11,7 +11,7 @@ de la versión que no estén retiradas; las baja de su dirección del índice, c
 solo su `horizon-mod.toml`, `uses.json` y `Cargo.toml` (nada de los mods se compila ni se ejecuta; en `--cache` se
 guardan esos archivos de cada paquete, por su SHA-256) y escribe:
 
-    {"schema": 1, "build": "<commit>", "game": "26.3", "generado": "...", "indice": "...",
+    {"schema": 1, "build": "<commit>", "game": "26.4.1", "generado": "...", "indice": "...",
      "mods": {"<id>": [{"version", "sha256", "encaja", "porque", "cambios"}, ...]}}
 
 El launcher lo lee para marcar en el catálogo los mods nativos que funcionan con la versión del jugador
