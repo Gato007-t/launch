@@ -49,7 +49,7 @@ Su PC: portátil con GeForce RTX 4070, pantalla de 1080p a 240 Hz.
 | 2 | Launcher: instancias, versiones anteriores y otras | hecho, ver B |
 | 3 | Launcher: configuración del juego global y por instancia, con perfiles y RAM | hecho, ver C |
 | 4 | Launcher: aviso de actualización con las notas | hecho, ver D |
-| 5 | Launcher: arranque y transiciones | en marcha, ver E |
+| 5 | Launcher: arranque y transiciones | hecho, ver E |
 | 6 | Juego: MSAA 4x lento, y lento también al quitarlo | hecho, ver F |
 | 7 | Juego: menú sin «Nightly» ni versión | hecho |
 | 8 | Juego: valores de fábrica, tope de FPS, refresco, presentación y ritmo | en marcha, ver G |
@@ -80,6 +80,10 @@ Su PC: portátil con GeForce RTX 4070, pantalla de 1080p a 240 Hz.
 `launcher/src/ajustes_juego.rs` escribe `options.txt`, `horizon-graphics.txt` y `horizon-extras.txt` justo antes de
 abrir el juego. Lo que se cambia dentro del juego vuelve a la configuración global (se compara cada ajuste con lo
 último que escribió el launcher). Una prueba compara los presets del launcher con los del juego.
+
+**Comprobado con el juego de verdad** (24 dic): `probar_perfiles.py` abre el juego con cada perfil de fábrica, y con
+dos que llevan **todos** los ajustes cambiados, le hace guardar y compara clave por clave: los diez salen iguales.
+El juego lee la carpeta desde la que se abre (`instances.rs`, `current_dir(&instance.home)`), no `HORIZON_HOME`.
 
 Un jugador que nunca tocó estos ajustes recibe una vez los que dan fotogramas sin cambiar la imagen
 (`perfiles::DE_ENTRADA`): GPU Culling automático, entidades y partículas tapadas en otro hilo, el mundo en varios

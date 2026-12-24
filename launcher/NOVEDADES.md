@@ -12,6 +12,7 @@
 ## Configura el juego desde el launcher
 
 - Nueva página **Juego**: gráficos, DLSS y Frame Generation, pantalla, controles, sonido y memoria RAM, sin abrir el juego.
+- También la mira, los golpes, lo que se ve en pantalla (FPS, teclas, coordenadas, armadura…), el chat y la pantalla dividida.
 - Una configuración global para todas las instancias, y una propia para la que quieras distinta.
 - Perfiles listos (RTX con shaders, RTX al máximo, Competitivo, Máximo rendimiento y más) y los tuyos guardados.
 

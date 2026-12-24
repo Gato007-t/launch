@@ -479,17 +479,41 @@ fn se_guarda_y_se_vuelve_a_leer() {
 
 /// Para comprobarlo con el juego de verdad (tools/majestic/AUDITORIA.md, C): pone cada perfil de
 /// fábrica en su carpeta de `MAJESTIC_PRUEBA_PERFILES`, con lo que hay que leer luego en el juego.
+/// `todo-primero` y `todo-ultimo` llevan cada ajuste cambiado, con su primer y su último valor.
 #[test]
 #[ignore = "necesita MAJESTIC_PRUEBA_PERFILES"]
 fn escribe_los_perfiles_para_el_juego() {
     let raiz = std::path::PathBuf::from(std::env::var_os("MAJESTIC_PRUEBA_PERFILES").unwrap());
-    for p in &DE_FABRICA {
-        let home = raiz.join(p.id);
+    let escribir = |id: &str, valores: Valores| {
+        let home = raiz.join(id);
         std::fs::create_dir_all(&home).unwrap();
-        let mut g = Guardado::default();
-        p.poner(&mut g.global);
+        let mut g = Guardado {
+            global: valores,
+            ..Guardado::default()
+        };
         g.aplicar("horizon", &home, false).unwrap();
         let pedido = serde_json::to_string_pretty(&g.global).unwrap();
-        std::fs::write(raiz.join(format!("{}.json", p.id)), pedido).unwrap();
+        std::fs::write(raiz.join(format!("{id}.json")), pedido).unwrap();
+    };
+    for p in &DE_FABRICA {
+        let mut v = Valores::new();
+        p.poner(&mut v);
+        escribir(p.id, v);
+    }
+    for (id, ultimo) in [("todo-primero", false), ("todo-ultimo", true)] {
+        let mut v = Valores::new();
+        de_serie_todo(&mut v);
+        for a in AJUSTES {
+            let otros: Vec<String> = match a.control {
+                Control::Interruptor => vec!["true".into(), "false".into()],
+                Control::Lista(l) => l.iter().map(|(x, _)| x.to_string()).collect(),
+                Control::Barra(b) => vec![b.a(b.min), b.a(b.max)],
+                Control::Texto | Control::Ram => continue,
+            };
+            let mut otros = otros.into_iter().filter(|x| !iguales(x, a.defecto));
+            let otro = if ultimo { otros.last() } else { otros.next() };
+            a.poner(&mut v, &otro.unwrap());
+        }
+        escribir(id, v);
     }
 }
