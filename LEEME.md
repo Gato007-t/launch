@@ -99,6 +99,11 @@ Lo que pidió el dueño: que los mods nativos de la comunidad sirvan con nuestro
 
 ## Iniciar sesión con Microsoft
 
+**Hecho (24 dic 2026):** la app «Majestic Launcher» está registrada en Azure (client ID
+`0c3d2ce4-06d4-4f06-9e05-4590a87674e0`), Mojang la aprobó el 24 de diciembre y su ID va en
+`launcher/majestic-msa-client-id.txt`: el launcher publicado desde entonces inicia sesión y juega. Lo de abajo es cómo
+se hizo, por si hay que repetirlo.
+
 Sin la app de Azure de Majestic aprobada por Mojang **nadie puede jugar**: el launcher solo abre el juego con una
 cuenta de Microsoft que tenga Minecraft: Java Edition (la regla de Horizon, `launcher/tests/owner_gate.rs`; lo exige
 Mojang para aprobar la app), y sin app no se puede iniciar sesión. Lo hace el dueño con su cuenta (20 dic 2026):
@@ -123,7 +128,7 @@ Mojang para aprobar la app), y sin app no se puede iniciar sesión. Lo hace el d
    abierto y sale de Horizon. Sin su aprobación, Xbox da la cuenta pero `api.minecraftservices.com` dice 403.
 3. **En el launcher**: el client ID (no es un secreto) en `launcher/majestic-msa-client-id.txt` o en la variable
    `MAJESTIC_MSA_CLIENT_ID` del repo (Settings → Secrets and variables → Actions → Variables), y publicar. Mejor cuando
-   Mojang lo apruebe: antes, cada inicio de sesión acabaría en ese 403.
+   Mojang lo apruebe: antes, cada inicio de sesión acabaría en ese 403. (Puesto en el archivo el 24 dic 2026.)
 
 Nunca el ID de Horizon ni el del launcher oficial.
 
@@ -193,7 +198,8 @@ contra el `SHA256SUMS` de la Release.
 
 ## Lo que falta
 
-1. La app de Azure y la aprobación de Mojang (arriba): sin ellas nadie puede jugar.
+1. ~~La app de Azure y la aprobación de Mojang~~: hechas el 24 dic 2026 (arriba). Falta que el dueño lo pruebe:
+   iniciar sesión en el launcher publicado y jugar.
 2. Un servidor 26.3 propio, si se quiere (`crates/horizon-addresses`).
 3. La presencia de Discord («Jugando Majestic» en el perfil): está apagada hasta registrar una aplicación «Majestic»
    en el portal de desarrolladores de Discord (la de Horizon diría «Jugando Horizon»). Su ID va en la variable

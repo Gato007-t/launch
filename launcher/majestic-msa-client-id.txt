@@ -3,3 +3,6 @@
 # (todos los launchers llevan el suyo dentro). Vacía: el launcher dice que el inicio de sesión aún no
 # está activado y no puede renovar sesiones. Nunca el de Horizon ni el del launcher oficial: cada
 # launcher registra su app y Mojang la aprueba (LEEME.md, «Iniciar sesión con Microsoft»).
+# Registrada por el dueño el 21 dic 2026 («Majestic Launcher», cuentas de Microsoft personales); Mojang la
+# aprobó el 24 dic 2026.
+0c3d2ce4-06d4-4f06-9e05-4590a87674e0
