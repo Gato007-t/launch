@@ -483,6 +483,8 @@ a menos FPS» y «se ven mal».
   los píxeles de los bloques emborronados. Lo corrigió el 23 dic (#27494) y ya va en la fusión del 24 dic
   (`atlas_sampler_descriptor`, siempre texeles exactos).
 - **Comprobado** con los 22 packs reales (3 dic contra hoy, también la salida para la gráfica): ninguno está peor;
-  I Like Vanilla recupera `gbuffers_block`, y Photon y Super Duper Vanilla usan ya su `shadow_solid`. Ya fallaban el
-  3 dic, y siguen: seis pasadas de Bloop, once programas de Shrimple y las líneas de Rethinking Voxels
-  (`vaPosition`).
+  I Like Vanilla recupera `gbuffers_block`, y Photon y Super Duper Vanilla usan ya su `shadow_solid`. Lo que la
+  prueba `real_packs_read` sigue contando como fallo no lo es en el juego: las pasadas de Bloop y Shrimple que no se
+  traducen vienen apagadas en su `shaders.properties` (`program.<nombre>.enabled=false`), y `gbuffers_line` de
+  Complementary y Rethinking Voxels recibe `vaPosition` del juego, que la prueba no le da. Lo único que falta de
+  verdad es la teselación de Shrimple (terreno, agua y mano caen a otro programa).
