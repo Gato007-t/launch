@@ -516,7 +516,7 @@ fn the_report_reads_like_vanillas() {
     );
     assert!(text.contains("-- Head --\nThread: Render thread\n"));
     assert!(text.contains(
-        "-- System Details --\nDetails:\n\tHorizon Version: 0.1.0\n\tMinecraft Version: 26.3\n\tGraphics: Test GPU (Vulkan), driver 1.0\n"
+        "-- System Details --\nDetails:\n\tMajestic Version: 0.1.0\n\tMinecraft Version: 26.3\n\tGraphics: Test GPU (Vulkan), driver 1.0\n"
     ));
     assert!(text.ends_with(
         "-- Last 1 log lines --\n[09:05:06] [Render thread/INFO]: load assets: 1.20s\n"
@@ -684,7 +684,7 @@ impl mod_api::Hooks for Lines {
     fn register(&self, r: &mut dyn mod_api::Registrar, _: &mod_api::RegistrationContext) {
         r.crash_section(
             "caches",
-            std::sync::Arc::new(Line(Some("3 caches\n\tHorizon Version: forged"))),
+            std::sync::Arc::new(Line(Some("3 caches\n\tMajestic Version: forged"))),
         );
         r.crash_section("idle", std::sync::Arc::new(Line(None)));
         r.crash_section("worker", std::sync::Arc::new(Panics));

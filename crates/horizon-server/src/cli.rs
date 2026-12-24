@@ -931,7 +931,7 @@ mod tests {
                 "phase": "running",
                 "update": { "installed": "v2026.10.18", "available": "v2026.10.19" }
             })),
-            "Running\nHorizon v2026.10.19 is out (this server runs v2026.10.18): `horizon-server update` installs it\n"
+            "Running\nMajestic v2026.10.19 is out (this server runs v2026.10.18): `horizon-server update` installs it\n"
         );
         assert_eq!(
             describe(
