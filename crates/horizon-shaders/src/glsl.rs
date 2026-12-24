@@ -6,17 +6,20 @@ use naga::Module;
 use naga::front::glsl::{Error, ErrorKind, Frontend, Options, ParseErrors};
 
 /// The active recursive parse and lowering steps `parse_glsl` allows (naga's own default is 32).
-/// Every block, `else if`, bracket, call, operator of a chain and array dimension is a step;
-/// Complementary's terrain programs need 34. The module the parse returns is validated and
-/// written by wgpu's backends, which recurse per level of it too: the limit stays near what
-/// packs need rather than what the parse's own stack would hold.
-pub const GLSL_NESTING_LIMIT: u16 = 64;
+/// Every block, `else if`, bracket, call, operator of a chain and array dimension is a step, and
+/// packs tell blocks apart with long chains of them: Complementary's terrain programs need 34,
+/// Solas's (an `else if` for each block) and Rethinking Voxels' (`mat == a || mat == b || ...`)
+/// between 64 and 128. Past the limit a program is refused, and the world is drawn without it.
+/// The module the parse returns is validated and written by wgpu's backends, which recurse per
+/// level of it too: the limit stays near what packs need rather than what the parse's own stack
+/// would hold.
+pub const GLSL_NESTING_LIMIT: u16 = 256;
 
-/// The stack `on_glsl_stack` runs on. Measured on Windows at `GLSL_NESTING_LIMIT`, a debug build
-/// takes up to about 2.9 MiB to parse (45 KiB a step) and 3 MiB to validate the module (nested
-/// `if`s and loops); an optimized one 160 KiB and 256 KiB. This leaves five times the debug
-/// figure. It is reserved, not committed, until the work reaches it.
-pub const GLSL_PARSE_STACK: usize = 16 << 20;
+/// The stack `on_glsl_stack` runs on. A debug build takes up to about 45 KiB a step to parse
+/// (measured on Windows) and as much to validate the module (nested `if`s and loops): 12 MiB at
+/// `GLSL_NESTING_LIMIT`; an optimized one about 1 MiB. This leaves five times the debug figure.
+/// It is reserved, not committed, until the work reaches it.
+pub const GLSL_PARSE_STACK: usize = 64 << 20;
 
 thread_local! {
     /// Whether this thread is `on_glsl_stack`'s.

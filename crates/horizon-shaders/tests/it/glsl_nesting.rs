@@ -49,6 +49,27 @@ fn a_pack_s_material_chain_parses() {
     parse(&body).unwrap_or_else(|e| panic!("{e:?}"));
 }
 
+/// How packs tell a block from its id: Rethinking Voxels' `isEmissive` compares it with over a
+/// hundred ids in one `||` chain, and Solas has an `else if` for each block. A limit of 64 refused
+/// both packs' terrain programs, and the world was drawn without them.
+#[test]
+fn long_block_id_chains_parse() {
+    let ids: Vec<String> = (0..150)
+        .map(|i| format!("mat == {}", 10_000 + i * 4))
+        .collect();
+    let ors = format!(
+        "int mat = int(gl_FragCoord.x);\nbool glows = {};\ncolor = vec4(glows ? 1.0 : 0.0);",
+        ids.join(" || ")
+    );
+    parse(&ors).unwrap_or_else(|e| panic!("{e:?}"));
+    let mut else_ifs = String::from("int mat = int(gl_FragCoord.x);\nfloat glow = 0.0;\n");
+    for (i, id) in ids.iter().enumerate() {
+        let word = if i == 0 { "if" } else { "else if" };
+        else_ifs += &format!("{word} ({id}) {{ glow = {i}.0; }}\n");
+    }
+    parse(&(else_ifs + "color = vec4(glow);")).unwrap_or_else(|e| panic!("{e:?}"));
+}
+
 /// Calls in calls and a long `+` chain (lowered as deep as it is long) parse up to the limit,
 /// and are a diagnostic one step past it.
 #[test]
@@ -96,12 +117,12 @@ fn array_global(rank: usize) -> String {
 
 /// The deepest module of each shape the limit lets through validates on `on_glsl_stack`, where
 /// the game validates it, and is written by each backend wgpu uses (SPIR-V, HLSL, GLSL, MSL) on a
-/// 2 MiB stack, a spawned thread's default, in a debug build too: the backends run on the
-/// caller's thread and recurse per level of the module. Measured on Windows, a debug build's
-/// writers take up to 1.5 MiB at the limit (nested `if`s, loops, array rank), an optimized
-/// build's 128 KiB.
+/// 2 MiB stack, a spawned thread's default: the backends run on the caller's thread and recurse
+/// per level of the module. An optimized build's writers take about 512 KiB at the limit; a debug
+/// build's (about 24 KiB a level measured on Windows: nested `if`s, loops, array rank) don't fit
+/// there and get `on_glsl_stack`'s stack, which the threads that build packs have.
 #[test]
-fn the_deepest_modules_validate_and_write_on_a_2_mib_stack() {
+fn the_deepest_modules_validate_and_write() {
     let ifs = |n: usize| {
         format!(
             "float x = 0.0;\n{}x = 1.0;\n{}color = vec4(x);",
@@ -173,8 +194,13 @@ fn the_deepest_modules_validate_and_write_on_a_2_mib_stack() {
         .unwrap()
         .join()
         .unwrap_or_else(|_| panic!("{name} again"));
+        let stack = if cfg!(debug_assertions) {
+            horizon_shaders::GLSL_PARSE_STACK
+        } else {
+            2 << 20
+        };
         std::thread::Builder::new()
-            .stack_size(2 << 20)
+            .stack_size(stack)
             .spawn(move || write_with_every_backend(&deepest, &info))
             .unwrap()
             .join()

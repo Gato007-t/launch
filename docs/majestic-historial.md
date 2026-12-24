@@ -465,3 +465,24 @@ los shaders».
   reconstruye.
 - En Opciones → Gráficos, la fila Reescalado lo dice con un pack `shaders/` y sin DLSS funcionando.
 - Con DLSS no cambia nada: el pack se dibuja a la proporción del Reescalado y DLSS rehace la pantalla.
+
+## Rethinking Voxels y Solas dejaron de cargar, y el resto borroso (24 dic 2026)
+
+El dueño: «me van a menor rendimiento los shaders en su mayoria [...] algunos shaders fallan»; y al preguntarle, «van
+a menos FPS» y «se ven mal».
+
+- **Nada nuestro se perdió en las fusiones del 20 y el 24 dic.** Comparado línea a línea lo de noviembre y diciembre
+  con el árbol de hoy: solo faltan cambios de nombre, de formato y lo que Horizon ya hace él mismo. DLSS, DLSS-G y el
+  ritmo de presentación siguen igual que el 3 dic.
+- **Rethinking Voxels y Solas.** El límite de anidamiento que Horizon puso en diciembre al leer GLSL
+  (`GLSL_NESTING_LIMIT`, 64) cuenta como nivel cada `||` de una cadena y cada `else if`. Los packs eligen el material
+  con cadenas de más de 64, y sus programas se saltaban: Rethinking Voxels perdía terreno, agua, entidades, mano y
+  sombras, y Solas el terreno. Ahora el límite es 256, con una pila de análisis de 64 MiB.
+- **Borroso y más lento con casi todos los packs (versión del 20 dic).** Horizon #23942 leía el atlas de bloques de un
+  pack con filtro lineal y la anisotropía del jugador (Filtrado de texturas: Anisotrópico): más caro por píxel y con
+  los píxeles de los bloques emborronados. Lo corrigió el 23 dic (#27494) y ya va en la fusión del 24 dic
+  (`atlas_sampler_descriptor`, siempre texeles exactos).
+- **Comprobado** con los 22 packs reales (3 dic contra hoy, también la salida para la gráfica): ninguno está peor;
+  I Like Vanilla recupera `gbuffers_block`, y Photon y Super Duper Vanilla usan ya su `shadow_solid`. Ya fallaban el
+  3 dic, y siguen: seis pasadas de Bloop, once programas de Shrimple y las líneas de Rethinking Voxels
+  (`vaPosition`).
