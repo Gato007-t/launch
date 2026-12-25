@@ -446,9 +446,10 @@ impl Title {
                         ];
                     }
                 }
-                // Majestic Edition: the owner wants a clean menu, without the version or the build
-                // (vanilla's corner line, Horizon's nightly label). F3, `/version`, the launcher and
-                // the crash report still name them.
+                // Vanilla's corner line, with our name. The build ("nightly", its commit) stays out of
+                // the menu: F3, `/version` and the crash report name it.
+                let version = format!("Majestic {}", horizon_core::VANILLA_VERSION);
+                batch.text(atlas, &version, 2.0, h - 10.0, u32::MAX, true);
                 if !self.is_child_removed(Self::NOTICE_CHILD_ID) {
                     self.draw_notice(atlas, batch, cursor);
                 } else {

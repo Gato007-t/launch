@@ -933,6 +933,8 @@ mod off_page;
 use off_page::move_off_page;
 pub mod submit;
 mod sunrise_fan;
+pub(crate) mod title_artwork;
+pub use title_artwork::TitleArtwork;
 mod timing;
 pub mod translucency;
 pub(crate) mod upload;
@@ -4609,14 +4611,7 @@ impl Renderer {
             )
             .into());
         }
-        let mut atlas_usage = wgpu::TextureUsages::TEXTURE_BINDING
-            | wgpu::TextureUsages::COPY_DST
-            // COPY_SRC: a shader pack's weather copies the rain and snow sprites out.
-            | wgpu::TextureUsages::COPY_SRC;
-        if animate::SpriteAnimator::compute(&adapter, &device) {
-            // STORAGE_BINDING: animated HUD/item/entity sprites update on the GPU (hud/animate.wgsl).
-            atlas_usage |= wgpu::TextureUsages::STORAGE_BINDING;
-        }
+        let atlas_usage = title_artwork::shared_atlas_usage(&adapter, &device);
         let atlas = prepared.atlas.unwrap_or_else(|| {
             upload::create_texture_with_data(
                 &device,
@@ -4670,14 +4665,7 @@ impl Renderer {
             glint_pixels,
         );
         let glint_view = glint_texture.create_view(&Default::default());
-        let glint_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            label: Some("Glint"),
-            address_mode_u: wgpu::AddressMode::Repeat,
-            address_mode_v: wgpu::AddressMode::Repeat,
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            ..Default::default()
-        });
+        let glint_sampler = title_artwork::glint_sampler(&device);
         // ARMOR_ENTITY_GLINT_TEXTURING's sampler is vanilla's GlintSampler: the
         // same repeat and linear filtering as the item glint.
         let (glint_armor_pixels, glint_armor_width, glint_armor_height) =

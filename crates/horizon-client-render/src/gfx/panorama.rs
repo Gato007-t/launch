@@ -346,6 +346,14 @@ impl Panorama {
         }
     }
 
+    /// Show `faces` from the next title frame on.
+    pub(super) fn set_faces(&mut self, faces: Arc<Faces>) {
+        if !Arc::ptr_eq(&self.faces, &faces) {
+            self.faces = faces;
+            self.cube = None;
+        }
+    }
+
     /// Give the cube's video memory back: no frame draws it until the title
     /// screen shows again.
     pub(super) fn release(&mut self) {

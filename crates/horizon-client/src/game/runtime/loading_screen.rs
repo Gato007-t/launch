@@ -401,27 +401,13 @@ impl Loading {
         self.title_drawn = false;
         horizon_client::ui_theme::reset_atlas();
         self.apply_menu_settings();
-        let Some(window) = self.window.clone() else {
+        let Some(renderer) = &mut self.renderer else {
             return;
         };
-        let offscreen = self.options.as_ref().is_some_and(|o| o.offscreen);
-        if let Some(renderer) = &mut self.renderer {
-            renderer.release_surface();
-        }
         let bundle = self.gui.as_ref().expect("the menu bundle was just set");
         let _step = startup::step("renderer.title_artwork");
-        match loading_renderer(
-            window.into(),
-            offscreen,
-            Some(&bundle.atlas),
-            Some(&bundle.panorama),
-            self.renderer.as_ref(),
-            self.settings.horizon.effective_api(),
-            shader_packs::picked_pack_shape(&self.settings).ray_tracing,
-            self.settings.horizon.ray_tracing,
-        ) {
-            Ok(r) => {
-                self.renderer = Some(r);
+        match show_title(renderer, &bundle.atlas, &bundle.panorama) {
+            Ok(()) => {
                 // The GPU holds the atlas now, and the world renderer takes it from there: keep
                 // this copy compressed, as the game does after its first frame.
                 if let Some(gui) = &mut self.gui {
@@ -434,7 +420,7 @@ impl Loading {
             }
             Err(e) => self.error = Some(e),
         }
-        // The title frame's wait starts once its renderer is built.
+        // The title frame's wait starts once its artwork is there.
         self.ui_at = Some(Instant::now());
     }
     pub(super) fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {

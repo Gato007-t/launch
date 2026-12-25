@@ -4435,16 +4435,6 @@ impl HudRenderer {
             source: wgpu::ShaderSource::Wgsl(include_str!("hud.wgsl").into()),
         });
 
-        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            label: Some("HUD"),
-            ..Default::default()
-        });
-        let linear_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            label: Some("HUD linear"),
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            ..Default::default()
-        });
         let uniform = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("HUD size"),
             contents: bytemuck::bytes_of(&HudUniform::new([1.0; 4], EndPortalFill::default(), 0)),
@@ -4513,40 +4503,14 @@ impl HudRenderer {
                 },
             ],
         });
-        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("HUD resources"),
-            layout: &layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: uniform.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wgpu::BindingResource::Sampler(&sampler),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 3,
-                    resource: wgpu::BindingResource::TextureView(glint_view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 4,
-                    resource: wgpu::BindingResource::Sampler(glint_sampler),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 5,
-                    resource: wgpu::BindingResource::Sampler(&linear_sampler),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 6,
-                    resource: wgpu::BindingResource::TextureView(glint_armor_view),
-                },
-            ],
-        });
+        let group = Self::resources(
+            device,
+            &layout,
+            &uniform,
+            view,
+            [glint_view, glint_armor_view],
+            glint_sampler,
+        );
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("HUD layout"),
             bind_group_layouts: &[Some(&layout)],
@@ -4738,6 +4702,88 @@ impl HudRenderer {
             pack_item: None,
             zoom: 1.0,
         })
+    }
+
+    /// The bindings of the atlas and the item and armor glints ([`Self::group`]).
+    fn resources(
+        device: &wgpu::Device,
+        layout: &wgpu::BindGroupLayout,
+        uniform: &wgpu::Buffer,
+        view: &wgpu::TextureView,
+        glints: [&wgpu::TextureView; 2],
+        glint_sampler: &wgpu::Sampler,
+    ) -> wgpu::BindGroup {
+        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("HUD"),
+            ..Default::default()
+        });
+        let linear_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("HUD linear"),
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
+        });
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("HUD resources"),
+            layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: uniform.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::Sampler(&sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::TextureView(glints[0]),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: wgpu::BindingResource::Sampler(glint_sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 5,
+                    resource: wgpu::BindingResource::Sampler(&linear_sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 6,
+                    resource: wgpu::BindingResource::TextureView(glints[1]),
+                },
+            ],
+        })
+    }
+
+    /// Draw with another atlas and other glints from now on, as a HUD renderer made with them
+    /// does: what was bound with the old ones is forgotten.
+    pub(crate) fn set_textures(
+        &mut self,
+        device: &wgpu::Device,
+        view: &wgpu::TextureView,
+        glint_view: &wgpu::TextureView,
+        glint_armor_view: &wgpu::TextureView,
+    ) {
+        self.group = Self::resources(
+            device,
+            &self.layout,
+            &self.uniform,
+            view,
+            [glint_view, glint_armor_view],
+            &crate::gfx::title_artwork::glint_sampler(device),
+        );
+        self.atlas_view = view.clone();
+        self.atlas_texture = None;
+        self.gpu_animator = None;
+        self.pictures.clear();
+        self.dynamic_groups.clear();
+        self.dynamic_missing_group = None;
+        self.font_page_groups.clear();
+        self.pack_blit_groups.clear();
     }
 
     pub(crate) fn pack_model_coverage(&self) -> bool {

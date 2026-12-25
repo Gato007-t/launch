@@ -205,6 +205,24 @@ pub(super) fn loading_renderer(
     Ok(renderer)
 }
 
+/// The menu's atlas and panorama in the boot screen's own `renderer`, instead of building another
+/// one for them.
+pub(super) fn show_title(
+    renderer: &mut Renderer,
+    atlas: &horizon_client::hud::HudAtlas,
+    panorama: &Arc<horizon_client::gfx::panorama::Faces>,
+) -> Result<()> {
+    // As `loading_renderer`: glyphs rasterized into an earlier texture are drawn into this one again.
+    atlas.font.reset_cache();
+    renderer.show_title(horizon_client::gfx::TitleArtwork {
+        atlas: (&atlas.pixels(), atlas.width, atlas.height),
+        glint: (&atlas.glint.0, atlas.glint.1, atlas.glint.2),
+        panorama: panorama.clone(),
+    })?;
+    renderer.hud.install_atlas(&renderer.device, atlas);
+    Ok(())
+}
+
 pub(super) fn loading_frame(hud: &HudBatch) -> Frame<'_> {
     Frame {
         weather: &[],
