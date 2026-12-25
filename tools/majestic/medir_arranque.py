@@ -97,7 +97,7 @@ def juego(exe, base, recursos):
             break
         time.sleep(0.01)
     if o.fotos:
-        time.sleep(1.5)  # el menú, ya fuera de lo oscuro
+        time.sleep(8)  # el menú, ya fuera de lo oscuro (sin gráfica, sus primeros fotogramas tardan)
     cierra(p)
     if total is None:
         print((casa / "juego.log").read_text(errors="replace")[-3000:])
