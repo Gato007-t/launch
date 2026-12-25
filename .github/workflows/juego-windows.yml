@@ -353,7 +353,11 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
+      # Con «make», cada orden pasa por el sh de Git Bash, que toma `-idirafterC:/…` por una lista de rutas y la
+      # estropea: SDL (los mandos de Steam y Switch 2) no encuentra sus propias cabeceras. mingw32-make no usa sh.
       - name: Compilar el juego como biblioteca y recoger el SDK
+        env:
+          CMAKE_GENERATOR: MinGW Makefiles
         run: python tools/prebuilt_game.py build prebuilt
       - name: Dos mods nativos de ejemplo enlazan solo con el SDK
         run: python tools/prebuilt_game.py smoke prebuilt
