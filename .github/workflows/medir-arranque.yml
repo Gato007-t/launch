@@ -1,0 +1,94 @@
+name: medir-arranque
+
+# Cuánto tardan en abrir el launcher y el juego en un Windows limpio, contado desde fuera, con el antivirus de Windows
+# encendido como en el PC de un jugador (las máquinas de GitHub lo traen casi apagado) y con él apagado. No compila ni
+# publica nada: usa lo ya publicado, o el launcher compilado en esta rama. tools/majestic/AUDITORIA.md, K.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/**']
+    paths:
+      - '.github/workflows/medir-arranque.yml'
+      - 'tools/majestic/medir_arranque.py'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: medir-arranque-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  medir:
+    name: Abrir el launcher y el juego (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      HORIZON_LAUNCHER_NO_SELF_UPDATE: '1'
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools/ci/descargar_minecraft.py
+            tools/majestic/medir_arranque.py
+            research-lock.json
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: El launcher publicado y el último de esta rama
+        run: |
+          set -euo pipefail
+          mkdir -p publicado rama
+          curl -fsSL -o publicado/MajesticLauncher.exe \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/majestic-launcher/MajesticLauncher.exe"
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/launcher-windows.yml/runs?branch=$GITHUB_REF_NAME&status=success&per_page=1" --jq '.workflow_runs[0].id')
+          gh run download "$run" --repo "$GITHUB_REPOSITORY" --name majestic-launcher-windows-x64 --dir rama
+          ls -l publicado rama
+      - name: El juego publicado, preparado como en el PC de un jugador
+        timeout-minutes: 30
+        run: |
+          set -euo pipefail
+          export HORIZON_LAUNCHER_HOME="$(cygpath -w "$RUNNER_TEMP/launcher")" HORIZON_HOME="$(cygpath -w "$RUNNER_TEMP/juego")"
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '[.[] | select(.tag_name | test("^nightly-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9a-f]+$"))] | sort_by(.published_at) | last | .tag_name')
+          publicado/MajesticLauncher.exe install "$tag"
+          python tools/ci/descargar_minecraft.py "$RUNNER_TEMP/minecraft" --assets --os windows
+          publicado/MajesticLauncher.exe prepare --minecraft "$(cygpath -w "$RUNNER_TEMP/minecraft")" --version "$tag"
+          exe=$(find "$RUNNER_TEMP/launcher" -name horizon-client.exe | head -1)
+          recursos=$(find "$RUNNER_TEMP/launcher" -type d -path '*horizon-client/26*' -prune | head -1)
+          ls -l "$(dirname "$exe")"; du -sh "$recursos"
+          echo "JUEGO=$(cygpath -w "$exe")" >> "$GITHUB_ENV"
+          echo "RECURSOS=$(cygpath -w "$recursos")" >> "$GITHUB_ENV"
+      - name: Sin antivirus
+        run: |
+          python tools/majestic/medir_arranque.py launcher publicado/MajesticLauncher.exe
+          python tools/majestic/medir_arranque.py juego "$JUEGO" "$RECURSOS"
+      - name: Encender el antivirus de Windows
+        shell: pwsh
+        run: |
+          $p = Get-MpPreference
+          foreach ($e in $p.ExclusionPath) { Remove-MpPreference -ExclusionPath $e }
+          Set-MpPreference -DisableRealtimeMonitoring $false -DisableIOAVProtection $false -DisableBehaviorMonitoring $false `
+            -MAPSReporting Advanced -DisableBlockAtFirstSeen $false
+          Start-Sleep 15
+          Get-MpComputerStatus | Format-List AMServiceEnabled, AntivirusEnabled, RealTimeProtectionEnabled, OnAccessProtectionEnabled, IoavProtectionEnabled, BehaviorMonitorEnabled
+      - name: Con antivirus, versiones que Windows no ha visto
+        if: always()
+        run: |
+          python tools/majestic/medir_arranque.py launcher publicado/MajesticLauncher.exe --nuevo
+          python tools/majestic/medir_arranque.py launcher rama/horizon-launcher.exe --nuevo
+          python tools/majestic/medir_arranque.py juego "$JUEGO" "$RECURSOS" --nuevo
+      - name: Con antivirus, la misma varias veces
+        if: always()
+        run: |
+          python tools/majestic/medir_arranque.py launcher publicado/MajesticLauncher.exe
+          python tools/majestic/medir_arranque.py juego "$JUEGO" "$RECURSOS"
