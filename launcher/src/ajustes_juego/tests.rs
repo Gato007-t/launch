@@ -411,6 +411,27 @@ fn el_minecraft_de_java_solo_recibe_lo_suyo() {
 
 /// Quien llega con lo de fábrica recibe lo que da fotogramas sin tocar la imagen; lo que ya había
 /// cambiado se queda como estaba.
+/// La primera vez, un ordenador flojo recibe los gráficos ligeros del juego si nadie eligió otros.
+#[test]
+fn se_sabe_si_el_jugador_ya_eligio() {
+    let mut g = Guardado::default();
+    g.sembrar(&[], None);
+    assert!(g.sin_elegir());
+    for (clave, valor) in [
+        ("l.memoria", "4096"),
+        ("o.lang", "es_mx"),
+        ("o.renderDistance", "12"),
+    ] {
+        g.global.insert(clave.into(), valor.into());
+        assert!(g.sin_elegir(), "{clave} no elige gráficos");
+    }
+    g.global.insert("o.renderDistance".into(), "20".into());
+    assert!(!g.sin_elegir());
+    let mut g = Guardado::default();
+    DE_FABRICA[0].poner(&mut g.global);
+    assert!(!g.sin_elegir());
+}
+
 #[test]
 fn al_empezar_solo_cambia_lo_que_nadie_toco() {
     let dir = tempfile::tempdir().unwrap();

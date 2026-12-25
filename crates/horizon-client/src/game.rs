@@ -5,7 +5,8 @@ use key_codes::{
     glfw_button, glfw_modifiers, keyboard_button,
 };
 use loading_screen::{
-    App, Loading, leave_fullscreen_after, missing_resources, run_event_loop, unclean_start_recovery,
+    App, Loading, is_first_launch, leave_fullscreen_after, missing_resources, run_event_loop,
+    unclean_start_recovery,
 };
 use motion_ids::{motion_at, motion_block_entity};
 use resource_load::{
@@ -12965,7 +12966,13 @@ pub(crate) fn run_with(
     // Minecraft.<init>: read the last start's flag, then mark this one as not
     // finished until onGameLoadFinished. A dedicated server has no options.txt.
     if options.execution_role.is_client() {
-        if !Game::options_path().exists() {
+        // One that is there but can't be read is the player's: never a first launch.
+        let options = Game::options_path();
+        let options_text = options
+            .exists()
+            .then(|| std::fs::read(&options).unwrap_or_else(|_| b"startedCleanly:".to_vec()));
+        let launcher_says = std::env::var_os("HORIZON_FIRST_LAUNCH").is_some_and(|v| v == "1");
+        if is_first_launch(options_text.as_deref(), launcher_says) {
             FIRST_LAUNCH.store(true, std::sync::atomic::Ordering::Relaxed);
         }
         if unclean_start_recovery(&mut early_settings) {

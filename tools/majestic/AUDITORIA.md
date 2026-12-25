@@ -89,6 +89,11 @@ Un jugador que nunca tocó estos ajustes recibe una vez los que dan fotogramas s
 (`perfiles::DE_ENTRADA`): GPU Culling automático, entidades y partículas tapadas en otro hilo, el mundo en varios
 hilos cuando conviene, y sin el tope de 120 FPS.
 
+**La primera vez en un ordenador flojo:** sin `options.txt`, el juego pone gráficos ligeros (sin tarjeta gráfica propia o
+con 8 GB, el preset Performance; sin controlador o con una Intel muy vieja, Full Performance y el 75 % de resolución). El
+launcher escribía ese archivo justo antes y se los quitaba. Ahora se lo dice (`HORIZON_FIRST_LAUNCH=1`) si el jugador no
+ha elegido gráficos. Lo destapó el dueño al ver una captura más borrosa que otra: la prueba de los shaders también cayó ahí.
+
 ## D. Las actualizaciones
 
 - El juego: `install_new_versions` y `prune_old_versions` apagados (una vez, `Settings::majestic_migrate`).
@@ -107,7 +112,9 @@ hilos cuando conviene, y sin el tope de 120 FPS.
   nuestro. Los comandos ya no se montan al abrirlo desde el icono (`cli::run`).
 - Dibujar la pantalla más cargada (Juego) cuesta 5 ms de procesador por fotograma, sin optimizar nuestro código. Lo demás
   es la tarjeta gráfica, que aquí es por software.
-- El `.exe` pesaba 91 MB y se compilaba sin optimización entre crates: desde el 25 dic lleva ThinLTO y una unidad por crate.
+- El `.exe` publicado se compila con ThinLTO y una unidad por crate (24 dic, `1e862447b`). Con eso y sin montar los
+  comandos: **102 a 115 ms** hasta el primer fotograma, 4 veces, en la misma clase de máquina. Pesa lo mismo (91 MB,
+  casi todo fondos, letras y Rust sin tabla de símbolos).
 - Quieto gasta un 0,5 % de un núcleo (Inicio y Juego, 10 s): solo dibuja cuando algo cambia.
 - La barra de arriba se reparte según el ancho (`majestic/barra.rs`, `reparto`): en ventanas pequeñas se salía.
 

@@ -812,6 +812,18 @@ pub(super) fn damaged_prepared(root: &std::path::Path) -> Option<String> {
     None
 }
 
+/// Whether this start is the player's first, which picks the settings for the computer
+/// (`Game::apply_first_launch_preset`): `options.txt` isn't there, or the launcher wrote it
+/// just now with nothing the player chose (`HORIZON_FIRST_LAUNCH=1`) and no game has started
+/// with it yet: every start writes `startedCleanly`, so a restart that inherits the variable
+/// is not a first one.
+pub(super) fn is_first_launch(options: Option<&[u8]>, launcher_says: bool) -> bool {
+    const STARTED: &[u8] = b"startedCleanly:";
+    options.is_none_or(|text| {
+        launcher_says && !text.split(|b| *b == b'\n').any(|l| l.starts_with(STARTED))
+    })
+}
+
 /// `Minecraft.<init>`: `startedCleanly` left false means the previous start
 /// died before `onGameLoadFinished`. Vanilla then leaves fullscreen
 /// ("resetting fullscreen mode") so a start that died on the display mode can
@@ -858,6 +870,16 @@ mod tests {
         let (preferred, fallback) = recovery_apis(1, Some(Vulkan), Auto).unwrap();
         assert_eq!(preferred, Some(fallback));
         assert_ne!(fallback, Vulkan);
+    }
+
+    #[test]
+    fn a_first_launch_is_one_with_no_options_of_its_own() {
+        let launcher = b"version:5141\nmaxFps:260\n".as_slice();
+        let started = b"version:5141\nmaxFps:260\nstartedCleanly:false\n".as_slice();
+        assert!(is_first_launch(None, false));
+        assert!(is_first_launch(Some(launcher), true));
+        assert!(!is_first_launch(Some(launcher), false));
+        assert!(!is_first_launch(Some(started), true));
     }
 
     #[test]

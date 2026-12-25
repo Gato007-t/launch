@@ -180,6 +180,24 @@ impl Guardado {
         Ok(())
     }
 
+    /// Si nadie ha elegido aún los gráficos que pone un preset del juego: solo están los de fábrica y
+    /// los que trae el launcher.
+    fn sin_elegir(&self) -> bool {
+        self.global
+            .iter()
+            .filter(|(clave, _)| {
+                perfiles::del_preset(clave)
+                    || ["g.preset", "g.resolutionScale"].contains(&clave.as_str())
+            })
+            .all(|(clave, valor)| {
+                de_serie(clave, valor)
+                    || (clave == "g.preset" && valor == "custom")
+                    || perfiles::DE_ENTRADA
+                        .iter()
+                        .any(|(c, v)| c == clave && iguales(v, valor))
+            })
+    }
+
     /// Los valores que ve la pantalla para `instancia` (con `None`, la global).
     pub fn valores(&self, instancia: Option<(&str, &Path)>) -> Valores {
         match instancia {
@@ -309,13 +327,19 @@ pub fn cambiar<R>(f: impl FnOnce(&mut Guardado) -> R) -> (R, Result<(), String>)
 /// memoria del juego en Rust, en su variable. Un archivo que no se deja escribir no impide jugar.
 pub fn al_abrir(cmd: &mut std::process::Command, instancia: &Instance) {
     let java = instancia.java.is_some();
-    let ((hecho, ritmo), guardado) = cambiar(|g| {
+    let nueva = !java && !instancia.home.join("options.txt").exists();
+    let ((hecho, ritmo, sin_elegir), guardado) = cambiar(|g| {
         let hecho = g.aplicar(&instancia.id, &instancia.home, java);
         let ritmo = g.del_launcher(&instancia.id, "l.ritmo").map(str::to_owned);
-        (hecho, ritmo)
+        (hecho, ritmo, g.sin_elegir())
     });
     if let Err(e) = hecho.and(guardado) {
         eprintln!("ajustes del juego: {e}");
+    }
+    // El juego pone unos gráficos ligeros en un ordenador flojo la primera vez que se abre, y lo sabe
+    // porque no hay `options.txt`: como acabamos de escribirlo, se le dice.
+    if nueva && sin_elegir {
+        cmd.env("HORIZON_FIRST_LAUNCH", "1");
     }
     if !java && ritmo.as_deref() == Some("fast") {
         cmd.env("HORIZON_MEMORY", "fast");
