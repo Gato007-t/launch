@@ -29,7 +29,7 @@ With VSync on, a surface that offers no FIFO uses Mailbox (then Immediate) inste
 configuring a mode it does not offer.
 The F3 display shows the mode that the surface actually uses. On Wayland, with Mailbox or Immediate the swapchain keeps 7 images, since only the newest frame is shown: a compositor that scans fullscreen frames out directly (GNOME on Wayland) returns images only at each refresh, and with the 3 images FIFO keeps the frame rate stopped at the refresh rate even with VSync off. Everywhere else the swapchain keeps 3 images in every mode: the presenter returns them as frames complete, and queueing more ahead only piles submissions on the GPU (on Windows Vulkan an Intel integrated GPU lost its device repeatedly above 100 FPS with 6 ahead in Immediate, #23086).
 
-Without VSync, frames that the GPU is still drawing are limited in two ways (`gfx/vsync_pacing.rs`): at most two while the processor is the slower side, and one while the GPU is, since a second one waiting there adds its whole time to the mouse's delay and no frame rate. `HORIZON_FRAMES_AHEAD=2` keeps two, for comparisons.
+Without VSync, at most two frames wait for the GPU (`gfx/vsync_pacing.rs`). One while the GPU is the slower side answered the mouse sooner, but left it with nothing to draw whenever a frame took the processor longer, and with shaders the frame rate swung with it.
 
 Each preset is a fixed table (`graphics_preset.rs`), so picking one gives the same settings whatever was set before:
 

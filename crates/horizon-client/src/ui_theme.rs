@@ -739,154 +739,78 @@ impl<'a> Ui<'a> {
 
 // ---- the boot screen ----
 
-/// When the first boot frame was drawn: the animation's clock.
-static BOOT_START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
-
-/// How long ago the first boot frame was drawn, in seconds.
-pub fn boot_seen() -> Option<f32> {
-    Some(BOOT_START.get()?.elapsed().as_secs_f32())
-}
-
-/// The boot screen while the menu is not ready yet: Majestic's own animation ([`crate::intro`]).
-/// Its sound, the player's own Minecraft respawn anchor from the prepared resources at `root`,
-/// starts with the first frame at `volume` (the master volume, 0..1) on the output
-/// named `device` (the player's pick; empty for the system default).
+/// The boot screen while the menu is not ready yet: Majestic's own animation ([`crate::intro`]),
+/// for a window no thread paints it on ([`crate::intro::cover`]). Its sound starts with the first
+/// frame ([`boot_sound`]).
 pub fn draw_boot(atlas: &HudAtlas, batch: &mut HudBatch, volume: f32, root: &Path, device: &str) {
-    let t = BOOT_START
-        .get_or_init(|| {
-            if volume > 0.0 {
-                crate::audio::play_once(
-                    root.to_owned(),
-                    BOOT_SOUND,
-                    volume,
-                    3.0,
-                    device.to_owned(),
-                );
-            }
-            std::time::Instant::now()
-        })
-        .elapsed()
-        .as_secs_f32();
-    draw_boot_at(atlas, batch, t);
+    let (t, first) = crate::intro::begin();
+    if first {
+        boot_sound(volume, root, device);
+    }
+    draw_boot_at(atlas, batch, t, crate::intro::leaving());
 }
 
-/// Draws the boot screen on the CPU, for the window while the renderer is still being built.
-/// It shares [`draw_boot`]'s clock, so the renderer's frames carry the animation on.
-pub struct BootPainter {
-    atlas: HudAtlas,
-    frame: Vec<u32>,
-}
-
-impl Default for BootPainter {
-    fn default() -> Self {
-        Self {
-            atlas: HudAtlas::boot(),
-            frame: Vec::new(),
-        }
+/// Plays the boot screen's sound, the player's own Minecraft respawn anchor from the prepared
+/// resources at `root`, at `volume` (the master volume, 0..1) on the output named `device` (the
+/// player's pick; empty for the system default).
+pub fn boot_sound(volume: f32, root: &Path, device: &str) {
+    if volume > 0.0 {
+        crate::audio::play_once(
+            root.to_owned(),
+            BOOT_SOUND,
+            volume,
+            3.0,
+            device.to_owned(),
+        );
     }
 }
 
-impl BootPainter {
-    /// The current frame at `size` physical pixels: `0x00RRGGBB`, top row first.
-    /// The rest is as [`draw_boot`].
-    pub fn frame(&mut self, size: [u32; 2], volume: f32, root: &Path, device: &str) -> &[u32] {
-        let mut batch = HudBatch::scratch(size);
-        draw_boot(&self.atlas, &mut batch, volume, root, device);
-        self.rasterize(size, &batch)
+/// The boot screen `t` seconds into its animation, `leaving` seconds after it began to go.
+fn draw_boot_at(atlas: &HudAtlas, batch: &mut HudBatch, t: f32, leaving: Option<f32>) {
+    thread_local! {
+        static PAINTER: RefCell<crate::intro::Painter> = RefCell::default();
     }
-
-    /// Blends `batch`'s quads over black, as the HUD pipeline does for the axis-aligned,
-    /// pixel-snapped ones the boot screen is made of.
-    fn rasterize(&mut self, size: [u32; 2], batch: &HudBatch) -> &[u32] {
-        let [width, height] = size.map(|v| v as usize);
-        let (aw, ah) = (self.atlas.width as usize, self.atlas.height as usize);
-        for patch in &batch.patches {
-            let row = patch.width as usize * 4;
-            for (y, texels) in patch.rgba.chunks_exact(row.max(4)).enumerate() {
-                let at = ((patch.y as usize + y) * aw + patch.x as usize) * 4;
-                self.atlas.pixels[at..at + row].copy_from_slice(texels);
-            }
-        }
-        self.frame.clear();
-        self.frame.resize(width * height, 0);
-        for quad in batch.vertices.as_chunks::<6>().0 {
-            let color = quad[0].color;
-            // The backdrop: the frame starts black.
-            if color == 0xFF00_0000 {
-                continue;
-            }
-            let corner = |pick: fn(f32, f32) -> f32, start: f32| {
-                quad.iter().fold([start; 4], |c, v| {
-                    [
-                        pick(c[0], v.pos[0] * batch.scale),
-                        pick(c[1], v.pos[1] * batch.scale),
-                        pick(c[2], v.uv[0]),
-                        pick(c[3], v.uv[1]),
-                    ]
-                })
-            };
-            let [x0, y0, u0, v0] = corner(f32::min, f32::MAX);
-            let [x1, y1, u1, v1] = corner(f32::max, f32::MIN);
-            let clip = |v: f32, max: usize| (v.round().max(0.0) as usize).min(max);
-            for y in clip(y0, height)..clip(y1, height) {
-                let v = v0 + (v1 - v0) * (y as f32 + 0.5 - y0) / (y1 - y0);
-                let ty = ((v * ah as f32) as usize).min(ah - 1);
-                for x in clip(x0, width)..clip(x1, width) {
-                    let u = u0 + (u1 - u0) * (x as f32 + 0.5 - x0) / (x1 - x0);
-                    let tx = ((u * aw as f32) as usize).min(aw - 1);
-                    // Every texel here is white: only its coverage matters.
-                    let coverage = u32::from(self.atlas.pixels[(ty * aw + tx) * 4 + 3]);
-                    let a = coverage * (color >> 24) / 255;
-                    let under = &mut self.frame[y * width + x];
-                    let blend = |over: u32, shift: u32| {
-                        (((over & 0xFF) * a + (*under >> shift & 0xFF) * (255 - a)) / 255) << shift
-                    };
-                    *under = blend(color, 16) | blend(color >> 8, 8) | blend(color >> 16, 0);
-                }
-            }
-        }
-        &self.frame
-    }
-}
-
-/// The boot screen `t` seconds into its animation.
-fn draw_boot_at(atlas: &HudAtlas, batch: &mut HudBatch, t: f32) {
-    // Pure black under everything: the frame's panorama (the title artwork
-    // once the bundle is in) must not leak through.
+    // Under everything: the frame's panorama (the title artwork once the bundle is in) must not
+    // leak through.
     batch.fill(
         atlas,
         0.0,
         0.0,
         batch.width,
         batch.height,
-        color::hex(0x000000, 255),
+        color::hex(crate::intro::BACKDROP, 255),
     );
     let mut ui = Ui::new(atlas, batch, (0.0, 0.0));
-    let d = ui.density;
-    let (w, h) = ((ui.w * d).round(), (ui.h * d).round());
-    let tag = crate::intro::draw(t, w, h, &mut |[x0, y0, x1, y1], rgb, a| {
-        ui.raw_fill(x0, y0, x1, y1, alpha(rgb, a));
+    let size = [ui.w, ui.h].map(|v| (v * ui.density).round() as u32);
+    PAINTER.with_borrow_mut(|painter| {
+        // Without its glow: a rectangle for each step of it would be too many.
+        crate::intro::runs(&painter.frame(size, t, leaving, false), |x0, y, x1, rgb| {
+            let [x0, y, x1] = [x0, y, x1].map(|v| v as f32);
+            ui.raw_fill(x0, y, x1, y + 1.0, color::hex(rgb, 255));
+        });
     });
-    if tag.opacity > 0.0 {
-        ui.text_centered(
-            Face::Medium,
-            tag.size / d,
-            tag.center / d,
-            tag.top / d,
-            alpha(tag.color, tag.opacity),
-            crate::intro::TAGLINE,
+    ui.finish();
+}
+
+/// The dark the boot animation leaves, over the first moments of the title
+/// ([`crate::intro::veil`]).
+pub fn draw_boot_veil(atlas: &HudAtlas, batch: &mut HudBatch) {
+    let veil = crate::intro::veil();
+    if veil > 0.0 {
+        let (w, h) = (batch.width.ceil(), batch.height.ceil());
+        batch.fill(
+            atlas,
+            0.0,
+            0.0,
+            w,
+            h,
+            color::hex(crate::intro::BACKDROP, (veil * 255.0).round() as u8),
         );
     }
-    ui.finish();
 }
 
 /// The vanilla sound under the boot animation: a respawn anchor charging.
 const BOOT_SOUND: &str = "assets/minecraft/sounds/block/respawn_anchor/charge1.ogg";
-
-/// `rgb` at opacity `a` (0..1).
-fn alpha(rgb: u32, a: f32) -> u32 {
-    color::hex(rgb & 0xFF_FFFF, (a.clamp(0.0, 1.0) * 255.0) as u8)
-}
 
 #[cfg(test)]
 mod tests {
@@ -942,67 +866,34 @@ mod tests {
         );
     }
 
+    /// The renderer's boot screen is the painter's picture as rectangles, over the backdrop.
     #[test]
-    fn the_boot_logo_builds_in_violet_over_black_and_settles_centred() {
+    fn the_boot_screen_is_the_animation_over_its_backdrop() {
         reset_atlas();
         let atlas = HudAtlas::boot();
-        // ABGR: blue and red well over green.
-        let violet = |batch: &HudBatch| {
-            batch.vertices.iter().any(|v| {
-                v.color >> 24 != 0 && (v.color >> 16) & 0xFF > (v.color >> 8 & 0xFF) + 0x60
-            })
-        };
-
         let mut batch = HudBatch::scratch([1280, 720]);
-        draw_boot_at(&atlas, &mut batch, 0.4);
-        // The first quad is the pure black backdrop over the frame's panorama.
+        draw_boot_at(&atlas, &mut batch, crate::intro::SETTLED, None);
         let (w, h) = (batch.width, batch.height);
+        let backdrop = color::hex(crate::intro::BACKDROP, 255);
         let bg = &batch.vertices[..6];
-        assert!(bg.iter().all(|v| v.color == 0xFF00_0000));
+        assert!(bg.iter().all(|v| v.color == backdrop));
         assert!(bg.iter().all(|v| v.pos[0] == 0.0 || v.pos[0] == w));
         assert!(bg.iter().all(|v| v.pos[1] == 0.0 || v.pos[1] == h));
-        assert!(violet(&batch), "the blocks are Majestic's violet");
-
-        let mut batch = HudBatch::scratch([1280, 720]);
-        draw_boot_at(&atlas, &mut batch, 2.7);
+        let quads = &batch.vertices.as_chunks::<6>().0[1..];
+        // ABGR: blue and red well over green.
+        assert!(quads.iter().any(|q| {
+            let c = q[0].color;
+            (c >> 16) & 0xFF > (c >> 8 & 0xFF) + 0x60
+        }));
+        // As many as a menu full of text, not one for every pixel.
         assert!(
-            !batch.patches.is_empty(),
-            "the glyphs are queued for the atlas"
+            (2_000..40_000).contains(&quads.len()),
+            "{} rectangles",
+            quads.len()
         );
-        reset_atlas();
-    }
-
-    #[test]
-    fn the_boot_screen_shows_before_the_renderer_exists() {
-        reset_atlas();
-        let mut painter = BootPainter::default();
-        let size = [1280, 720];
-        let mut frame = |t: f32| {
-            let mut batch = HudBatch::scratch(size);
-            draw_boot_at(&painter.atlas, &mut batch, t);
-            painter.rasterize(size, &batch).to_vec()
-        };
-        let rgb = |p: u32| [p >> 16 & 0xFF, p >> 8 & 0xFF, p & 0xFF];
-        assert!(
-            frame(0.4)
-                .iter()
-                .map(|&p| rgb(p))
-                .any(|[_, g, b]| b > g + 0x60),
-            "the blocks fall in violet"
-        );
-        let settled = frame(2.7);
-        assert_eq!(settled[0], 0, "on pure black");
-        // The name's first row is full white, and centred.
-        let lit: Vec<usize> = (0..settled.len())
-            .filter(|&i| settled[i] == 0x00FF_FFFF)
-            .map(|i| i % 1280)
-            .collect();
-        let (left, right) = (lit.iter().min().unwrap(), lit.iter().max().unwrap());
-        assert!(right - left > 200, "the whole word, {left}..{right}");
-        assert!(
-            (left + right).abs_diff(1280) < 16,
-            "centred, {left}..{right}"
-        );
+        for v in quads.iter().flatten() {
+            assert!((0.0..=w).contains(&v.pos[0]) && (0.0..=h).contains(&v.pos[1]));
+        }
         reset_atlas();
     }
 

@@ -1,6 +1,8 @@
 //! The motion guide a native shader pack with `[motion]` reads at `MOTION_BINDING`
 //! (`horizon_shader_api::stages`, #16011): frame generation's object-motion pass, with what has
-//! no last frame marked `w = 1`, and at depth 0 the sky's motion from the posed view.
+//! no last frame marked `w = 1`, and at depth 0 the sky's motion from the posed view. NVIDIA DLSS
+//! and its Frame Generation read what moves on its own from it too (`dlss_motion.rs`), and nothing
+//! else of it.
 
 use glam::{DVec3, Mat4};
 
@@ -20,6 +22,8 @@ pub(super) struct MotionGuide {
     params: wgpu::Buffer,
     /// Last frame's unjittered view projection and camera, and its sky projection.
     previous: Option<(Mat4, DVec3, Mat4)>,
+    /// This frame's readers read more than what matched last frame (`track`'s `full`).
+    full: bool,
 }
 
 /// One frame's projections for `MotionGuide::draw`, relative to `camera`.
@@ -34,6 +38,9 @@ pub(super) struct GuideFrame<'a> {
     /// The sky's: the view with the bob and the spin and without the jitter, as the pack's
     /// sky rays are (`horizon_view_direction` reads `frame.projection_inverse`, posed).
     pub sky_view_proj: Mat4,
+    /// The buffer with the entities posed on the GPU, from its first vertex on
+    /// (`ObjectMotion::draw`).
+    pub posed: Option<&'a wgpu::Buffer>,
 }
 
 impl MotionGuide {
@@ -73,6 +80,7 @@ impl MotionGuide {
                 mapped_at_creation: false,
             }),
             previous: None,
+            full: true,
         }
     }
 
@@ -85,17 +93,28 @@ impl MotionGuide {
 
     /// This frame's entity vertices (relative to `camera`) and their spans
     /// (`Frame::entity_motion`), matched to last frame's; a camera `cut` leaves none to match.
+    /// `posed`: where each span's GPU-posed vertices start (`Frame::entity_motion_posed`) and how
+    /// many there are in all. Not `full`, for DLSS alone: only what moved on its own is drawn
+    /// (`z` 1), all DLSS reads, with no `w` and no sky.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn track(
         &mut self,
+        device: &wgpu::Device,
         entities: &[crate::mesher::Vertex],
         spans: &[(u32, u64)],
+        posed: (&[u32], u32),
         camera: DVec3,
         cut: bool,
+        full: bool,
     ) {
         if cut {
             self.forget();
         }
+        self.full = full;
+        self.objects.new_runs = full;
+        self.objects.skips_still = !full;
         self.objects.track(entities, spans, camera);
+        self.objects.track_posed(device, spans, posed.0, posed.1);
     }
 
     /// Draws the guide at the world's size: the tracked entities where the depth shows them,
@@ -130,7 +149,10 @@ impl MotionGuide {
             [[0.0; 4]; 2],
             bytemuck::Zeroable::zeroed(),
         );
-        let target = self.objects.draw(device, encoder, f.depth);
+        let target = self.objects.draw(device, encoder, f.depth, f.posed);
+        if !self.full {
+            return target;
+        }
         let params = SkyParams {
             inverse: f.sky_view_proj.inverse().to_cols_array_2d(),
             previous: sky_previous.to_cols_array_2d(),

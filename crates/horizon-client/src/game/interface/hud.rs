@@ -287,6 +287,7 @@ impl Game<'_> {
             self.draw_tutorial_toasts(batch, false);
             self.draw_pack_toasts(batch, false);
             self.draw_music_toast(batch, false);
+            horizon_client::ui_theme::draw_boot_veil(&self.gui.atlas, batch);
             return;
         }
         let atlas_ptr: *const HudAtlas = &self.gui.atlas;

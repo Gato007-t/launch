@@ -13,6 +13,8 @@ members = [
     "extras/mods/inventory",
     "crates/horizon-heartbeat",
     "crates/horizon-name-tag",
+    "crates/horizon-modrinth",
+    "crates/horizon-pack-browser",
     "crates/horizon-pregen",
     "crates/horizon-pregen-runner",
     "crates/horizon-pvp-hud",
@@ -124,6 +126,7 @@ large_enum_variant = "allow"
 # And a trusted module (`create_shader_module_trusted`) drops the loop bound and the integer
 # division checks on Vulkan's direct path too, not only the bounds checks (vulkan/device.rs):
 # shader packs' programs run without them (`gfx/pack_post.rs` `program_module`).
+# Vulkan returns a device error when vkCreateDevice refuses a feature or extension (#28521).
 # Drop this and the folder once a wgpu release has these fixes.
 [patch.crates-io]
 wgpu-hal = { path = "third_party/wgpu-hal" }

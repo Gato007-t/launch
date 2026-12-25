@@ -2,7 +2,7 @@
 
 Majestic es **Horizon** ([horizon-rust/horizon](https://github.com/horizon-rust/horizon)) con nuestro trabajo encima.
 Horizon sigue avanzando, y nosotros también: esta carpeta tiene lo que hace falta para traer lo nuevo de Horizon
-sin perder nada nuestro. La última sincronización: Horizon `ef925fa49302` (24 dic 2026, Minecraft 26.4.1).
+sin perder nada nuestro. La última sincronización: Horizon `7e84340fbd62` (25 dic 2026, Minecraft 26.4.1).
 Lo que se comparó y cómo quedó cada una: `AUDITORIA.md`, J.
 
 Lo que pidió el dueño: ponerlo al día con Horizon sin perder nuestras mejoras (seguiremos mejorando nuestro juego) y

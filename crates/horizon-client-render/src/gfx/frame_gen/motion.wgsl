@@ -41,8 +41,63 @@ const TRANSLUCENT: u32 = 1u;
 // Nothing to match last frame: drawn as w = 1 only.
 const NEW: u32 = 2u;
 
+// An entity posed on the GPU (`entity_skin.rs`): its vertices this frame in `posed` and last
+// frame's in `posed_before`, both `VERTEX_WORDS` words each (`mesher::Vertex`) and relative to their
+// own frame's camera, which `shift` moves to this frame's.
+struct PosedRun {
+    shift: vec3<f32>,
+    now: u32,
+    then: u32,
+    // Farther than this between two frames it jumped: no motion of its own.
+    cut: f32,
+    spare: vec2<u32>,
+};
+const VERTEX_WORDS: u32 = 11u;
+@group(0) @binding(4) var<storage, read> posed: array<u32>;
+@group(0) @binding(5) var<storage, read> posed_before: array<u32>;
+@group(0) @binding(6) var<storage, read> posed_runs: array<PosedRun>;
+
 @vertex fn vs_motion(@location(0) position: vec3<f32>, @location(1) previous: vec3<f32>,
     @location(2) uv: vec2<f32>, @location(3) flags: u32) -> Out {
+    return moved(position, previous, uv, flags);
+}
+
+fn posed_position(vertex: u32) -> vec3<f32> {
+    let w = vertex * VERTEX_WORDS;
+    return bitcast<vec3<f32>>(vec3(posed[w], posed[w + 1u], posed[w + 2u]));
+}
+
+fn posed_position_before(vertex: u32) -> vec3<f32> {
+    let w = vertex * VERTEX_WORDS;
+    return bitcast<vec3<f32>>(vec3(posed_before[w], posed_before[w + 1u], posed_before[w + 2u]));
+}
+
+// Two triangles a quad, an instance a run.
+@vertex fn vs_posed(@builtin(vertex_index) i: u32, @builtin(instance_index) entity: u32) -> Out {
+    let run = posed_runs[entity];
+    let k = i % 6u;
+    let corner = select(select(k - 2u, 0u, k == 3u), k, k < 3u);
+    let quad = i / 6u * 4u;
+    // The same quad as last frame's: its texture and its layer.
+    let a = (run.now + quad) * VERTEX_WORDS;
+    let b = (run.then + quad) * VERTEX_WORDS;
+    let same = posed[a + 3u] == posed_before[b + 3u] && posed[a + 4u] == posed_before[b + 4u]
+        && posed[a + 5u] == posed_before[b + 5u];
+    let first = posed_position(run.now);
+    let first_before = posed_position_before(run.then);
+    let near = distance(first_before + run.shift, first) <= run.cut
+        || (length(run.shift) > run.cut && distance(first_before, first) <= run.cut);
+    if !(same && near) {
+        // Nowhere: the camera's motion stands.
+        var none: Out;
+        none.clip = vec4(2.0, 2.0, 2.0, 1.0);
+        return none;
+    }
+    return moved(posed_position(run.now + quad + corner),
+        posed_position_before(run.then + quad + corner) + run.shift, vec2(0.0), 0u);
+}
+
+fn moved(position: vec3<f32>, previous: vec3<f32>, uv: vec2<f32>, flags: u32) -> Out {
     var out: Out;
     out.uv = uv;
     out.flags = flags;

@@ -14,6 +14,8 @@ pub mod file_acl;
 #[cfg(windows)]
 pub mod file_publish;
 pub mod heap_census;
+#[cfg(target_os = "windows")]
+pub mod hid_devices;
 /// Which heap, that is which thread, holds the memory: measuring only (#19332).
 pub mod heap_owner;
 #[cfg(target_os = "linux")]

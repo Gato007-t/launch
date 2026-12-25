@@ -9,18 +9,12 @@
 //! recorded (`wgpu::hal::vulkan::set_acquire_wait_at_submit`), and the GPU always has the next
 //! frame by the time it finishes one.
 //!
-//! With VSync on, a window also keeps at most one frame waiting on the GPU while the next is
-//! made: the next frame reads its input once the GPU has taken the one before, not a frame
-//! earlier, so a key reaches the screen sooner at the same frame rate. Only where the CPU waits
-//! for each image before its frame is submitted (that fence): there a frame on the GPU never
-//! waits for the display, so waiting for it is waiting for the GPU's work alone. Elsewhere
-//! (Linux, without the fence) a frame can wait on the GPU for an image a compositor holds, for
-//! as long as a hidden window stays hidden.
-//!
-//! Without VSync the same holds, everywhere, while the GPU is the slower side (`gpu_is_slower`):
-//! a second frame waiting on the GPU adds a whole frame between the mouse and the screen (17 ms at
-//! 60 FPS with a shader pack) and no frames. With the CPU the slower side two may wait, so an
-//! uneven frame of the CPU's never leaves the GPU idle. `HORIZON_FRAMES_AHEAD=2` keeps two always.
+//! A window keeps at most two frames waiting on the GPU, with VSync (`vsync_submitted`) and without
+//! (`Renderer::wait_frames`). One was tried, for a key to reach the screen a frame sooner: any frame
+//! the CPU took longer over than the GPU then left the GPU with nothing to do, and with a shader
+//! pack the frame rate went up and down. Only where the CPU waits for each image before its frame
+//! is submitted (that fence): elsewhere (Linux, without the fence) a frame can wait on the GPU for
+//! an image a compositor holds, for as long as a hidden window stays hidden.
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
@@ -39,11 +33,6 @@ pub(super) struct Pacing {
     gpu_ms: Option<f32>,
     /// The display's refresh period in milliseconds (`None`: unknown), and when it was read.
     refresh: Option<(Option<f32>, Instant)>,
-    /// The milliseconds from a window's frame to the next, smoothed, and when the last began.
-    interval_ms: Option<f32>,
-    began: Option<Instant>,
-    /// Frames are made between the game's: whoever makes them paces them.
-    generating: bool,
     /// A window's VSync frames still on the GPU.
     in_flight: VecDeque<wgpu::SubmissionIndex>,
 }
@@ -56,37 +45,6 @@ impl Pacing {
                 Some(smoothed) => smoothed + (ms - smoothed) * SMOOTHING,
                 None => ms,
             });
-        }
-    }
-    /// A window's frame begins at `now`.
-    fn note_frame(&mut self, now: Instant) {
-        let gap = self.began.replace(now).map(|t| now.duration_since(t));
-        // A pause (a load, a hidden window) is not a frame's time.
-        if let Some(gap) = gap.filter(|g| *g < Duration::from_millis(250)) {
-            let ms = gap.as_secs_f32() * 1000.0;
-            self.interval_ms = Some(match self.interval_ms {
-                Some(smoothed) => smoothed + (ms - smoothed) * SMOOTHING,
-                None => ms,
-            });
-        }
-    }
-    /// Whether the GPU works through nearly all of the time from a frame to the next: it is what
-    /// holds the frame rate, and a frame more waiting for it only waits.
-    fn gpu_is_slower(&self) -> bool {
-        matches!(
-            (self.gpu_ms, self.interval_ms),
-            (Some(gpu), Some(interval)) if gpu >= GPU_BOUND * interval
-        )
-    }
-    /// How many frames without VSync may be on the GPU while the next is made (`wait_frames`).
-    pub(super) fn frames_ahead(&self) -> usize {
-        static TWO: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
-            std::env::var("HORIZON_FRAMES_AHEAD").is_ok_and(|v| v == "2")
-        });
-        if !*TWO && !self.generating && self.gpu_is_slower() {
-            1
-        } else {
-            2
         }
     }
     /// How long this frame's submission waited for its swapchain image: the display holding
@@ -117,8 +75,6 @@ impl Renderer {
         // What submissions this thread did not make waited (the present's own, a present
         // thread's) is counted where it was waited for.
         let _ = wgpu::hal::vulkan::take_acquire_waited();
-        self.vsync.note_frame(Instant::now());
-        self.vsync.generating = frame_generation || self.dlss_generates();
         if self
             .vsync
             .refresh
@@ -133,7 +89,7 @@ impl Renderer {
         let at_submit = !frame_generation && self.vsync_window() && self.vsync.waits_at_submit();
         wgpu::hal::vulkan::set_acquire_wait_at_submit(at_submit);
     }
-    /// After a window frame is submitted and presented: with VSync, at most one frame stays on
+    /// After a window frame is submitted and presented: with VSync, at most two frames stay on
     /// the GPU while the next is made.
     pub(super) fn vsync_submitted(&mut self, submission: wgpu::SubmissionIndex, generated: bool) {
         if generated || self.paced_elsewhere || !self.vsync_window() {
@@ -141,7 +97,7 @@ impl Renderer {
             return;
         }
         self.vsync.in_flight.push_back(submission);
-        while self.vsync.in_flight.len() > 1 {
+        while self.vsync.in_flight.len() > 2 {
             let index = self.vsync.in_flight.pop_front();
             let _ = self.device.poll(wgpu::PollType::Wait {
                 submission_index: index,
@@ -175,32 +131,5 @@ mod tests {
         // Without GPU timestamps or a known refresh rate, the acquire waits as wgpu does.
         assert!(!pacing(&[], Some(240.0)).waits_at_submit());
         assert!(!pacing(&[4.7; 30], None).waits_at_submit());
-    }
-
-    #[test]
-    fn one_frame_waits_without_vsync_only_when_the_gpu_is_the_slower_side() {
-        let ahead = |gpu: f32, interval: f32| {
-            let mut p = pacing(&[gpu; 30], None);
-            let start = Instant::now();
-            for i in 0..30 {
-                p.note_frame(start + Duration::from_secs_f32(interval * i as f32 / 1000.0));
-            }
-            p
-        };
-        // A shader pack at 60 FPS: the GPU never rests.
-        assert_eq!(ahead(16.0, 16.6).frames_ahead(), 1);
-        // The CPU (or the frame limit) is what takes the time.
-        assert_eq!(ahead(4.0, 8.0).frames_ahead(), 2);
-        // Frame generation paces its own.
-        let mut generating = ahead(16.0, 16.6);
-        generating.generating = true;
-        assert_eq!(generating.frames_ahead(), 2);
-        // Nothing measured yet.
-        assert_eq!(Pacing::default().frames_ahead(), 2);
-        // A pause does not count as a slow frame.
-        let mut paused = ahead(16.0, 16.6);
-        let last = paused.began.unwrap();
-        paused.note_frame(last + Duration::from_secs(5));
-        assert_eq!(paused.frames_ahead(), 1);
     }
 }

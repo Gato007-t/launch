@@ -1479,8 +1479,8 @@ impl Loading {
 
     pub(super) fn draw_menu(&mut self, batch: &mut HudBatch) {
         let Some(gui) = &self.gui else {
-            // The pack's screens do not exist yet: the boot screen's animated
-            // wordmark holds the window while they load.
+            // The pack's screens do not exist yet: the boot animation holds
+            // the window while they load.
             horizon_client::ui_theme::draw_boot(
                 &self.boot,
                 batch,
@@ -1605,6 +1605,7 @@ impl Loading {
         }
         // No ClientHost exists while resources load. Toast candidates are
         // admitted on handoff to Game, before their first animation or sound.
+        horizon_client::ui_theme::draw_boot_veil(&gui.atlas, batch);
     }
 
     pub(super) fn restart_menu_resources(&mut self) -> Result<()> {
@@ -1958,6 +1959,9 @@ mod tests {
             video_modes: Default::default(),
             options: None,
             vanilla_root: PathBuf::new(),
+            waiting_ui: None,
+            intro_skipped: false,
+            straight_to_game: false,
             pack_error: None,
             started: Instant::now(),
             panorama_rotation: Default::default(),
@@ -2304,6 +2308,8 @@ mod tests {
         });
         published_rx.recv().unwrap();
         let mut loading = loading(receiver);
+        // A key pressed: the menu doesn't wait for the boot animation.
+        loading.intro_skipped = true;
         loading.poll_menu_resources().unwrap();
         assert!(loading.gui.is_some());
         assert!(loading.loaded.is_none());

@@ -3,7 +3,8 @@
 //! tags each entity's vertices with its id (`Frame::entity_motion`); an entity whose
 //! vertices have the same shape as last frame's (the same count, UVs and layers) gets each
 //! vertex's own motion, limbs and spin included, drawn into a texture at the render size
-//! (`motion.wgsl`) that the interpolation reads before the camera's.
+//! (`motion.wgsl`) that the interpolation reads before the camera's. Entities posed on the GPU
+//! (`entity_skin.rs`) are matched there, from last frame's vertices kept on the GPU (`Posed`).
 
 use crate::mesher::Vertex;
 use glam::{DVec3, Mat4, Vec3};
@@ -40,7 +41,120 @@ const TRANSLUCENT: u32 = 1;
 /// Nothing to match last frame: `motion.wgsl` writes `w = 1` and nothing else.
 const NEW: u32 = 2;
 
+/// `motion.wgsl`'s `PosedRun`: an entity posed on the GPU this frame and the last.
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+struct PosedRun {
+    shift: [f32; 3],
+    now: u32,
+    then: u32,
+    cut: f32,
+    spare: [u32; 2],
+}
+
+/// Where each entity's vertices are in a frame's, by id: the first and how many.
+type Runs = HashMap<u64, (u32, u32)>;
+
+/// The motion of the entities posed on the GPU: the CPU never sees their vertices, so last
+/// frame's are kept in a buffer and matched by `vs_posed`.
+struct Posed {
+    pipeline: wgpu::RenderPipeline,
+    runs: wgpu::Buffer,
+    /// Last frame's posed vertices.
+    before: wgpu::Buffer,
+    now: Runs,
+    then: Runs,
+    /// Whether `before` holds what `now` says, for the next frame to read as its last.
+    kept: bool,
+    /// This frame's posed vertices.
+    total: u32,
+    /// The entities of both frames, and each one's vertices.
+    staged: Vec<PosedRun>,
+    counts: Vec<u32>,
+}
+
+impl Posed {
+    fn new(device: &wgpu::Device, module: &wgpu::ShaderModule) -> Self {
+        Self {
+            pipeline: pipeline(device, module, "vs_posed", &[]),
+            runs: posed_buffer(device, "Posed entities' motion", 1 << 12),
+            before: posed_buffer(device, "Last frame's posed entities", 1 << 16),
+            now: Runs::new(),
+            then: Runs::new(),
+            kept: false,
+            total: 0,
+            staged: Vec::new(),
+            counts: Vec::new(),
+        }
+    }
+
+    /// Matches this frame's entities to last frame's: `spans` their marks (`Frame::entity_motion`),
+    /// `starts` the posed vertices at each mark and `total` all of them.
+    fn track(&mut self, spans: &[(u32, u64)], starts: &[u32], total: u32, shift: Vec3) {
+        std::mem::swap(&mut self.now, &mut self.then);
+        if !std::mem::take(&mut self.kept) {
+            self.then.clear();
+        }
+        self.now.clear();
+        self.staged.clear();
+        self.counts.clear();
+        self.total = total;
+        for (i, (&(_, id), &start)) in spans.iter().zip(starts).enumerate() {
+            let end = starts.get(i + 1).map_or(total, |&s| s.min(total));
+            if id == 0 || start >= end {
+                continue;
+            }
+            let count = end - start;
+            self.now.insert(id, (start, count));
+            if let Some(&(then, before)) = self.then.get(&id)
+                && before == count
+            {
+                self.staged.push(PosedRun {
+                    shift: shift.into(),
+                    now: start,
+                    then,
+                    cut: crate::gfx::world_post::CAMERA_CUT as f32,
+                    spare: [0; 2],
+                });
+                self.counts.push(count);
+            }
+        }
+    }
+
+    fn upload(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) {
+        let bytes: &[u8] = bytemuck::cast_slice(&self.staged);
+        if bytes.len() as u64 > self.runs.size() {
+            let size = (bytes.len() as u64).next_power_of_two();
+            self.runs = posed_buffer(device, "Posed entities' motion", size);
+        }
+        if !bytes.is_empty() {
+            queue.write_buffer(&self.runs, 0, bytes);
+        }
+    }
+
+    /// Keeps this frame's vertices (`vertices`, from its first) for the next, once drawn.
+    fn keep(
+        &mut self,
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        vertices: &wgpu::Buffer,
+    ) {
+        let size = u64::from(self.total) * std::mem::size_of::<Vertex>() as u64;
+        if size > self.before.size() {
+            self.before =
+                posed_buffer(device, "Last frame's posed entities", size.next_power_of_two());
+        }
+        if size > 0 {
+            encoder.copy_buffer_to_buffer(vertices, 0, &self.before, 0, size);
+        }
+        self.kept = true;
+    }
+}
+
 pub(in crate::gfx) struct ObjectMotion {
+    module: wgpu::ShaderModule,
+    /// Made with the first entity posed on the GPU (`track_posed`).
+    posed: Option<Posed>,
     pipeline: wgpu::RenderPipeline,
     /// The entities' atlas, or a blank texel without one (`translucent_items` false).
     atlas: wgpu::TextureView,
@@ -48,15 +162,23 @@ pub(in crate::gfx) struct ObjectMotion {
     /// they are left out.
     translucent_items: bool,
     /// Stage what has no last frame as `NEW` instead of leaving it out.
-    new_runs: bool,
+    pub(in crate::gfx) new_runs: bool,
+    /// Leave out what stayed where it was, as the camera's motion says already.
+    pub(in crate::gfx) skips_still: bool,
     sampler: wgpu::Sampler,
     params: wgpu::Buffer,
     vertices: wgpu::Buffer,
     /// Triangles of the entities matched this frame.
     staged: Vec<MotionVertex>,
-    /// Last frame's vertices by entity, and its camera.
-    tracked: HashMap<u64, Vec<Vertex>>,
+    /// Last frame's vertices, where each entity's are among them, and its camera.
+    last: Vec<Vertex>,
+    tracked: Runs,
+    /// This frame's while `track` makes them, then the room of the last frame's.
+    next: Vec<Vertex>,
+    next_tracked: Runs,
     camera: DVec3,
+    /// From last frame's camera to this one's.
+    shift: Vec3,
     target: Option<([u32; 2], wgpu::TextureView)>,
 }
 
@@ -82,31 +204,16 @@ impl ObjectMotion {
         });
         let attributes =
             wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x2, 3 => Uint32];
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("Frame generation motion"),
-            layout: None,
-            vertex: wgpu::VertexState {
-                module: &module,
-                entry_point: Some("vs_motion"),
-                compilation_options: Default::default(),
-                buffers: &[Some(wgpu::VertexBufferLayout {
-                    array_stride: std::mem::size_of::<MotionVertex>() as u64,
-                    step_mode: wgpu::VertexStepMode::Vertex,
-                    attributes: &attributes,
-                })],
-            },
-            primitive: Default::default(),
-            depth_stencil: None,
-            multisample: Default::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &module,
-                entry_point: Some("fs_motion"),
-                compilation_options: Default::default(),
-                targets: &[Some(FORMAT.into())],
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
+        let pipeline = pipeline(
+            device,
+            &module,
+            "vs_motion",
+            &[Some(wgpu::VertexBufferLayout {
+                array_stride: std::mem::size_of::<MotionVertex>() as u64,
+                step_mode: wgpu::VertexStepMode::Vertex,
+                attributes: &attributes,
+            })],
+        );
         let translucent_items = atlas.is_some();
         let atlas = atlas.unwrap_or_else(|| {
             device
@@ -124,10 +231,13 @@ impl ObjectMotion {
                 .create_view(&Default::default())
         });
         Self {
+            module,
+            posed: None,
             pipeline,
             atlas,
             translucent_items,
             new_runs,
+            skips_still: false,
             sampler: device.create_sampler(&Default::default()),
             params: device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("Frame generation motion"),
@@ -137,8 +247,12 @@ impl ObjectMotion {
             }),
             vertices: vertex_buffer(device, 1 << 12),
             staged: Vec::new(),
-            tracked: HashMap::new(),
+            last: Vec::new(),
+            tracked: Runs::new(),
+            next: Vec::new(),
+            next_tracked: Runs::new(),
             camera: DVec3::ZERO,
+            shift: Vec3::ZERO,
             target: None,
         }
     }
@@ -146,6 +260,9 @@ impl ObjectMotion {
     /// Forget last frame's entities: the next frame has no motion of its own.
     pub(in crate::gfx) fn reset(&mut self) {
         self.tracked.clear();
+        if let Some(posed) = &mut self.posed {
+            posed.kept = false;
+        }
     }
 
     /// Match this frame's `entities` (relative to `camera`) to last frame's by the ids
@@ -158,8 +275,10 @@ impl ObjectMotion {
         camera: DVec3,
     ) {
         self.staged.clear();
+        self.next.clear();
+        self.next_tracked.clear();
         let shift = (self.camera - camera).as_vec3();
-        let mut tracked = HashMap::with_capacity(self.tracked.len());
+        self.shift = shift;
         for (i, &(start, id)) in spans.iter().enumerate() {
             let end = spans.get(i + 1).map_or(entities.len(), |s| s.0 as usize);
             let Some(now) = entities
@@ -173,7 +292,10 @@ impl ObjectMotion {
             // with a camera that moved that far (a fast boat).
             let cut = crate::gfx::world_post::CAMERA_CUT as f32;
             let near = |then: Vec3, now: Vec3| then.distance(now) <= cut;
-            let then = self.tracked.remove(&id).filter(|then| {
+            let then = self.tracked.remove(&id).map(|(first, count)| {
+                &self.last[first as usize..][..count as usize]
+            });
+            let then = then.filter(|then| {
                 then.len() == now.len()
                     && then
                         .iter()
@@ -182,12 +304,19 @@ impl ObjectMotion {
                     && (near(Vec3::from(then[0].pos) + shift, now[0].pos.into())
                         || shift.length() > cut && near(then[0].pos.into(), now[0].pos.into()))
             });
-            if then.is_some() || self.new_runs {
+            // A chest, a painting: where the camera's motion says already.
+            let still = self.skips_still
+                && then.is_some_and(|then| {
+                    (then.iter().zip(now)).all(|(then, now)| {
+                        let moved = Vec3::from(then.pos) + shift - Vec3::from(now.pos);
+                        moved.abs().max_element() < STILL
+                    })
+                });
+            if !still && (then.is_some() || self.new_runs) {
                 let new = if then.is_some() { 0 } else { NEW };
                 let pair = |i: usize| MotionVertex {
                     position: now[i].pos,
                     previous: then
-                        .as_ref()
                         .map_or(now[i].pos, |then| (Vec3::from(then[i].pos) + shift).into()),
                     uv: now[i].uv,
                     // The whole layer, unmasked, as frame generation has always tested it.
@@ -208,13 +337,34 @@ impl ObjectMotion {
                         .extend([q, q + 1, q + 2, q, q + 2, q + 3].map(pair));
                 }
             }
-            drop(then);
             if id != 0 {
-                tracked.insert(id, now.to_vec());
+                let first = self.next.len() as u32;
+                self.next.extend_from_slice(now);
+                self.next_tracked.insert(id, (first, now.len() as u32));
             }
         }
-        self.tracked = tracked;
+        std::mem::swap(&mut self.last, &mut self.next);
+        std::mem::swap(&mut self.tracked, &mut self.next_tracked);
         self.camera = camera;
+    }
+
+    /// After `track`, the same for the entities posed on the GPU: `starts` the posed vertices at
+    /// each of `spans`' marks (`Frame::entity_motion_posed`) and `total` all of them (0: none
+    /// this frame). `draw` then takes the buffer they are in.
+    pub(in crate::gfx) fn track_posed(
+        &mut self,
+        device: &wgpu::Device,
+        spans: &[(u32, u64)],
+        starts: &[u32],
+        total: u32,
+    ) {
+        if total == 0 && self.posed.is_none() {
+            return;
+        }
+        let module = &self.module;
+        (self.posed)
+            .get_or_insert_with(|| Posed::new(device, module))
+            .track(spans, starts, total, self.shift);
     }
 
     /// Upload what `track` staged and the projections for `draw`, at `size` (the world's
@@ -258,6 +408,9 @@ impl ObjectMotion {
         if !bytes.is_empty() {
             queue.write_buffer(&self.vertices, 0, bytes);
         }
+        if let Some(posed) = &mut self.posed {
+            posed.upload(device, queue);
+        }
         let params = Params {
             jittered: jittered.to_cols_array_2d(),
             current: current.to_cols_array_2d(),
@@ -269,18 +422,18 @@ impl ObjectMotion {
     }
 
     /// Draw the staged entities' motion vectors where `depth` (the world's, at `prepare`'s
-    /// size) shows them; the rest of the texture is 0.
+    /// size) shows them; the rest of the texture is 0. `posed`: the buffer with this frame's
+    /// GPU-posed vertices from its first on, when `track_posed` said there are any.
     pub(in crate::gfx) fn draw(
         &mut self,
         device: &wgpu::Device,
         encoder: &mut wgpu::CommandEncoder,
         depth: &wgpu::TextureView,
+        posed: Option<&wgpu::Buffer>,
     ) -> wgpu::TextureView {
         let target = self.target.as_ref().expect("prepare() ran").1.clone();
-        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("Frame generation motion"),
-            layout: &self.pipeline.get_bind_group_layout(0),
-            entries: &[
+        let group = |pipeline: &wgpu::RenderPipeline, more: &[wgpu::BindGroupEntry<'_>]| {
+            let mut entries = vec![
                 wgpu::BindGroupEntry {
                     binding: 0,
                     resource: self.params.as_entire_binding(),
@@ -297,8 +450,31 @@ impl ObjectMotion {
                     binding: 3,
                     resource: wgpu::BindingResource::Sampler(&self.sampler),
                 },
-            ],
-        });
+            ];
+            entries.extend_from_slice(more);
+            device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("Frame generation motion"),
+                layout: &pipeline.get_bind_group_layout(0),
+                entries: &entries,
+            })
+        };
+        let posed_draw = (self.posed.as_ref().zip(posed))
+            .filter(|(p, _)| !p.staged.is_empty())
+            .map(|(p, vertices)| {
+                let buffer = |binding, buffer: &wgpu::Buffer| (binding, buffer.clone());
+                let buffers = [
+                    buffer(4, vertices),
+                    buffer(5, &p.before),
+                    buffer(6, &p.runs),
+                ];
+                let more = buffers
+                    .each_ref()
+                    .map(|(binding, buffer)| wgpu::BindGroupEntry {
+                        binding: *binding,
+                        resource: buffer.as_entire_binding(),
+                    });
+                (p, group(&p.pipeline, &more))
+            });
         let attachments = [Some(wgpu::RenderPassColorAttachment {
             view: &target,
             resolve_target: None,
@@ -315,14 +491,67 @@ impl ObjectMotion {
         });
         if !self.staged.is_empty() {
             pass.set_pipeline(&self.pipeline);
-            pass.set_bind_group(0, &group, &[]);
+            pass.set_bind_group(0, &group(&self.pipeline, &[]), &[]);
             let bytes = std::mem::size_of_val(self.staged.as_slice()) as u64;
             pass.set_vertex_buffer(0, self.vertices.slice(..bytes));
             pass.draw(0..self.staged.len() as u32, 0..1);
         }
+        if let Some((p, group)) = &posed_draw {
+            pass.set_pipeline(&p.pipeline);
+            pass.set_bind_group(0, group, &[]);
+            for (i, count) in (0u32..).zip(&p.counts) {
+                pass.draw(0..count / 4 * 6, i..i + 1);
+            }
+        }
         drop(pass);
+        drop(posed_draw);
+        if let Some((p, vertices)) = self.posed.as_mut().zip(posed) {
+            p.keep(device, encoder, vertices);
+        }
         target
     }
+}
+
+/// What an entity that stayed where it was may still move from rounding, in blocks.
+const STILL: f32 = 1e-4;
+
+/// The pass, with `entry` for its vertices.
+fn pipeline(
+    device: &wgpu::Device,
+    module: &wgpu::ShaderModule,
+    entry: &str,
+    buffers: &[Option<wgpu::VertexBufferLayout<'_>>],
+) -> wgpu::RenderPipeline {
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("Frame generation motion"),
+        layout: None,
+        vertex: wgpu::VertexState {
+            module,
+            entry_point: Some(entry),
+            compilation_options: Default::default(),
+            buffers,
+        },
+        primitive: Default::default(),
+        depth_stencil: None,
+        multisample: Default::default(),
+        fragment: Some(wgpu::FragmentState {
+            module,
+            entry_point: Some("fs_motion"),
+            compilation_options: Default::default(),
+            targets: &[Some(FORMAT.into())],
+        }),
+        multiview_mask: None,
+        cache: None,
+    })
+}
+
+fn posed_buffer(device: &wgpu::Device, label: &str, size: u64) -> wgpu::Buffer {
+    device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some(label),
+        size,
+        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    })
 }
 
 fn translucent(layer: u32) -> bool {
@@ -561,7 +790,7 @@ mod tests {
                 bytemuck::Zeroable::zeroed(),
             );
             let mut encoder = device.create_command_encoder(&Default::default());
-            let view = motion.draw(&device, &mut encoder, &depth);
+            let view = motion.draw(&device, &mut encoder, &depth, None);
             queue.submit([encoder.finish()]);
             let texels: Vec<[f32; 4]> =
                 super::super::optical_flow::tests::read(&device, &queue, view.texture(), 8)
@@ -581,6 +810,122 @@ mod tests {
             assert_eq!(at(5), new, "untagged geometry");
             assert_eq!(at(7), [0.0; 4], "an untagged shadow");
         }
+    }
+
+    /// An entity posed on the GPU gets the motion one posed on the CPU gets, from last frame's
+    /// vertices kept there: not a new one, one with other vertices or texture, one that jumped, or
+    /// one after a frame whose guide was not drawn.
+    #[test]
+    fn entities_posed_on_the_gpu_move_as_on_the_cpu() {
+        let _gpu = crate::gfx::test_gpu::lock();
+        let Some((device, queue)) = super::super::optical_flow::tests::device() else {
+            return;
+        };
+        let size = [8, 4];
+        let projection = Mat4::orthographic_rh(0.0, 8.0, 0.0, 4.0, 1.0, 10.0);
+        let world = projection.project_point3(Vec3::new(0.0, 0.0, -5.0)).z;
+        let depth = depth(&device, &queue, size, world);
+        let mut motion = ObjectMotion::new(&device, None, false);
+        let mut frame = |quads: &[(f32, u32)], ids: &[u64], camera: f64, drawn: bool| {
+            let vertices: Vec<Vertex> = (quads.iter())
+                .flat_map(|&(x, layer)| square(x, layer))
+                .collect();
+            let bytes: &[u8] = bytemuck::cast_slice(&vertices);
+            let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+                label: None,
+                size: bytes.len() as u64,
+                usage: crate::gfx::entity_skin::EntitySkin::usage(true),
+                mapped_at_creation: false,
+            });
+            queue.write_buffer(&buffer, 0, bytes);
+            let spans: Vec<(u32, u64)> = ids.iter().map(|&id| (0, id)).collect();
+            let starts: Vec<u32> = (0..ids.len() as u32).map(|i| i * 4).collect();
+            motion.track(&[], &spans, DVec3::new(camera, 0.0, 0.0));
+            motion.track_posed(&device, &spans, &starts, vertices.len() as u32);
+            motion.prepare(
+                &device,
+                &queue,
+                size,
+                projection,
+                projection,
+                projection,
+                [[0.0; 4]; 2],
+                bytemuck::Zeroable::zeroed(),
+            );
+            if !drawn {
+                return Vec::new();
+            }
+            let mut encoder = device.create_command_encoder(&Default::default());
+            let view = motion.draw(&device, &mut encoder, &depth, Some(&buffer));
+            queue.submit([encoder.finish()]);
+            let texels: Vec<[f32; 4]> =
+                super::super::optical_flow::tests::read(&device, &queue, view.texture(), 8)
+                    .chunks(8)
+                    .map(|t| {
+                        std::array::from_fn(|c| {
+                            half::f16::from_le_bytes([t[2 * c], t[2 * c + 1]]).to_f32()
+                        })
+                    })
+                    .collect();
+            // The row through the middle, a texel in each of the four squares.
+            [1, 3, 5, 7].map(|x| texels[2 * size[0] as usize + x]).to_vec()
+        };
+        let moved = |texel: [f32; 4], blocks: f32| {
+            (texel[0] - blocks / 8.0).abs() < 1e-3 && texel[1].abs() < 1e-3 && texel[2] == 1.0
+        };
+        let first = frame(
+            &[(0.5, 0), (2.0, 0), (3.0, 5), (6.0, 0)],
+            &[7, 8, 9, 10],
+            0.0,
+            true,
+        );
+        assert_eq!(first, [[0.0; 4]; 4], "nothing last frame");
+        // 7 moved half a block left; 8 stayed; 9 is drawn with another texture; 11 is new.
+        let now = [(0.0, 0), (2.0, 0), (4.0, 6), (6.0, 0)];
+        let second = frame(&now, &[7, 8, 9, 11], 0.0, true);
+        assert!(moved(second[0], 0.5) && moved(second[1], 0.0), "{second:?}");
+        assert_eq!(second[2..], [[0.0; 4]; 2], "another texture, and a new one");
+        // The camera went half a block right and all four with it: they stand still on the screen,
+        // half a block to the right of where they were.
+        let third = frame(&now, &[7, 8, 9, 11], 0.5, true);
+        assert!(third.iter().all(|t| moved(*t, -0.5)), "{third:?}");
+        // In another order, matched by their ids.
+        let turned = [(2.0, 0), (0.0, 0), (4.0, 6), (6.0, 0)];
+        let fourth = frame(&turned, &[8, 7, 9, 11], 0.5, true);
+        assert!(fourth.iter().all(|t| moved(*t, 0.0)), "{fourth:?}");
+        // A camera 20 blocks away: what stood still in the world jumped.
+        let far = frame(&turned, &[8, 7, 9, 11], 20.5, true);
+        assert!(far.iter().all(|t| moved(*t, 0.0)), "with the camera: {far:?}");
+        // A frame whose guide was not drawn keeps nothing for the next.
+        frame(&turned, &[8, 7, 9, 11], 20.5, false);
+        let after = frame(&turned, &[8, 7, 9, 11], 20.5, true);
+        assert_eq!(after, [[0.0; 4]; 4], "after a frame not drawn");
+        // An enderman: 7 comes back from 30 blocks away.
+        frame(&[(30.0, 0), (2.0, 0)], &[7, 8], 20.5, true);
+        let back = frame(&[(0.0, 0), (2.0, 0)], &[7, 8], 20.5, true);
+        assert_eq!(back[0], [0.0; 4], "a jump");
+        assert!(moved(back[1], 0.0), "{back:?}");
+    }
+
+    /// For DLSS alone, what stayed where it was in the world is left to the camera's motion.
+    #[test]
+    fn what_stayed_in_place_is_left_out_for_dlss() {
+        let Some((device, _queue)) = super::super::optical_flow::tests::device() else {
+            return;
+        };
+        let mut motion = ObjectMotion::new(&device, None, false);
+        motion.skips_still = true;
+        let mut entities = square(3.0, 0);
+        entities.extend(square(5.0, 0));
+        let spans = [(0, 7), (4, 8)];
+        motion.track(&entities, &spans, DVec3::ZERO);
+        // The camera went a block right: 7 stayed where it was, 8 came along.
+        let mut entities = square(2.0, 0);
+        entities.extend(square(5.0, 0));
+        motion.track(&entities, &spans, DVec3::new(1.0, 0.0, 0.0));
+        assert_eq!(motion.staged.len(), 6);
+        assert_eq!(motion.staged[0].position, [5.0, 0.0, -5.0]);
+        assert_eq!(motion.staged[0].previous, [4.0, 0.0, -5.0]);
     }
 
     /// The `[motion]` guide's sky (`gfx::motion_guide`): where the depth is 0, a turn of the
@@ -613,10 +958,11 @@ mod tests {
             // The view bob moves the camera too: the sky must not see it.
             let bob = Mat4::from_translation(Vec3::new(0.03, -0.05, 0.0));
             let sky_view_proj = projection * bob * Mat4::from_rotation_y(turn);
-            guide.track(&[], &[], DVec3::ZERO, false);
+            guide.track(&device, &[], &[], (&[], 0), DVec3::ZERO, false, true);
             let mut encoder = device.create_command_encoder(&Default::default());
             let frame = GuideFrame {
                 depth: &sky,
+                posed: None,
                 size,
                 jittered: projection,
                 view_proj: projection,
@@ -667,10 +1013,11 @@ mod tests {
         let mut new = |(x, cut): (f64, bool)| -> bool {
             let camera = DVec3::new(x, 0.0, 0.0);
             let entity = quad(-x as f32, 0.0);
-            guide.track(&entity, &[(0, 7)], camera, cut);
+            guide.track(&device, &entity, &[(0, 7)], (&[], 0), camera, cut, true);
             let mut encoder = device.create_command_encoder(&Default::default());
             let frame = GuideFrame {
                 depth: &sky,
+                posed: None,
                 size,
                 jittered: projection,
                 view_proj: projection,

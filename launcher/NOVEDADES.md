@@ -1,4 +1,1 @@
-- Los mods de tus instancias de Forge, Fabric, NeoForge y Quilt, desde el launcher: busca en Modrinth y CurseForge, elige la versión e instala.
-- Al crear una instancia eliges también la versión de Forge, Fabric, NeoForge o Quilt, y puedes cambiarla después.
-- Las instancias se descargan enteras al crearlas: al pulsar JUGAR ya está todo.
-- El launcher abre más rápido.
+- JUGAR abre el juego sin esperar a internet: tus mods de Majestic se actualizan al cerrarlo.

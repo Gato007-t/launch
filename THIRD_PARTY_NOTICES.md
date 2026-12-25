@@ -103,7 +103,8 @@ an adapter that offers neither `IDXGIAdapter4` nor `IDXGIAdapter3`, where an `un
 program. Its Metal backend offers mesh shaders only with Metal 3 (macOS 13 / iOS 16) on physical
 devices, where older systems lack the mesh encoder selectors (#26623). Its Vulkan backend answers
 a device poll on a lost device with unfinished work, where
-wgpu panicked on the error. On its Metal backend `HORIZON_METAL_LEGACY_INTEL=0` or `=1` turns the
+wgpu panicked on the error. It also lets Horizon try another adapter when Vulkan refuses a
+device feature or extension at startup (#28521). On its Metal backend `HORIZON_METAL_LEGACY_INTEL=0` or `=1` turns the
 restricted path for older Intel GPUs (MSL 2.0 and so no mesh shaders, ray queries or subgroups, no
 indirect draws, compute shaders rewritten) off or on whatever the GPU is; unset, the GPU decides. It
 offers subgroups only from MSL 2.1 and ray queries only from MSL 2.4, which Metal and naga need for
@@ -236,6 +237,14 @@ application. See `kemar.LICENSE` beside the data for attribution, terms and chec
 `crates/horizon-theme/fonts/PixelifySans-*.ttf` is [Pixelify Sans](https://github.com/eifetx/Pixelify-Sans)
 by The Pixelify Sans Project Authors, licensed under the SIL Open Font License 1.1
 (`crates/horizon-theme/fonts/OFL-PixelifySans.txt`).
+
+## Chakra Petch and Outfit
+
+`launcher/assets/majestic/fuentes/chakra-*.ttf` is [Chakra Petch](https://github.com/m4rc1e/Chakra-Petch)
+by The Chakra Petch Project Authors, and `outfit-*.ttf` is [Outfit](https://github.com/Outfitio/Outfit-Fonts)
+by The Outfit Project Authors, both licensed under the SIL Open Font License 1.1 (`OFL-ChakraPetch.txt` and
+`OFL-Outfit.txt` beside them). The words of the game's boot animation
+(`crates/horizon-client/src/intro/shapes.rs`) are outlines drawn from them.
 
 ## GreatDocBrown controller glyphs
 

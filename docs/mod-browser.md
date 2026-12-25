@@ -95,7 +95,17 @@ the panel is closed, what is picked stays in view as chips under **Filters**, ea
 **Clear filters**. A project's page shows its categories. A Java instance's tabs always search Modrinth for its version and
 loader, with the version and loader filters. A Horizon instance searching Modrinth's Java mods sees them all, each
 marked **Works**, **Partly** or **Doesn't run in Horizon** once its jar is checked; **Show everything** adds what was
-made for other Minecraft versions. Each result is an index row: its summary, author,
+made for other Minecraft versions.
+
+**A project by its name.** Searching Modrinth for `#slug` or `#id` (`#pvc-plus`, `#oKsOeGEg`) asks for that one
+project (`GET /project/{id|slug}`), as Prism Launcher does: Modrinth's search leaves unlisted projects out. It is
+listed when it is of the tab's kind, whatever the filters and **Show everything** say, with how well it runs;
+which of its files is installed follows the usual rules. Only its listed versions are offered: Modrinth's
+version list leaves unlisted ones out, and archived ones were withdrawn. A name Modrinth doesn't have finds nothing. The CLI
+(`mods search '#pvc-plus'`), MCP and the game's own **Select Resource Packs** → **Add** browser
+(`crates/horizon-client-render/src/pack_browser.rs`) read `#` the same way.
+
+Each result is an index row: its summary, author,
 downloads, source and licence, how well it runs (and why), **Page** (the project's page on its source) and
 **Install** (**Import** for a modpack). A registry result says **from Horizon** only when Horizon made it (author
 Horizon, source under github.com/horizon-rust: the site's "Official"); a contributor's reads **by <author>** alone. The Modpacks tab lists the imported packs first, with their coverage
@@ -104,7 +114,7 @@ file and the checksum they were checked against, with **Update to …** when a n
 (asked twice). **Update all (N)** above the list updates every pack a newer version was found for, of every kind,
 one after the other; one that fails is named and doesn't stop the others.
 
-**Automatic updates** run at launcher start and before Play for eligible content packages from Horizon's registry, when enabled in Settings. Play waits for them only when the folder is due one — no batch is running and the last run through it was over ten minutes ago: an instance with no registry package installed fetches no index, one updated in the last ten minutes isn't updated again, and the launcher start's updates still running are stopped between two packages and run again once the game exits (so a session can start a few minutes behind the registry). The index comes from the verified registry list: its pinned copy is read before any fetch, as at every browse, install and start (see [Sources](#sources)). They never update a modpack's pinned files or native and wasm code packages. A newer code mod the game loads is announced; when the installed version is the newest one it loads, nothing is said, and other failures are shown. Updates that remove content used by worlds wait for an explicit update on the Mods page. Native and wasm updates are explicit too: Play never rebuilds code mods or repins their game revision. The replaced file is retained for recovery if an update is interrupted; recovery runs before checking the automatic-update setting or fetching the registry, even when updates are disabled or the registry is offline. Failed recovery keeps the backup for retry.
+**Automatic updates** run at launcher start and before Play for eligible content packages from Horizon's registry, when enabled in Settings. Play waits for them only when no run has gone through the folder in twelve hours: an instance with no registry package installed fetches no index, one updated in the last ten minutes isn't updated again, one updated earlier starts as it is and is updated once the game exits, and the launcher start's updates still running are stopped between two packages and run again once the game exits (so a session can start a few minutes behind the registry). The index comes from the verified registry list: its pinned copy is read before any fetch, as at every browse, install and start (see [Sources](#sources)). They never update a modpack's pinned files or native and wasm code packages. A newer code mod the game loads is announced; when the installed version is the newest one it loads, nothing is said, and other failures are shown. Updates that remove content used by worlds wait for an explicit update on the Mods page. Native and wasm updates are explicit too: Play never rebuilds code mods or repins their game revision. The replaced file is retained for recovery if an update is interrupted; recovery runs before checking the automatic-update setting or fetching the registry, even when updates are disabled or the registry is offline. Failed recovery keeps the backup for retry.
 
 ### Project pages, filters and icons
 

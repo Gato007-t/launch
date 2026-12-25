@@ -114,13 +114,7 @@ pub(crate) fn command(
     let launch = instance.launch.clone();
     // A pack's carried mods are read whole for its profile.
     let profile = move |cmd: &mut std::process::Command| {
-        match &pack {
-            Some(work) => {
-                horizon_launcher::modpacks::apply_profile(cmd, work)?;
-                horizon_launcher::ajustes_juego::al_abrir(cmd, &instance);
-            }
-            None => instances::apply(cmd, &instance)?,
-        }
+        instances::apply(cmd, &instance)?;
         cmd.args(after);
         cmd.envs(vars.iter().map(|(k, v)| (k, v)));
         Ok(())

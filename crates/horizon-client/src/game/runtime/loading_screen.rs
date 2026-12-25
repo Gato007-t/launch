@@ -5,7 +5,11 @@ use super::*;
 #[path = "loading_screen/app_hook.rs"]
 pub(in crate::game) mod app_hook;
 use app_hook::GameApp;
+#[cfg(windows)]
+#[path = "loading_screen/boot_cover.rs"]
+mod boot_cover;
 use horizon_client::graphics::GraphicsApi;
+use horizon_client::intro;
 
 /// The window system ended the event loop with a failure (on Linux, a compositor dropping the
 /// connection after a protocol error) while fullscreen was on: the next start opens windowed, so a
@@ -174,7 +178,8 @@ impl Loading {
         if self.waiting_ui.is_some() {
             return false;
         }
-        self.title_drawn
+        // Nor in the middle of the title coming out of the animation's dark.
+        (self.title_drawn && intro::veil() == 0.0)
             || self.straight_to_game
             || self.menu.pending.is_some()
             || self.ui_at.is_none_or(|at| at.elapsed() >= TITLE_FRAME_WAIT)
@@ -189,18 +194,44 @@ impl Loading {
         let ready = matches!(self.loaded, Some(Ok(_))) && self.world_resources_done();
         let nobody_watches = self.menu.pending.is_some()
             || (self.options.as_ref()).is_some_and(|o| o.offscreen || o.benchmark.is_some());
-        if nobody_watches
+        if !(nobody_watches
             || self.intro_skipped
-            || horizon_client::intro::over(
-                horizon_client::ui_theme::boot_seen(),
-                since.elapsed().as_secs_f32(),
-                ready,
-            )
+            || intro::over(intro::seen(), since.elapsed().as_secs_f32(), ready))
         {
-            let (ui, _) = self.waiting_ui.take().expect("checked above");
-            self.set_ui(ui.gui, ui.root, ui.source);
-            self.straight_to_game = ready;
+            return;
         }
+        if intro::covers() {
+            // Its own thread takes it away while the title's artwork loads here, or, with the game
+            // ready, once that has its renderer (`finish`).
+            if !ready {
+                intro::leave();
+            }
+        } else if !nobody_watches {
+            intro::leave();
+            if !self.intro_skipped && !intro::gone() {
+                return;
+            }
+        }
+        let (ui, _) = self.waiting_ui.take().expect("checked above");
+        self.set_ui(ui.gui, ui.root, ui.source);
+        self.straight_to_game = ready;
+    }
+    /// Whether the window is still the boot animation's, so that no frame of ours may be presented
+    /// on it. Once the animation is gone, lets it go.
+    fn boot_covers() -> bool {
+        if !intro::covers() {
+            return false;
+        }
+        if !intro::gone() {
+            return true;
+        }
+        Self::uncover();
+        false
+    }
+    /// Takes the window from the boot animation's thread, wherever it was.
+    fn uncover() {
+        #[cfg(windows)]
+        boot_cover::stop();
     }
     /// `start_game` joins the world resources before the mods hear `client_setup`, and that join
     /// blocks the event loop, as does the one of the textures' upload. The game takes over only
@@ -227,6 +258,21 @@ impl Loading {
         if self.window.is_some() {
             return;
         }
+        #[cfg(target_os = "android")]
+        if let Some(renderer) = &mut self.renderer {
+            match renderer.resume_android_surface() {
+                Ok(window) => {
+                    window.request_redraw();
+                    self.window = Some(window);
+                    self.apply_menu_settings();
+                }
+                Err(error) => {
+                    self.error = Some(error);
+                    event_loop.exit();
+                }
+            }
+            return;
+        }
         // The Window constructor: created fullscreen when options.txt or --fullscreen says so.
         let fullscreen =
             self.settings.fullscreen || self.options.as_ref().is_some_and(|o| o.fullscreen);
@@ -249,49 +295,26 @@ impl Loading {
             }
         };
         drop(window_step);
-        // The renderer takes seconds to build and winit's window sits white
-        // until the first frame presents, so a thread draws the boot animation
-        // on the CPU until the wgpu frames carry it on. GDI is unsafe:
-        // horizon-threads holds it (this crate forbids unsafe code).
+        // The renderer takes a while to build, seconds on some machines, and winit's window sits
+        // white until the first frame presents: a thread shows the boot animation from here on.
+        // An `--offscreen` window is hidden: nothing to paint, and no boot sound from here.
         #[cfg(windows)]
-        let paint_target =
-            |window: &Arc<Window>| hwnd(window).map(|handle| (handle, window.clone()));
-        #[cfg(windows)]
-        let paint = Arc::new(std::sync::Mutex::new(paint_target(&window)));
+        if !offscreen {
+            boot_cover::start(
+                &window,
+                self.boot_volume(),
+                self.vanilla_root.clone(),
+                self.settings.sound_device.clone(),
+            );
+        }
         #[cfg(windows)]
         let mut recreate = || {
             let window = create()?;
-            // Wait for any paint on the old HWND before letting it go.
-            *paint.lock().unwrap() = paint_target(&window);
+            boot_cover::follow(&window);
             Ok(window)
         };
         #[cfg(windows)]
-        let window = {
-            let repaint = paint.clone();
-            let volume = self.boot_volume();
-            let root = self.vanilla_root.clone();
-            let device = self.settings.sound_device.clone();
-            // An `--offscreen` window is hidden: nothing to paint, and no boot sound from here.
-            let painting = move || {
-                let mut painter = horizon_client::ui_theme::BootPainter::default();
-                loop {
-                    {
-                        let target = repaint.lock().unwrap();
-                        let Some((hwnd, window)) = target.as_ref() else {
-                            break;
-                        };
-                        let [w, h]: [u32; 2] = window.inner_size().into();
-                        let frame = painter.frame([w, h], volume, &root, &device);
-                        horizon_threads::boot_paint::paint(*hwnd, frame, w, h);
-                    }
-                    std::thread::sleep(std::time::Duration::from_millis(16));
-                }
-            };
-            if !offscreen {
-                std::thread::spawn(painting);
-            }
-            horizon_client::gfx::RendererWindow::startup(window, &mut recreate)
-        };
+        let window = horizon_client::gfx::RendererWindow::startup(window, &mut recreate);
         #[cfg(not(windows))]
         let window = window.into();
         let boot_step = startup::step("renderer.boot");
@@ -305,10 +328,6 @@ impl Loading {
             shader_packs::picked_pack_shape(&self.settings).ray_tracing,
             self.settings.horizon.ray_tracing,
         );
-        #[cfg(windows)]
-        {
-            *paint.lock().unwrap() = None;
-        }
         match renderer {
             Ok(r) => {
                 self.window = Some(r.surface_window().clone());
@@ -321,6 +340,17 @@ impl Loading {
         }
         drop(boot_step);
     }
+
+    #[cfg(target_os = "android")]
+    fn suspended(&mut self, event_loop: &ActiveEventLoop) {
+        if self.window.take().is_some()
+            && let Some(renderer) = &mut self.renderer
+        {
+            renderer.suspend_android_surface();
+        }
+        event_loop.set_control_flow(ControlFlow::Wait);
+    }
+
     pub(super) fn window_event(
         &mut self,
         event_loop: &ActiveEventLoop,
@@ -351,6 +381,8 @@ impl Loading {
         if !self.renderer.as_ref().is_some_and(Renderer::device_lost) {
             return Ok(());
         }
+        // The renderer's frames show the rest of the animation: this can take another window.
+        Self::uncover();
         let old_window = self
             .window
             .clone()
@@ -484,6 +516,11 @@ impl Loading {
             event_loop.exit();
             return;
         }
+        #[cfg(target_os = "android")]
+        if self.window.is_none() {
+            event_loop.set_control_flow(ControlFlow::Wait);
+            return;
+        }
         if let Err(error) = self
             .poll_menu_resources()
             .and_then(|()| self.recover_device(event_loop))
@@ -508,6 +545,15 @@ impl Loading {
             event_loop.set_control_flow(ControlFlow::WaitUntil(next));
             return;
         }
+        if intro::covers() {
+            self.mark_shown();
+            if !intro::gone() {
+                // Its own thread shows the animation: only what loads is looked after here.
+                let next = Instant::now() + Duration::from_millis(4);
+                event_loop.set_control_flow(ControlFlow::WaitUntil(next));
+                return;
+            }
+        }
         if let Some(w) = &self.window {
             if self.options.as_ref().is_some_and(|o| o.offscreen) {
                 self.draw();
@@ -518,6 +564,9 @@ impl Loading {
         event_loop.set_control_flow(ControlFlow::Poll);
     }
     pub(super) fn draw(&mut self) {
+        if Self::boot_covers() {
+            return;
+        }
         let Some(size) = self
             .renderer
             .as_ref()
@@ -542,6 +591,10 @@ impl Loading {
                 Err(e) => log::warn!("Majestic: loading screen frame failed: {e}"),
             }
         }
+        self.mark_shown();
+    }
+    /// The player sees the loading screen.
+    fn mark_shown(&mut self) {
         if !self.shown {
             self.shown = true;
             startup::mark("loading_screen.shown");
@@ -632,6 +685,10 @@ impl Loading {
             self.started.elapsed().as_millis()
         );
         let renderer_ms = renderer_at.elapsed().as_millis();
+        // What is left takes about as long as the boot animation to go.
+        if intro::covers() {
+            intro::leave();
+        }
         // Audio is created on the main thread, after the core is ready.
         let audio = if !options.execution_role.is_client() {
             Audio::silent(&loaded.pack.source)
@@ -724,9 +781,25 @@ impl ApplicationHandler for App {
             App::Ready(game) => game.resumed(event_loop),
         }
     }
+    #[cfg(target_os = "android")]
+    fn suspended(&mut self, event_loop: &ActiveEventLoop) {
+        match self {
+            App::Loading(loading) => loading.suspended(event_loop),
+            App::Ready(game) => game.suspended(event_loop),
+        }
+    }
+
     fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
         match self {
             App::Loading(loading) => loading.window_event(event_loop, id, event),
+            // The game asks again after each turn of the loop.
+            App::Ready(_)
+                if intro::covers()
+                    && matches!(event, WindowEvent::RedrawRequested)
+                    && Loading::boot_covers() =>
+            {
+                std::thread::sleep(Duration::from_millis(1));
+            }
             App::Ready(game) => game.window_event(event_loop, id, event),
         }
     }
@@ -751,6 +824,10 @@ impl ApplicationHandler for App {
                 loading.about_to_wait(event_loop);
                 if loading.error.is_some() {
                     event_loop.exit();
+                    return;
+                }
+                #[cfg(target_os = "android")]
+                if loading.window.is_none() {
                     return;
                 }
                 match if loading.menu.reload_packs
@@ -784,6 +861,7 @@ impl ApplicationHandler for App {
         }
     }
     fn exiting(&mut self, event_loop: &ActiveEventLoop) {
+        Loading::uncover();
         if let App::Ready(game) = self {
             game.exiting(event_loop);
         }

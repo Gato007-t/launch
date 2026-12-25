@@ -844,6 +844,16 @@ fn play_fetches_no_index_without_registry_projects_or_after_a_recent_run() {
     assert_eq!((ran.0, ran.1), (None, false));
     assert_eq!(installed_ruby(&home).0, "1.0.0");
 
+    // An older run of the same day: the game starts at once and the updates run after it.
+    if let Some(at) = Instant::now().checked_sub(super::super::FRESH * 2) {
+        FINISHED.lock().unwrap().insert(home.clone(), at);
+        let ran = at_play_with(&home, &PLAY, true, &never, &|_, _| {});
+        assert_eq!((ran.0, ran.1), (None, true));
+        let ran = at_play_with(&home, &PLAY, false, &never, &|_, _| {});
+        assert_eq!((ran.0, ran.1), (None, false), "updates are off");
+        went_through(&home);
+    }
+
     // The shortcut still recovers an interrupted update a crash left here, as every Play did
     // before it: the file it half-wrote is put back, still without fetching the index.
     let old = installed::Installed::load(&home)

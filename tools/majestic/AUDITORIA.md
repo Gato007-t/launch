@@ -139,11 +139,16 @@ ha elegido gráficos. Lo destapó el dueño al ver una captura más borrosa que 
 - `maxFps` sale de fábrica en 120, como en Minecraft: la mitad de una pantalla de 240 Hz. Lo quita el launcher (C).
 - VSync usa FIFO en Vulkan y deja como mucho un fotograma esperando en la GPU (`gfx/vsync_pacing.rs`).
 - El limitador duerme con el temporizador de alta resolución de Windows y reparte los fotogramas en una rejilla fija.
-- **Respuesta sin VSync:** con la gráfica al límite (lo normal con shaders) se guardaban dos fotogramas en cola mientras
-  se hacía el siguiente: el ratón llegaba a la pantalla un fotograma más tarde (17 ms a 60 FPS) sin dar ni uno más.
-  Ahora solo espera uno cuando la que frena es la gráfica, y dos cuando es el procesador (`gfx/vsync_pacing.rs`,
-  `frames_ahead`). `HORIZON_FRAMES_AHEAD=2` deja lo de antes, para comparar. Con pruebas; la mejora está calculada, no
-  medida en una pantalla.
+- **Respuesta sin VSync, quitada (25 dic):** el 24 dic se dejó un solo fotograma en la cola de la gráfica cuando la que
+  frena es ella, para que el ratón llegara antes. El dueño: «ahora mis fps son mas inestables con shaders». Con uno solo,
+  cada vez que el procesador tarda un poco más la gráfica se queda sin nada que dibujar, y con shaders está siempre al
+  límite: los FPS suben y bajan. Vuelven a ser dos siempre, como en Horizon. **No volver a bajarlo** sin medirlo en su PC.
+- **Los mobs, otra vez en la gráfica con DLSS y shaders (25 dic):** para que DLSS supiera cómo se mueve cada mob, el 24
+  dic se apagó con él la animación en la gráfica y se calculaba cada uno en el procesador: el fotograma costaba según
+  cuántos mobs hubiera a la vista. Ahora el movimiento sale de los vértices que la gráfica ya ha animado, los de este
+  fotograma y los del anterior (`gfx/frame_gen/motion.wgsl`, `vs_posed`; `motion.rs`, `track_posed`), y lo que no se ha
+  movido por su cuenta no se dibuja. Los bloques que van por instancias (TNT, arena cayendo, pistones) llevan con DLSS
+  solo el movimiento de la cámara, como en Horizon; con Frame Generation, el suyo. `HORIZON_DLSS_OBJECTS=0` lo apaga.
 - El hilo que dibuja va por delante de los de los chunks, y en un portátil con dos gráficas el juego elige la dedicada.
 - Los trabajadores del mundo (generar, luz, mallas) usan solo los núcleos rápidos, uno menos de los que hay: en Windows
   los distingue el propio juego (`horizon-threads/src/lib.rs`, `performance_cores`).
@@ -177,8 +182,8 @@ ha elegido gráficos. Lo destapó el dueño al ver una captura más borrosa que 
 - **Fallo encontrado y arreglado:** DLSS y DLSS Frame Generation solo recibían el movimiento de la cámara. Lo que se
   mueve por su cuenta (mobs, jugadores, objetos) dejaba un rastro detrás, y los fotogramas generados lo ponían donde
   iba el mundo, no donde iba él. El motor ya calculaba ese movimiento (`motion_guide.rs`) para el FSR; ahora lo leen
-  los dos (`gfx/dlss_motion.rs`), también con un paquete de shaders puesto. Cuesta que las criaturas se coloquen en el
-  procesador, como ya hacía con FSR. `HORIZON_DLSS_OBJECTS=0` lo apaga, para comparar.
+  los dos (`gfx/dlss_motion.rs`), también con un paquete de shaders puesto. Al principio obligaba a colocar las
+  criaturas en el procesador; desde el 25 dic, no (G). `HORIZON_DLSS_OBJECTS=0` lo apaga, para comparar.
   Comprobado con una prueba que dibuja los vectores y los lee; **sin ver en una RTX** (aquí no hay).
 - La nitidez de las texturas (mip bias) sigue al modo de DLSS, y los modos usan los tamaños de NVIDIA. Bien.
 - Frame Generation va sin VSync, como pide NVIDIA en Vulkan, y lleva Reflex y sus marcas en cada fotograma. Bien.
@@ -211,6 +216,28 @@ ha elegido gráficos. Lo destapó el dueño al ver una captura más borrosa que 
   ni Solas (`154a6341d`). Los dos conviven.
 - **Juntar a mano:** solo `launcher/src/console_page.rs` (nuestra Consola lee dos campos que en Horizon son privados).
 - **`gfx.rs` cambió de forma** (#28298: lo que se dibuja con el mundo, a `gfx/world_features.rs`): lo de DLSS encajó solo.
+
+### 25 dic, de `ef925fa49302` a `7e84340fbd62` (177 parches)
+
+- **Lo que ya teníamos o nos chocaba:**
+  - La consola de arranque debajo de su animación (#28739) y su animación más corta (#28616): fuera. La pantalla de carga
+    es nuestra (L).
+  - Los bloques que caen, por instancias en la gráfica (#28474, y #28505, #28543, #28562, #28563): dentro. Encaja con los
+    nuestros (G), que ahora solo apagan el camino rápido con Frame Generation.
+  - Volver a montar los modelos tras un fotograma perdido (#28574) y seguir buscando cuando Vulkan rechaza una gráfica
+    (#28527): dentro, sin tocar lo nuestro de DLSS ni la elección de API.
+  - «Instancias siguen el aviso sin IA» (#28757) entra por `instances::apply`, donde ya estaba lo de nuestros ajustes.
+  - Buscar en Modrinth por `#nombre` (#28197) y su crate `horizon-modrinth` (#28531): dentro; nuestra pestaña de Mods
+    sigue usando su propio lector, con versiones y dependencias.
+- **Suma rendimiento y no teníamos:** luz (#28350, #28421), generar mundo (#28352, #28362, #28366), guardar (#28359),
+  memoria (#28355, #28357, #28463, #28581), muchos objetos y orbes juntos (#28279, #28314, #28335, #28407, #28694,
+  #28724) y texto (#28672, #28677).
+- **Shaders:** `antialiasing = "engine"` (#28248), para que un paquete use el TAA y el reescalado del juego.
+- **Mandos de Steam y Switch 2 (#27129), con un arreglo nuestro:** su lector abría SDL en el fotograma en que el juego
+  buscaba mandos y desde ahí lo consultaba en cada uno, también a quien no tiene mando. Ahora se abre solo si hay uno de
+  esos enchufado (`horizon-threads/src/hid_devices.rs`, `steam_sdl.rs`, `plugged_in`). Compilar SDL en Linux pide las
+  cabeceras de X11 y Wayland; en Windows, nada.
+- Lo demás (paridad, multijugador, guardado, mods y sus herramientas) entra tal cual.
 
 ## K. Abrir antes el launcher y el juego (25 dic)
 
@@ -250,6 +277,11 @@ al arrancar. En un PC con tarjeta gráfica y Vulkan son muchos menos: aquí, en 
   de los que 12 ms son nuestros y el resto es el controlador por software de Windows copiando a 30 MB/s, igual con
   bandas de 2 MB, de 16 MB o de una vez. `gfx/upload.rs` no tiene nada que arreglar. La animación se ve entera y sale
   en 1,7 s, mientras el motor gráfico aún arranca.
+- **De JUGAR a la ventana** (25 dic, más tarde: «siento que entrar al juego antes de esa pantalla de carga es lento»). La
+  ventana sale 70 ms después de que el juego empiece; lo demás era del launcher. Si llevaba abierto más de diez minutos,
+  JUGAR volvía a bajar el índice de los mods de Majestic antes de abrir nada: ahora abre con lo instalado y los
+  actualiza al cerrar el juego (`browser/horizon/auto.rs`, `at_play`). Y la primera imagen de la pantalla de carga ya no
+  espera a montar las letras de todo el juego: 14 ms (L).
 - **Si en el PC de alguien tarda**, `logs/latest.log` ya dice cuándo acabó cada paso («loading screen shown after»,
   «UI bundle ready after», «core-ready after», «rest-ready after», «loading the title artwork after»).
 - Lo que queda de la primera vez es de Windows: a un programa sin firma lo revisa entero. Solo lo quita un certificado
@@ -266,11 +298,19 @@ al arrancar. En un PC con tarjeta gráfica y Vulkan son muchos menos: aquí, en 
 - El título y el menú del juego dicen la edición y la versión de lo que se abre («Forge Edition», «Majestic 26.4.1»).
 - **Los shaders instalados desde el launcher no se activaban:** se apuntaban en `majestic-graphics.txt` y el juego lee
   `horizon-graphics.txt`. Ahora lo hace el mismo código que la pantalla de shaders (`packs::set_enabled`).
-- La animación de entrada es nuestra (`crates/horizon-client/src/intro.rs`): la M se arma con bloques que caen, sale
-  «MAJESTIC» en letra de píxeles y debajo «Based on Rust». Suena el ancla de reaparición.
-  Al abrir más rápido, el menú la tapaba antes de que se viera nada. Ahora se ve entera mientras el juego carga por
-  detrás (`Loading::show_ui`, `intro::over`): 1,45 s si el juego ya está listo, 1,7 s si no, y una tecla o un clic la
-  saltan. Al entrar directo a un mundo o a un servidor no se espera por ella. Medido aquí, hasta el menú: 2,1 s sin ella,
-  2,9 s con ella, 1,8 s saltándola. En Windows cuesta menos, porque empieza mientras arranca la gráfica.
+- La animación de entrada es nuestra (`crates/horizon-client/src/intro.rs`). **La primera, no le gustó:** «NO ME GUSTA EL
+  LOGO DE MAJESTIC EN LA PANTALLA DE CARGA OSEA ESA M en forma de bloquecitos, haz mejor esa animacion, y parece que va a
+  10 fps». Nada de bloques ni letra de píxeles.
+  - **La de ahora:** una luz dibuja las tres cintas de nuestro logo, el logo sube a su sitio, salen «MAJESTIC» (Chakra
+    Petch, la letra de los títulos del launcher), una línea de oro y «Based on Rust». Mientras el juego carga, una luz
+    recorre la línea y de vez en cuando el logo. Se va fundiéndose, y el menú sale de lo oscuro. Todo son contornos
+    (`intro/shapes.rs`, que escribe `tools/majestic/intro_formas.py`) con bordes suaves, nítidos a cualquier tamaño.
+  - **Por qué iba a tirones:** la dibujaba el mismo hilo que arranca la gráfica y sube el menú, que se para cientos de
+    milisegundos cada vez. En Windows la pinta ahora un hilo propio, con prioridad, desde que existe la ventana hasta que
+    el menú está listo (`loading_screen/boot_cover.rs`), y solo la parte que cambia: 3 ms por imagen a 1080p, hasta 120
+    por segundo. El registro dice al acabar cuántas enseñó y la mayor espera entre dos («the boot animation showed»).
+  - Dura 1,35 s si el juego ya está listo y 1,6 s si no; una tecla o un clic la saltan, y al entrar directo a un mundo o
+    a un servidor no se espera por ella (`Loading::show_ui`, `intro::over`). Con el juego listo, se queda puesta hasta
+    que el menú está montado.
 - Probado con los instaladores de verdad (25 dic): Forge 47.4.32 (1.20.1) y NeoForge 21.1.268 (1.21.1) se instalan
   enteros, con sus procesadores, y Java llega a cargar el juego con la orden que monta JUGAR.

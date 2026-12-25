@@ -1,17 +1,37 @@
 //! The game window's boot screen before wgpu's first frame: the renderer's
 //! device and pipelines take seconds to build, and winit's window sits white
-//! until a frame is presented. The game draws its boot animation
-//! (`ui_theme::BootPainter`) on the CPU meanwhile and shows it with GDI here.
+//! until a frame is presented. A thread draws the boot animation
+//! (`intro::Painter`) on the CPU meanwhile and shows it with GDI here.
 
 use windows_sys::Win32::Foundation::HWND;
+use windows_sys::Win32::Graphics::Dwm::DwmFlush;
 use windows_sys::Win32::Graphics::Gdi::{
     BI_RGB, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS, GetDC, ReleaseDC, SetDIBitsToDevice,
 };
+use windows_sys::Win32::System::Threading::{
+    GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_HIGHEST,
+};
 
-/// Shows `pixels` (`0x00RRGGBB`, top row first, `width` by `height`) at the top left of the
-/// client area of the window at `hwnd`.
-pub fn paint(hwnd: isize, pixels: &[u32], width: u32, height: u32) {
+/// Puts the calling thread ahead of the loader's, which take every core: it needs little of one,
+/// but on time.
+pub fn ahead() {
+    // SAFETY: GetCurrentThread's pseudo handle needs no closing.
+    let _ = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST) };
+}
+
+/// Waits until the screen has shown what is painted; false where Windows doesn't say when.
+pub fn wait_shown() -> bool {
+    // SAFETY: takes nothing and only blocks until the next composition.
+    unsafe { DwmFlush() >= 0 }
+}
+
+/// Shows `pixels` (`0x00RRGGBB`, top row first, `width` by `height`) in the client area of the
+/// window at `hwnd`, `at` from its top left.
+pub fn paint(hwnd: isize, pixels: &[u32], at: [u32; 2], [width, height]: [u32; 2]) {
     let (Ok(w), Ok(h)) = (i32::try_from(width), i32::try_from(height)) else {
+        return;
+    };
+    let (Ok(x), Ok(y)) = (i32::try_from(at[0]), i32::try_from(at[1])) else {
         return;
     };
     if w == 0 || h == 0 || pixels.len() as u64 != u64::from(width) * u64::from(height) {
@@ -40,8 +60,8 @@ pub fn paint(hwnd: isize, pixels: &[u32], width: u32, height: u32) {
         }
         SetDIBitsToDevice(
             dc,
-            0,
-            0,
+            x,
+            y,
             width,
             height,
             0,

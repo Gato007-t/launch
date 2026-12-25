@@ -13,9 +13,9 @@
 //!   doesn't work with: the notice says which.
 //!
 //! Play doesn't wait for updates: a folder with no registry project installed fetches nothing, one
-//! updated in the last ten minutes isn't updated again, and the start's run in progress is stopped
-//! between two mods, to run again once the game exits ([`at_play`]). A session can so start a few
-//! minutes behind the registry.
+//! updated in the last ten minutes isn't updated again, one updated earlier the same day is updated
+//! once the game exits (Majestic), and the start's run in progress is stopped between two mods, to
+//! run again once the game exits ([`at_play`]). A session can so start some hours behind the registry.
 //!
 //! A content mod (`.hmod`) whose new version drops a block, item, entity, effect, menu or
 //! creative tab the installed one has waits for the player (its blocks would vanish from their
@@ -33,7 +33,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 /// Where replaced files wait for the next start, and their list.
 const KEPT_DIR: &str = "mod-browser/replaced";
@@ -333,7 +333,9 @@ impl Drop for Batch {
 /// in progress is stopped (it finishes only the mod it is on, and Play waits for that one only
 /// when it is in `home`): the game starts with what is installed, and the caller runs the
 /// updates again once it exits (true). Else a folder a run went through in the last ten minutes
-/// is left as it is; else its run happens now.
+/// is left as it is, and (Majestic) one a run went through in the last [`TODAY`] starts as it is
+/// too, its updates run once the game exits: Play doesn't wait for the network. Else, the launcher
+/// having been open longer than that, its run happens now.
 pub fn at_play(
     home: &Path,
     ctx: &Context,
@@ -367,13 +369,14 @@ fn at_play_with(
         recover(home);
         return (None, true);
     }
-    if went_through_lately(home) {
+    let since = went_through_since(home).filter(|since| *since < TODAY);
+    if let Some(since) = since {
         // The run that stamped this folder may have left an interrupted update unrecovered
         // (its recovery failed, this run then skipped that project): retry it on every Play,
         // even with updates disabled, before the game reads the folder. The shortcut still
         // skips the index and the updates themselves.
         recover(home);
-        return (None, false);
+        return (None, enabled && since >= super::FRESH);
     }
     let no_stop = AtomicBool::new(false);
     (
@@ -382,12 +385,12 @@ fn at_play_with(
     )
 }
 
-fn went_through_lately(home: &Path) -> bool {
-    FINISHED
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .get(home)
-        .is_some_and(|at| at.elapsed() < super::FRESH)
+/// Majestic: how long a run counts for Play, which then starts on what is installed.
+const TODAY: Duration = Duration::from_secs(12 * 3600);
+
+fn went_through_since(home: &Path) -> Option<Duration> {
+    let finished = FINISHED.lock().unwrap_or_else(|e| e.into_inner());
+    finished.get(home).map(Instant::elapsed)
 }
 
 fn went_through(home: &Path) {
