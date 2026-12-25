@@ -1,4 +1,4 @@
 - FPS más estables con shaders, sobre todo con DLSS y muchos mobs a la vista.
-- Pantalla de carga nueva, con animación fluida.
+- Pantalla de carga nueva, con animación fluida y sin hueco oscuro antes del menú.
 - El mundo se genera, se ilumina y se guarda más rápido, y gasta menos memoria.
 - Funciona con mandos de Steam y de Switch 2.
