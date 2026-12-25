@@ -311,7 +311,9 @@ al arrancar. En un PC con tarjeta gráfica y Vulkan son muchos menos: aquí, en 
     el menú está listo (`loading_screen/boot_cover.rs`), y solo la parte que cambia: 3 ms por imagen a 1080p, hasta 120
     por segundo. El registro dice al acabar cuántas enseñó y la mayor espera entre dos («the boot animation showed»).
   - Dura 1,35 s si el juego ya está listo y 1,6 s si no; una tecla o un clic la saltan, y al entrar directo a un mundo o
-    a un servidor no se espera por ella (`Loading::show_ui`, `intro::over`). Con el juego listo, se queda puesta hasta
-    que el menú está montado.
+    a un servidor no se espera por ella (`Loading::show_ui`, `intro::over`). Se queda puesta hasta
+    que el menú se puede enseñar: `intro::leave` va siempre **después** de cargar sus imágenes (si va antes, la ventana
+    se queda oscura mientras tanto: 8 s en la máquina de Actions sin gráfica). El fundido del menú cuenta fotogramas
+    dibujados (`lift_veil`). Se comprueba con las fotos de `medir-arranque.yml`, que siguen hasta ver el menú.
 - Probado con los instaladores de verdad (25 dic): Forge 47.4.32 (1.20.1) y NeoForge 21.1.268 (1.21.1) se instalan
   enteros, con sus procesadores, y Java llega a cargar el juego con la orden que monta JUGAR.

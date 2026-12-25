@@ -25,6 +25,11 @@ def fotos(carpeta, seguir):
     cambios = [t for (t, una), (_, otra) in zip(vistas[1:], vistas) if una.tobytes() != otra.tobytes()]
     seguidas = [t for t, _ in vistas if t <= 5]
     print(f"  {len(seguidas)} capturas en los primeros 5 s, {sum(t <= 5 for t in cambios)} distintas de la anterior")
+    # El centro de la pantalla, donde está la ventana: de un solo color, no se ve ni el logo ni el menú.
+    ancho, alto = vistas[0][1].size
+    centro = (ancho // 3, alto // 3, ancho * 9 // 10, alto * 9 // 10)
+    lisas = [t for t, una in vistas if all(a == b for a, b in una.convert("RGB").crop(centro).getextrema())]
+    print("  ventana vacía:", f"{len(lisas)} capturas, de {lisas[0]:.2f} a {lisas[-1]:.2f} s" if lisas else "nunca")
     for n, (t, una) in enumerate(vistas):
         una.save(carpeta / f"{n:03}-{t * 1000:06.0f}ms.png", compress_level=1)
 
