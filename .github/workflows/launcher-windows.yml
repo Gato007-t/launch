@@ -70,6 +70,9 @@ jobs:
           # Settings → Secrets and variables → Actions → Variables → MAJESTIC_MSA_CLIENT_ID. Vacía: el
           # launcher dice que el inicio de sesión aún no está activado. Nunca el de Horizon ni el oficial.
           MAJESTIC_MSA_CLIENT_ID: ${{ vars.MAJESTIC_MSA_CLIENT_ID }}
+          # La clave de CurseForge del dueño (console.curseforge.com), como secreto del repositorio. Vacía: el launcher
+          # usa Modrinth y la pide en Ajustes. Nunca la de otro launcher.
+          HORIZON_CURSEFORGE_API_KEY: ${{ secrets.HORIZON_CURSEFORGE_API_KEY }}
           # Con su commit sabe si el publicado es otro y lo ofrece (launcher/src/majestic_update.rs).
           MAJESTIC_COMMIT: ${{ github.sha }}
       - name: El .exe es de Windows x64

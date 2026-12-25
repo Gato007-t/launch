@@ -68,10 +68,35 @@ jobs:
           ls -l "$(dirname "$exe")"; du -sh "$recursos"
           echo "JUEGO=$(cygpath -w "$exe")" >> "$GITHUB_ENV"
           echo "RECURSOS=$(cygpath -w "$recursos")" >> "$GITHUB_ENV"
+      # Con los mismos recursos: el juego nuevo los lee igual mientras no cambie lo que se prepara.
+      - name: El último juego de esta rama
+        run: |
+          set -euo pipefail
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/juego-windows.yml/runs?branch=$GITHUB_REF_NAME&status=success&per_page=1" --jq '.workflow_runs[0].id')
+          gh run download "$run" --repo "$GITHUB_REPOSITORY" --name horizon-windows-x64.zip --dir zip
+          mkdir juego-rama && 7z x -ojuego-rama zip/horizon-windows-x64.zip > /dev/null
+          exe=$(find juego-rama -name horizon-client.exe | head -1)
+          echo "JUEGO_RAMA=$(cygpath -aw "$exe")" >> "$GITHUB_ENV"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '"juego de la rama: \(.head_sha)"'
       - name: Sin antivirus
         run: |
           python tools/majestic/medir_arranque.py launcher publicado/MajesticLauncher.exe
-          python tools/majestic/medir_arranque.py juego "$JUEGO" "$RECURSOS"
+          python tools/majestic/medir_arranque.py launcher rama/horizon-launcher.exe
+          for vez in 1 2; do
+            python tools/majestic/medir_arranque.py juego "$JUEGO" "$RECURSOS" --veces 2
+            python tools/majestic/medir_arranque.py juego "$JUEGO_RAMA" "$RECURSOS" --veces 2
+          done
+      - name: Lo que ve el jugador al abrir
+        continue-on-error: true
+        run: |
+          pip install --quiet pillow
+          python tools/majestic/medir_arranque.py juego "$JUEGO_RAMA" "$RECURSOS" --veces 1 --fotos fotos
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: fotos-del-arranque
+          path: fotos
+          retention-days: 7
       - name: Encender el antivirus de Windows
         shell: pwsh
         run: |
@@ -86,9 +111,9 @@ jobs:
         run: |
           python tools/majestic/medir_arranque.py launcher publicado/MajesticLauncher.exe --nuevo
           python tools/majestic/medir_arranque.py launcher rama/horizon-launcher.exe --nuevo
-          python tools/majestic/medir_arranque.py juego "$JUEGO" "$RECURSOS" --nuevo
+          python tools/majestic/medir_arranque.py juego "$JUEGO_RAMA" "$RECURSOS" --nuevo
       - name: Con antivirus, la misma varias veces
         if: always()
         run: |
-          python tools/majestic/medir_arranque.py launcher publicado/MajesticLauncher.exe
-          python tools/majestic/medir_arranque.py juego "$JUEGO" "$RECURSOS"
+          python tools/majestic/medir_arranque.py launcher rama/horizon-launcher.exe
+          python tools/majestic/medir_arranque.py juego "$JUEGO_RAMA" "$RECURSOS"

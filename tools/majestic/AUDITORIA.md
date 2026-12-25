@@ -151,6 +151,10 @@ ha elegido gráficos. Lo destapó el dueño al ver una captura más borrosa que 
   Descartado: dejaría fuera ordenadores viejos a cambio de nada.
 - En qué se va el procesador (25 dic, muestras cada milisegundo, mundo cargado): nada destaca. El fotograma son 2-3 ms de
   procesador; el servidor, 7 ms de los 50 de cada tick; con 1000 mobs a la vez, 16 ms por tick.
+- Volando a 40 bloques por segundo con terreno nuevo todo el rato (25 dic, distancia 12): 1,6 ms de procesador por
+  fotograma en el hilo que dibuja. En una máquina sin tarjeta gráfica las capturas dicen 90 ms en `r_uploads`: es la
+  espera a la gráfica simulada (`create_texture_view` de lavapipe), no trabajo del juego. Los tirones de verdad solo se
+  ven en un PC con gráfica: `python tools/pacing_bench.py --scenarios ocean,fly16 --distances 32`.
 - Windows ya da la velocidad máxima al juego que está delante: pedírsela aparte no cambia nada, y no se ha hecho.
 
 ## H. DLSS y Frame Generation
@@ -223,8 +227,9 @@ al arrancar. En un PC con tarjeta gráfica y Vulkan son muchos menos: aquí, en 
   sobraba: ahora cambia las imágenes del que ya hay (`gfx/title_artwork.rs`). De 420 a 95 ms aquí; en el Windows de
   Actions eran 3,8 s.
 - **El `.exe` del launcher pesaba 91 MB**, y Windows lo lee entero la primera vez: 12 eran 85 idiomas que no se enseñan
-  (el launcher va en español; `i18n.rs`, `catalog!`), y lo demás se compila para ocupar poco menos lo que dibuja o
-  descomprime (`launcher/publicar.toml`).
+  (el launcher va en español; `i18n.rs`, `catalog!`), y lo demás se compila para ocupar poco, salvo lo que dibuja o
+  descomprime (`launcher/publicar.toml`). Ahora pesa **55 MB**; ya abierto otras veces, 163 a 170 ms (antes 168 a 183 en
+  la misma prueba), y desplazarse por las listas va un 7 % más suelto.
 - Lo que queda de la primera vez es de Windows: a un programa sin firma lo revisa entero. Solo lo quita un certificado
   de firma de código, que se compra.
 

@@ -4,11 +4,22 @@ fotograma (el launcher) o el menú (el juego). Así entra lo que ningún reloj d
 revisar el .exe antes de dejarlo empezar.
 
     medir_arranque.py launcher <exe> [--veces 3] [--nuevo]
-    medir_arranque.py juego <exe> <recursos preparados> [--veces 3] [--nuevo]
+    medir_arranque.py juego <exe> <recursos preparados> [--veces 3] [--nuevo] [--fotos CARPETA]
 
 --nuevo: cada vez con una copia que Windows no ha visto nunca (unos bytes al final, como una versión recién bajada).
 Sin él, la primera también es nueva y las demás ya se conocen. tools/majestic/AUDITORIA.md, E y K."""
 import argparse, json, os, pathlib, re, shutil, subprocess, sys, tempfile, threading, time
+
+
+def fotos(carpeta, seguir):
+    """Una captura de la pantalla cada medio segundo, para ver lo que ve el jugador mientras abre (necesita Pillow)."""
+    from PIL import ImageGrab
+    carpeta.mkdir(parents=True, exist_ok=True)
+    antes, n = time.perf_counter(), 0
+    while seguir.is_set():
+        ImageGrab.grab().save(carpeta / f"{n:03}-{(time.perf_counter() - antes) * 1000:06.0f}ms.png")
+        n += 1
+        time.sleep(0.5)
 
 
 def copia(exe, carpeta):
@@ -108,6 +119,7 @@ a.add_argument("exe", type=lambda s: pathlib.Path(s).resolve())
 a.add_argument("recursos", nargs="?", type=lambda s: pathlib.Path(s).resolve())
 a.add_argument("--veces", type=int, default=3)
 a.add_argument("--nuevo", action="store_true")
+a.add_argument("--fotos", type=pathlib.Path, help="capturas de la pantalla mientras abre (los tiempos salen peores)")
 o = a.parse_args()
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as base:
     exe = copia(o.exe, base)
@@ -115,6 +127,11 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as base:
     for n in range(o.veces):
         if o.nuevo and n:
             exe = copia(o.exe, base)
+        seguir = threading.Event()
+        if o.fotos:
+            seguir.set()
+            threading.Thread(target=fotos, args=(o.fotos, seguir), daemon=True).start()
         totales.append(launcher(exe, base) if o.que == "launcher" else juego(exe, base, o.recursos))
+        seguir.clear()
         sys.stdout.flush()
     print(f"{o.que}: " + ", ".join(f"{t:.2f}" for t in totales) + " s")
