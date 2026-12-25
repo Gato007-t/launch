@@ -742,6 +742,11 @@ impl<'a> Ui<'a> {
 /// When the first boot frame was drawn: the animation's clock.
 static BOOT_START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 
+/// How long ago the first boot frame was drawn, in seconds.
+pub fn boot_seen() -> Option<f32> {
+    Some(BOOT_START.get()?.elapsed().as_secs_f32())
+}
+
 /// The boot screen while the menu is not ready yet: Majestic's own animation ([`crate::intro`]).
 /// Its sound, the player's own Minecraft respawn anchor from the prepared resources at `root`,
 /// starts with the first frame at `volume` (the master volume, 0..1) on the output

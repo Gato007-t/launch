@@ -44,6 +44,21 @@ const GOLD: u32 = 0xFFC02E;
 const LILAC: u32 = 0xC9B6F2;
 pub const TAGLINE: &str = "Based on Rust";
 
+/// How long the animation lasts: the menu waits for it, while the game goes on loading behind.
+pub const LENGTH: f32 = 1.7;
+
+/// When everything is in its place. A game that is `ready` by then takes over at once: its last
+/// step holds the window for a moment, and the finished logo covers it.
+pub const SETTLED: f32 = 1.45;
+
+/// Whether the menu may take over: the animation, first seen `seen` seconds ago, has said
+/// everything; or nobody has seen a frame of it in the second the menu has `waited` (a minimized
+/// window).
+pub fn over(seen: Option<f32>, waited: f32, ready: bool) -> bool {
+    let length = if ready { SETTLED } else { LENGTH };
+    seen.map_or(waited >= 1.0, |t| t >= length)
+}
+
 /// Where the tagline goes, in physical pixels: the middle of its line, its top, its height, and its
 /// opacity.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -306,7 +321,17 @@ mod tests {
             .flat_map(|(y, r)| (0..r.len()).map(move |x| let_go(x, y)))
             .fold(0.0, f32::max);
         assert_eq!(height(1.05 - last), 0.0);
-        assert_eq!(draw(2.0, 1920.0, 1080.0, &mut |_, _, _| {}).opacity, 1.0);
+        assert_eq!(draw(SETTLED, 1920.0, 1080.0, &mut |_, _, _| {}).opacity, 1.0);
+    }
+
+    #[test]
+    fn the_menu_waits_for_the_animation_and_never_for_a_window_nobody_sees() {
+        assert!(!over(Some(SETTLED - 0.1), 5.0, true));
+        assert!(over(Some(SETTLED), 0.0, true));
+        assert!(!over(Some(SETTLED), 5.0, false));
+        assert!(over(Some(LENGTH), 0.0, false));
+        assert!(!over(None, 0.5, true));
+        assert!(over(None, 1.0, false));
     }
 
     #[test]

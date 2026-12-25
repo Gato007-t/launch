@@ -400,6 +400,7 @@ fn a_real_installer_installs() {
     // the classpath and loads the main class, and stops before the game's own code runs. No
     // account is involved: a made-up player, never the owner gate's.
     let game_dir = dir.join("instance");
+    fs::create_dir_all(&game_dir).unwrap();
     let player = crate::java_launch::Player {
         name: "Dev".into(),
         uuid: "00000000000000000000000000000000".into(),

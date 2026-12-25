@@ -550,6 +550,10 @@ impl Loading {
         if self.loaded.is_none() && !self.delivered {
             loop {
                 match self.receiver.try_recv() {
+                    Ok(LoaderMsg::Ui(gui, root, source)) if self.gui.is_none() => {
+                        let ui = super::loading_screen::WaitingUi { gui, root, source };
+                        self.waiting_ui = Some((Box::new(ui), Instant::now()));
+                    }
                     Ok(LoaderMsg::Ui(gui, root, source)) => self.set_ui(gui, root, source),
                     Ok(LoaderMsg::Done(mut result)) => {
                         // Not for a generation that `restart_menu_resources` replaces.
@@ -577,6 +581,7 @@ impl Loading {
                 }
             }
         }
+        self.show_ui();
         self.drive_menu_mod_browser();
         self.restart_menu_resources()
     }

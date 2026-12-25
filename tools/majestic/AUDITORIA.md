@@ -246,3 +246,9 @@ al arrancar. En un PC con tarjeta gráfica y Vulkan son muchos menos: aquí, en 
   `horizon-graphics.txt`. Ahora lo hace el mismo código que la pantalla de shaders (`packs::set_enabled`).
 - La animación de entrada es nuestra (`crates/horizon-client/src/intro.rs`): la M se arma con bloques que caen, sale
   «MAJESTIC» en letra de píxeles y debajo «Based on Rust». Suena el ancla de reaparición.
+  Al abrir más rápido, el menú la tapaba antes de que se viera nada. Ahora se ve entera mientras el juego carga por
+  detrás (`Loading::show_ui`, `intro::over`): 1,45 s si el juego ya está listo, 1,7 s si no, y una tecla o un clic la
+  saltan. Al entrar directo a un mundo o a un servidor no se espera por ella. Medido aquí, hasta el menú: 2,1 s sin ella,
+  2,9 s con ella, 1,8 s saltándola. En Windows cuesta menos, porque empieza mientras arranca la gráfica.
+- Probado con los instaladores de verdad (25 dic): Forge 47.4.32 (1.20.1) y NeoForge 21.1.268 (1.21.1) se instalan
+  enteros, con sus procesadores, y Java llega a cargar el juego con la orden que monta JUGAR.

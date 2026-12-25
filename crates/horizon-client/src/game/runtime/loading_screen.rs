@@ -63,6 +63,12 @@ pub(super) struct Loading {
     /// The boot screen's atlas, until the pack's GUI atlas replaces it.
     pub(super) boot: horizon_client::hud::HudAtlas,
     pub(super) gui: Option<UiResources>,
+    /// The menu bundle while the boot animation still runs, and since when (`show_ui`).
+    pub(super) waiting_ui: Option<(Box<WaitingUi>, Instant)>,
+    /// The player pressed something during the boot animation: the menu comes at once.
+    pub(super) intro_skipped: bool,
+    /// The game was ready when the animation ended: it brings the title itself (`show_ui`).
+    pub(super) straight_to_game: bool,
     pub(super) settings: Settings,
     pub(super) fullscreen: horizon_client::window::FullscreenState,
     pub(super) video_modes: horizon_client::window::VideoModeList,
@@ -88,6 +94,13 @@ pub(super) struct Loading {
     pub(super) device_recoveries: u8,
     pub(super) error: Option<Box<dyn std::error::Error>>,
 }
+/// What the loader sends for the menu ([`Loading::set_ui`]).
+pub(super) struct WaitingUi {
+    pub(super) gui: UiResources,
+    pub(super) root: PathBuf,
+    pub(super) source: horizon_assets::resource_source::ResourceSource,
+}
+
 /// How long the handoff waits for the first title frame before building the
 /// world renderer anyway (a hidden window may never be asked to redraw).
 pub(super) const TITLE_FRAME_WAIT: Duration = Duration::from_secs(1);
@@ -158,9 +171,36 @@ impl Loading {
     /// the title is on the screen holds the title back by that build. Wait for
     /// one title frame first, unless a world is waiting to open.
     pub(super) fn ready_for_handoff(&self) -> bool {
+        if self.waiting_ui.is_some() {
+            return false;
+        }
         self.title_drawn
+            || self.straight_to_game
             || self.menu.pending.is_some()
             || self.ui_at.is_none_or(|at| at.elapsed() >= TITLE_FRAME_WAIT)
+    }
+    /// Gives the menu bundle to the screen once the boot animation is over. The loader goes on
+    /// meanwhile, so the animation takes the place of a menu whose game isn't there yet. A start
+    /// into a world or a server, a hidden window and a benchmark don't wait for it.
+    pub(super) fn show_ui(&mut self) {
+        let Some((_, since)) = &self.waiting_ui else {
+            return;
+        };
+        let ready = matches!(self.loaded, Some(Ok(_))) && self.world_resources_done();
+        let nobody_watches = self.menu.pending.is_some()
+            || (self.options.as_ref()).is_some_and(|o| o.offscreen || o.benchmark.is_some());
+        if nobody_watches
+            || self.intro_skipped
+            || horizon_client::intro::over(
+                horizon_client::ui_theme::boot_seen(),
+                since.elapsed().as_secs_f32(),
+                ready,
+            )
+        {
+            let (ui, _) = self.waiting_ui.take().expect("checked above");
+            self.set_ui(ui.gui, ui.root, ui.source);
+            self.straight_to_game = ready;
+        }
     }
     /// `start_game` joins the world resources before the mods hear `client_setup`, and that join
     /// blocks the event loop, as does the one of the textures' upload. The game takes over only
@@ -291,6 +331,15 @@ impl Loading {
             return;
         }
         follow_keymap(&mut event);
+        if self.gui.is_none() {
+            self.intro_skipped |= match &event {
+                WindowEvent::KeyboardInput { event, .. } => {
+                    event.state == ElementState::Pressed && !event.repeat
+                }
+                WindowEvent::MouseInput { state, .. } => *state == ElementState::Pressed,
+                _ => false,
+            };
+        }
         if let Err(error) = self.menu_event(event_loop, event) {
             self.error = Some(error);
             event_loop.exit();
