@@ -1,20 +1,16 @@
-//! Ajustes: general, la cuenta, descargas y versiones, y «acerca de» (qué es Minecraft Rust y por
-//! qué la versión se numera así). Cada interruptor cambia el ajuste de verdad y se guarda solo.
+//! Ajustes: general, la cuenta, descargas y versiones, y «acerca de». Cada interruptor cambia el
+//! ajuste de verdad y se guarda solo.
 use super::*;
 use horizon_launcher::backend::WhilePlaying;
 
-const SECCIONES: [(&str, &str, &str); 4] = [
-    ("filtro", "General", "Cómo se comporta el launcher."),
-    ("usuario", "Cuenta", "Tu cuenta de Minecraft."),
-    (
-        "descargar",
-        "Descargas y versiones",
-        "Actualizaciones y la carpeta del juego.",
-    ),
-    ("info", "Acerca de", "Qué juego abre y de dónde viene."),
+const SECCIONES: [(&str, &str); 4] = [
+    ("filtro", "General"),
+    ("usuario", "Cuenta"),
+    ("descargar", "Descargas y versiones"),
+    ("info", "Acerca de"),
 ];
 
-/// Una fila de ajuste: nombre, explicación y lo que va a la derecha.
+/// Una fila de ajuste: nombre, explicación (si hace falta) y lo que va a la derecha.
 fn fila(nombre: &str, detalle: &str, derecha: impl IntoElement) -> Div {
     div()
         .flex()
@@ -31,11 +27,11 @@ fn fila(nombre: &str, detalle: &str, derecha: impl IntoElement) -> Div {
                 .flex_col()
                 .gap(px(3.))
                 .child(texto(15., FontWeight::EXTRA_BOLD, c(TINTA)).child(nombre.to_string()))
-                .child(
+                .children((!detalle.is_empty()).then(|| {
                     texto(13., FontWeight::NORMAL, c(TENUE))
                         .line_height(px(19.))
-                        .child(detalle.to_string()),
-                ),
+                        .child(detalle.to_string())
+                })),
         )
         .child(derecha)
 }
@@ -63,39 +59,6 @@ fn explica(icono_nombre: &str, color: u32, titulo_texto: &str, cuerpo_texto: &st
                         .child(cuerpo_texto.to_string()),
                 ),
         )
-}
-
-/// Por qué la versión del juego (`26.4.1`) se llama así y no 1.21: desde 2026 Mojang numera las
-/// versiones por año. Sale de la versión que juega el juego, para no quedarse atrás al
-/// sincronizar con Horizon.
-fn por_que_version(version: &str) -> (String, String) {
-    const ORDEN: [&str; 6] = ["primera", "segunda", "tercera", "cuarta", "quinta", "sexta"];
-    let mut partes = version.split('.');
-    let (anio, gran, arreglo) = (partes.next(), partes.next(), partes.next());
-    let gran_n = gran.and_then(|g| g.parse::<usize>().ok());
-    let titulo = format!("¿Por qué {version} y no 1.21?");
-    let Some((anio, gran_n)) = anio.zip(gran_n) else {
-        return (
-            titulo,
-            format!(
-                "Desde 2026, Mojang numera las versiones por año. {version} viene después de la 1.21: es la más nueva."
-            ),
-        );
-    };
-    let gran_texto = match ORDEN.get(gran_n.wrapping_sub(1)) {
-        Some(orden) => format!("el {gran_n} es la {orden} gran actualización del año"),
-        None => format!("el {gran_n} es su gran actualización número {gran_n}"),
-    };
-    let arreglo_texto = match arreglo {
-        Some(a) => format!(" y el .{a}, su arreglo número {a}"),
-        None => String::new(),
-    };
-    (
-        titulo,
-        format!(
-            "Desde 2026, Mojang numera las versiones por año: {anio} es 20{anio}, {gran_texto}{arreglo_texto}. {version} viene después de la 1.21: es la más nueva."
-        ),
-    )
 }
 
 impl Launcher {
@@ -178,7 +141,7 @@ impl Launcher {
     pub(super) fn majestic_ajustes(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
         let seccion = (self.majestic.ajustes as usize).min(SECCIONES.len() - 1);
         let mut lateral = div().w(px(250.)).flex_none().flex().flex_col().gap(px(6.));
-        for (i, (icono_nombre, nombre, _)) in SECCIONES.iter().enumerate() {
+        for (i, (icono_nombre, nombre)) in SECCIONES.iter().enumerate() {
             let on = i == seccion;
             lateral = lateral.child(
                 div()
@@ -226,12 +189,12 @@ impl Launcher {
                 .gap(px(4.))
                 .child(texto(13., FontWeight::EXTRA_BOLD, c(TINTA)).child("Majestic Launcher"))
                 .child(texto(12.5, FontWeight::NORMAL, c(TENUE)).child(format!(
-                    "Versión {} · hecho en Rust",
+                    "Versión {}",
                     env!("CARGO_PKG_VERSION")
                 ))),
         );
 
-        let (_, nombre, sub) = SECCIONES[seccion];
+        let (_, nombre) = SECCIONES[seccion];
         let mut panel = tarjeta()
             .flex_1()
             .min_w_0()
@@ -240,30 +203,17 @@ impl Launcher {
             .flex()
             .flex_col()
             .gap(px(10.))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(5.))
-                    .mb(px(6.))
-                    .child(titular(20., c(0xffffff)).child(nombre))
-                    .child(texto(13.5, FontWeight::NORMAL, c(TENUE)).child(sub)),
-            );
+            .child(titular(20., c(0xffffff)).mb(px(6.)).child(nombre));
         panel = match seccion {
             0 => {
                 let minimiza = self.settings.while_playing != WhilePlaying::Stay;
                 let animaciones = !self.settings.reduce_motion.unwrap_or(false);
                 let rendimiento = self.settings.performance.unwrap_or(false);
                 panel
-                    .child(fila(
-                        "Idioma",
-                        "El del launcher.",
-                        sello("Español", LILA),
-                    ))
                     .child(self.majestic_elegir_fondo(cx))
                     .child(fila(
                         "Minimizar el launcher al jugar",
-                        "Se aparta mientras juegas y vuelve al cerrar el juego.",
+                        "",
                         interruptor("ajuste-minimiza", minimiza).on_click(cx.listener(
                             move |this, _: &ClickEvent, _, cx| {
                                 this.settings.while_playing = if minimiza {
@@ -278,7 +228,7 @@ impl Launcher {
                     ))
                     .child(fila(
                         "Animaciones",
-                        "Los movimientos de la interfaz.",
+                        "",
                         interruptor("ajuste-animaciones", animaciones).on_click(cx.listener(
                             move |this, _: &ClickEvent, _, cx| {
                                 this.settings.reduce_motion = Some(animaciones);
@@ -289,7 +239,7 @@ impl Launcher {
                     ))
                     .child(fila(
                         "Modo rendimiento",
-                        "Para PCs flojos: menos efectos en el launcher.",
+                        "Menos efectos, para PCs flojos.",
                         interruptor("ajuste-rendimiento", rendimiento).on_click(cx.listener(
                             move |this, _: &ClickEvent, _, cx| {
                                 this.settings.performance = Some(!rendimiento);
@@ -330,7 +280,7 @@ impl Launcher {
                                 if cuenta.is_some() {
                                     "Cuenta de Microsoft con Minecraft: Java Edition"
                                 } else {
-                                    "Inicia sesión para jugar en el servidor"
+                                    "Inicia sesión para jugar"
                                 },
                             )),
                     )
@@ -357,19 +307,11 @@ impl Launcher {
                         texto(13.5, FontWeight::BOLD, c(LILA))
                             .line_height(px(20.))
                             .child(
-                                "Esta versión aún no tiene la app de Microsoft de Majestic Launcher, así \
-                                 que no puede renovar tu sesión: el token de Minecraft dura 24 horas y, \
-                                 cuando caduca, el juego abre sin sesión (tus mundos sí; los servidores \
-                                 online, no). Se arregla cuando la app esté aprobada por Mojang y su ID \
-                                 en launcher/majestic-msa-client-id.txt; entonces inicia sesión otra vez.",
+                                "Tu sesión dura 24 horas: inicia sesión otra vez cuando caduque.",
                             ),
                     )
                 });
-                panel.child(tarjeta).children(aviso).child(fila(
-                    "Jugar sin conexión",
-                    "Sin internet, el launcher abre el juego con tu sesión guardada para tus mundos de un jugador.",
-                    sello("Disponible", VERDE_TEXTO),
-                ))
+                panel.child(tarjeta).children(aviso)
             }
             2 => {
                 let nuevas = self.settings.auto_install();
@@ -407,7 +349,7 @@ impl Launcher {
                                             .child(if hay_nuevo {
                                                 "Hay una actualización disponible."
                                             } else {
-                                                "Cuando salga una versión nueva del juego o del launcher, te avisa con lo que trae. Nada se instala hasta que tú quieras."
+                                                "Te avisa cuando salga una versión nueva."
                                             }),
                                     ),
                             )
@@ -433,7 +375,7 @@ impl Launcher {
                     )
                     .child(fila(
                         "Instalar solas las versiones nuevas del juego",
-                        "Apagado, solo te avisa y tú decides cuándo.",
+                        "",
                         interruptor("ajuste-nuevas", nuevas).on_click(cx.listener(
                             move |this, _: &ClickEvent, _, cx| {
                                 this.settings.install_new_versions = Some(!nuevas);
@@ -443,8 +385,8 @@ impl Launcher {
                         )),
                     ))
                     .child(fila(
-                        "Actualizar solos los mods de la comunidad",
-                        "Al abrir el launcher, los mods instalados pasan a su última versión.",
+                        "Actualizar solos los mods de Majestic",
+                        "",
                         interruptor("ajuste-mods-solos", mods_solos).on_click(cx.listener(
                             move |this, _: &ClickEvent, _, cx| {
                                 this.settings.mods_auto_update = Some(!mods_solos);
@@ -467,13 +409,8 @@ impl Launcher {
                     "rayo",
                     VIOLETA,
                     "¿Qué es Majestic Edition?",
-                    "Es Minecraft: Java Edition reescrito entero en el lenguaje Rust, sin Java. Mismas reglas y mismos mundos; cambia el motor que lo mueve. Hace falta tu cuenta de Minecraft: la primera vez, el launcher prepara el juego con tus archivos de Minecraft.",
+                    "Minecraft: Java Edition reescrito entero en Rust, sin Java. Las mismas reglas y los mismos mundos, con otro motor.",
                 ))
-                .child({
-                    let (titulo, cuerpo) =
-                        por_que_version(horizon_platform::version::VANILLA_VERSION);
-                    explica("calendario", LILA, &titulo, &cuerpo)
-                })
                 .child(
                     div()
                         .flex()
@@ -485,11 +422,11 @@ impl Launcher {
                                 .flex_1()
                                 .min_w_0()
                                 .line_height(px(19.))
-                                .child("Majestic está basado en Horizon y es de código abierto, con licencia LGPL-3.0. Minecraft es una marca de Mojang y Microsoft; este launcher no es oficial."),
+                                .child("Código abierto, con licencia LGPL-3.0. Minecraft es una marca de Mojang y Microsoft; este launcher no es oficial."),
                         )
                         .child(
                             boton("ajuste-licencias", Tono::Secundario, Tam::Chico)
-                                .child("Licencias y código fuente")
+                                .child("Licencias y créditos")
                                 .on_click(abrir("https://github.com/Gato007-t/launch".into())),
                         ),
                 ),
@@ -497,7 +434,7 @@ impl Launcher {
         cuerpo("pantalla-ajustes")
             .child(Self::majestic_cabecera(
                 "Ajustes",
-                "Los cambios se guardan solos.".into(),
+                String::new(),
                 None,
             ))
             .child(
@@ -530,22 +467,5 @@ impl Launcher {
                 .map(|()| accounts.has_owner(account::store()));
             let _ = tx.send(Msg::AccountRemoved(uuid, generation, result));
         });
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn la_version_se_explica_desde_la_del_juego() {
-        let (titulo, cuerpo) = super::por_que_version("26.4.1");
-        assert_eq!(titulo, "¿Por qué 26.4.1 y no 1.21?");
-        assert_eq!(
-            cuerpo,
-            "Desde 2026, Mojang numera las versiones por año: 26 es 2026, el 4 es la cuarta gran \
-             actualización del año y el .1, su arreglo número 1. 26.4.1 viene después de la 1.21: \
-             es la más nueva."
-        );
-        let (_, cuerpo) = super::por_que_version("26.3");
-        assert!(cuerpo.contains("el 3 es la tercera gran actualización del año. 26.3 viene"));
     }
 }

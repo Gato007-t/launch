@@ -12,7 +12,7 @@
 //! A processor whose `outputs` already have their sha1 is skipped; one that leaves an output with
 //! another is an error.
 
-use super::forge::artifact;
+use super::forge::{artifact, FORGE_MAVEN};
 use super::{maven_path, Kind};
 use crate::sources::{fetch_checked, sha1_file, write_file, Fetch};
 use serde_json::{json, Value};
@@ -20,7 +20,6 @@ use std::collections::HashMap;
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 /// The repository's name of `version` (as players name it: `47.3.0`) for `minecraft`:
 /// `1.20.1-47.3.0` where versions carry the game's in front.
@@ -100,40 +99,17 @@ fn fetch_libraries(
             }
             write_file(&file, &body)?;
         } else if let Some(url) = url {
-            downloads.push((file, url, sha1));
+            downloads.push(super::Download {
+                file,
+                url,
+                sha1: sha1.into_iter().collect(),
+            });
         } else {
             later.push((file, sha1));
         }
     }
-    // A few at a time: Forge's own repository is slow file by file.
-    let next = std::sync::atomic::AtomicUsize::new(0);
-    let failed = std::sync::Mutex::new(None);
-    std::thread::scope(|scope| {
-        for _ in 0..downloads.len().min(8) {
-            scope.spawn(|| loop {
-                let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                let Some((file, url, sha1)) = downloads.get(i) else {
-                    break;
-                };
-                let got = match sha1 {
-                    Some(sha1) => fetch_checked(fetch, url, sha1),
-                    None => fetch(url),
-                }
-                .map_err(|e| format!("{url} {e}"))
-                .and_then(|body| write_file(file, &body));
-                if let Err(e) = got {
-                    failed
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .get_or_insert(e);
-                }
-            });
-        }
-    });
-    match failed.into_inner().unwrap_or_else(|e| e.into_inner()) {
-        Some(e) => Err(e),
-        None => Ok(later),
-    }
+    super::fetch_files(&downloads, fetch)?;
+    Ok(later)
 }
 
 /// A processor's value: `[coordinates]` a library's file, `'text'` the text, anything else
@@ -298,12 +274,16 @@ fn run_processors(
             n + 1,
             steps.len()
         ));
+        super::set_progress(n, steps.len());
+        if crate::mojang::CANCEL.load(std::sync::atomic::Ordering::Relaxed) {
+            return Err(crate::mojang::CANCELLED.to_string());
+        }
         let separator = if cfg!(windows) { ";" } else { ":" };
         let classpath: Vec<String> = std::iter::once(&step.jar)
             .chain(&step.classpath)
             .map(|p| p.to_string_lossy().into_owned())
             .collect();
-        let out = Command::new(java)
+        let out = crate::process::command(java)
             .arg("-cp")
             .arg(classpath.join(separator))
             .arg(main_class(&step.jar)?)
@@ -369,10 +349,7 @@ pub(super) fn install(
     let mut installer = Installer { path: file, zip };
     let profile = installer.json("install_profile.json")?;
     if profile.get("versionInfo").is_some() {
-        return Err(format!(
-            "{name} {version} has an installer from before Minecraft 1.12.2, which Majestic can't \
-             run yet."
-        ));
+        return install_old(kind, version, minecraft, dir, installer, &profile, fetch, log);
     }
     if profile["minecraft"] != minecraft {
         return Err(format!(
@@ -426,6 +403,112 @@ pub(super) fn install(
         .map_err(|e| format!("{}: {e}", vanilla.display()))?;
     write_file(
         &versions.join(format!("{id}.json")),
+        &serde_json::to_vec_pretty(&game).map_err(|e| e.to_string())?,
+    )?;
+    Ok(id)
+}
+
+/// Installs a Forge from before Minecraft 1.13's installers: `install_profile.json` holds the
+/// launcher profile itself (`versionInfo`), and the installer carries Forge's own jar (`install`'s
+/// `filePath`, kept as the library `path` names). Nothing patches the game: LaunchWrapper does as
+/// it starts, so there are no processors to run. Its libraries name a repository or, without one,
+/// Mojang's, and the sha1s a good copy can have (`checksums`).
+#[allow(clippy::too_many_arguments)]
+fn install_old(
+    kind: Kind,
+    version: &str,
+    minecraft: &str,
+    dir: &Path,
+    mut installer: Installer,
+    profile: &Value,
+    fetch: Fetch,
+    log: &dyn Fn(String),
+) -> Result<String, String> {
+    let name = kind.name();
+    let install = &profile["install"];
+    if install["minecraft"] != minecraft {
+        return Err(format!(
+            "{name} {version} is for Minecraft {}, not {minecraft}",
+            install["minecraft"]
+        ));
+    }
+    let own = install["path"]
+        .as_str()
+        .ok_or_else(|| format!("{name} {version}'s installer names no library"))?;
+    let inside = install["filePath"]
+        .as_str()
+        .ok_or_else(|| format!("{name} {version}'s installer carries no {name}"))?;
+    let jar = installer
+        .read(inside)
+        .ok_or_else(|| format!("{name} {version}'s installer lacks {inside}"))?;
+    let libraries_dir = dir.join("libraries");
+    write_file(
+        &libraries_dir.join(crate::mojang::relative(&maven_path(own)?)?),
+        &jar,
+    )?;
+    let mut game = profile["versionInfo"].clone();
+    // The game's own libraries come from its version, which this one inherits from: before 1.7.10
+    // the profile lists them too, without a repository or a side.
+    let ours: Vec<Value> = game["libraries"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|l| {
+            ["url", "serverreq", "clientreq"]
+                .iter()
+                .any(|key| l.get(key).is_some())
+                && l["clientreq"].as_bool() != Some(false)
+        })
+        .cloned()
+        .collect();
+    log(format!(
+        "Downloading {name} {version} ({} libraries)",
+        ours.len()
+    ));
+    let mut downloads = Vec::new();
+    let mut kept = Vec::new();
+    for library in ours {
+        let coordinates = library["name"].as_str().ok_or("A library has no name")?;
+        let path = maven_path(coordinates)?;
+        let repository = library["url"]
+            .as_str()
+            .unwrap_or("https://libraries.minecraft.net/")
+            .replace("http://files.minecraftforge.net/maven", FORGE_MAVEN)
+            .replace("http://", "https://");
+        let url = format!("{}/{path}", repository.trim_end_matches('/'));
+        let file = libraries_dir.join(crate::mojang::relative(&path)?);
+        kept.push(json!({
+            "name": coordinates,
+            "downloads": {"artifact": {"path": path, "url": url, "sha1": ""}}
+        }));
+        if coordinates == own {
+            continue;
+        }
+        let sha1: Vec<String> = library["checksums"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|s| Some(s.as_str()?.to_string()))
+            .collect();
+        if sha1_file(&file).is_some_and(|have| sha1.contains(&have)) {
+            continue;
+        }
+        downloads.push(super::Download { file, url, sha1 });
+    }
+    super::fetch_files(&downloads, fetch)?;
+    let id = kind.profile_id(version, minecraft);
+    game["id"] = id.clone().into();
+    game["jar"] = minecraft.into();
+    game["inheritsFrom"] = minecraft.into();
+    game["libraries"] = Value::Array(kept);
+    if let Some(game) = game.as_object_mut() {
+        // The game's own index (`assetIndex`) stands.
+        game.remove("assets");
+    }
+    write_file(
+        &dir.join("versions")
+            .join(crate::mojang::relative(&id)?)
+            .join(format!("{id}.json")),
         &serde_json::to_vec_pretty(&game).map_err(|e| e.to_string())?,
     )?;
     Ok(id)

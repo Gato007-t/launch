@@ -317,6 +317,16 @@ pub trait Source: Send + Sync {
     fn project(&self, id: &str) -> Result<Project, String>;
     /// Versions, newest first.
     fn versions(&self, project: &Project) -> Result<Vec<Version>, String>;
+    /// Its versions for Minecraft `minecraft` and one of `loaders` (none: any loader), newest
+    /// first; a source that can't ask for those alone lists them all.
+    fn versions_for(
+        &self,
+        project: &Project,
+        _minecraft: &str,
+        _loaders: &[&str],
+    ) -> Result<Vec<Version>, String> {
+        self.versions(project)
+    }
     /// The project's page: description, gallery, links, authors.
     fn details(&self, project: &Project) -> Result<details::Details, String> {
         Ok(details::Details {
@@ -339,18 +349,22 @@ pub trait Source: Send + Sync {
     }
 }
 
-/// What the launcher says wherever CurseForge would be.
-pub const CURSEFORGE_SOON: &str = "CurseForge support is coming soon.";
+/// What the launcher says where CurseForge has no key.
+pub const CURSEFORGE_SOON: &str = "CurseForge needs an API key: add yours in Settings.";
 /// What another source answers for shader packs: Horizon's own are on its registry only.
 pub const SHADERS_ON_HORIZON: &str =
     "Majestic's shader packs are on Majestic's registry: pick Majestic.";
 const SHADER_LOADERS: [&str; 2] = ["iris", "optifine"];
 
-/// The sources this launcher uses: Modrinth and Horizon's registry. CurseForge support is coming
-/// soon: its API needs a paid key, so no search or install goes to it; `curseforge` is kept for
-/// then.
+/// The sources this launcher uses: Modrinth, Horizon's registry and, once it has an API key
+/// ([`curseforge::CurseForge::with_key`]), CurseForge.
 pub fn sources() -> Vec<Box<dyn Source>> {
-    vec![Box::new(modrinth::Modrinth), Box::new(horizon::Registry)]
+    let mut all: Vec<Box<dyn Source>> =
+        vec![Box::new(modrinth::Modrinth), Box::new(horizon::Registry)];
+    if let Some(curseforge) = curseforge::CurseForge::with_key() {
+        all.push(Box::new(curseforge));
+    }
+    all
 }
 
 /// The source of that id, when this launcher can use it.

@@ -1,33 +1,15 @@
-//! Inicio: la versión en grande, JUGAR, la instancia con la que se juega y, abajo, los últimos
+//! Inicio: lo que juega la instancia elegida en grande, JUGAR, la instancia con la que se juega y, abajo, los últimos
 //! mundos para seguir donde lo dejaste (o, si aún no hay ninguno, los accesos a shaders, mods y
 //! skins), sobre el fondo en 3D.
 use super::*;
 use horizon_launcher::packs;
 
-/// Los accesos de abajo cuando no hay mundos: icono, nombre, detalle, a qué pantalla llevan y qué
-/// pestaña de Mods.
-const ACCESOS: [(&str, &str, &str, Pagina, usize); 3] = [
-    (
-        "rayo",
-        "Shaders",
-        "Complementary, BSL y más",
-        Pagina::Mods,
-        1,
-    ),
-    (
-        "pieza",
-        "Mods",
-        "El catálogo de la comunidad",
-        Pagina::Mods,
-        0,
-    ),
-    (
-        "camiseta",
-        "Skins",
-        "Sube la tuya y póntela",
-        Pagina::Skins,
-        0,
-    ),
+/// Los accesos de abajo cuando no hay mundos: icono, nombre, a qué pantalla llevan y qué pestaña de
+/// Mods.
+const ACCESOS: [(&str, &str, Pagina, usize); 3] = [
+    ("rayo", "Shaders", Pagina::Mods, 1),
+    ("pieza", "Mods", Pagina::Mods, 0),
+    ("camiseta", "Skins", Pagina::Skins, 0),
 ];
 
 /// Cuándo se jugó un mundo por última vez, contado en días de calendario.
@@ -88,7 +70,7 @@ fn separar(nombre: &str) -> String {
     fuera
 }
 
-/// Lo que lleva puesto el juego: «Con Complementary y 6 mods», o nada si no lleva nada.
+/// Lo que lleva puesto el juego: «Complementary y 6 mods», o nada si no lleva nada.
 fn equipo(shader: Option<&str>, mods: usize) -> Option<String> {
     let mods = match mods {
         0 => None,
@@ -96,9 +78,9 @@ fn equipo(shader: Option<&str>, mods: usize) -> Option<String> {
         n => Some(format!("{n} mods")),
     };
     match (shader, mods) {
-        (Some(s), Some(m)) => Some(format!("Con {s} y {m}.")),
-        (Some(s), None) => Some(format!("Con {s}.")),
-        (None, Some(m)) => Some(format!("Con {m}.")),
+        (Some(s), Some(m)) => Some(format!("{s} y {m}")),
+        (Some(s), None) => Some(s.to_string()),
+        (None, Some(m)) => Some(m),
         (None, None) => None,
     }
 }
@@ -155,18 +137,21 @@ impl Launcher {
         alto: f32,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let (version, estado) = self.majestic_version_actual();
-        let numero = version.trim_start_matches("Majestic Edition ").to_string();
+        let edicion = self.majestic_edicion();
         let mods = self.instance_mods_count(cx).unwrap_or(0);
         let shader = self.majestic_shader(cx);
-        let mut frase = estado;
-        if let Some(l) = frase.get(..1).map(str::to_uppercase) {
-            frase.replace_range(..1, &l);
-        }
-        frase.push('.');
-        if let Some(e) = equipo(shader.as_deref(), mods) {
-            frase = format!("{e} {frase}");
-        }
+        // Lo que falta para jugar; si no falta nada, lo que lleva puesto.
+        let frase = self
+            .majestic_estado()
+            .or_else(|| match (&edicion.cargador, mods) {
+                (Some(v), 0) => Some(format!("{} {v}", edicion.quien)),
+                (Some(v), n) => Some(format!(
+                    "{} {v} con {n} mod{}",
+                    edicion.quien,
+                    if n == 1 { "" } else { "s" }
+                )),
+                (None, _) => equipo(shader.as_deref(), mods),
+            });
         let jugar = self.majestic_boton_jugar("inicio-jugar", 78., cx);
         let debajo = self.majestic_debajo_jugar(cx);
         let grande = ancho >= 1180. && alto >= 720.;
@@ -183,15 +168,15 @@ impl Launcher {
                     .whitespace_nowrap()
                     .flex()
                     .flex_col()
-                    .child(div().child("Majestic Edition"))
-                    .child(div().child(numero)),
+                    .child(div().child(edicion.titulo()))
+                    .child(div().child(edicion.minecraft.clone())),
             )
-            .child(
+            .children(frase.map(|frase| {
                 texto(18., FontWeight::NORMAL, c(SUAVE))
                     .max_w(px(560.))
                     .line_height(px(26.))
-                    .child(frase),
-            )
+                    .child(frase)
+            }))
             .child(div().w(px(330.)).child(jugar))
             .child(self.majestic_elegir_instalacion(cx))
             .children(debajo);
@@ -216,6 +201,8 @@ impl Launcher {
             .as_ref()
             .map(|i| i.name.clone())
             .unwrap_or_else(|| "Majestic".into());
+        let juega = self.majestic_edicion().corta();
+        let tag = self.selected().cloned();
         let abierta = self.majestic.elegir_instalacion;
         let boton_elegir = corte_vivo(
             div()
@@ -240,11 +227,15 @@ impl Launcher {
                 .flex()
                 .flex_col()
                 .gap(px(1.))
-                .child(texto(13., FontWeight::NORMAL, c(SUAVE)).child("Instancia"))
                 .child(
                     texto(17., FontWeight::SEMIBOLD, c(0xffffff))
                         .truncate()
                         .child(nombre),
+                )
+                .child(
+                    texto(13., FontWeight::NORMAL, c(SUAVE))
+                        .truncate()
+                        .child(juega),
                 ),
         )
         .child(icono("abajo", 18., c(SUAVE)))
@@ -272,7 +263,7 @@ impl Launcher {
                     this.majestic.elegir_instalacion = false;
                     cx.notify();
                 }));
-            let fila = |id: ElementId, icono_nombre: &str, nombre: String, on: bool| {
+            let fila = |id: ElementId, icono_nombre: &str, nombre: String, juega: String, on: bool| {
                 div()
                     .id(id)
                     .flex()
@@ -303,6 +294,7 @@ impl Launcher {
                         .truncate()
                         .child(nombre),
                     )
+                    .child(texto(12.5, FontWeight::NORMAL, c(TENUE)).flex_none().child(juega))
             };
             for (i, inst) in self.instances.list.iter().enumerate() {
                 let on = elegida.as_ref().is_some_and(|e| e.id == inst.id);
@@ -312,6 +304,8 @@ impl Launcher {
                         ElementId::named_usize("inicio-instalacion-de", i),
                         if on { "check" } else { "cubo" },
                         inst.name.clone(),
+                        edicion::Edicion::de(inst, inst.version.as_deref().or(tag.as_deref()))
+                            .corta(),
                         on,
                     )
                     .on_click(cx.listener(
@@ -327,7 +321,8 @@ impl Launcher {
                 fila(
                     "inicio-instalaciones-todas".into(),
                     "engranaje",
-                    "Crear y gestionar instancias".into(),
+                    "Crear y gestionar".into(),
+                    String::new(),
                     false,
                 )
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
@@ -395,11 +390,16 @@ impl Launcher {
             |t: &'static str| texto(15., FontWeight::SEMIBOLD, c(0xffffff)).child(t);
         let mut fila = div().flex().gap(px(14.));
         if mundos.is_empty() {
-            for (i, (dibujo, nombre, detalle, pagina, pestana)) in ACCESOS.into_iter().enumerate() {
+            for (i, (dibujo, nombre, pagina, pestana)) in ACCESOS.into_iter().enumerate() {
                 fila = fila.child(
                     ficha(ElementId::named_usize("inicio-acceso", i), true)
                         .child(hueco_icono(dibujo, 48., VIOLETA).ml(px(4.)))
-                        .child(textos(nombre.into(), detalle.into()))
+                        .child(
+                            texto(15., FontWeight::SEMIBOLD, c(0xffffff))
+                                .flex_1()
+                                .min_w_0()
+                                .child(nombre),
+                        )
                         .child(icono("chevron", 16., c(LILA)).mr(px(8.)))
                         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                             if pagina == Pagina::Mods {
@@ -458,11 +458,7 @@ impl Launcher {
             .flex()
             .flex_col()
             .gap(px(12.))
-            .child(titulo_seccion(if vacio {
-                "Prepara tu juego"
-            } else {
-                "Seguir en un mundo"
-            }))
+            .children((!vacio).then(|| titulo_seccion("Tus mundos")))
             .child(fila)
     }
 }
@@ -474,11 +470,11 @@ mod tests {
     #[test]
     fn home_says_what_the_game_has_on() {
         assert_eq!(equipo(None, 0), None);
-        assert_eq!(equipo(None, 1).as_deref(), Some("Con 1 mod."));
-        assert_eq!(equipo(Some("BSL"), 0).as_deref(), Some("Con BSL."));
+        assert_eq!(equipo(None, 1).as_deref(), Some("1 mod"));
+        assert_eq!(equipo(Some("BSL"), 0).as_deref(), Some("BSL"));
         assert_eq!(
             equipo(Some("Complementary"), 6).as_deref(),
-            Some("Con Complementary y 6 mods.")
+            Some("Complementary y 6 mods")
         );
     }
 

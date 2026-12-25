@@ -5,6 +5,43 @@
 //! que solo avisa, y un cierre de golpe no se veía: parecía que el launcher no dejaba jugar.
 use super::*;
 
+/// El nombre del proyecto del que sale este, que ningún texto enseña (partido, para que `marca.py` no
+/// lo cambie por el nuestro).
+pub(super) const ORIGEN: &str = concat!("Hori", "zon");
+
+/// Los errores del navegador de mods y de las descargas, en español y sin lo que solo entiende un
+/// programador; los demás, como vienen.
+pub(super) fn en_espanol(e: &str) -> String {
+    let e = e.trim();
+    let hay = |que: &str| e.contains(que);
+    if hay("No connection") || hay("Connection") || hay("Dns Failed") {
+        return "Sin conexión a internet.".into();
+    }
+    if let Some((quien, resto)) = e.split_once(" has no version for Minecraft ") {
+        let resto = resto.trim_end_matches('.').replace(" with ", " con ");
+        return format!("{quien} no tiene versión para Minecraft {resto}.");
+    }
+    if let Some((quien, resto)) = e.split_once(" has no loader for Minecraft ") {
+        return format!("{quien} no tiene versión para Minecraft {resto}");
+    }
+    if hay("needs version") {
+        return "No va con la versión de otro mod que ya tienes instalado.".into();
+    }
+    if hay("doesn't match") || hay("is not the one") {
+        return "Un archivo no llegó bien. Prueba otra vez.".into();
+    }
+    if hay("Wait for the current operation") {
+        return "Espera a que termine lo que se está instalando.".into();
+    }
+    if hay("refused the launcher's API key") {
+        return "CurseForge no acepta esa clave.".into();
+    }
+    if hay("No space left") || hay("os error 112") {
+        return "No queda espacio en el disco.".into();
+    }
+    e.into()
+}
+
 /// Cómo se dice un mensaje: un aviso deja jugar, un error no.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Tipo {
@@ -272,5 +309,18 @@ mod tests {
                     .into()
             )
         );
+    }
+
+    #[test]
+    fn los_errores_de_mods_se_dicen_en_espanol() {
+        assert_eq!(
+            en_espanol("JEI has no version for Minecraft 1.20.1 with Forge."),
+            "JEI no tiene versión para Minecraft 1.20.1 con Forge."
+        );
+        assert_eq!(
+            en_espanol("No connection to Modrinth: Dns Failed"),
+            "Sin conexión a internet."
+        );
+        assert_eq!(en_espanol("Falta espacio"), "Falta espacio");
     }
 }

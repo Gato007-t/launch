@@ -29,8 +29,13 @@ Su PC: portátil con GeForce RTX 4070, pantalla de 1080p a 240 Hz.
 1. **Nada se actualiza solo.** Ni el juego ni el launcher: aviso, notas del parche y un botón. Las versiones viejas
    no se borran solas.
 2. **Cada versión lleva sus notas**, en español y para el jugador: `tools/majestic/novedades-juego.md` (el juego) y
-   `launcher/NOVEDADES.md` (el launcher). Se cambian en el mismo commit que se publica; los workflows las ponen en la
-   Release y el launcher las enseña. Todo lo que va antes de la primera raya (`---`) es lo que se ve.
+   `launcher/NOVEDADES.md` (el launcher). **Solo los cambios importantes, en pocas líneas** (orden del dueño, 24 dic: «es
+   a personas que vamos a darles notas, solo vas a dar notas de cambios importantes no notas especificas»); nada
+   interno, y **nunca se nombra a Horizon**. Se cambian en el mismo commit que se publica; los workflows las ponen en
+   la Release y el launcher las enseña. Todo lo que va antes de la primera raya (`---`) es lo que se ve. La prueba
+   `las_notas_no_nombran_el_proyecto_de_origen` lo comprueba.
+   Lo mismo vale para **todo texto del launcher y del juego**: corto, sin explicar lo que ya se ve y sin nombrar a
+   Horizon. El crédito que pide la licencia va en el repositorio (`Licencias y créditos` de Ajustes) y en la Release.
 3. **La versión que elige el jugador se queda fijada.** Se guardan las 8 últimas (`VERSIONS` en
    `launcher/src/dist/majestic.rs` y `podar_releases.py --conservar 8`, siempre iguales).
 4. **Toda opción nueva del juego entra también en el launcher** (`launcher/src/ajustes_juego/catalogo.rs`), global y
@@ -51,12 +56,14 @@ Su PC: portátil con GeForce RTX 4070, pantalla de 1080p a 240 Hz.
 | 4 | Launcher: aviso de actualización con las notas | hecho, ver D |
 | 5 | Launcher: arranque y transiciones | hecho, ver E |
 | 6 | Juego: MSAA 4x lento, y lento también al quitarlo | hecho, ver F |
-| 7 | Juego: menú sin «Nightly» ni versión | hecho |
+| 7 | Juego: menú sin «Nightly», con «Majestic 26.4.1» abajo a la izquierda y animación de entrada propia | hecho, ver L |
 | 8 | Juego: valores de fábrica, tope de FPS, refresco, presentación y ritmo | en marcha, ver G |
 | 9 | Juego: DLSS y Frame Generation | hecho, falta verlo en una RTX, ver H |
 | 10 | Juego: shaders, FPS de antes y de ahora con los mismos packs | hecho sin gráfica, falta en una RTX, ver I |
-| 11 | Juego: hilos, memoria, chunks, simulación | pendiente |
+| 11 | Juego: hilos, memoria, chunks, simulación | en marcha, ver G |
 | 12 | Horizon: 107 parches, de `9f858b267568` a `ef925fa49302` | hecho, ver J |
+| 13 | Launcher y juego: abrir antes (pedido otra vez el 24 dic) | en marcha, ver K |
+| 14 | Launcher: versión del cargador, archivos por adelantado, mods de Modrinth y CurseForge por instancia | hecho, ver L |
 
 ## A. El launcher se quedaba pegado
 
@@ -113,8 +120,8 @@ ha elegido gráficos. Lo destapó el dueño al ver una captura más borrosa que 
 - Dibujar la pantalla más cargada (Juego) cuesta 5 ms de procesador por fotograma, sin optimizar nuestro código. Lo demás
   es la tarjeta gráfica, que aquí es por software.
 - El `.exe` publicado se compila con ThinLTO y una unidad por crate (24 dic, `1e862447b`). Con eso y sin montar los
-  comandos: **102 a 115 ms** hasta el primer fotograma, 4 veces, en la misma clase de máquina. Pesa lo mismo (91 MB,
-  casi todo fondos, letras y Rust sin tabla de símbolos).
+  comandos: **102 a 115 ms** hasta el primer fotograma, 4 veces, en la misma clase de máquina. Desde el 25 dic, con
+  `launcher/publicar.toml` (K).
 - Quieto gasta un 0,5 % de un núcleo (Inicio y Juego, 10 s): solo dibuja cuando algo cambia.
 - La barra de arriba se reparte según el ancho (`majestic/barra.rs`, `reparto`): en ventanas pequeñas se salía.
 
@@ -140,6 +147,10 @@ ha elegido gráficos. Lo destapó el dueño al ver una captura más borrosa que 
 - El hilo que dibuja va por delante de los de los chunks, y en un portátil con dos gráficas el juego elige la dedicada.
 - Los trabajadores del mundo (generar, luz, mallas) usan solo los núcleos rápidos, uno menos de los que hay: en Windows
   los distingue el propio juego (`horizon-threads/src/lib.rs`, `performance_cores`).
+- **Compilar para procesadores con AVX2** (x86-64-v3): probado el 25 dic con el juego entero, sin diferencia medible.
+  Descartado: dejaría fuera ordenadores viejos a cambio de nada.
+- En qué se va el procesador (25 dic, muestras cada milisegundo, mundo cargado): nada destaca. El fotograma son 2-3 ms de
+  procesador; el servidor, 7 ms de los 50 de cada tick; con 1000 mobs a la vez, 16 ms por tick.
 - Windows ya da la velocidad máxima al juego que está delante: pedírsela aparte no cambia nada, y no se ha hecho.
 
 ## H. DLSS y Frame Generation
@@ -181,3 +192,52 @@ ha elegido gráficos. Lo destapó el dueño al ver una captura más borrosa que 
   ni Solas (`154a6341d`). Los dos conviven.
 - **Juntar a mano:** solo `launcher/src/console_page.rs` (nuestra Consola lee dos campos que en Horizon son privados).
 - **`gfx.rs` cambió de forma** (#28298: lo que se dibuja con el mundo, a `gfx/world_features.rs`): lo de DLSS encajó solo.
+
+## K. Abrir antes el launcher y el juego (25 dic)
+
+> Necesito que el launher sea mucho mas rapido para abrir, actualmente tarda un vergo, y para iniciar el juego en
+> majestic incluso tarda muchisimo en abrir men.. haz lo mas optimizao posible estos tiempos.
+
+**Cómo se mide:** `tools/majestic/medir_arranque.py` cuenta desde fuera, desde que se pide abrir el `.exe` (lo que mide el
+propio programa no ve lo que tarda Windows en leerlo y revisarlo). El workflow `medir-arranque` lo hace en Windows con lo
+publicado, sin antivirus y con el de Windows encendido, y con copias que Windows no ha visto nunca (como recién bajadas).
+
+**Lo medido con lo publicado el 25 dic** (`59d42915d`, máquina de Actions, sin tarjeta gráfica):
+
+| | Primera vez (versión nueva) | Después |
+|---|---|---|
+| Launcher | 1,1 a 2,4 s | 0,14 a 0,19 s |
+| Juego, solo hasta que Windows lo deja empezar | 1,7 a 4,8 s | 0 s |
+| Juego hasta el menú | 24 a 28 s | 18 a 19 s |
+
+Los segundos del juego son los de una máquina que dibuja con el procesador y con DirectX 12, que compila cada sombreador
+al arrancar. En un PC con tarjeta gráfica y Vulkan son muchos menos: aquí, en Linux y también sin gráfica, 2,3 s.
+
+**Lo que lo hacía lento y lo que se hizo:**
+
+- **Cada JUGAR copiaba el juego entero** (unos 400 MB: en Windows el juego se abre desde una carpeta fija, para no pedir
+  permiso al cortafuegos en cada versión), y el antivirus volvía a leer cada copia. Ahora solo se copia lo que ha
+  cambiado, y se hace en cuanto la versión está lista, en segundo plano: también se abre una vez con `--help` para que
+  Windows la revise antes de que el jugador pulse JUGAR (`windows_runtime::ahead`, `majestic_dejar_listo`).
+- **El juego montaba el motor gráfico tres veces** antes de poder jugar: la animación, el menú y el mundo. La del menú
+  sobraba: ahora cambia las imágenes del que ya hay (`gfx/title_artwork.rs`). De 420 a 95 ms aquí; en el Windows de
+  Actions eran 3,8 s.
+- **El `.exe` del launcher pesaba 91 MB**, y Windows lo lee entero la primera vez: 12 eran 85 idiomas que no se enseñan
+  (el launcher va en español; `i18n.rs`, `catalog!`), y lo demás se compila para ocupar poco menos lo que dibuja o
+  descomprime (`launcher/publicar.toml`).
+- Lo que queda de la primera vez es de Windows: a un programa sin firma lo revisa entero. Solo lo quita un certificado
+  de firma de código, que se compra.
+
+## L. Instancias, mods y entrada del juego (25 dic)
+
+- Al crear una instancia de Forge, NeoForge, Fabric o Quilt se elige la versión del cargador, y se puede cambiar después
+  (`majestic/crear.rs`, `instalaciones.rs`). Forge se instala también en versiones viejas (`loaders/forge_install.rs`).
+- Sus archivos se bajan solos al crearla o al elegirla (`majestic/archivos.rs`): JUGAR no baja nada.
+- «Mods y shaders» sigue a la instancia elegida: en las de Java, Modrinth y CurseForge con sus versiones, dependencias y
+  lo instalado (`majestic/explorar.rs`, `mods_instalados.rs`); en Majestic, solo los mods de Majestic. CurseForge pide una
+  clave propia (gratis en console.curseforge.com): nunca se usa la de otro launcher.
+- El título y el menú del juego dicen la edición y la versión de lo que se abre («Forge Edition», «Majestic 26.4.1»).
+- **Los shaders instalados desde el launcher no se activaban:** se apuntaban en `majestic-graphics.txt` y el juego lee
+  `horizon-graphics.txt`. Ahora lo hace el mismo código que la pantalla de shaders (`packs::set_enabled`).
+- La animación de entrada es nuestra (`crates/horizon-client/src/intro.rs`): la M se arma con bloques que caen, sale
+  «MAJESTIC» en letra de píxeles y debajo «Based on Rust». Suena el ancla de reaparición.

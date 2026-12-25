@@ -1,42 +1,58 @@
-//! Mods y shaders: los mods de Majestic de la instalación (`mods_majestic`) y lo más descargado de
-//! Modrinth con sus imágenes de verdad. «Instalar» usa el instalador del launcher
-//! (`browser::installed::install`): la versión que el juego lee (para los shaders, una de Iris u
-//! OptiFine), su suma comprobada y apuntada en `mod-browser.json`, en la carpeta de la instalación
-//! (`shaderpacks` o `resourcepacks`). Los paquetes de datos van dentro de un mundo, así que esos
-//! se abren en Modrinth.
+//! La página «Mods y shaders» de la instancia elegida. En una de Java (Forge, Fabric, NeoForge,
+//! Quilt), todo lo de Modrinth y CurseForge que funciona en su versión (`explorar`); en una de
+//! Majestic, los mods de Majestic (`comunidad`) y los shaders y paquetes de recursos. A un lado, lo
+//! que ya tiene instalado (`mods_instalados`, y `mods_majestic` para los `.hmod`).
 use super::*;
-use horizon_launcher::browser::{installed, modrinth::Modrinth, Source};
+use horizon_launcher::browser::Kind;
+use horizon_launcher::packs;
+use std::path::Path;
 
-/// Las pestañas: la primera, los mods de Majestic; las demás, los tipos de Modrinth de [`TIPOS`].
-pub(crate) const PESTANAS: [&str; 4] = [
-    "Mods de Majestic",
-    "Shaders",
-    "Paquetes de recursos",
-    "Paquetes de datos",
-];
+/// Lo que se busca y se instala en la página, una pestaña cada uno.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Tipo {
+    Mods,
+    Shaders,
+    Recursos,
+}
 
-/// Tipo de Modrinth, nombre en pantalla, carpeta de la instalación (ninguna: va en un mundo) y la
-/// página de Modrinth con todos.
-pub(crate) const TIPOS: [(&str, &str, Option<&str>, &str); 3] = [
-    (
-        "shader",
-        "Shaders",
-        Some("shaderpacks"),
-        "https://modrinth.com/shaders",
-    ),
-    (
-        "resourcepack",
-        "Paquetes de recursos",
-        Some("resourcepacks"),
-        "https://modrinth.com/resourcepacks",
-    ),
-    (
-        "datapack",
-        "Paquetes de datos",
-        None,
-        "https://modrinth.com/datapacks",
-    ),
-];
+impl Tipo {
+    pub const TODOS: [Tipo; 3] = [Tipo::Mods, Tipo::Shaders, Tipo::Recursos];
+
+    fn nombre(self) -> &'static str {
+        match self {
+            Tipo::Mods => "Mods",
+            Tipo::Shaders => "Shaders",
+            Tipo::Recursos => "Paquetes de recursos",
+        }
+    }
+
+    pub fn clase(self) -> Kind {
+        match self {
+            Tipo::Mods => Kind::Mod,
+            Tipo::Shaders => Kind::Shader,
+            Tipo::Recursos => Kind::ResourcePack,
+        }
+    }
+
+    /// La carpeta de la instancia donde va.
+    pub fn carpeta(self, majestic: bool) -> &'static str {
+        match self {
+            Tipo::Mods if majestic => horizon_launcher::browser::java::MODS_DIR,
+            Tipo::Mods => "mods",
+            Tipo::Shaders => "shaderpacks",
+            Tipo::Recursos => "resourcepacks",
+        }
+    }
+}
+
+/// Las pestañas de una instancia: el Minecraft de siempre no carga mods ni shaders.
+fn tipos(java_sin_cargador: bool) -> &'static [Tipo] {
+    if java_sin_cargador {
+        &Tipo::TODOS[2..]
+    } else {
+        &Tipo::TODOS
+    }
+}
 
 impl Launcher {
     pub(super) fn majestic_carpeta_juego(&self) -> std::path::PathBuf {
@@ -45,449 +61,145 @@ impl Launcher {
             .unwrap_or_else(backend::game_home)
     }
 
-    fn majestic_instalar(&mut self, slug: String, cx: &mut Context<Self>) {
-        let Some(m) = self.majestic.mods_tipo.checked_sub(1) else {
-            return;
-        };
-        let Some(carpeta) = TIPOS[m].2 else {
-            return;
-        };
-        if self.majestic.instalando.is_some() {
-            return;
-        }
-        let home = self.majestic_carpeta_juego();
-        let shader = carpeta == "shaderpacks";
-        let donde = if shader {
-            "Ya está activado: se ve al entrar en un mundo. Para cambiarlo o quitarlo: Opciones → \
-             Ajustes de vídeo → Shaders."
-        } else {
-            "Actívalo en el juego: Opciones → Paquetes de recursos."
-        };
-        self.majestic.instalando = Some(slug.clone());
-        self.majestic.aviso_mods = None;
-        cx.spawn(async move |this, cx| {
-            let s = slug.clone();
-            // La versión que el juego lee, comprobada por su suma antes de quedarse en la carpeta.
-            let r = cx
-                .background_spawn(async move {
-                    let proyecto = Modrinth.project(&s)?;
-                    let puestos =
-                        installed::install(&Modrinth, &proyecto, true, &home, &|_, _| {})?;
-                    // Un shader queda elegido en el juego: solo corre uno a la vez.
-                    if shader {
-                        if let Some(archivo) = puestos
-                            .iter()
-                            .find(|e| e.project == proyecto.id)
-                            .and_then(|e| e.file.strip_prefix("shaderpacks/"))
-                        {
-                            activar_shader(&home, archivo)?;
-                        }
-                    }
-                    Ok::<_, String>(proyecto.title)
-                })
-                .await;
-            let _ = this.update(cx, |this, cx| {
-                this.majestic.instalando = None;
-                match r {
-                    Ok(nombre) => {
-                        this.majestic.instalados.insert(slug.clone());
-                        this.majestic.aviso_mods =
-                            Some(Ok(format!("Instalado: {nombre}. {donde}")));
-                    }
-                    Err(e) => {
-                        this.majestic.aviso_mods = Some(Err(format!("No se pudo instalar: {e}")))
-                    }
-                }
-                cx.notify();
-            });
-        })
-        .detach();
+    /// Si la instancia elegida es de Majestic (y no de Java).
+    pub(super) fn majestic_elegida(&self) -> bool {
+        self.selected_instance().is_none_or(|i| i.java.is_none())
     }
 
-    fn majestic_boton_instalar(
-        &self,
-        id: String,
-        slug: &str,
-        ya: &std::collections::HashSet<String>,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        let tipo = self.majestic.mods_tipo.saturating_sub(1);
-        if TIPOS[tipo].2.is_none() {
-            let url = format!("https://modrinth.com/datapack/{slug}");
-            return boton(SharedString::from(id), Tono::Secundario, Tam::Chico)
-                .child("Ver en Modrinth")
-                .on_click(abrir(url));
+    fn majestic_tipos(&self) -> &'static [Tipo] {
+        tipos(
+            self.selected_instance()
+                .and_then(|i| i.java.as_ref())
+                .is_some_and(|j| j.loader.is_none()),
+        )
+    }
+
+    /// La pestaña abierta, de las que tiene la instancia.
+    pub(super) fn majestic_tipo(&self) -> Tipo {
+        let pedida = Tipo::TODOS[self.majestic.mods_tipo.min(Tipo::TODOS.len() - 1)];
+        let hay = self.majestic_tipos();
+        if hay.contains(&pedida) {
+            pedida
+        } else {
+            hay[0]
         }
-        if self.majestic.instalados.contains(slug) || ya.contains(slug) {
-            return boton(SharedString::from(id), Tono::Estado, Tam::Chico)
-                .child(icono("check", 15., c(Tono::Estado.letra())))
-                .child("Instalado");
-        }
-        if self.majestic.instalando.as_deref() == Some(slug) {
-            return apagado(
-                boton(SharedString::from(id), Tono::Principal, Tam::Chico).child("Instalando…"),
-            );
-        }
-        let slug = slug.to_string();
-        let b = boton(SharedString::from(id), Tono::Principal, Tam::Chico).child("Instalar");
-        if self.majestic.instalando.is_some() {
-            return apagado(b);
-        }
-        b.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-            this.majestic_instalar(slug.clone(), cx);
-            cx.notify();
-        }))
     }
 
     pub(super) fn majestic_mods(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
-        let pestana_elegida = self.majestic.mods_tipo;
-        let tipo = pestana_elegida.saturating_sub(1);
-        let (clase, _, _, todos) = TIPOS[tipo];
-        let derecha = (pestana_elegida > 0).then(|| {
-            div().child(
-                boton("mods-explorar", Tono::Secundario, Tam::Chico)
-                    .child(icono("buscar", 15., c(Tono::Secundario.letra())))
-                    .child("Explorar en Modrinth")
-                    .on_click(abrir(todos.to_string())),
-            )
-        });
-        let cabecera = Self::majestic_cabecera(
-            "Mods y shaders",
-            if pestana_elegida == 0 {
-                "Los mods de esta instancia y el catálogo de la comunidad, que se actualiza solo."
-                    .into()
-            } else if clase == "shader" {
-                "Primero los probados en Majestic Edition; después, lo más descargado de Modrinth."
-                    .into()
-            } else {
-                "Desde Modrinth: lo más descargado de cada tipo.".into()
-            },
-            derecha,
-        );
+        let tipo = self.majestic_tipo();
+        let hay = self.majestic_tipos();
+        let instalados = self.majestic.explorar.instalados;
         let mut carril = pestanas();
-        for (i, nombre) in PESTANAS.iter().enumerate() {
+        for (i, t) in Tipo::TODOS.into_iter().enumerate() {
+            if !hay.contains(&t) {
+                continue;
+            }
             carril = carril.child(
                 pestana(
                     ElementId::named_usize("mods-tipo", i),
-                    nombre,
+                    t.nombre(),
                     None,
-                    i == pestana_elegida,
+                    t == tipo,
                 )
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     this.majestic.mods_tipo = i;
+                    this.majestic.explorar.cambiar_de_tipo();
                     cx.notify();
                 })),
             );
         }
-        let mut pagina = cuerpo("pantalla-mods")
-            .child(cabecera)
-            .child(div().flex_shrink_0().flex().child(carril));
-        if pestana_elegida == 0 {
-            return pagina.child(self.majestic_mods_majestic(cx));
-        }
-        let pedido = &self.majestic.mods[tipo];
-        let lista = pedido.dato.clone();
-        let error = pedido.error.clone();
-        // Lo que el instalador ya puso en esta instalación (por su slug de Modrinth).
-        let ya: std::collections::HashSet<String> =
-            installed::Installed::load(&self.majestic_carpeta_juego())
-                .map(|i| i.entries)
-                .unwrap_or_default()
-                .into_iter()
-                .filter(|e| e.source == horizon_launcher::browser::SourceId::Modrinth)
-                .map(|e| e.slug)
-                .collect();
-        if let Some(aviso) = self.majestic.aviso_mods.clone() {
-            let (color, texto_aviso) = match aviso {
-                Ok(t) => (VERDE_TEXTO, t),
-                Err(t) => (ROJO, t),
-            };
-            pagina = pagina.child(texto(13.5, FontWeight::BOLD, c(color)).child(texto_aviso));
-        }
-        let Some(lista) = lista.filter(|l| !l.is_empty()) else {
-            return pagina.child(tarjeta().p(px(28.)).child(
-                texto(14.5, FontWeight::NORMAL, c(SUAVE)).child(match error {
-                    Some(e) => format!("No se pudo hablar con Modrinth: {e}"),
-                    None => "Cargando lo más descargado de Modrinth…".into(),
-                }),
-            ));
-        };
-
-        // El destacado: el más descargado.
-        let primero = lista[0].clone();
-        let mut destacado = tarjeta()
-            .flex_shrink_0()
-            .flex()
-            .h(px(220.))
-            .overflow_hidden();
-        destacado = destacado.child(
-            div()
-                .relative()
-                .w(relative(0.52))
-                .h_full()
-                .flex_none()
-                .overflow_hidden()
-                .bg(c(PANEL))
-                .children(primero.captura.clone().map(|i| {
-                    gpui::img(i)
-                        .object_fit(gpui::ObjectFit::Cover)
-                        .absolute()
-                        .top_0()
-                        .left_0()
-                        .size_full()
-                }))
-                .child(
-                    div()
-                        .absolute()
-                        .top(px(12.))
-                        .left(px(12.))
-                        .flex()
-                        .gap(px(8.))
-                        .child(sello_encima("Destacado", LILA))
-                        .children(
-                            primero
-                                .probado
-                                .then(|| sello_encima("Probado", VERDE_TEXTO)),
-                        ),
-                ),
-        );
-        let icono_destacado = |i: &web::Paquete, size: f32| {
-            div()
-                .flex_none()
-                .size(px(size))
-                .rounded(px(size * 0.1))
-                .overflow_hidden()
-                .bg(degradado_suave(0.3))
-                .border_1()
-                .border_color(ca(0xffffff, 0.14))
-                .children(i.icono.clone().map(|im| gpui::img(im).size_full()))
-        };
-        destacado = destacado.child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .p(px(24.))
-                .flex()
-                .flex_col()
-                .gap(px(12.))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(14.))
-                        .child(icono_destacado(&primero, 52.))
-                        .child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .gap(px(4.))
-                                .min_w_0()
-                                .child(
-                                    texto(19., FontWeight::EXTRA_BOLD, c(TINTA))
-                                        .truncate()
-                                        .child(primero.titulo.clone()),
-                                )
-                                .child(texto(13., FontWeight::SEMIBOLD, c(TENUE)).child(format!(
-                                    "de {} · {} descargas",
-                                    primero.autor,
-                                    primero.descargas_texto()
-                                ))),
-                        ),
+        let cuantos = self
+            .instalados_cuantos(tipo, cx)
+            .filter(|n| *n > 0)
+            .map(|n| n.to_string());
+        let mut vista = pestanas();
+        for (i, (nombre, cuenta)) in [("Explorar", None), ("Instalados", cuantos)]
+            .into_iter()
+            .enumerate()
+        {
+            vista = vista.child(
+                pestana(
+                    ElementId::named_usize("mods-vista", i),
+                    nombre,
+                    cuenta,
+                    (i == 1) == instalados,
                 )
-                .child(
-                    texto(14., FontWeight::NORMAL, c(SUAVE))
-                        .line_height(px(21.))
-                        .line_clamp(3)
-                        .child(primero.descripcion.clone()),
-                )
-                .child(div().flex_1())
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(12.))
-                        .child(self.majestic_boton_instalar(
-                            "mods-destacado".into(),
-                            &primero.slug,
-                            &ya,
-                            cx,
-                        ))
-                        .child(
-                            boton("mods-destacado-ver", Tono::Secundario, Tam::Chico)
-                                .child("Ver en Modrinth")
-                                .on_click(abrir(primero.enlace(clase))),
-                        ),
-                ),
-        );
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.majestic.explorar.instalados = i == 1;
+                    cx.notify();
+                })),
+            );
+        }
+        let pagina = cuerpo("pantalla-mods")
+            .child(Self::majestic_cabecera(
+                "Mods y shaders",
+                String::new(),
+                Some(self.majestic_mods_instancia(cx)),
+            ))
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(12.))
+                    .child(carril)
+                    .child(vista),
+            );
+        let majestic = self.majestic_elegida();
+        pagina.child(match (majestic && tipo == Tipo::Mods, instalados) {
+            (true, false) => self.majestic_comunidad(cx),
+            (true, true) => self.majestic_mods_majestic(cx),
+            (false, false) => self.majestic_explorar(cx),
+            (false, true) => self.majestic_instalados(tipo, cx),
+        })
+    }
 
-        // Los siguientes, en tarjetas de tres en tres.
-        let mut filas = div().flex_shrink_0().flex().flex_col().gap(px(16.));
-        for (n, fila) in lista[1..].chunks(3).enumerate() {
-            let mut f = div().flex().gap(px(16.));
-            for (j, p) in fila.iter().enumerate() {
-                let i = 1 + n * 3 + j;
-                f = f.child(
-                    tarjeta()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .overflow_hidden()
-                        .child(
-                            div()
-                                .relative()
-                                .h(px(112.))
-                                .overflow_hidden()
-                                .bg(c(PANEL))
-                                .children(p.captura.clone().map(|im| {
-                                    gpui::img(im)
-                                        .object_fit(gpui::ObjectFit::Cover)
-                                        .absolute()
-                                        .top_0()
-                                        .left_0()
-                                        .size_full()
-                                }))
-                                .children(p.probado.then(|| {
-                                    div()
-                                        .absolute()
-                                        .top(px(10.))
-                                        .left(px(10.))
-                                        .child(sello_encima("Probado", VERDE_TEXTO))
-                                })),
-                        )
-                        .child(
-                            div()
-                                .px(px(16.))
-                                .pt(px(14.))
-                                .pb(px(12.))
-                                .flex()
-                                .flex_col()
-                                .gap(px(10.))
-                                .child(
-                                    div()
-                                        .flex()
-                                        .items_center()
-                                        .gap(px(10.))
-                                        .child(icono_destacado(p, 36.))
-                                        .child(
-                                            div()
-                                                .flex()
-                                                .flex_col()
-                                                .gap(px(2.))
-                                                .min_w_0()
-                                                .child(
-                                                    texto(15., FontWeight::EXTRA_BOLD, c(TINTA))
-                                                        .truncate()
-                                                        .child(p.titulo.clone()),
-                                                )
-                                                .child(
-                                                    texto(12., FontWeight::SEMIBOLD, c(TENUE))
-                                                        .truncate()
-                                                        .child(format!(
-                                                            "de {} · {}",
-                                                            p.autor,
-                                                            p.descargas_texto()
-                                                        )),
-                                                ),
-                                        ),
-                                )
-                                .child(div().flex().child(self.majestic_boton_instalar(
-                                    format!("mods-{i}"),
-                                    &p.slug,
-                                    &ya,
-                                    cx,
-                                ))),
-                        ),
-                );
+    /// La instancia de la que se ven los mods; al pulsarla se cambia a otra.
+    fn majestic_mods_instancia(&mut self, cx: &mut Context<Self>) -> Div {
+        let elegida = self.selected_instance().map(|i| i.id.clone());
+        let nombre = |inst: &crate::instances::Instance, corta: String| {
+            // «Majestic 26.4.1», y no «Majestic · Majestic 26.4.1».
+            if corta.starts_with(inst.name.trim()) {
+                corta
+            } else {
+                format!("{} · {corta}", inst.name)
             }
-            filas = filas.child(f);
-        }
-        let pagina = pagina.child(destacado).child(filas);
-        if clase != "shader" {
-            return pagina;
-        }
-        // SEUS no está en Modrinth y su licencia no deja que el launcher lo reparta: se baja de
-        // la web de Sonic Ether y se deja en la carpeta de shaders, donde el juego lo encuentra.
-        let carpeta = self.majestic_carpeta_juego().join("shaderpacks");
-        pagina.child(
-            tarjeta()
-                .flex_shrink_0()
-                .p(px(22.))
-                .flex()
-                .items_center()
-                .gap(px(18.))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .gap(px(6.))
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(10.))
-                                .child(
-                                    texto(16., FontWeight::EXTRA_BOLD, c(TINTA))
-                                        .child("SEUS Renewed y SEUS PTGI"),
-                                )
-                                .child(sello("Probado", VERDE_TEXTO)),
-                        )
-                        .child(
-                            texto(13., FontWeight::NORMAL, c(SUAVE))
-                                .line_height(px(19.))
-                                .child(
-                                    "De Sonic Ether, fuera de Modrinth: su licencia no deja que el \
-                                     launcher lo reparta. Bájalo de su web y deja el .zip en la \
-                                     carpeta de shaders; el juego lo encuentra solo.",
-                                ),
-                        ),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .gap(px(10.))
-                        .child(
-                            boton("mods-seus", Tono::Secundario, Tam::Chico)
-                                .child("Web de SEUS")
-                                .on_click(abrir("https://www.sonicether.com/seus/".to_string())),
-                        )
-                        .child(
-                            boton("mods-seus-carpeta", Tono::Secundario, Tam::Chico)
-                                .child("Carpeta de shaders")
-                                .on_click(move |_, _, cx| {
-                                    let _ = std::fs::create_dir_all(&carpeta);
-                                    cx.open_with_system(&carpeta);
-                                }),
-                        ),
-                ),
+        };
+        let actual = self
+            .selected_instance()
+            .cloned()
+            .map(|i| nombre(&i, self.majestic_edicion().corta()))
+            .unwrap_or_else(|| "Majestic".into());
+        let tag = self.selected().cloned();
+        let opciones = self
+            .instances
+            .list
+            .iter()
+            .map(|i| {
+                let corta = edicion::Edicion::de(i, i.version.as_deref().or(tag.as_deref())).corta();
+                (nombre(i, corta), Some(&i.id) == elegida.as_ref())
+            })
+            .collect();
+        self.explorar_menu(
+            "mods-instancia",
+            actual,
+            opciones,
+            true,
+            |this, i| {
+                if let Some(inst) = this.instances.list.get(i).cloned() {
+                    this.select_instance(&inst);
+                }
+            },
+            cx,
         )
     }
 }
 
-/// El archivo de ajustes gráficos del juego, junto a `options.txt` (`graphics::FILE` del juego).
-const GRAFICOS: &str = "majestic-graphics.txt";
-
-/// Deja `archivo` (en `shaderpacks/`) como el shader elegido del juego: la línea
-/// `pickedShaderPack:<archivo>` de `majestic-graphics.txt`, la que escribe Opciones > Ajustes de
-/// vídeo > Shaders. El resto del archivo queda como estaba.
-pub(crate) fn activar_shader(home: &std::path::Path, archivo: &str) -> Result<(), String> {
-    let ruta = home.join(GRAFICOS);
-    let antes = std::fs::read_to_string(&ruta).unwrap_or_default();
-    let mut lineas: Vec<String> = antes
-        .lines()
-        .filter(|l| {
-            l.split_once(':')
-                .is_none_or(|(k, _)| k.trim() != "pickedShaderPack")
-        })
-        .map(str::to_owned)
-        .collect();
-    lineas.push(format!("pickedShaderPack:{archivo}"));
-    let temporal = home.join(format!(".{GRAFICOS}.nuevo"));
-    std::fs::write(&temporal, lineas.join("\n") + "\n")
-        .and_then(|()| std::fs::rename(&temporal, &ruta))
-        .map_err(|e| format!("No se pudo elegir el shader: {e}"))
+/// Deja `archivo` (en `shaderpacks/`) como el shader puesto en el juego de `home`.
+pub(crate) fn activar_shader(home: &Path, archivo: &str) -> Result<(), String> {
+    let pack = packs::find(home, packs::Kind::Shader, archivo)?;
+    packs::set_enabled(home, &pack, true)
 }
 
 #[cfg(test)]
@@ -495,14 +207,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn activar_un_shader_cambia_solo_su_linea() {
+    fn activar_un_shader_lo_deja_puesto_en_el_juego() {
         let dir = tempfile::tempdir().unwrap();
-        let ruta = dir.path().join(GRAFICOS);
-        // Sin archivo: lo crea con la línea.
-        activar_shader(dir.path(), "BSL_v10.zip").unwrap();
+        let home = dir.path();
+        // El archivo que lee el juego.
+        let ruta = home.join("horizon-graphics.txt");
+        for nombre in ["BSL_v10.zip", "ComplementaryReimagined_r5.10.zip"] {
+            std::fs::create_dir_all(home.join("shaderpacks")).unwrap();
+            let archivo = std::fs::File::create(home.join("shaderpacks").join(nombre)).unwrap();
+            let mut zip = zip::ZipWriter::new(archivo);
+            zip.start_file(
+                "shaders/final.fsh",
+                zip::write::SimpleFileOptions::default(),
+            )
+            .unwrap();
+            zip.finish().unwrap();
+        }
+        activar_shader(home, "BSL_v10.zip").unwrap();
         assert_eq!(
-            std::fs::read_to_string(&ruta).unwrap(),
-            "pickedShaderPack:BSL_v10.zip\n"
+            std::fs::read_to_string(&ruta).unwrap().trim(),
+            "pickedShaderPack:BSL_v10.zip"
         );
         // Con otros ajustes: los deja y cambia el elegido.
         std::fs::write(
@@ -510,10 +234,17 @@ mod tests {
             "preset:custom\npickedShaderPack:BSL_v10.zip\nhdr:off\n",
         )
         .unwrap();
-        activar_shader(dir.path(), "ComplementaryReimagined_r5.10.zip").unwrap();
+        activar_shader(home, "ComplementaryReimagined_r5.10.zip").unwrap();
         assert_eq!(
             std::fs::read_to_string(&ruta).unwrap(),
-            "preset:custom\nhdr:off\npickedShaderPack:ComplementaryReimagined_r5.10.zip\n"
+            "preset:custom\npickedShaderPack:ComplementaryReimagined_r5.10.zip\nhdr:off\n"
         );
+        assert!(activar_shader(home, "otro.zip").is_err());
+    }
+
+    #[test]
+    fn el_minecraft_de_siempre_solo_lleva_paquetes_de_recursos() {
+        assert_eq!(tipos(true), [Tipo::Recursos]);
+        assert_eq!(tipos(false), Tipo::TODOS);
     }
 }

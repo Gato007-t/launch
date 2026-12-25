@@ -58,7 +58,27 @@ fn limpia(s: &str) -> String {
     fuera.replace("**", "").replace('`', "").trim().to_string()
 }
 
+/// Las líneas de unas notas. Las que nombran el proyecto del que viene el motor (las hay en las
+/// versiones de antes) no son para el jugador; un apartado que se queda sin nada, tampoco sale.
 fn lineas(notas: &str) -> Vec<Linea> {
+    let mut v = todas_las_lineas(notas);
+    v.retain(|l| match l {
+        Linea::Titulo(t) | Linea::Seccion(t) | Linea::Punto(t) | Linea::Texto(t) => {
+            !t.contains(super::avisos::ORIGEN)
+        }
+    });
+    let vacio = |v: &[Linea], i: usize| {
+        matches!(v[i], Linea::Seccion(_)) && matches!(v.get(i + 1), None | Some(Linea::Seccion(_)))
+    };
+    for i in (0..v.len()).rev() {
+        if vacio(&v, i) {
+            v.remove(i);
+        }
+    }
+    v
+}
+
+fn todas_las_lineas(notas: &str) -> Vec<Linea> {
     let mut v: Vec<Linea> = Vec::new();
     // Una línea que sigue a otra es del mismo párrafo o del mismo punto.
     let mut sigue = false;
@@ -481,7 +501,7 @@ mod tests {
         let md = "# Majestic 1.2\n\nUn parche de **rendimiento**.\nSigue aquí.\n\n## Launcher\n\
                   - Ya no se `congela` al\n  preparar\n- Mira [la guía](https://x.y/z)\n";
         assert_eq!(
-            lineas(md),
+            lineas(&md),
             [
                 Linea::Titulo("Majestic 1.2".into()),
                 Linea::Texto("Un parche de rendimiento. Sigue aquí.".into()),
@@ -491,5 +511,25 @@ mod tests {
             ]
         );
         assert_eq!(limpia("lista [x] y [y"), "lista [x] y [y");
+    }
+
+    #[test]
+    fn las_notas_no_nombran_el_proyecto_de_origen() {
+        let md = format!(
+            "## Juego\n- Va mejor\n\n## Al día\n\n- 107 parches nuevos de {}: fallos\n",
+            crate::majestic::avisos::ORIGEN
+        );
+        assert_eq!(
+            lineas(&md),
+            [Linea::Seccion("Juego".into()), Linea::Punto("Va mejor".into())]
+        );
+        for notas in [
+            include_str!("../../NOVEDADES.md"),
+            include_str!("../../../tools/majestic/novedades-juego.md"),
+        ] {
+            assert!(!notas.contains(crate::majestic::avisos::ORIGEN));
+            // Para el jugador: lo importante y en corto.
+            assert!(todas_las_lineas(notas).len() <= 10, "{notas}");
+        }
     }
 }

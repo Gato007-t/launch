@@ -39,12 +39,41 @@ fn class(kind: Kind) -> u64 {
     }
 }
 
-/// The kind of a CurseForge class; its shader packs (the shaders/ format) are not offered.
+/// The kind of a CurseForge class.
 fn kind_of(class_id: u64) -> Option<Kind> {
-    Kind::ALL
-        .into_iter()
-        .filter(|k| *k != Kind::Shader)
-        .find(|k| class(*k) == class_id)
+    Kind::ALL.into_iter().find(|k| class(*k) == class_id)
+}
+
+/// `ModLoaderType` in CurseForge's schema.
+fn loader_type(loader: &str) -> Option<u8> {
+    Some(match loader {
+        "forge" => 1,
+        "fabric" => 4,
+        "quilt" => 5,
+        "neoforge" => 6,
+        _ => return None,
+    })
+}
+
+/// The key the player gave this launcher (Settings).
+static KEY: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// Uses `key` for CurseForge from now on; none or an empty one: the environment's, else the one
+/// this launcher was built with.
+pub fn use_key(key: Option<&str>) {
+    *KEY.lock().unwrap_or_else(|e| e.into_inner()) = key
+        .map(str::trim)
+        .filter(|k| !k.is_empty())
+        .map(str::to_owned);
+}
+
+/// Whether this launcher was given a key without the player's own.
+pub fn has_built_key() -> bool {
+    key(
+        std::env::var("HORIZON_CURSEFORGE_API_KEY").ok(),
+        option_env!("HORIZON_CURSEFORGE_API_KEY"),
+    )
+    .is_some()
 }
 
 /// The key: the environment's, else the one built in. Empty counts as none.
@@ -56,13 +85,35 @@ pub(super) fn key(runtime: Option<String>, built: Option<&str>) -> Option<String
 }
 
 impl CurseForge {
-    /// The source, when a key exists; else None and CurseForge isn't offered.
-    pub fn from_env() -> Option<Self> {
+    /// The source, when a key exists ([`use_key`]'s first); else None and CurseForge isn't
+    /// offered.
+    pub fn with_key() -> Option<Self> {
+        let own = KEY.lock().unwrap_or_else(|e| e.into_inner()).clone();
         key(
-            std::env::var("HORIZON_CURSEFORGE_API_KEY").ok(),
+            own.or_else(|| std::env::var("HORIZON_CURSEFORGE_API_KEY").ok()),
             option_env!("HORIZON_CURSEFORGE_API_KEY"),
         )
         .map(|key| Self { key })
+    }
+
+    /// The files `url` lists, newest first.
+    fn files(&self, project: &Project, url: &str) -> Result<Vec<Version>, String> {
+        let found = self.get(url)?;
+        let mut all: Vec<Version> = found["data"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|f| f["isAvailable"].as_bool() != Some(false))
+            .filter_map(parse_file)
+            .collect();
+        if project.kind == Kind::ResourcePack {
+            // Its resource packs name no loader; Modrinth's name the game.
+            for version in &mut all {
+                version.loaders.push("minecraft".into());
+            }
+        }
+        all.sort_by(|a, b| b.published.cmp(&a.published));
+        Ok(all)
     }
 
     fn get(&self, url: &str) -> Result<Value, String> {
@@ -147,6 +198,27 @@ pub(super) fn search_url(query: &Query) -> String {
         url.push_str(&format!("&gameVersion={}", encode(v)));
     } else if !query.everything && matches!(query.kind, Kind::ResourcePack | Kind::Mod) {
         url.push_str(&format!("&gameVersion={GAME}"));
+    }
+    if let (Kind::Mod, Some(loader), Some(_)) = (
+        query.kind,
+        query.filters.loader.as_deref(),
+        &query.filters.game_version,
+    ) {
+        // Quilt loads Fabric's mods too.
+        let types: &[u8] = match loader_type(loader) {
+            Some(5) => &[5, 4],
+            Some(1) => &[1],
+            Some(4) => &[4],
+            Some(6) => &[6],
+            _ => &[],
+        };
+        if !types.is_empty() {
+            let list: Vec<String> = types.iter().map(u8::to_string).collect();
+            url.push_str(&format!(
+                "&modLoaderTypes={}",
+                encode(&format!("[{}]", list.join(",")))
+            ));
+        }
     }
     if !query.text.is_empty() {
         url.push_str("&searchFilter=");
@@ -320,9 +392,6 @@ impl Source for CurseForge {
     }
 
     fn search_page(&self, query: &Query) -> Result<SearchPage, String> {
-        if query.kind == Kind::Shader {
-            return Err(super::SHADERS_ON_HORIZON.into());
-        }
         let found = self.get(&search_url(query))?;
         Ok(parse_search_page(&found, query))
     }
@@ -334,18 +403,32 @@ impl Source for CurseForge {
     }
 
     fn versions(&self, project: &Project) -> Result<Vec<Version>, String> {
-        let found = self.get(&format!(
-            "{API}/mods/{}/files?pageSize=50",
-            encode(&project.id)
-        ))?;
-        let mut all: Vec<Version> = found["data"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|f| f["isAvailable"].as_bool() != Some(false))
-            .filter_map(parse_file)
-            .collect();
-        all.sort_by(|a, b| b.published.cmp(&a.published));
+        self.files(
+            project,
+            &format!("{API}/mods/{}/files?pageSize=50", encode(&project.id)),
+        )
+    }
+
+    fn versions_for(
+        &self,
+        project: &Project,
+        minecraft: &str,
+        loaders: &[&str],
+    ) -> Result<Vec<Version>, String> {
+        let base = format!(
+            "{API}/mods/{}/files?pageSize=50&gameVersion={}",
+            encode(&project.id),
+            encode(minecraft)
+        );
+        let types: Vec<u8> = loaders.iter().filter_map(|l| loader_type(l)).collect();
+        if types.is_empty() {
+            return self.files(project, &base);
+        }
+        // One loader at a time is what this list takes.
+        let mut all = Vec::new();
+        for kind in types {
+            all.extend(self.files(project, &format!("{base}&modLoaderType={kind}"))?);
+        }
         Ok(all)
     }
 

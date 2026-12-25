@@ -344,17 +344,6 @@ pub fn sello(s: &str, color: u32) -> Div {
         .child(texto(10.5, FontWeight::BOLD, c(color)).child(espaciado(&s.to_uppercase())))
 }
 
-/// Una etiqueta encima de una imagen: la misma, sobre un cristal oscuro que se lee en cualquier
-/// foto.
-pub fn sello_encima(s: &str, color: u32) -> Div {
-    div()
-        .flex_none()
-        .rounded(px(3.))
-        .bg(ca(0x0b0614, 0.82))
-        .shadow(vec![sombra(0., 2., 8., ca(0x000000, 0.45))])
-        .child(sello(s, color))
-}
-
 /// Un interruptor: violeta encendido.
 pub fn interruptor(id: impl Into<ElementId>, on: bool) -> Stateful<Div> {
     div()

@@ -2,6 +2,7 @@
 //! A slot belongs to one game home; its lock is held until the child exits.
 use sha2::{Digest, Sha256};
 use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+use std::sync::{Mutex, MutexGuard};
 use std::{fs, io, path::Path, process::Command};
 
 use crate::run_leases::SOURCE;
@@ -47,9 +48,43 @@ fn redirect_in(cmd: Command, root: &Path) -> Command {
     out
 }
 
+/// One staging at a time in this launcher: Play waits for the one [`ahead`] is making instead of
+/// finding its slot locked.
+static STAGING: Mutex<()> = Mutex::new(());
+
+fn staging() -> MutexGuard<'static, ()> {
+    STAGING.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Majestic: sets up the run folder of `source` for the game home `home` before Play is pressed,
+/// and starts that copy once with `--help`, so the seconds of copying a version and of Windows'
+/// virus scanner reading a program it has never seen pass while the player is still choosing.
+/// Nothing is done while that instance runs.
+pub fn ahead(source: &Path, home: &Path) -> io::Result<()> {
+    let mut cmd = Command::new(source.join(crate::backend::CLIENT));
+    cmd.current_dir(home).env("HORIZON_HOME", home);
+    crate::run_leases::mark(&mut cmd, source);
+    let cmd = redirect(cmd);
+    let _staging = staging();
+    let Some(guard) = prepare_in(&cmd, &crate::backend::data_dir().join("run"))? else {
+        return Ok(());
+    };
+    let mut first = Command::new(cmd.get_program());
+    first
+        .arg("--help")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    crate::process::hide_console(&mut first);
+    first.status()?;
+    drop(guard);
+    Ok(())
+}
+
 /// Prepare under an exclusive lock. Never fall back to a version-specific executable:
 /// a locked or incomplete slot is an error, rather than another firewall identity.
 pub(crate) fn prepare(cmd: &Command) -> io::Result<Option<Guard>> {
+    let _staging = staging();
     prepare_in(cmd, &crate::backend::data_dir().join("run"))
 }
 
@@ -120,58 +155,126 @@ fn stage(source: &Path, slot: &Path) -> io::Result<Guard> {
         .open(source.join(crate::backend::CLIENT))?;
     let game = slot.join("game");
     plain_directory(&game)?;
-    // Windows refuses this write while an orphaned game still executes the old binary,
-    // even if its launcher (and thus the advisory lock) has already exited.
-    fs::copy(
-        source.join(crate::backend::CLIENT),
-        game.join(crate::backend::CLIENT),
-    )
-    .map_err(|error| match error.raw_os_error() {
-        Some(ERROR_SHARING_VIOLATION) => still_running(),
-        _ => error,
-    })?;
-    for entry in fs::read_dir(&game)? {
-        let entry = entry?;
-        if entry.file_name() == crate::backend::CLIENT {
-            continue;
+    // Windows refuses to open for writing the program of an orphaned game that still runs, even if
+    // its launcher (and thus the advisory lock) has already exited.
+    let client = game.join(crate::backend::CLIENT);
+    match fs::OpenOptions::new().write(true).open(&client) {
+        Ok(_) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) if error.raw_os_error() == Some(ERROR_SHARING_VIOLATION) => {
+            return Err(still_running())
         }
-        if entry.file_type()?.is_dir() {
-            fs::remove_dir_all(entry.path())?;
-        } else {
-            fs::remove_file(entry.path())?;
-        }
+        Err(error) => return Err(error),
     }
     // Runtime files (DLLs, native-data and native-mods.json) stay beside the exe.
     // --resources still names the installed version's own resources.
-    for entry in fs::read_dir(source)? {
-        let entry = entry?;
-        let name = entry.file_name();
-        // A lease registry stays in the launcher's data folder: the game reads the nearest one
-        // above it, and a copy in the slot would hide the one the launcher registered it in.
-        // Windows folder names ignore case, so `Run-Leases` is that folder too.
-        if name == crate::backend::CLIENT
-            || name == ".local"
-            || ["run-leases", "run-records"]
-                .iter()
-                .any(|lease| name.eq_ignore_ascii_case(lease))
-        {
-            continue;
-        }
-        let to = game.join(&name);
-        if entry.file_type()?.is_dir() {
-            crate::backend::copy_dir(&entry.path(), &to)?;
-        } else {
-            fs::copy(entry.path(), to)?;
-        }
+    //
+    // A slot that already holds this version keeps the files that didn't change: copying hundreds
+    // of megabytes at every Play took seconds, and the virus scanner reads each new copy again.
+    // `copying` is there from the first change until everything is on the disk: a copy cut short
+    // (or a computer switched off) is made again whole.
+    let from = fs::canonicalize(source)?;
+    let copying = slot.join("copying");
+    let keeps = !copying.exists() && recorded_source(slot).as_ref() == Some(&from);
+    let mut mirror = Mirror {
+        copying: &copying,
+        keeps,
+        changed: false,
+    };
+    mirror.folder(source, &game, true)?;
+    fs::write(slot.join("source.json"), serde_json::to_vec(&from)?)?;
+    if mirror.changed {
+        fs::remove_file(&copying)?;
     }
-    fs::write(
-        slot.join("source.json"),
-        serde_json::to_vec(&fs::canonicalize(source)?)?,
-    )?;
     Ok(Guard {
         _slot: lock,
         _source: source_file,
     })
+}
+
+/// The version the slot was last set up from.
+fn recorded_source(slot: &Path) -> Option<std::path::PathBuf> {
+    serde_json::from_slice(&fs::read(slot.join("source.json")).ok()?).ok()
+}
+
+/// Makes a folder the copy of another, touching only what differs.
+struct Mirror<'a> {
+    /// The mark of a copy under way.
+    copying: &'a Path,
+    /// Files with the size and date of the original are its copies already.
+    keeps: bool,
+    changed: bool,
+}
+
+impl Mirror<'_> {
+    /// About to change something: the mark goes to the disk first.
+    fn change(&mut self) -> io::Result<()> {
+        if !self.changed {
+            fs::File::create(self.copying)?.sync_all()?;
+            self.changed = true;
+        }
+        Ok(())
+    }
+
+    fn folder(&mut self, from: &Path, to: &Path, top: bool) -> io::Result<()> {
+        let mut names = Vec::new();
+        for entry in fs::read_dir(from)? {
+            let name = entry?.file_name();
+            // A lease registry stays in the launcher's data folder: the game reads the nearest one
+            // above it, and a copy in the slot would hide the one the launcher registered it in.
+            // Windows folder names ignore case, so `Run-Leases` is that folder too.
+            let stays = top
+                && (name == ".local"
+                    || ["run-leases", "run-records"]
+                        .iter()
+                        .any(|lease| name.eq_ignore_ascii_case(lease)));
+            if !stays {
+                names.push(name);
+            }
+        }
+        for entry in fs::read_dir(to)? {
+            let entry = entry?;
+            let name = entry.file_name();
+            let kept = names.contains(&name)
+                && entry.file_type()?.is_dir() == from.join(&name).is_dir()
+                && !entry.file_type()?.is_symlink();
+            if kept {
+                continue;
+            }
+            self.change()?;
+            if entry.file_type()?.is_dir() {
+                fs::remove_dir_all(entry.path())?;
+            } else {
+                fs::remove_file(entry.path())?;
+            }
+        }
+        for name in names {
+            let (from, to) = (from.join(&name), to.join(&name));
+            if from.is_dir() {
+                if !to.exists() {
+                    self.change()?;
+                    fs::create_dir(&to)?;
+                }
+                self.folder(&from, &to, false)?;
+            } else if !(self.keeps && same_file(&from, &to)?) {
+                self.change()?;
+                // `fs::copy` (CopyFileEx) keeps the original's date, which `same_file` reads.
+                fs::copy(&from, &to)?;
+                fs::OpenOptions::new().write(true).open(&to)?.sync_all()?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Whether `copy` has the size and date of `original`.
+fn same_file(original: &Path, copy: &Path) -> io::Result<bool> {
+    let Ok(copy) = fs::metadata(copy) else {
+        return Ok(false);
+    };
+    let original = fs::metadata(original)?;
+    Ok((original.file_size(), original.last_write_time())
+        == (copy.file_size(), copy.last_write_time()))
 }
 
 pub(crate) fn in_use(source: &Path) -> bool {
@@ -207,10 +310,7 @@ fn in_use_in(source: &Path, root: &Path) -> bool {
         Err(e) => return e.kind() != io::ErrorKind::NotFound,
     };
     slots.filter_map(Result::ok).any(|slot| {
-        let recorded = fs::read(slot.path().join("source.json"))
-            .ok()
-            .and_then(|bytes| serde_json::from_slice::<std::path::PathBuf>(&bytes).ok());
-        if recorded.as_ref() != Some(&source) {
+        if recorded_source(&slot.path()).as_ref() != Some(&source) {
             return false;
         }
         let Ok(lock) = fs::OpenOptions::new()
@@ -477,6 +577,31 @@ mod tests {
             "v2"
         );
         assert!(!game.join("removed.dll").exists());
+        // The same version again: what didn't change isn't copied (the copy below would be put
+        // back otherwise), what changed is, and what the version no longer has goes.
+        drop(lock);
+        let table = game.join("native-data/mod/table");
+        let date = fs::metadata(&table).unwrap().modified().unwrap();
+        fs::write(&table, "xx").unwrap();
+        fs::File::options()
+            .write(true)
+            .open(&table)
+            .unwrap()
+            .set_modified(date)
+            .unwrap();
+        fs::write(game.join("native-data/stray"), "stray").unwrap();
+        fs::write(root.join("v2/new.dll"), "new").unwrap();
+        drop(prepare_in(&second, &root.join("run")).unwrap());
+        assert_eq!(fs::read_to_string(&table).unwrap(), "xx");
+        assert!(!game.join("native-data/stray").exists());
+        assert_eq!(fs::read_to_string(game.join("new.dll")).unwrap(), "new");
+        // One cut short is made again whole.
+        let slot = game.parent().unwrap();
+        assert!(!slot.join("copying").exists());
+        fs::write(slot.join("copying"), "").unwrap();
+        let lock = prepare_in(&second, &root.join("run")).unwrap().unwrap();
+        assert_eq!(fs::read_to_string(&table).unwrap(), "v2");
+        assert!(!slot.join("copying").exists());
         assert_eq!(second.get_current_dir(), Some(home.as_path()));
         assert_eq!(second.get_args().collect::<Vec<_>>(), ["--offscreen"]);
         drop(lock);

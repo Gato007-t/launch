@@ -95,6 +95,9 @@ pub(super) enum Field {
     JuegoJvm,
     PerfilNombre,
     JuegoBuscar,
+    /// The mods page's search (`majestic/explorar.rs`), and the CurseForge key it asks for.
+    ModsBuscar,
+    CurseForgeKey,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -1240,7 +1243,9 @@ impl Launcher {
             | Field::WindowHeight
             | Field::DeleteServer
             | Field::JuegoBuscar
+            | Field::ModsBuscar
             | Field::AccentHex => {}
+            Field::CurseForgeKey => self.explorar_guardar_clave(),
             Field::JuegoArgumentos | Field::JuegoJvm => self.juego_guardar_textos(),
             Field::PerfilNombre => self.juego_guardar_perfil(),
             Field::PreLaunch | Field::Wrapper | Field::LaunchEnv | Field::PostExit => {

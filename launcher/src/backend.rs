@@ -2557,48 +2557,64 @@ pub fn download_version_for_owner(
     Ok(dir)
 }
 
-/// The command that starts a Java instance's Minecraft, for an account that owns the game: its
-/// version downloaded from Mojang the first time (then it starts offline too), the Java it needs
-/// (the instance's own, else one found here, else Mojang's, downloaded), and the game in the
-/// instance's folder. The caller wraps it (`launch::wrap`) and never logs it: it holds the token.
-/// A Java instance's game, ready to start; `server` (`host[:port]`) is joined once it has.
-pub fn java_game(
-    instance: &crate::instances::Instance,
-    server: Option<&str>,
-    log: &dyn Fn(String),
-) -> Result<Command, String> {
-    let game = instance.java.as_ref().ok_or_else(|| {
-        format!(
-            "{} plays Majestic, not Minecraft: Java Edition",
-            instance.name
-        )
-    })?;
-    let player = account::java_player()?;
+/// A Java instance's files once they are all here ([`java_files`]).
+pub struct JavaFiles {
+    minecraft: PathBuf,
+    /// The version file the game starts from: the game's own, or its loader's profile.
+    start: String,
+    runtime: crate::java::Runtime,
+}
+
+/// Whether [`java_files`] has nothing left to download for `game`: its Minecraft version and its
+/// loader, each marked once it was complete. (Its Java came before the loader's mark; one removed
+/// since is downloaded again when the game starts.)
+pub fn java_files_ready(game: &crate::instances::JavaGame) -> bool {
     let minecraft = data_dir().join("minecraft");
-    let id = mojang::relative(&game.minecraft)?;
-    let natives = minecraft.join("natives").join(&id);
-    // Each version and loader profile is fetched once; it then starts offline too.
-    let downloaded = |id: &str| -> Result<PathBuf, String> {
-        Ok(minecraft
-            .join("versions")
-            .join(mojang::relative(id)?)
-            .join(".downloaded"))
+    let marked = |id: &str| java_marker(&minecraft, id).is_ok_and(|marker| marker.is_file());
+    marked(&game.minecraft)
+        && marked(&format!("{}{JAVA_READY}", game.minecraft))
+        && game
+            .loader
+            .as_ref()
+            .is_none_or(|l| marked(&l.kind.profile_id(&l.version, &game.minecraft)))
+}
+
+/// Beside a version's own mark: its Java was found or downloaded too.
+const JAVA_READY: &str = "-java";
+
+/// The file that marks version or loader profile `id` as downloaded: it then starts offline too.
+fn java_marker(minecraft: &Path, id: &str) -> Result<PathBuf, String> {
+    let (version, mark) = match id.strip_suffix(JAVA_READY) {
+        Some(version) => (version, ".java-ready"),
+        None => (id, ".downloaded"),
     };
-    let marker = downloaded(&game.minecraft)?;
-    if !marker.is_file() {
+    Ok(minecraft
+        .join("versions")
+        .join(mojang::relative(version)?)
+        .join(mark))
+}
+
+/// Everything a Java instance's Minecraft needs, downloaded the first time: its version from
+/// Mojang (for an account that owns the game), the Java it needs (the instance's own, else one
+/// found here, else Mojang's) and its loader with its libraries. Run when the instance is made,
+/// and by [`java_game`] for whatever is missing then.
+pub fn java_files(
+    game: &crate::instances::JavaGame,
+    log: &dyn Fn(String),
+) -> Result<JavaFiles, String> {
+    let minecraft = data_dir().join("minecraft");
+    let mark = |id: &str| -> Result<(), String> {
+        let marker = java_marker(&minecraft, id)?;
+        fs::write(&marker, "").map_err(|e| format!("{}: {e}", marker.display()))
+    };
+    if !java_marker(&minecraft, &game.minecraft)?.is_file() {
         let listed = crate::minecraft_versions::load()?;
         let version = listed.find(&game.minecraft)?;
         download_version_for_owner(&version.id, &version.sha1, log)?;
-        fs::write(&marker, "").map_err(|e| format!("{}: {e}", marker.display()))?;
+        mark(&game.minecraft)?;
     }
     // The Java the game needs, which also runs a loader's installer.
-    let file = |id: &str| -> Result<PathBuf, String> {
-        Ok(minecraft
-            .join("versions")
-            .join(mojang::relative(id)?)
-            .join(format!("{id}.json")))
-    };
-    let vanilla = crate::java_launch::read(&file(&game.minecraft)?)?;
+    let vanilla = crate::java_launch::read(&version_file(&minecraft, &game.minecraft)?)?;
     let need = crate::java::Need::of(&crate::java_launch::resolve(vanilla, &minecraft)?);
     let found = crate::java::pick(
         &need,
@@ -2613,11 +2629,11 @@ pub fn java_game(
             crate::java::install(&need, log)?
         }
     };
+    mark(&format!("{}{JAVA_READY}", game.minecraft))?;
     let mut start = game.minecraft.clone();
     if let Some(loader) = &game.loader {
         start = loader.kind.profile_id(&loader.version, &game.minecraft);
-        let marker = downloaded(&start)?;
-        if !marker.is_file() {
+        if !java_marker(&minecraft, &start)?.is_file() {
             start = crate::loaders::install(
                 loader,
                 &game.minecraft,
@@ -2626,11 +2642,71 @@ pub fn java_game(
                 &get_bytes,
                 log,
             )?;
-            fs::write(downloaded(&start)?, "").map_err(|e| e.to_string())?;
+            mark(&start)?;
         }
     }
-    let version =
-        crate::java_launch::resolve(crate::java_launch::read(&file(&start)?)?, &minecraft)?;
+    Ok(JavaFiles {
+        minecraft,
+        start,
+        runtime,
+    })
+}
+
+/// Version `id`'s file in the game folder `minecraft`.
+fn version_file(minecraft: &Path, id: &str) -> Result<PathBuf, String> {
+    Ok(minecraft
+        .join("versions")
+        .join(mojang::relative(id)?)
+        .join(format!("{id}.json")))
+}
+
+/// Forgets that `game`'s files were downloaded, so [`java_files`] checks each one again and
+/// downloads what is missing or damaged.
+pub fn forget_java_files(game: &crate::instances::JavaGame) {
+    let minecraft = data_dir().join("minecraft");
+    let ids = [
+        Some(game.minecraft.clone()),
+        Some(format!("{}{JAVA_READY}", game.minecraft)),
+        (game.loader.as_ref()).map(|l| l.kind.profile_id(&l.version, &game.minecraft)),
+    ];
+    for id in ids.into_iter().flatten() {
+        if let Ok(marker) = java_marker(&minecraft, &id) {
+            let _ = fs::remove_file(marker);
+        }
+    }
+}
+
+/// The command that starts a Java instance's Minecraft, for an account that owns the game, in the
+/// instance's folder, with its files downloaded first if any is missing ([`java_files`]). The
+/// caller wraps it (`launch::wrap`) and never logs it: it holds the token. `server`
+/// (`host[:port]`) is joined once it has started.
+pub fn java_game(
+    instance: &crate::instances::Instance,
+    server: Option<&str>,
+    log: &dyn Fn(String),
+) -> Result<Command, String> {
+    let game = instance.java.as_ref().ok_or_else(|| {
+        format!(
+            "{} plays Majestic, not Minecraft: Java Edition",
+            instance.name
+        )
+    })?;
+    let player = account::java_player()?;
+    let JavaFiles {
+        minecraft,
+        start,
+        runtime,
+    } = java_files(game, log)?;
+    let natives = minecraft
+        .join("natives")
+        .join(mojang::relative(&game.minecraft)?);
+    let file = crate::java_launch::read(&version_file(&minecraft, &start)?)?;
+    let mut version = crate::java_launch::resolve(file, &minecraft)?;
+    if let Some(loader) = &game.loader {
+        // The corner of the game's title screen then says what plays: «Minecraft 1.21.4/Fabric
+        // 0.16.9».
+        version["type"] = format!("{} {}", loader.kind.name(), loader.version).into();
+    }
     let mut jvm_args = split_args(&game.jvm_args);
     jvm_args.extend(crate::ajustes_juego::argumentos(&instance.id, "l.jvm"));
     let memory_mb = crate::ajustes_juego::Guardado::cargar()
@@ -3730,6 +3806,18 @@ pub(crate) fn client_program(tag: &str) -> PathBuf {
         Err(e) => eprintln!("Starting the game outside {}: {e}", crate::game_app::APP),
     }
     dir.join(CLIENT)
+}
+
+/// Majestic: what a start of `tag` in the game home `home` does before the game's process exists,
+/// done ahead of it. Only Windows has any: the copy of the version the game runs from.
+#[cfg_attr(not(windows), allow(unused_variables))]
+pub fn stage_ahead(tag: &str, home: &Path) -> std::io::Result<()> {
+    #[cfg(windows)]
+    {
+        fs::create_dir_all(home)?;
+        crate::windows_runtime::ahead(&version_dir(tag), home)?;
+    }
+    Ok(())
 }
 
 pub fn server_command(tag: &str, folder: &Path) -> Result<Command, String> {

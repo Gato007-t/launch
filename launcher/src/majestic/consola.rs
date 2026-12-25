@@ -148,7 +148,7 @@ impl Launcher {
             registro = registro.child(
                 texto(14., FontWeight::NORMAL, c(TENUE))
                     .p(px(18.))
-                    .child("Aquí sale lo que dice el juego cuando lo abras con JUGAR."),
+                    .child("Aquí sale lo que dice el juego al abrirlo."),
             );
         }
         for linea in visibles.into_iter().skip(desde) {

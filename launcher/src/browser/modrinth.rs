@@ -495,35 +495,19 @@ impl Source for Modrinth {
     }
 
     fn versions(&self, project: &Project) -> Result<Vec<Version>, String> {
-        let found = get(&format!("{API}/project/{}/version", encode(&project.id)))?;
-        let mut all: Vec<Version> = Vec::with_capacity(found.as_array().map_or(0, Vec::len));
-        all.extend(
-            found
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter(|v| v["status"].as_str().is_none_or(|s| s == "listed"))
-                .filter_map(parse_version),
-        );
-        if project.kind == Kind::Shader {
-            for version in &mut all {
-                version.files.retain(|file| {
-                    file.name
-                        .rsplit_once('.')
-                        .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("zip"))
-                });
-            }
-            all.retain(|version| {
-                !version.files.is_empty()
-                    && version
-                        .loaders
-                        .iter()
-                        .any(|l| super::SHADER_LOADERS.contains(&l.as_str()))
-            });
-        }
-        // Modrinth lists newest first already; ISO dates sort as text.
-        all.sort_by(|a, b| b.published.cmp(&a.published));
-        Ok(all)
+        listed(
+            project,
+            &format!("{API}/project/{}/version", encode(&project.id)),
+        )
+    }
+
+    fn versions_for(
+        &self,
+        project: &Project,
+        minecraft: &str,
+        loaders: &[&str],
+    ) -> Result<Vec<Version>, String> {
+        listed(project, &versions_url(project, minecraft, loaders))
     }
 
     fn details(&self, project: &Project) -> Result<details::Details, String> {
@@ -573,6 +557,54 @@ impl Source for Modrinth {
         }
         Ok(tags)
     }
+}
+
+/// A project's versions for one Minecraft version and some loaders: a mod with years of releases
+/// lists thousands otherwise.
+pub(super) fn versions_url(project: &Project, minecraft: &str, loaders: &[&str]) -> String {
+    let list = |items: &[&str]| encode(&serde_json::to_string(items).unwrap_or_default());
+    let mut url = format!(
+        "{API}/project/{}/version?game_versions={}",
+        encode(&project.id),
+        list(&[minecraft])
+    );
+    if !loaders.is_empty() {
+        url.push_str(&format!("&loaders={}", list(loaders)));
+    }
+    url
+}
+
+/// The versions `url` lists, newest first; a shader pack's, only the zips this game can open.
+fn listed(project: &Project, url: &str) -> Result<Vec<Version>, String> {
+    let found = get(url)?;
+    let mut all: Vec<Version> = Vec::with_capacity(found.as_array().map_or(0, Vec::len));
+    all.extend(
+        found
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|v| v["status"].as_str().is_none_or(|s| s == "listed"))
+            .filter_map(parse_version),
+    );
+    if project.kind == Kind::Shader {
+        for version in &mut all {
+            version.files.retain(|file| {
+                file.name
+                    .rsplit_once('.')
+                    .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("zip"))
+            });
+        }
+        all.retain(|version| {
+            !version.files.is_empty()
+                && version
+                    .loaders
+                    .iter()
+                    .any(|l| super::SHADER_LOADERS.contains(&l.as_str()))
+        });
+    }
+    // Modrinth lists newest first already; ISO dates sort as text.
+    all.sort_by(|a, b| b.published.cmp(&a.published));
+    Ok(all)
 }
 
 fn get(url: &str) -> Result<Value, String> {

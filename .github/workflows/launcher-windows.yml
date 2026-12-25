@@ -60,12 +60,12 @@ jobs:
           workspaces: launcher
           shared-key: launcher-windows
       - name: Compilar
-        run: cargo build --release --locked
+        # publicar.toml: que ocupe poco, para que Windows y su antivirus lo lean antes al abrir. Las pruebas no lo
+        # llevan, para no tardar más.
+        run: |
+          cargo build --release --locked --config publicar.toml
+          ls -l target/release/horizon-launcher.exe
         env:
-          # El .exe que se publica se optimiza entero (ThinLTO, una unidad por crate): ocupa menos, así que Windows y
-          # su antivirus lo leen antes al abrir. Las pruebas no lo llevan, para no tardar más.
-          CARGO_PROFILE_RELEASE_LTO: thin
-          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '1'
           # La app de Microsoft de Majestic Launcher (la registra el dueño en Azure y la aprueba Mojang):
           # Settings → Secrets and variables → Actions → Variables → MAJESTIC_MSA_CLIENT_ID. Vacía: el
           # launcher dice que el inicio de sesión aún no está activado. Nunca el de Horizon ni el oficial.

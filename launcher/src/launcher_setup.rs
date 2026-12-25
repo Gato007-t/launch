@@ -69,7 +69,11 @@ impl Launcher {
         if migration_error.is_some() {
             settings.instance_versions_migrated = false;
         }
-        i18n::set(settings.language());
+        i18n::set(if majestic::activo() {
+            i18n::Language::Spanish
+        } else {
+            settings.language()
+        });
         if settings.minecraft_dir.is_none() {
             settings.minecraft_dir = backend::default_minecraft_dir();
         }

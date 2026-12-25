@@ -1,7 +1,9 @@
-//! JUGAR: hace lo mismo que el Play de siempre. Descarga el juego si aún no hay ninguno, lo prepara
-//! la primera vez (diciendo por dónde va), lo inicia, y mientras juegas se vuelve verde. Está en grande en Inicio y en la barra
-//! de arriba en las demás pantallas.
+//! JUGAR: abre la instancia elegida. Sus archivos se bajan antes, solos (`archivos`): mientras, el
+//! botón dice por dónde van; si algo falló, los vuelve a pedir. Mientras juegas se vuelve verde. Está en
+//! grande en Inicio y en la barra de arriba en las demás pantallas.
 use super::*;
+use archivos::Estan;
+use edicion::Edicion;
 
 /// En qué está JUGAR ahora.
 pub(super) enum Fase {
@@ -15,9 +17,12 @@ pub(super) enum Fase {
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Accion {
     Jugar,
-    /// No hay ninguna versión del juego, o falta la de la instancia: se descarga y luego se juega.
-    DescargarYJugar,
-    PrepararYJugar,
+    /// Falta la versión de Majestic de la instancia (la descarga falló o se paró).
+    Descargar,
+    /// La versión está descargada y su preparación falló o se paró.
+    Preparar,
+    /// Faltan los archivos de una instancia de Java: fallaron o se pararon.
+    Archivos,
     /// Hay mods nativos encendidos sin compilar para esta versión: se compilan y luego se juega.
     CompilarYJugar,
     /// Sin cuenta que tenga el juego: lleva a iniciar sesión.
@@ -42,8 +47,23 @@ impl Launcher {
         if self.client.is_some() {
             return Fase::Jugando;
         }
+        if let Some(estan) = self
+            .selected_instance()
+            .and_then(|i| self.majestic_archivos_de(i))
+        {
+            if self.starting_client.is_some() {
+                return Fase::Cargando("Iniciando…".into(), None);
+            }
+            return match estan {
+                Estan::Listos => Fase::Listo(Accion::Jugar),
+                Estan::Bajando(que, p) => Fase::Cargando(con_tanto(&que, p), p),
+                Estan::EnCola => Fase::Cargando("En cola…".into(), None),
+                Estan::Faltan(_) => Fase::Listo(Accion::Archivos),
+                Estan::SinCuenta => Fase::Listo(Accion::IniciarSesion),
+            };
+        }
         if let Some((_, p)) = &self.installing {
-            return Fase::Cargando(format!("Descargando {:.0} %", p * 100.), Some(*p));
+            return Fase::Cargando(con_tanto("Descargando", Some(*p)), Some(*p));
         }
         if self.preparing {
             // Cancelada: el trabajo suelta sus archivos aparte y la ventana sigue viva.
@@ -53,7 +73,7 @@ impl Launcher {
             return match horizon_launcher::mojang::progress() {
                 Some((hecho, total)) if total > 0 => {
                     let p = hecho as f32 / total as f32;
-                    Fase::Cargando(format!("Minecraft {:.0} %", p * 100.), Some(p))
+                    Fase::Cargando(con_tanto("Minecraft", Some(p)), Some(p))
                 }
                 _ => Fase::Cargando(paso(backend::prepare_step()).into(), None),
             };
@@ -64,65 +84,58 @@ impl Launcher {
         if let Some((texto_fase, p)) = self.majestic_compilando() {
             return Fase::Cargando(texto_fase, p);
         }
-        let java = self.selected_instance().is_some_and(|i| i.java.is_some());
         let owner = if horizon_launcher::developer_offline::selected() {
             Some(true)
         } else {
             self.owner
         };
         let accion = match self.selected() {
-            None if !java => match self.majestic_por_descargar() {
-                Some(_) => Accion::DescargarYJugar,
+            None => match self.majestic_por_descargar() {
+                Some(_) => Accion::Descargar,
                 None if self.checking_updates || matches!(self.releases, Load::Loading) => {
                     return Fase::Cargando("Buscando el juego…".into(), None);
                 }
                 None => Accion::Nada,
             },
-            tag => {
-                let listo = java || tag.is_some_and(|t| backend::is_prepared(t));
-                match play_press(listo, owner, false) {
-                    PlayPress::Play if self.majestic.nativos_por_compilar && !java => {
-                        Accion::CompilarYJugar
-                    }
-                    PlayPress::Play => Accion::Jugar,
-                    PlayPress::PrepareThenPlay => Accion::PrepararYJugar,
-                    PlayPress::Nothing if owner == Some(false) => Accion::IniciarSesion,
-                    PlayPress::Nothing => Accion::Nada,
-                }
-            }
+            Some(tag) => match play_press(backend::is_prepared(tag), owner, false) {
+                PlayPress::Play if self.majestic.nativos_por_compilar => Accion::CompilarYJugar,
+                PlayPress::Play => Accion::Jugar,
+                PlayPress::PrepareThenPlay => Accion::Preparar,
+                PlayPress::Nothing if owner == Some(false) => Accion::IniciarSesion,
+                PlayPress::Nothing => Accion::Nada,
+            },
         };
         Fase::Listo(accion)
     }
 
     /// La versión que le falta a la instancia elegida: la suya si la tiene fijada, o la última.
-    fn majestic_por_descargar(&self) -> Option<backend::Release> {
+    pub(super) fn majestic_por_descargar(&self) -> Option<backend::Release> {
         let fija = self.selected_instance().and_then(|i| i.version.clone());
         self.majestic_publicada(fija.as_deref())
     }
 
-    /// Terminó una descarga: si era para jugar, sigue preparándola y abre el juego.
+    /// Terminó una descarga: la versión se prepara ya, para que JUGAR solo abra el juego.
     pub(crate) fn majestic_descargada(&mut self, bajada: &Result<String, String>) {
-        let (Ok(tag) | Err(tag)) = bajada;
-        if self.majestic.tras_descargar.as_ref() != Some(tag) {
-            return;
-        }
-        self.majestic.tras_descargar = None;
-        if bajada.is_ok() && self.selected() == Some(tag) {
-            self.prepare_and_play();
+        if let (Ok(tag), true, true) = (bajada, activo(), self.owner == Some(true)) {
+            self.majestic_preparar_version(tag.clone());
         }
     }
 
-    fn majestic_jugar(&mut self, accion: Accion) {
+    fn majestic_jugar(&mut self, accion: Accion, cx: &mut Context<Self>) {
         match accion {
             Accion::Jugar => self.play(),
-            Accion::DescargarYJugar => {
+            Accion::Descargar => {
                 if let Some(release) = self.majestic_por_descargar() {
                     self.install_error = None;
-                    self.majestic.tras_descargar = Some(release.tag.clone());
                     self.install(&release);
                 }
             }
-            Accion::PrepararYJugar => self.prepare_and_play(),
+            Accion::Preparar => self.prepare(backend::MinecraftFrom::Install),
+            Accion::Archivos => {
+                if let Some(id) = self.selected_instance().map(|i| i.id.clone()) {
+                    self.majestic_bajar_archivos(id, cx);
+                }
+            }
             Accion::CompilarYJugar => self.majestic_compilar_y_jugar(),
             Accion::IniciarSesion => self.start_sign_in(),
             Accion::Nada => {}
@@ -143,10 +156,10 @@ impl Launcher {
             Fase::Listo(Accion::IniciarSesion) => {
                 (Tono::Principal, "Iniciar sesión".to_string(), None)
             }
-            // La primera vez se prepara sola: es el mismo botón.
-            Fase::Listo(Accion::DescargarYJugar) => {
-                (Tono::Principal, "Descargar y jugar".to_string(), None)
+            Fase::Listo(Accion::Descargar | Accion::Archivos) => {
+                (Tono::Principal, "Descargar".to_string(), None)
             }
+            Fase::Listo(Accion::Preparar) => (Tono::Principal, "Preparar".to_string(), None),
             Fase::Listo(Accion::CompilarYJugar) => {
                 (Tono::Principal, "Compilar y jugar".to_string(), None)
             }
@@ -180,17 +193,16 @@ impl Launcher {
                     .child(cortada(alto * 0.2, c(VIOLETA_VIVO).into())),
             );
         }
-        if matches!(
-            fase,
-            Fase::Listo(
-                Accion::Jugar
-                    | Accion::PrepararYJugar
-                    | Accion::DescargarYJugar
-                    | Accion::CompilarYJugar
-            )
-        ) {
+        let dibujo = match fase {
+            Fase::Listo(Accion::Jugar | Accion::CompilarYJugar) => Some("jugar"),
+            Fase::Listo(Accion::Descargar | Accion::Preparar | Accion::Archivos) => {
+                Some("descargar")
+            }
+            _ => None,
+        };
+        if let Some(dibujo) = dibujo {
             b = b.child(icono(
-                "jugar",
+                dibujo,
                 if grande { 25. } else { 15. },
                 c(tono.letra()),
             ));
@@ -199,7 +211,7 @@ impl Launcher {
         match fase {
             Fase::Listo(Accion::Nada) => apagado(b),
             Fase::Listo(accion) => b.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                this.majestic_jugar(accion);
+                this.majestic_jugar(accion, cx);
                 cx.notify();
             })),
             _ => b.cursor_default(),
@@ -231,6 +243,14 @@ impl Launcher {
                     ))
                 })
             }
+            Fase::Cargando(..) if self.majestic_bajando_esta() => {
+                Some(enlace("jugar-cancelar", "Cancelar").on_click(cx.listener(
+                    |this, _: &ClickEvent, _, cx| {
+                        this.majestic_parar_archivos();
+                        cx.notify();
+                    },
+                )))
+            }
             Fase::Cargando(..) if self.pre_launch_stoppable() || self.preparing => {
                 Some(enlace("jugar-cancelar", "Cancelar").on_click(cx.listener(
                     |this, _: &ClickEvent, _, cx| {
@@ -260,59 +280,63 @@ impl Launcher {
         }
     }
 
-    /// Si toca dibujar otra vez porque el tiempo que lleva preparándose cambió de segundo.
+    /// La descarga en marcha es la de la instancia elegida.
+    fn majestic_bajando_esta(&self) -> bool {
+        self.selected_instance()
+            .and_then(|i| self.majestic_archivos_de(i))
+            .is_some_and(|e| matches!(e, Estan::Bajando(..)))
+    }
+
+    /// Si toca dibujar otra vez: cambió el segundo de la preparación o avanzó una descarga.
     pub(crate) fn majestic_reloj(&mut self) -> bool {
         let segundo = (self.preparing && activo())
             .then(|| self.prepare_started.map(|t| t.elapsed().as_secs()))
             .flatten();
-        std::mem::replace(&mut self.majestic.segundo, segundo) != segundo
+        let cambia = std::mem::replace(&mut self.majestic.segundo, segundo) != segundo;
+        self.majestic_archivos_avanzan() || cambia
     }
 
-    /// Por dónde va la preparación: cuánto lleva y lo último que dijo.
-    fn majestic_preparando(&self) -> String {
-        let lleva = self.prepare_started.map_or(0, |t| t.elapsed().as_secs());
-        let ultima = self
-            .prepare_log
-            .iter()
-            .rev()
-            .map(|l| l.trim())
-            .find(|l| !l.is_empty())
-            .unwrap_or_default();
-        let mut linea: String = ultima.chars().take(90).collect();
-        if linea.len() < ultima.len() {
-            linea.push('…');
+    /// Lo que juega la instancia elegida.
+    pub(super) fn majestic_edicion(&self) -> Edicion {
+        let tag = self.selected().map(|t| t.as_str());
+        match self.selected_instance() {
+            Some(inst) => Edicion::de(inst, tag),
+            None => Edicion::majestic(tag),
         }
-        format!(
-            "Preparando el juego con tu Minecraft, {}:{:02}. {linea}",
-            lleva / 60,
-            lleva % 60
-        )
     }
 
-    /// La versión que se juega y en qué está, para debajo de JUGAR.
-    pub(super) fn majestic_version_actual(&self) -> (String, String) {
-        let version = self
-            .selected()
-            .map(|t| backend::game_version(t))
-            .unwrap_or_else(|| horizon_platform::version::VANILLA_VERSION.into());
-        let estado = match self.majestic_fase() {
-            Fase::Listo(Accion::Nada) => "sin internet para descargar el juego",
-            Fase::Listo(Accion::DescargarYJugar) => "falta descargarla",
-            Fase::Listo(Accion::PrepararYJugar) => {
-                "la primera vez se prepara con tu Minecraft: tarda unos minutos"
+    /// Lo que hay que saber de la instancia elegida si aún no se puede jugar; nada si se puede.
+    pub(super) fn majestic_estado(&self) -> Option<String> {
+        if let Some(Estan::Faltan(Some(e))) = self
+            .selected_instance()
+            .and_then(|i| self.majestic_archivos_de(i))
+        {
+            return Some(format!("No se pudo descargar: {e}"));
+        }
+        match self.majestic_fase() {
+            Fase::Listo(Accion::Nada) if self.owner.is_none() => None,
+            Fase::Listo(Accion::Nada) => Some("Sin internet para descargar el juego.".into()),
+            Fase::Listo(Accion::IniciarSesion) => {
+                Some("Inicia sesión con tu cuenta de Minecraft.".into())
             }
-            Fase::Listo(Accion::IniciarSesion) => "inicia sesión",
-            Fase::Listo(Accion::CompilarYJugar) => "falta compilar sus mods nativos",
+            Fase::Listo(Accion::CompilarYJugar) => Some("Falta compilar sus mods nativos.".into()),
             Fase::Cargando(..) if self.preparing => {
-                return (
-                    format!("Majestic Edition {version}"),
-                    self.majestic_preparando(),
-                )
+                let lleva = self.prepare_started.map_or(0, |t| t.elapsed().as_secs());
+                Some(format!(
+                    "Preparando el juego por primera vez, {}:{:02}.",
+                    lleva / 60,
+                    lleva % 60
+                ))
             }
-            Fase::Cargando(..) => "un momento",
-            Fase::Jugando => "jugando",
-            Fase::Listo(Accion::Jugar) => "lista para jugar",
-        };
-        (format!("Majestic Edition {version}"), estado.to_string())
+            _ => None,
+        }
+    }
+}
+
+/// «Descargando 43 %», o «Descargando…» si no se sabe por dónde va.
+pub(super) fn con_tanto(que: &str, p: Option<f32>) -> String {
+    match p {
+        Some(p) => format!("{que} {:.0} %", (p * 100.).min(100.)),
+        None => format!("{que}…"),
     }
 }

@@ -39,7 +39,8 @@ impl Target {
             Kind::ResourcePack => Ok("resourcepacks"),
             Kind::Modpack => Err("A modpack is imported as its own instance.".into()),
             Kind::DataPack => Err("A data pack goes in a world.".into()),
-            Kind::Shader => Err("Shader packs for Java instances aren't supported yet.".into()),
+            // Iris (Fabric, Quilt, NeoForge), Oculus (Forge) and OptiFine read them from here.
+            Kind::Shader => Ok("shaderpacks"),
         }
     }
 
@@ -73,10 +74,27 @@ impl Target {
         query
     }
 
-    /// Whether this instance takes files of `kind` from the browser as they are: mods and
-    /// resource packs.
+    /// Whether this instance takes files of `kind` from the browser as they are: mods, resource
+    /// packs and shader packs.
     pub fn takes(&self, kind: Kind) -> bool {
-        matches!(kind, Kind::Mod | Kind::ResourcePack)
+        matches!(kind, Kind::Mod | Kind::ResourcePack | Kind::Shader)
+    }
+
+    /// The loaders whose files of `kind` run here, its own first; none: the kind has no loader.
+    pub fn loaders(&self, kind: Kind) -> Vec<&str> {
+        match (kind, self.loader.as_deref()) {
+            (Kind::Mod, Some("quilt")) => vec!["quilt", "fabric"],
+            (Kind::Mod, Some(l)) => vec![l],
+            _ => Vec::new(),
+        }
+    }
+
+    /// The versions of `kind` that run here, the newest first: what a player picks among.
+    pub fn usable<'a>(&self, kind: Kind, versions: &'a [Version]) -> Vec<&'a Version> {
+        versions
+            .iter()
+            .filter(|v| self.pick(kind, std::slice::from_ref(v)).is_some())
+            .collect()
     }
 
     /// What it plays, as a search with no results names it: `Minecraft 1.21.1 with fabric`.
@@ -93,6 +111,13 @@ impl Target {
         let mut usable = versions.iter().filter(|v| {
             v.blocked.is_none() && v.file().is_some() && v.game_versions.contains(&self.minecraft)
         });
+        if kind == Kind::Shader {
+            // CurseForge's name no shader loader; Canvas' and the game's core shaders are others.
+            return usable.find(|v| {
+                v.loaders.iter().any(|l| l == "iris" || l == "optifine")
+                    || !v.loaders.iter().any(|l| l == "canvas" || l == "vanilla")
+            });
+        }
         if kind != Kind::Mod {
             return usable.find(|v| v.loaders.iter().any(|l| l == "minecraft"));
         }
@@ -239,7 +264,15 @@ impl Planner<'_> {
             return Err(format!("{}'s dependencies go too deep.", project.title).into());
         }
         target.folder(project.kind)?;
-        let versions = source.versions(&project)?;
+        let mut versions =
+            source.versions_for(&project, &target.minecraft, &target.loaders(project.kind))?;
+        if pin
+            .as_ref()
+            .is_some_and(|(id, _)| !versions.iter().any(|v| &v.id == id))
+        {
+            // Pinned to one made for something else: found, to say what is wrong with it.
+            versions = source.versions(&project)?;
+        }
         let version = match &pin {
             Some((id, by)) => {
                 let pinned = versions.iter().find(|v| &v.id == id).ok_or_else(|| {
@@ -317,6 +350,26 @@ pub fn install(
 ) -> Result<Vec<Entry>, String> {
     let _lock = super::lock_home(home).map_err(|e| e.to_string())?;
     let steps = plan_with(source, target, project, held(home, &project.id)?)?;
+    let folder = |kind| target.folder(kind).expect("plan checks every kind");
+    installed::put(source, steps, home, &folder, progress)
+}
+
+/// [`install`] of version `version` (its id) of `project`, picked by the player.
+pub fn install_version(
+    source: &dyn Source,
+    target: &Target,
+    project: &Project,
+    version: &str,
+    home: &Path,
+    progress: &dyn Fn(&str, f32),
+) -> Result<Vec<Entry>, String> {
+    let _lock = super::lock_home(home).map_err(|e| e.to_string())?;
+    let mut pins = held(home, &project.id)?;
+    pins.insert(
+        project.id.clone(),
+        (version.to_owned(), project.title.clone()),
+    );
+    let steps = plan_with(source, target, project, pins)?;
     let folder = |kind| target.folder(kind).expect("plan checks every kind");
     installed::put(source, steps, home, &folder, progress)
 }
@@ -407,7 +460,8 @@ pub fn update_for(
     entry: &Entry,
 ) -> Result<Option<Version>, String> {
     let project = source.project(&entry.project)?;
-    let versions = source.versions(&project)?;
+    let versions =
+        source.versions_for(&project, &target.minecraft, &target.loaders(project.kind))?;
     if let Some((pinned, _)) = held(home, &entry.project)?.get(&entry.project) {
         return Ok(versions
             .iter()

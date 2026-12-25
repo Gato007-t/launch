@@ -16,38 +16,65 @@ pub(crate) fn es_majestic(tag: &str) -> bool {
     horizon_launcher::nightly::date_of(tag).is_some_and(|fecha| fecha >= PRIMERA)
 }
 
-/// Cómo se nombra una versión en pantalla: «Majestic Edition · 19 dic · ec8942f», o «Versión
-/// vieja · 22 nov» para las de antes.
+/// El día de una versión, en corto: «24 dic».
+fn dia(tag: &str) -> Option<String> {
+    let fecha = horizon_launcher::nightly::date_of(tag)?;
+    let mes = [
+        "ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic",
+    ];
+    let n: usize = fecha.get(5..7)?.parse().ok()?;
+    let dia = fecha.get(8..10)?.trim_start_matches('0');
+    Some(format!("{dia} {}", mes.get(n.checked_sub(1)?)?))
+}
+
+/// Cómo se nombra una versión en pantalla: «Majestic 26.4.1 · 24 dic», o «Versión vieja · 22 nov»
+/// para las de antes.
 pub(crate) fn nombre_version(tag: &str) -> String {
-    let Some(fecha) = horizon_launcher::nightly::date_of(tag) else {
-        return format!("Versión vieja · {tag}");
-    };
-    let mes = match fecha.get(5..7) {
-        Some("01") => "ene",
-        Some("02") => "feb",
-        Some("03") => "mar",
-        Some("04") => "abr",
-        Some("05") => "may",
-        Some("06") => "jun",
-        Some("07") => "jul",
-        Some("08") => "ago",
-        Some("09") => "sep",
-        Some("10") => "oct",
-        Some("11") => "nov",
-        _ => "dic",
-    };
-    let dia = fecha.get(8..10).unwrap_or("").trim_start_matches('0');
-    let commit = tag.get("nightly-2026-12-01-".len()..).unwrap_or("");
-    let quien = if es_majestic(tag) {
-        "Majestic Edition"
+    let que = if es_majestic(tag) {
+        edicion::Edicion::majestic(Some(tag)).corta()
     } else {
-        "Versión vieja"
+        "Versión vieja".into()
     };
-    if commit.is_empty() {
-        format!("{quien} · {dia} {mes}")
-    } else {
-        format!("{quien} · {dia} {mes} · {commit}")
+    match dia(tag) {
+        Some(dia) => format!("{que} · {dia}"),
+        None => format!("{que} · {tag}"),
     }
+}
+
+/// El nombre de `v` en la lista `entre`: con su hora si hay otra del mismo día.
+pub(super) fn nombre_entre(v: &Version, entre: &[Version]) -> String {
+    let nombre = nombre_version(&v.tag);
+    let mismo_dia = |x: &&Version| dia(&x.tag) == dia(&v.tag) && dia(&v.tag).is_some();
+    if entre.iter().filter(mismo_dia).count() < 2 {
+        return nombre;
+    }
+    match v.release.as_ref().and_then(hora) {
+        Some(hora) => format!("{nombre}, {hora}"),
+        // Una descargada que ya no se publica no sabe su hora: su sitio entre las de ese día.
+        None => {
+            let antes = entre
+                .iter()
+                .filter(mismo_dia)
+                .rev()
+                .position(|x| x.tag == v.tag);
+            format!("{nombre} ({})", antes.unwrap_or(0) + 1)
+        }
+    }
+}
+
+/// La hora a la que se publicó, en la del ordenador.
+fn hora(r: &Release) -> Option<String> {
+    let utc = chrono::NaiveDateTime::parse_from_str(
+        &format!("{} {}", r.date.get(..10)?, r.time),
+        "%Y-%m-%d %H:%M",
+    )
+    .ok()?
+    .and_utc();
+    Some(
+        utc.with_timezone(&chrono::Local)
+            .format("%H:%M")
+            .to_string(),
+    )
 }
 
 impl Launcher {
@@ -137,32 +164,10 @@ impl Launcher {
         let mut panel = div().flex().flex_col().gap(px(12.));
 
         let (linea, color) = match (&actual, &fija) {
-            (Some(tag), Some(_)) => (
-                format!(
-                    "Fijada en {}. No cambia aunque descargues otras.",
-                    nombre_version(tag)
-                ),
-                AMBAR,
-            ),
-            (Some(tag), None) if es_majestic(tag) => (
-                format!(
-                    "Juega siempre la última que descargues: {}.",
-                    nombre_version(tag)
-                ),
-                VERDE_TEXTO,
-            ),
-            (Some(tag), None) => (
-                format!(
-                    "Juega {}. Descarga la de Majestic Edition.",
-                    nombre_version(tag)
-                ),
-                ROJO,
-            ),
-            (None, Some(tag)) => (
-                format!("Fijada en {}, que falta descargar.", nombre_version(tag)),
-                AMBAR,
-            ),
-            (None, None) => ("Aún no hay una versión descargada.".to_string(), SUAVE),
+            (Some(tag), Some(_)) => (format!("Fijada en {}", nombre_version(tag)), AMBAR),
+            (Some(tag), None) => (nombre_version(tag), TINTA),
+            (None, Some(tag)) => (format!("Falta {}", nombre_version(tag)), AMBAR),
+            (None, None) => ("Sin descargar".to_string(), SUAVE),
         };
         let mut acciones = div().flex().flex_wrap().items_center().gap(px(10.));
         if hay_nueva {
@@ -228,13 +233,17 @@ impl Launcher {
         if versiones.is_empty() {
             return panel.child(texto(13.5, FontWeight::NORMAL, c(TENUE)).child(
                 match &self.releases {
-                    Load::Loading => "Leyendo las versiones publicadas…",
-                    _ => "No hay versiones que enseñar: busca versiones con internet.",
+                    Load::Loading => "Buscando versiones…",
+                    _ => "Sin internet para leer las versiones.",
                 },
             ));
         }
+        let nombres: Vec<String> = versiones
+            .iter()
+            .map(|v| nombre_entre(v, &versiones))
+            .collect();
         let mut lista = div().flex().flex_col();
-        for (i, v) in versiones.into_iter().enumerate() {
+        for (i, (v, nombre)) in versiones.into_iter().zip(nombres).enumerate() {
             let en_uso = actual.as_ref() == Some(&v.tag);
             let de_majestic = es_majestic(&v.tag);
             let bajando = instalando
@@ -279,7 +288,7 @@ impl Launcher {
                                 c(if de_majestic { TINTA } else { TENUE }),
                             )
                             .truncate()
-                            .child(nombre_version(&v.tag)),
+                            .child(nombre),
                         )
                         .child(
                             texto(12.5, FontWeight::NORMAL, c(TENUE))
@@ -374,11 +383,7 @@ impl Launcher {
             }
             lista = lista.child(fila);
         }
-        panel.child(lista).child(
-            texto(12.5, FontWeight::NORMAL, c(TENUE)).child(
-                "Tus mundos no se borran con una versión: están en la carpeta de la instancia.",
-            ),
-        )
+        panel.child(lista)
     }
 }
 
@@ -457,12 +462,33 @@ mod tests {
         assert!(!es_majestic("v0.2.81"));
         assert_eq!(
             nombre_version("nightly-2026-12-19-ec8942f"),
-            "Majestic Edition · 19 dic · ec8942f"
+            format!(
+                "Majestic {} · 19 dic",
+                horizon_platform::version::VANILLA_VERSION
+            )
         );
         assert_eq!(
             nombre_version("nightly-2026-11-22-f1bb66f"),
-            "Versión vieja · 22 nov · f1bb66f"
+            "Versión vieja · 22 nov"
         );
         assert_eq!(nombre_version("v0.2.81"), "Versión vieja · v0.2.81");
+    }
+
+    #[test]
+    fn dos_del_mismo_dia_no_se_llaman_igual() {
+        let v = |tag: &str| Version {
+            tag: tag.into(),
+            instalada: true,
+            release: None,
+        };
+        let todas = [
+            v("nightly-2026-12-24-6dc3589"),
+            v("nightly-2026-12-24-fde87b0"),
+            v("nightly-2026-12-20-0f6ab4a"),
+        ];
+        let nombres: Vec<String> = todas.iter().map(|x| nombre_entre(x, &todas)).collect();
+        assert!(nombres[0].ends_with("24 dic (2)"), "{nombres:?}");
+        assert!(nombres[1].ends_with("24 dic (1)"), "{nombres:?}");
+        assert!(nombres[2].ends_with("20 dic"), "{nombres:?}");
     }
 }

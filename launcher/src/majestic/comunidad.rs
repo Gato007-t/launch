@@ -1,18 +1,15 @@
-//! El catálogo de la comunidad en «Mods de Majestic»: los mods que publican sus autores en el
-//! registro de mods de la comunidad de Horizon (el proyecto original), revisados allí. El launcher
-//! lo lee de la lista firmada de Horizon (`browser::horizon`, comprobada con sus claves) y lo vuelve
-//! a mirar cada diez minutos ([`CADA`]): un mod que alguien sube aparece solo, sin actualizar el
-//! launcher.
+//! Los mods de Majestic que se pueden instalar: los que publican sus autores en el registro de la
+//! comunidad (`browser::horizon`, una lista firmada que se comprueba con sus claves), leído otra vez
+//! cada diez minutos ([`CADA`]): un mod nuevo aparece solo, sin actualizar el launcher.
 //!
 //! «Instalar» es el instalador del launcher (`browser::installed::install`): la versión para este
-//! juego, su SHA-256 comprobado contra el índice y, si el autor firma, su firma; luego queda en
-//! `horizon-mods/` y encendido en `horizon-mods.txt` de la instalación elegida.
+//! juego, su SHA-256 comprobado contra el índice y, si el autor firma, su firma; luego queda
+//! encendido en la instancia elegida.
 //!
 //! Los nativos (código Rust que se compila con el juego) se instalan igual, tras el permiso de los
 //! mods nativos la primera vez (`nativos.rs`), y se compilan al pulsar JUGAR con el SDK que Majestic
-//! Edition publica con cada versión. Los que funcionan con la versión de la instalación elegida
-//! llevan «Funciona» y cuentan en «Funcionan ya»; los que no, lo dicen y no se instalan
-//! (`encaje.rs`).
+//! publica con cada versión. Los que funcionan con la versión de la instancia elegida cuentan en
+//! «Todos»; los que no, lo dicen en «Nativos» y no se instalan (`encaje.rs`).
 use super::encaje::{self, Encajado};
 use super::*;
 use horizon_launcher::browser::{self, horizon, installed, Source};
@@ -52,12 +49,19 @@ impl Comunidad {
         chrono::NaiveDate::parse_from_str(&self.publicado, "%Y-%m-%d")
             .is_ok_and(|dia| (hoy - dia).num_days() <= DIAS_NUEVO)
     }
+
+    /// Si lo que se busca (en minúsculas) está en su nombre, su autor o su resumen.
+    fn dice(&self, busca: &str) -> bool {
+        [&self.titulo, &self.autor, &self.resumen]
+            .iter()
+            .any(|t| t.to_lowercase().contains(busca))
+    }
 }
 
 /// Los filtros del catálogo.
-pub(crate) const FILTROS: [&str; 4] = ["Funcionan ya", "Oficiales", "Nuevos", "Nativos"];
+pub(crate) const FILTROS: [&str; 4] = ["Todos", "Oficiales", "Nuevos", "Nativos"];
 
-/// Si `m` entra en el filtro `filtro` ([`FILTROS`]): «Funcionan ya» son los que no se compilan y
+/// Si `m` entra en el filtro `filtro` ([`FILTROS`]): «Todos» son los que no se compilan y
 /// los nativos que funcionan con la versión del jugador.
 fn entra(m: &Comunidad, filtro: usize, hoy: chrono::NaiveDate) -> bool {
     match filtro {
@@ -119,7 +123,8 @@ pub(crate) fn leer() -> Result<Vec<Comunidad>, String> {
                 id: p.id,
                 titulo: p.title,
                 autor: p.author,
-                resumen: p.summary,
+                // Sus autores llaman al motor por el nombre del proyecto del que viene.
+                resumen: p.summary.replace(avisos::ORIGEN, "Majestic"),
                 descargas: p.downloads,
                 pagina: p.page,
                 icono_url: p.icon,
@@ -277,13 +282,11 @@ impl Launcher {
             let _ = this.update(cx, |this, cx| {
                 this.majestic.comunidad_instalando = None;
                 this.majestic.aviso_comunidad = Some(match r {
-                    Ok(nombre) if nativo => Ok(format!(
-                        "Instalado: {nombre}. Es nativo: se compila con tu juego al pulsar JUGAR."
-                    )),
-                    Ok(nombre) => Ok(format!(
-                        "Instalado: {nombre}. Ya está encendido: se carga al abrir el juego."
-                    )),
-                    Err(e) => Err(format!("No se pudo instalar: {e}")),
+                    Ok(nombre) if nativo => {
+                        Ok(format!("Instalado: {nombre}. Se compila al pulsar JUGAR."))
+                    }
+                    Ok(nombre) => Ok(format!("Instalado: {nombre}")),
+                    Err(e) => Err(format!("No se pudo instalar: {}", avisos::en_espanol(&e))),
                 });
                 this.instance_mods_changed();
                 cx.notify();
@@ -292,15 +295,19 @@ impl Launcher {
         .detach();
     }
 
-    /// El catálogo de la comunidad, debajo de los mods instalados.
+    /// Los mods de Majestic que se pueden instalar.
     pub(super) fn majestic_comunidad(&mut self, cx: &mut Context<Self>) -> Div {
         self.majestic_pedir_comunidad(cx);
         let hoy = chrono::Local::now().date_naive();
         let filtro = self.majestic.comunidad_filtro;
+        let busca = self
+            .servers
+            .value(servers_page::Field::ModsBuscar)
+            .trim()
+            .to_lowercase();
         let pedido = &self.majestic.comunidad;
         let lista = pedido.dato.clone();
         let error = pedido.error.clone();
-        let cargando = pedido.cargando;
         let ya = instalados_en(&self.majestic_carpeta_juego());
 
         let mut carril = pestanas();
@@ -321,59 +328,33 @@ impl Launcher {
                 })),
             );
         }
-        let cabeza = div()
-            .flex()
-            .items_center()
-            .justify_between()
-            .gap(px(12.))
-            .child(titulo("Catálogo de la comunidad"))
-            .child(div().flex().items_center().gap(px(10.)).child(
-                texto(12.5, FontWeight::NORMAL, c(TENUE)).child(if cargando {
-                    "Buscando mods nuevos…".to_string()
-                } else {
-                    "Se actualiza solo cada 10 minutos".to_string()
-                }),
-            ));
-        let mut seccion = div()
-            .flex()
-            .flex_col()
-            .gap(px(14.))
-            .child(cabeza)
-            .child(
-                texto(13.5, FontWeight::NORMAL, c(SUAVE))
-                    .line_height(px(21.))
-                    .child(
-                        "Mods que publican sus autores en el registro de la comunidad, revisados \
-                         antes de salir. Cada descarga se comprueba con su huella antes de \
-                         instalarse.",
-                    ),
-            )
-            .child(div().flex_shrink_0().flex().child(carril));
+        let mut seccion = div().flex().flex_col().gap(px(16.)).child(
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(12.))
+                .child(self.majestic_campo(servers_page::Field::ModsBuscar, "Buscar", 300., cx))
+                .child(carril),
+        );
         if let Some(aviso) = self.majestic.aviso_comunidad.clone() {
             let (color, t) = match aviso {
                 Ok(t) => (VERDE_TEXTO, t),
-                Err(t) => (ROJO, t),
+                Err(t) => (ROJO_TEXTO, t),
             };
             seccion = seccion.child(texto(13.5, FontWeight::BOLD, c(color)).child(t));
         }
         let Some(lista) = lista else {
             return seccion.child(plano().p(px(22.)).child(
                 texto(14., FontWeight::NORMAL, c(TENUE)).child(match error {
-                    Some(e) => format!("No se pudo leer el catálogo: {e}"),
-                    None => "Leyendo el catálogo de la comunidad…".into(),
+                    Some(e) => format!("No se pudieron leer los mods: {}", avisos::en_espanol(&e)),
+                    None => "Buscando…".into(),
                 }),
             ));
         };
-        if filtro == 3 {
-            seccion = seccion.child(
-                texto(13., FontWeight::NORMAL, c(AMBAR))
-                    .line_height(px(20.))
-                    .child(nota_nativos(&lista)),
-            );
-        }
         let mut visibles: Vec<Comunidad> = lista
             .into_iter()
-            .filter(|m| entra(m, filtro, hoy))
+            .filter(|m| entra(m, filtro, hoy) && m.dice(&busca))
             .collect();
         if filtro == 3 {
             primero_los_que_funcionan(&mut visibles);
@@ -382,7 +363,7 @@ impl Launcher {
             return seccion.child(
                 plano().p(px(22.)).child(
                     texto(14., FontWeight::NORMAL, c(TENUE))
-                        .child("No hay mods en este filtro ahora mismo."),
+                        .child("Nada por aquí."),
                 ),
             );
         }
@@ -469,17 +450,12 @@ impl Launcher {
                     cx.notify();
                 }))
         };
-        let descargas = web::Paquete {
-            titulo: String::new(),
-            autor: String::new(),
-            descargas: m.descargas,
-            descripcion: String::new(),
-            slug: String::new(),
-            icono: None,
-            captura: None,
-            probado: false,
-        }
-        .descargas_texto();
+        let descargas = format!("{} descargas", explorar::descargas(m.descargas));
+        let de = if m.oficial {
+            descargas
+        } else {
+            format!("{} · {descargas}", m.autor)
+        };
         tarjeta()
             .flex_1()
             .min_w_0()
@@ -507,7 +483,7 @@ impl Launcher {
                             .child(
                                 texto(12., FontWeight::SEMIBOLD, c(TENUE))
                                     .truncate()
-                                    .child(format!("de {} · {} descargas", m.autor, descargas)),
+                                    .child(de),
                             ),
                     ),
             )
@@ -538,30 +514,6 @@ impl Launcher {
     }
 }
 
-/// La nota de «Nativos»: cuántos funcionan con tu versión, si se sabe, y cómo se compilan.
-fn nota_nativos(lista: &[Comunidad]) -> String {
-    let nativos: Vec<&Comunidad> = lista.iter().filter(|m| m.nativo).collect();
-    let funcionan = nativos
-        .iter()
-        .filter(|m| m.encaje == Some(Encajado::Funciona))
-        .count();
-    let sabidos = nativos.iter().filter(|m| m.encaje.is_some()).count();
-    let compilan = "Se compilan con tu juego: la primera vez que pulsas JUGAR tras instalarlos \
-                    tarda unos minutos. Con mods nativos el juego va sin DLSS por ahora.";
-    if sabidos == 0 {
-        return format!(
-            "{compilan} Funcionan los hechos para tu versión y los que encajan con ella (usan \
-             solo la API y nada de lo que usan cambió); en Mods ves cómo queda cada uno."
-        );
-    }
-    format!(
-        "{funcionan} de {} funcionan ya con tu versión (los de «Funciona», primero). Los demás se \
-         hicieron para una versión anterior del juego o cambian su motor: funcionarán cuando su \
-         autor los ponga al día. {compilan}",
-        nativos.len()
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -585,7 +537,7 @@ mod tests {
     }
 
     #[test]
-    fn los_nativos_que_funcionan_cuentan_en_funcionan_ya_y_van_primero() {
+    fn los_nativos_que_funcionan_cuentan_en_todos_y_van_primero() {
         let hoy = chrono::NaiveDate::from_ymd_opt(2026, 12, 20).unwrap();
         let mut l = vec![
             m("no", false, true, 90, ""),
@@ -598,12 +550,6 @@ mod tests {
         primero_los_que_funcionan(&mut l);
         let ids: Vec<&str> = l.iter().map(|m| m.id.as_str()).collect();
         assert_eq!(ids, ["si", "nose", "no"]);
-        assert!(nota_nativos(&l).starts_with("1 de 3 funcionan ya"));
-        let sin_lista: Vec<Comunidad> = l
-            .into_iter()
-            .map(|m| Comunidad { encaje: None, ..m })
-            .collect();
-        assert!(nota_nativos(&sin_lista).contains("en Mods ves cómo queda cada uno"));
     }
 
     #[test]
@@ -628,5 +574,6 @@ mod tests {
         assert!(entra(&wasm, 2, hoy) && !entra(&nativo, 2, hoy));
         assert!(entra(&nativo, 3, hoy) && !entra(&wasm, 3, hoy));
         assert!(!m("x", false, false, 0, "").nuevo(hoy));
+        assert!(m("Mapa", false, false, 0, "").dice("map") && !wasm.dice("map"));
     }
 }

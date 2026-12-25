@@ -1815,7 +1815,7 @@ mod tests {
 
         for (language, expected) in [
             (Language::English, "Reading the mods…"),
-            (Language::Russian, "Чтение модов…"),
+            (Language::Spanish, "Leyendo los mods…"),
         ] {
             let label = tr_in(language, MOD_SCAN_BUSY_LABEL);
             assert_eq!(play_busy_caption(label, None), expected);

@@ -398,6 +398,17 @@ fn curseforge_answers() {
         "{url}"
     );
 
+    // For an instance: its Minecraft version and its loader (Quilt loads Fabric's too).
+    let target = crate::browser::java_instance::Target {
+        minecraft: "1.20.1".into(),
+        loader: Some("quilt".into()),
+    };
+    let url = curseforge::search_url(&target.query("jei", Kind::Mod));
+    assert!(
+        url.contains("&gameVersion=1.20.1&") && url.contains("&modLoaderTypes=%5B5%2C4%5D"),
+        "{url}"
+    );
+
     let m = json!({
         "id": 238222, "classId": 6, "slug": "jei", "name": "Just Enough Items",
         "summary": "s", "authors": [{"name": "mezz"}], "downloadCount": 1.5e7,
@@ -414,8 +425,10 @@ fn curseforge_answers() {
     assert_eq!(p.loaders, ["neoforge"]);
     assert_eq!(p.author, "mezz");
     assert!(p.support().installable());
-    // Shader packs (class 6552) are not offered.
-    assert!(curseforge::parse_mod(&json!({"id": 1, "classId": 6552})).is_none());
+    assert_eq!(
+        curseforge::parse_mod(&json!({"id": 1, "classId": 6552})).map(|p| p.kind),
+        Some(Kind::Shader)
+    );
     assert_eq!(
         curseforge::parse_mod(&json!({"id": 1, "classId": 6})).map(|p| p.kind),
         Some(Kind::Mod)

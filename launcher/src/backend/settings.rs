@@ -210,6 +210,9 @@ pub struct Settings {
     /// The update whose notice the player put off («Más tarde»): the next one shows again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub majestic_dismissed: Option<String>,
+    /// The player's own CurseForge API key: its catalogue then shows beside Modrinth's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub curseforge_key: Option<String>,
     /// A hosted server's port is opened on the router by itself while it runs (`router_port`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub router_port: bool,
@@ -607,6 +610,7 @@ impl Settings {
             drop_bad::<Option<String>>(fields, "majestic_background");
             drop_bad::<u32>(fields, "majestic_revision");
             drop_bad::<Option<String>>(fields, "majestic_dismissed");
+            drop_bad::<Option<String>>(fields, "curseforge_key");
             drop_bad::<Option<bool>>(fields, "mods_auto_update");
             drop_bad::<Option<u64>>(fields, "native_mods_allowed_at");
             // A malformed migration flag counts as migrated: dropping it would re-run the

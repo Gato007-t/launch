@@ -199,8 +199,7 @@ impl Launcher {
                         .text_center()
                         .line_height(px(21.))
                         .child(
-                            "Todo listo. La primera vez, el launcher prepara el juego con los \
-                             archivos de Minecraft: tarda unos minutos y solo pasa una vez.",
+                            "Todo listo para jugar.",
                         ),
                 )
                 .child(

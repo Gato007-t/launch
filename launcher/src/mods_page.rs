@@ -3941,7 +3941,8 @@ mod tests {
                     SourceId::Horizon,
                     true,
                     false,
-                    SourceId::Horizon,
+                    // Iris's and OptiFine's packs, from Modrinth.
+                    SourceId::Modrinth,
                 ),
                 (
                     PackKind::DataPack,

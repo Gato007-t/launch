@@ -1,13 +1,11 @@
-//! Mods de Majestic (los `.hmod`) de la instalación elegida: su interruptor, quitarlos, añadir uno
-//! desde un archivo y, debajo, el catálogo de la comunidad (`comunidad`). Es la misma lista que la
-//! pestaña Mods del launcher clásico (`instance_mods`: `horizon-mods/`, `horizon-native-mods/` y lo
-//! que instaló el navegador), y encender o apagar escribe `horizon-mods.txt`, como Opciones > Mods
-//! del juego.
+//! Los mods de Majestic (los `.hmod`) que tiene la instancia elegida: su interruptor, quitarlos y
+//! añadir uno desde un archivo. Es la lista de `instance_mods` (`horizon-mods/`,
+//! `horizon-native-mods/` y lo que instaló el catálogo), y encender o apagar escribe
+//! `horizon-mods.txt`, como Opciones > Mods del juego.
 //!
-//! Los de contenido (bloques, objetos, texturas, recetas...) y los de WebAssembly funcionan: el
-//! juego los lee al arrancar. Los nativos (código Rust que se compila con el juego) van a
-//! `horizon-native-mods/` y se compilan al pulsar JUGAR con el SDK de la versión, que Majestic
-//! Edition publica con cada una (`nativos.rs`); su fila dice cómo llega cada uno al juego.
+//! Los de contenido y los de WebAssembly los lee el juego al arrancar. Los nativos (código Rust) se
+//! compilan al pulsar JUGAR con el SDK de la versión (`nativos.rs`); su fila dice cómo queda cada
+//! uno.
 use super::*;
 use crate::build_mode::ModKind;
 use crate::instance_mods::ModRow;
@@ -28,7 +26,7 @@ impl Launcher {
             .child(
                 boton("hmod-anadir", Tono::Principal, Tam::Chico)
                     .child(icono("mas", 15., c(Tono::Principal.letra())))
-                    .child("Añadir mod (.hmod)")
+                    .child("Añadir archivo")
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.majestic_anadir_mod(cx);
                         cx.notify();
@@ -38,31 +36,18 @@ impl Launcher {
                 let abrir_carpeta = carpeta.clone();
                 boton("hmod-carpeta", Tono::Secundario, Tam::Chico)
                     .child(icono("carpeta", 15., c(Tono::Secundario.letra())))
-                    .child("Abrir la carpeta")
+                    .child("Abrir carpeta")
                     .on_click(move |_, _, cx| {
                         let _ = std::fs::create_dir_all(&abrir_carpeta);
                         cx.open_with_system(&abrir_carpeta);
                     })
             });
 
-        let explicacion = texto(13.5, FontWeight::NORMAL, c(SUAVE))
-            .line_height(px(21.))
-            .child(
-                "Los mods de Majestic son archivos .hmod. Los de contenido (bloques, objetos, \
-                 texturas, recetas) y los de WebAssembly se cargan al abrir el juego; los nativos \
-                 se compilan con tu juego la primera vez que pulsas JUGAR. Instálalos del catálogo \
-                 de la comunidad, aquí abajo, o añade uno desde su archivo.",
-            );
-
-        let mut pagina = div().flex().flex_col().gap(px(16.)).child(
-            tarjeta()
-                .p(px(22.))
-                .flex()
-                .flex_col()
-                .gap(px(14.))
-                .child(explicacion)
-                .child(acciones),
-        );
+        let mut pagina = div()
+            .flex()
+            .flex_col()
+            .gap(px(16.))
+            .child(acciones.flex_none());
         if let Some(aviso) = self.majestic.aviso_hmod.clone() {
             let (color, t) = match aviso {
                 Ok(t) => (VERDE_TEXTO, t),
@@ -70,28 +55,24 @@ impl Launcher {
             };
             pagina = pagina.child(texto(13.5, FontWeight::BOLD, c(color)).child(t));
         }
-        pagina = if !leido {
-            pagina.child(
-                texto(14., FontWeight::NORMAL, c(TENUE))
-                    .child("Leyendo los mods de la instalación…"),
-            )
-        } else if filas.is_empty() {
-            pagina.child(
-                plano().p(px(22.)).child(
-                    texto(14., FontWeight::NORMAL, c(TENUE))
-                        .child("Esta instancia no tiene mods de Majestic todavía."),
-                ),
-            )
-        } else {
-            let mut lista = tarjeta().flex().flex_col();
-            for (i, fila) in filas.into_iter().enumerate() {
-                lista = lista.child(self.majestic_fila_hmod(i, fila, cx));
-            }
-            pagina
-                .child(titulo("Instalados en esta instancia"))
-                .child(lista)
-        };
-        pagina.child(self.majestic_comunidad(cx))
+        if filas.is_empty() {
+            return pagina.child(
+                tarjeta()
+                    .p(px(26.))
+                    .child(
+                        texto(14.5, FontWeight::NORMAL, c(SUAVE)).child(if leido {
+                            "Nada instalado todavía."
+                        } else {
+                            "Leyendo…"
+                        }),
+                    ),
+            );
+        }
+        let mut lista = tarjeta().flex().flex_col();
+        for (i, fila) in filas.into_iter().enumerate() {
+            lista = lista.child(self.majestic_fila_hmod(i, fila, cx));
+        }
+        pagina.child(lista)
     }
 
     fn majestic_fila_hmod(&self, i: usize, fila: ModRow, cx: &mut Context<Self>) -> Div {
@@ -225,7 +206,7 @@ impl Launcher {
             files: true,
             directories: false,
             multiple: true,
-            prompt: Some("Añadir mods de Majestic".into()),
+            prompt: Some("Añadir".into()),
         });
         cx.spawn(async move |this, cx| {
             let Ok(Ok(Some(rutas))) = elegido.await else {
@@ -238,10 +219,7 @@ impl Launcher {
                 let bien: Vec<String> = bien.into_iter().flatten().collect();
                 let mal: Vec<String> = mal.into_iter().filter_map(Result::err).collect();
                 this.majestic.aviso_hmod = Some(if mal.is_empty() {
-                    Ok(format!(
-                        "Añadido y encendido: {}. Se carga la próxima vez que abras el juego.",
-                        bien.join(", ")
-                    ))
+                    Ok(format!("Añadido: {}", bien.join(", ")))
                 } else {
                     Err(mal.join(" "))
                 });

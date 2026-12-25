@@ -10,10 +10,13 @@
 mod forge;
 mod forge_install;
 
-use crate::sources::{fetch_checked, sha1_file, write_file, Fetch};
+use crate::sources::{sha1_file, sha1_hex, write_file, Fetch};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::path::Path;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+use std::sync::Mutex;
 
 /// A mod loader.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -159,6 +162,104 @@ pub fn versions(kind: Kind, minecraft: &str, fetch: Fetch) -> Result<Vec<Listed>
     Ok(listed)
 }
 
+/// The Minecraft versions `kind` has a loader for, from its service.
+pub fn minecrafts(kind: Kind, fetch: Fetch) -> Result<HashSet<String>, String> {
+    if matches!(kind, Kind::Forge | Kind::NeoForge) {
+        return forge::minecrafts(kind, fetch);
+    }
+    let url = format!("{}/versions/game", kind.meta());
+    let games: Value = serde_json::from_slice(&fetch(&url)?)
+        .map_err(|e| format!("{}'s game list: {e}", kind.name()))?;
+    let found: HashSet<String> = games
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|g| Some(g["version"].as_str()?.to_string()))
+        .collect();
+    match found.is_empty() {
+        true => Err(format!("{}'s game list is empty", kind.name())),
+        false => Ok(found),
+    }
+}
+
+/// How far the loader being installed is: files (or the installer's steps) done, of how many.
+static DONE: AtomicUsize = AtomicUsize::new(0);
+static TOTAL: AtomicUsize = AtomicUsize::new(0);
+
+/// How far the loader being installed is; none when none is.
+pub fn progress() -> Option<(usize, usize)> {
+    let total = TOTAL.load(Relaxed);
+    (total > 0).then(|| (DONE.load(Relaxed).min(total), total))
+}
+
+fn set_progress(done: usize, total: usize) {
+    DONE.store(done, Relaxed);
+    TOTAL.store(total, Relaxed);
+}
+
+/// A library to download: where it goes, its URL and the sha1s it can have (none: the one its
+/// repository publishes beside it, when it does).
+struct Download {
+    file: PathBuf,
+    url: String,
+    sha1: Vec<String>,
+}
+
+/// Downloads `downloads` a few at a time (one by one, a loader's hundred libraries took over a
+/// minute), each checked before it is kept.
+fn fetch_files(downloads: &[Download], fetch: Fetch) -> Result<(), String> {
+    let one = |d: &Download| -> Result<(), String> {
+        let sha1 = match d.sha1.is_empty() {
+            false => d.sha1.clone(),
+            true => fetch(&format!("{}.sha1", d.url))
+                .ok()
+                .and_then(|b| {
+                    let text = String::from_utf8_lossy(&b).into_owned();
+                    text.split_whitespace().next().map(str::to_string)
+                })
+                .filter(|s| s.len() == 40)
+                .into_iter()
+                .collect(),
+        };
+        if sha1_file(&d.file).is_some_and(|have| sha1.contains(&have)) {
+            return Ok(());
+        }
+        let body = fetch(&d.url).map_err(|e| format!("{} {e}", d.url))?;
+        if !sha1.is_empty() && !sha1.contains(&sha1_hex(&body)) {
+            return Err(format!("{} is not the one listed ({})", d.url, sha1[0]));
+        }
+        write_file(&d.file, &body)
+    };
+    set_progress(0, downloads.len());
+    let next = AtomicUsize::new(0);
+    let failed = Mutex::new(None);
+    std::thread::scope(|scope| {
+        for _ in 0..downloads.len().min(12) {
+            scope.spawn(|| {
+                while let Some(d) = downloads.get(next.fetch_add(1, Relaxed)) {
+                    let done = match crate::mojang::CANCEL.load(Relaxed) {
+                        true => Err(crate::mojang::CANCELLED.to_string()),
+                        false => one(d),
+                    };
+                    if let Err(e) = done {
+                        failed
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .get_or_insert(e);
+                        break;
+                    }
+                    DONE.fetch_add(1, Relaxed);
+                }
+            });
+        }
+    });
+    set_progress(0, 0);
+    match failed.into_inner().unwrap_or_else(|e| e.into_inner()) {
+        Some(e) => Err(e),
+        None => Ok(()),
+    }
+}
+
 /// Whether Fabric's or Quilt's service lists its game versions (`[{"version"}]`) without
 /// `minecraft`. False when the list can't be read, so the first error stands.
 fn never_supported(kind: Kind, minecraft: &str, fetch: Fetch) -> bool {
@@ -232,6 +333,19 @@ pub fn install(
     fetch: Fetch,
     log: &dyn Fn(String),
 ) -> Result<String, String> {
+    let done = install_files(loader, minecraft, dir, java, fetch, log);
+    set_progress(0, 0);
+    done
+}
+
+fn install_files(
+    loader: &Loader,
+    minecraft: &str,
+    dir: &Path,
+    java: &Path,
+    fetch: Fetch,
+    log: &dyn Fn(String),
+) -> Result<String, String> {
     if matches!(loader.kind, Kind::Forge | Kind::NeoForge) {
         return forge_install::install(
             loader.kind,
@@ -269,26 +383,23 @@ pub fn install(
         loader.version,
         libraries.len()
     ));
-    for library in libraries.iter_mut() {
+    let mut downloads = Vec::new();
+    for library in libraries.iter() {
         let path = maven_path(library["name"].as_str().ok_or("A library has no name")?)?;
         let repository = library["url"]
             .as_str()
             .unwrap_or("https://repo1.maven.org/maven2/");
-        let url = format!("{}/{path}", repository.trim_end_matches('/'));
-        let sha1 = match library["sha1"].as_str() {
-            Some(sha1) => sha1.to_string(),
-            None => String::from_utf8_lossy(&fetch(&format!("{url}.sha1"))?)
-                .split_whitespace()
-                .next()
-                .unwrap_or_default()
-                .to_string(),
-        };
-        let file = dir.join("libraries").join(crate::mojang::relative(&path)?);
-        if sha1_file(&file).as_ref() != Some(&sha1) {
-            let body = fetch_checked(fetch, &url, &sha1).map_err(|e| format!("{url} {e}"))?;
-            write_file(&file, &body)?;
-        }
-        library["downloads"] = json!({"artifact": {"path": path, "url": url, "sha1": sha1}});
+        downloads.push(Download {
+            file: dir.join("libraries").join(crate::mojang::relative(&path)?),
+            url: format!("{}/{path}", repository.trim_end_matches('/')),
+            sha1: library["sha1"].as_str().map(String::from).into_iter().collect(),
+        });
+    }
+    fetch_files(&downloads, fetch)?;
+    for (library, d) in libraries.iter_mut().zip(&downloads) {
+        let path = maven_path(library["name"].as_str().unwrap_or_default())?;
+        let sha1 = sha1_file(&d.file).unwrap_or_default();
+        library["downloads"] = json!({"artifact": {"path": path, "url": d.url, "sha1": sha1}});
     }
     let out = dir
         .join("versions")

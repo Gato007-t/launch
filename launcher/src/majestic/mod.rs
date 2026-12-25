@@ -9,18 +9,23 @@ use gpui::{AnyElement, ClipboardItem};
 
 mod acceso;
 mod ajustes;
+mod archivos;
 mod avisos;
 mod barra;
 mod comunidad;
 mod consola;
+mod crear;
+mod edicion;
 mod encaje;
 pub(crate) mod estilo;
+mod explorar;
 pub(crate) mod fondo;
 mod inicio;
 mod instalaciones;
 mod juego;
 mod jugar;
 mod mods;
+mod mods_instalados;
 mod mods_majestic;
 mod nativos;
 mod novedades;
@@ -29,7 +34,6 @@ mod skins;
 pub(crate) mod tema;
 mod ventana;
 mod versiones;
-pub(crate) mod web;
 
 pub(crate) use fondo::Pase;
 
@@ -118,6 +122,37 @@ impl<T> Pedido<T> {
     }
 }
 
+/// Lo pedido de `clave`, si se pidió.
+pub(crate) fn pedido<'a, K: PartialEq, T>(de: &'a [(K, Pedido<T>)], clave: &K) -> Option<&'a Pedido<T>> {
+    de.iter().find(|(k, _)| k == clave).map(|(_, p)| p)
+}
+
+/// Apunta que se está pidiendo `clave`; falso si ya se pidió (y no falló).
+pub(crate) fn pedir<K: PartialEq, T>(de: &mut Vec<(K, Pedido<T>)>, clave: K) -> bool {
+    if let Some(p) = pedido(de, &clave) {
+        if p.cargando || p.error.is_none() {
+            return false;
+        }
+        de.retain(|(k, _)| *k != clave);
+    }
+    let cargando = Pedido {
+        cargando: true,
+        ..Default::default()
+    };
+    de.push((clave, cargando));
+    true
+}
+
+pub(crate) fn llego<K: PartialEq, T>(de: &mut [(K, Pedido<T>)], clave: &K, r: Result<T, String>) {
+    if let Some((_, p)) = de.iter_mut().find(|(k, _)| k == clave) {
+        p.cargando = false;
+        match r {
+            Ok(dato) => p.dato = Some(dato),
+            Err(e) => p.error = Some(e),
+        }
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Estado {
     pub pagina: Pagina,
@@ -126,10 +161,10 @@ pub(crate) struct Estado {
     /// La skin elegida en la biblioteca y si se ve con brazos finos.
     pub skin: usize,
     pub fino: bool,
-    /// La pestaña de Mods y shaders: 0, los mods de Majestic; desde 1, los tipos de Modrinth
-    /// (`mods::TIPOS[mods_tipo - 1]`).
+    /// La pestaña de Mods (`mods::TIPOS`), y el catálogo y lo instalado en ella.
     pub mods_tipo: usize,
-    pub mods: [Pedido<Vec<web::Paquete>>; 3],
+    pub explorar: explorar::Explorar,
+    pub paquetes: mods_instalados::Paquetes,
     /// Todo, información, avisos o errores.
     pub filtro: usize,
     pub copiado: Option<(&'static str, Instant)>,
@@ -140,10 +175,6 @@ pub(crate) struct Estado {
     /// La consola: su desplazamiento y cuántas líneas tenía (para bajar al final con las nuevas).
     pub consola_scroll: gpui::ScrollHandle,
     pub consola_vistas: usize,
-    /// El paquete que se está bajando, los que ya se bajaron y lo que pasó con el último.
-    pub instalando: Option<String>,
-    pub instalados: std::collections::HashSet<String>,
-    pub aviso_mods: Option<Result<String, String>>,
     /// Lo que pasó con el último mod de Majestic añadido, cambiado o quitado.
     pub aviso_hmod: Option<Result<String, String>>,
     /// El catálogo de la comunidad (`comunidad`): lo leído, el filtro elegido, el mod que se está
@@ -171,12 +202,14 @@ pub(crate) struct Estado {
     pub juego: juego::Juego,
     /// Los segundos que lleva la preparación, los del último dibujo.
     pub segundo: Option<u64>,
-    /// La versión que se descarga para jugar en cuanto llegue (`jugar`).
-    pub tras_descargar: Option<String>,
     /// Las versiones nuevas y sus notas (`novedades`).
     pub novedades: novedades::Novedades,
-    /// Lo que se está haciendo con las instancias: crear, renombrar, borrar (`instalaciones`).
+    /// Lo que se está haciendo con las instancias: renombrar, borrar (`instalaciones`).
     pub instancias: instalaciones::Instancias,
+    /// La ventana de una instancia nueva (`crear`).
+    pub crear: crear::Creacion,
+    /// Los archivos de las instancias, que se bajan antes de jugar (`archivos`).
+    pub archivos: archivos::Archivos,
 }
 
 impl Launcher {
@@ -184,7 +217,7 @@ impl Launcher {
     pub(crate) fn majestic(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         self.majestic_preparar(cx);
         self.majestic_seguir_ultima();
-        self.majestic_pedir(cx);
+        self.majestic_adelantar(cx);
         let acceso = self.sign_in.is_some()
             || (self.accounts.accounts.is_empty() && !self.majestic.sin_cuenta);
         let pagina = self.majestic.pagina;
@@ -267,7 +300,7 @@ impl Launcher {
                 ),
         )
         .children(self.majestic_novedades(ancho, alto, cx))
-        .children(self.majestic_crear(alto, cx))
+        .children(self.majestic_crear(ancho, alto, cx))
         .children(self.majestic_permiso_nativos(cx))
         .into_any_element()
     }
@@ -294,7 +327,7 @@ impl Launcher {
 
     /// Una sola vez: sin la bienvenida del launcher clásico ni su aviso de «jugando ahora» (iba a
     /// servicios que Majestic no tiene).
-    fn majestic_preparar(&mut self, _cx: &mut Context<Self>) {
+    fn majestic_preparar(&mut self, cx: &mut Context<Self>) {
         if self.majestic.preparado {
             return;
         }
@@ -337,46 +370,25 @@ impl Launcher {
         }
         if let Some(n) = std::env::var("MAJESTIC_MODS")
             .ok()
+            .and_then(|n| n.parse::<usize>().ok())
+        {
+            // Desde 10, lo instalado: `MAJESTIC_MODS=11`, los shaders que hay.
+            self.majestic.mods_tipo = n % 10;
+            self.majestic.explorar.instalados = n >= 10;
+        }
+        horizon_launcher::browser::curseforge::use_key(self.settings.curseforge_key.as_deref());
+        // La ventana de una instancia nueva, abierta en una pestaña: `MAJESTIC_CREAR=2`.
+        if let Some(n) = std::env::var("MAJESTIC_CREAR")
+            .ok()
             .and_then(|n| n.parse().ok())
         {
-            self.majestic.mods_tipo = n;
+            self.majestic_crear_en(n, cx);
         }
         if !self.settings.welcomed || !self.settings.ping_off || !self.settings.ping_notice_seen {
             self.settings.welcomed = true;
             self.settings.ping_off = true;
             self.settings.ping_notice_seen = true;
             self.save_settings();
-        }
-    }
-
-    /// Lo que la pantalla de ahora necesita de internet: solo Modrinth, al abrir Mods y shaders.
-    fn majestic_pedir(&mut self, cx: &mut Context<Self>) {
-        let tipo = self.majestic.mods_tipo.saturating_sub(1);
-        if self.majestic.pagina == Pagina::Mods
-            && self.majestic.mods_tipo > 0
-            && self.majestic.mods[tipo].toca(Duration::from_secs(1800))
-        {
-            self.majestic.mods[tipo].cargando = true;
-            let clase = mods::TIPOS[tipo].0;
-            cx.spawn(async move |this, cx| {
-                let r = cx
-                    .background_spawn(async move { web::modrinth(clase, "") })
-                    .await;
-                let _ = this.update(cx, |this, cx| {
-                    let p = &mut this.majestic.mods[tipo];
-                    p.cargando = false;
-                    p.cuando = Some(Instant::now());
-                    match r {
-                        Ok(s) => {
-                            p.dato = Some(s);
-                            p.error = None;
-                        }
-                        Err(e) => p.error = Some(e),
-                    }
-                    cx.notify();
-                });
-            })
-            .detach();
         }
     }
 
@@ -444,7 +456,9 @@ impl Launcher {
                     .flex_col()
                     .gap(px(6.))
                     .child(titular(30., c(TINTA)).child(titulo.to_string()))
-                    .child(texto(14.5, FontWeight::NORMAL, c(SUAVE)).child(subtitulo)),
+                    .children((!subtitulo.is_empty()).then(|| {
+                        texto(14.5, FontWeight::NORMAL, c(SUAVE)).child(subtitulo)
+                    })),
             )
             .children(derecha)
     }
@@ -467,4 +481,21 @@ pub(crate) fn cuerpo(id: &'static str) -> Stateful<Div> {
 /// Abrir un enlace en el navegador.
 pub(crate) fn abrir(url: String) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
     move |_, _, cx| cx.open_url(&url)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cada_lista_se_pide_una_vez_y_otra_si_fallo() {
+        let mut de: Vec<(u8, Pedido<u32>)> = Vec::new();
+        assert!(pedir(&mut de, 1));
+        assert!(!pedir(&mut de, 1));
+        llego(&mut de, &1, Err("sin red".into()));
+        assert!(pedir(&mut de, 1));
+        llego(&mut de, &1, Ok(7));
+        assert!(!pedir(&mut de, 1));
+        assert_eq!(pedido(&de, &1).and_then(|p| p.dato), Some(7));
+    }
 }

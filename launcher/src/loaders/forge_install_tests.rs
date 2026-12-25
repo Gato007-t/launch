@@ -445,7 +445,7 @@ fn a_real_installer_installs() {
             .join(" ")
             .replace(&*dir.to_string_lossy(), "<dir>")
     );
-    let out = Command::new(&java)
+    let out = std::process::Command::new(&java)
         .arg("--dry-run")
         .args(&args[..at])
         .arg(main)
@@ -458,4 +458,164 @@ fn a_real_installer_installs() {
         String::from_utf8_lossy(&out.stdout),
         String::from_utf8_lossy(&out.stderr)
     );
+}
+
+/// An installer from before 1.13: `versionInfo` is the profile, the zip carries Forge's jar.
+#[test]
+fn an_old_installer_installs_without_running_anything() {
+    let dir = std::env::temp_dir().join(format!("majestic-forge-viejo-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let wrapper = b"launchwrapper".to_vec();
+    let scala = b"scala".to_vec();
+    let profile = json!({
+        "install": {
+            "path": "net.minecraftforge:forge:1.7.10-10.13.4.1614-1.7.10",
+            "filePath": "forge-1.7.10-10.13.4.1614-1.7.10-universal.jar",
+            "minecraft": "1.7.10"
+        },
+        "versionInfo": {
+            "id": "1.7.10-Forge10.13.4.1614-1.7.10",
+            "mainClass": "net.minecraft.launchwrapper.Launch",
+            "minecraftArguments": "--tweakClass cpw.mods.fml.common.launcher.FMLTweaker",
+            "assets": "1.7.10",
+            "libraries": [
+                {"name": "net.minecraftforge:forge:1.7.10-10.13.4.1614-1.7.10",
+                 "url": "http://files.minecraftforge.net/maven/"},
+                {"name": "net.minecraft:launchwrapper:1.12", "serverreq": true},
+                {"name": "org.scala-lang:scala-library:2.11.1", "clientreq": true,
+                 "url": "http://files.minecraftforge.net/maven/",
+                 "checksums": [sha1_hex(&scala), "otra"]},
+                {"name": "solo:servidor:1", "serverreq": true, "clientreq": false},
+                {"name": "net.sf.jopt-simple:jopt-simple:4.5"}
+            ]
+        }
+    });
+    let file = dir.join("installer.jar");
+    fs::write(
+        &file,
+        zip(&[(
+            "forge-1.7.10-10.13.4.1614-1.7.10-universal.jar",
+            b"universal",
+        )]),
+    )
+    .unwrap();
+    let served = [
+        (
+            "https://libraries.minecraft.net/net/minecraft/launchwrapper/1.12/launchwrapper-1.12.jar",
+            wrapper.clone(),
+        ),
+        (
+            "https://maven.minecraftforge.net/org/scala-lang/scala-library/2.11.1/scala-library-2.11.1.jar",
+            scala,
+        ),
+    ];
+    let fetch = |url: &str| {
+        served
+            .iter()
+            .find(|(u, _)| *u == url)
+            .map(|(_, b)| b.clone())
+            .ok_or(format!("404 {url}"))
+    };
+    let mc = dir.join("mc");
+    let archive = zip::ZipArchive::new(fs::File::open(&file).unwrap()).unwrap();
+    let id = install_old(
+        Kind::Forge,
+        "10.13.4.1614",
+        "1.7.10",
+        &mc,
+        Installer {
+            path: file,
+            zip: archive,
+        },
+        &profile,
+        &fetch,
+        &|_| {},
+    )
+    .unwrap();
+    assert_eq!(id, "1.7.10-forge-10.13.4.1614");
+    let kept: Value =
+        serde_json::from_slice(&fs::read(mc.join(format!("versions/{id}/{id}.json"))).unwrap())
+            .unwrap();
+    assert_eq!(kept["inheritsFrom"], "1.7.10");
+    assert_eq!(kept["jar"], "1.7.10");
+    assert!(kept.get("assets").is_none());
+    let names: Vec<&str> = kept["libraries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| l["name"].as_str().unwrap())
+        .collect();
+    // Without the server's, nor the game's own.
+    assert_eq!(names.len(), 3, "{names:?}");
+    for library in kept["libraries"].as_array().unwrap() {
+        let path = library["downloads"]["artifact"]["path"].as_str().unwrap();
+        assert!(mc.join("libraries").join(path).is_file(), "{path}");
+    }
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The old installers of the versions people still play (network), with Mojang's own version files.
+#[test]
+#[ignore]
+fn the_real_old_installers_install() {
+    let fetch = &crate::backend::get_bytes;
+    let listed = crate::minecraft_versions::load().unwrap();
+    let dir = std::env::temp_dir().join(format!("majestic-viejas-{}", std::process::id()));
+    std::thread::scope(|s| {
+        for minecraft in ["1.6.4", "1.7.10", "1.8.9", "1.12.2"] {
+            let (dir, listed) = (dir.join(minecraft), &listed);
+            s.spawn(move || {
+                let version = listed.find(minecraft).unwrap();
+                write_file(
+                    &dir.join(format!("versions/{minecraft}/{minecraft}.json")),
+                    &fetch(&version.url).unwrap(),
+                )
+                .unwrap();
+                // The game's own jar, which nothing here reads.
+                write_file(
+                    &dir.join(format!("versions/{minecraft}/{minecraft}.jar")),
+                    b"minecraft",
+                )
+                .unwrap();
+                let loader = crate::loaders::choose("forge", minecraft, None).unwrap();
+                let id = crate::loaders::install(
+                    &loader,
+                    minecraft,
+                    &dir,
+                    Path::new("java"),
+                    fetch,
+                    &|l| eprintln!("{l}"),
+                )
+                .unwrap();
+                let own =
+                    crate::java_launch::read(&dir.join(format!("versions/{id}/{id}.json"))).unwrap();
+                let paths: Vec<PathBuf> = own["libraries"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|l| {
+                        let path = l["downloads"]["artifact"]["path"].as_str().unwrap();
+                        dir.join("libraries").join(path)
+                    })
+                    .collect();
+                let version = crate::java_launch::resolve(own, &dir).unwrap();
+                let classpath =
+                    crate::java_launch::classpath(&version, &dir, crate::java_launch::os_name())
+                        .unwrap();
+                for path in &paths {
+                    assert!(path.is_file() && classpath.contains(path), "{}", path.display());
+                }
+                assert_eq!(fs::read(classpath.last().unwrap()).unwrap(), b"minecraft");
+                eprintln!(
+                    "{minecraft} {} {}: {} de {} en la ruta de clases",
+                    loader.version,
+                    version["mainClass"],
+                    paths.len(),
+                    classpath.len()
+                );
+            });
+        }
+    });
+    fs::remove_dir_all(&dir).unwrap();
 }

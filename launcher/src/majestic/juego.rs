@@ -838,7 +838,7 @@ impl Launcher {
             } else {
                 (
                     "Sigue la configuración de todas",
-                    "Dale la suya para cambiarla sin tocar las demás.",
+                    "Dale la suya para cambiarla aparte.",
                     "Darle la suya",
                 )
             };
@@ -985,9 +985,7 @@ impl Launcher {
             }))
             .child(Self::majestic_cabecera(
                 "Configuración del juego",
-                "Se guarda sola y se aplica al abrir el juego. Lo que cambies dentro del juego \
-                 también queda aquí."
-                    .into(),
+                String::new(),
                 Some(selector),
             ))
             .child(

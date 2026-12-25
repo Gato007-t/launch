@@ -272,8 +272,7 @@ impl Launcher {
                     .text_center()
                     .line_height(px(21.))
                     .child(
-                        "Sube el PNG de tu skin (64×64). Se guarda aquí para cambiarla cuando \
-                         quieras, y con «Aplicar a mi cuenta» se ve en cualquier servidor.",
+                        "Sube el PNG de tu skin (64×64).",
                     ),
             )
             .child(
@@ -299,9 +298,7 @@ impl Launcher {
             }));
         let cabecera = Self::majestic_cabecera(
             "Skins",
-            "Tu biblioteca de skins. Se cambian en tu cuenta de Minecraft y se ven en cualquier \
-             servidor."
-                .into(),
+            String::new(),
             Some(div().child(subir)),
         );
         let mut pantalla = cuerpo("pantalla-skins").child(cabecera);
@@ -446,7 +443,7 @@ impl Launcher {
         let (mensaje, color) = match &self.majestic.aplicar {
             Some(Aplicar::Subiendo) => ("Subiendo la skin a tu cuenta…".to_string(), SUAVE),
             Some(Aplicar::Hecho(n)) => (
-                format!("Listo: tu cuenta ya lleva «{n}». Se ve en cualquier servidor."),
+                format!("Listo: tu cuenta ya lleva «{n}»."),
                 VERDE_TEXTO,
             ),
             Some(Aplicar::Fallo(e)) => (e.clone(), ROJO),

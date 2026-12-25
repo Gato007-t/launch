@@ -1,7 +1,9 @@
 //! Los botones de la ventana (minimizar, maximizar, cerrar) y lo que se arrastra para moverla. Van
 //! en la barra de arriba (`barra`) y en la pantalla de acceso.
 use super::*;
-use gpui::{MouseButton, WindowControlArea};
+#[cfg(not(target_os = "windows"))]
+use gpui::MouseButton;
+use gpui::WindowControlArea;
 
 /// Lo que se arrastra para mover la ventana.
 pub(super) fn arrastre(d: Stateful<Div>) -> Stateful<Div> {
