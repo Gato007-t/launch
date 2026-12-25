@@ -72,7 +72,9 @@ jobs:
       - name: El último juego de esta rama
         run: |
           set -euo pipefail
-          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/juego-windows.yml/runs?branch=$GITHUB_REF_NAME&status=success&per_page=1" --jq '.workflow_runs[0].id')
+          # El .zip más nuevo de la rama, aunque a su ejecución aún le falte el SDK.
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=horizon-windows-x64.zip&per_page=50" \
+            --jq "[.artifacts[] | select(.workflow_run.head_branch == \"$GITHUB_REF_NAME\" and (.expired | not))] | max_by(.created_at) | .workflow_run.id")
           gh run download "$run" --repo "$GITHUB_REPOSITORY" --name horizon-windows-x64.zip --dir zip
           mkdir juego-rama && 7z x -ojuego-rama zip/horizon-windows-x64.zip > /dev/null
           exe=$(find juego-rama -name horizon-client.exe | head -1)
