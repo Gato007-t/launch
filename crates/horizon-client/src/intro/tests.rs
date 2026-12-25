@@ -154,3 +154,13 @@ fn the_menu_waits_for_the_animation_and_never_for_a_window_nobody_sees() {
     assert!(!over(None, 0.5, true));
     assert!(over(None, 1.0, false));
 }
+
+#[test]
+fn a_slow_frame_does_not_lift_the_whole_veil() {
+    assert!(lifted(0.0, 3.0) < VEIL / 2.0);
+    let mut gone = 0.0;
+    for _ in 0..4 {
+        gone = lifted(gone, 3.0);
+    }
+    assert_eq!(gone, VEIL);
+}

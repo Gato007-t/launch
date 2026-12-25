@@ -793,9 +793,9 @@ fn draw_boot_at(atlas: &HudAtlas, batch: &mut HudBatch, t: f32, leaving: Option<
 }
 
 /// The dark the boot animation leaves, over the first moments of the title
-/// ([`crate::intro::veil`]).
+/// ([`crate::intro::lift_veil`]).
 pub fn draw_boot_veil(atlas: &HudAtlas, batch: &mut HudBatch) {
-    let veil = crate::intro::veil();
+    let veil = crate::intro::lift_veil();
     if veil > 0.0 {
         let (w, h) = (batch.width.ceil(), batch.height.ceil());
         batch.fill(

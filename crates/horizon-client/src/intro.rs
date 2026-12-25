@@ -10,8 +10,8 @@
 
 mod shapes;
 
-use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::Instant;
 
 /// A line of text as outlines, in thousandths of an em with y down from the capitals' top.
@@ -71,7 +71,8 @@ pub const VEIL: f32 = 0.28;
 /// When its first frame was painted: the animation's clock.
 static START: OnceLock<Instant> = OnceLock::new();
 static LEAVING: OnceLock<Instant> = OnceLock::new();
-static TITLE: OnceLock<Instant> = OnceLock::new();
+/// The title's last frame under the veil, and the seconds of it gone by then.
+static TITLE: Mutex<Option<(Instant, f32)>> = Mutex::new(None);
 /// A thread paints the animation on the window ([`cover`]).
 static COVERS: AtomicBool = AtomicBool::new(false);
 
@@ -117,14 +118,30 @@ pub fn gone() -> bool {
     leaving().is_some_and(|t| t >= LEAVE)
 }
 
-/// How much of the title [`BACKDROP`] still covers, 1 to 0, from the first title frame on. Nothing
-/// when no animation went before it.
-pub fn veil() -> f32 {
+/// How much of the title [`BACKDROP`] covers in the frame being drawn, 1 to 0, from its first frame
+/// on. Nothing when no animation went before it.
+pub fn lift_veil() -> f32 {
     if LEAVING.get().is_none() {
         return 0.0;
     }
-    let t = TITLE.get_or_init(Instant::now).elapsed().as_secs_f32();
-    1.0 - smooth(0.0, VEIL, t)
+    let mut title = TITLE.lock().unwrap_or_else(PoisonError::into_inner);
+    let gone = title.map_or(0.0, |(last, gone)| {
+        lifted(gone, last.elapsed().as_secs_f32())
+    });
+    *title = Some((Instant::now(), gone));
+    1.0 - smooth(0.0, VEIL, gone)
+}
+
+/// The veil's seconds after a frame `since` the last: one that took long, as the first does while
+/// its pipelines are built, doesn't take the whole veil along.
+fn lifted(gone: f32, since: f32) -> f32 {
+    (gone + since.min(0.1)).min(VEIL)
+}
+
+/// Whether the title's last frame was still under the veil.
+pub fn veiled() -> bool {
+    let title = TITLE.lock().unwrap_or_else(PoisonError::into_inner);
+    LEAVING.get().is_some() && title.is_none_or(|(_, gone)| gone < VEIL)
 }
 
 /// A thread paints the animation on the window from now on: nothing else is to be shown there until

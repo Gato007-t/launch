@@ -179,7 +179,7 @@ impl Loading {
             return false;
         }
         // Nor in the middle of the title coming out of the animation's dark.
-        (self.title_drawn && intro::veil() == 0.0)
+        (self.title_drawn && !intro::veiled())
             || self.straight_to_game
             || self.menu.pending.is_some()
             || self.ui_at.is_none_or(|at| at.elapsed() >= TITLE_FRAME_WAIT)
@@ -191,7 +191,7 @@ impl Loading {
         let Some((_, since)) = &self.waiting_ui else {
             return;
         };
-        let ready = matches!(self.loaded, Some(Ok(_))) && self.world_resources_done();
+        let ready = self.game_ready();
         let nobody_watches = self.menu.pending.is_some()
             || (self.options.as_ref()).is_some_and(|o| o.offscreen || o.benchmark.is_some());
         if !(nobody_watches
@@ -200,13 +200,8 @@ impl Loading {
         {
             return;
         }
-        if intro::covers() {
-            // Its own thread takes it away while the title's artwork loads here, or, with the game
-            // ready, once that has its renderer (`finish`).
-            if !ready {
-                intro::leave();
-            }
-        } else if !nobody_watches {
+        let covered = intro::covers();
+        if !covered && !nobody_watches {
             intro::leave();
             if !self.intro_skipped && !intro::gone() {
                 return;
@@ -214,7 +209,17 @@ impl Loading {
         }
         let (ui, _) = self.waiting_ui.take().expect("checked above");
         self.set_ui(ui.gui, ui.root, ui.source);
+        // The loader went on while the title's artwork loaded here.
+        let ready = ready || (covered && self.game_ready());
         self.straight_to_game = ready;
+        // Its own thread shows the animation until the title can take its place: now, or, with the
+        // game ready, once that has its renderer (`finish`).
+        if covered && !ready {
+            intro::leave();
+        }
+    }
+    fn game_ready(&self) -> bool {
+        matches!(self.loaded, Some(Ok(_))) && self.world_resources_done()
     }
     /// Whether the window is still the boot animation's, so that no frame of ours may be presented
     /// on it. Once the animation is gone, lets it go.
