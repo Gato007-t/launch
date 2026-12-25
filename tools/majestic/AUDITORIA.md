@@ -236,7 +236,8 @@ ha elegido gráficos. Lo destapó el dueño al ver una captura más borrosa que 
 - **Mandos de Steam y Switch 2 (#27129), con un arreglo nuestro:** su lector abría SDL en el fotograma en que el juego
   buscaba mandos y desde ahí lo consultaba en cada uno, también a quien no tiene mando. Ahora se abre solo si hay uno de
   esos enchufado (`horizon-threads/src/hid_devices.rs`, `steam_sdl.rs`, `plugged_in`). Compilar SDL en Linux pide las
-  cabeceras de X11 y Wayland; en Windows, nada.
+    cabeceras de X11 y Wayland. En Windows, el SDK de los mods nativos (GNU) necesita `CMAKE_GENERATOR` (Git Bash
+    estropea una ruta que SDL pasa al compilador): está en `juego-windows.yml`; el workflow de Horizon falla ahí.
 - Lo demás (paridad, multijugador, guardado, mods y sus herramientas) entra tal cual.
 
 ## K. Abrir antes el launcher y el juego (25 dic)
