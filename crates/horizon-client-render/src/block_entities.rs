@@ -172,6 +172,9 @@ pub struct BlockEntities {
     /// State-aware native factory ownership. Shared across level snapshots;
     /// an empty slice means the declarations have not yet been compiled.
     stateful_entities: Arc<[bool]>,
+    /// Whether a block state's block makes a block entity, by block state id; built with
+    /// `stateful_entities`, and empty until then.
+    entity_makers: Arc<[bool]>,
     /// The energy buffers of mod blocks' block entities, by block state id;
     /// built with `states`, like the containers.
     mod_energy: FxHashMap<u32, Arc<ModEnergyBuffer>>,
@@ -621,6 +624,14 @@ impl BlockEntities {
     pub fn set_stateful_entities(&mut self, states: Vec<bool>) {
         self.stateful_entities = states.into();
     }
+    pub fn set_entity_makers(&mut self, states: Vec<bool>) {
+        self.entity_makers = states.into();
+    }
+    /// The block of `state` never has a block entity, so a write of it has none to make: most of
+    /// the blocks a `/fill` or an explosion writes. False while the table isn't made.
+    pub fn never_makes_entity(&self, state: u32) -> bool {
+        self.entity_makers.get(state as usize) == Some(&false)
+    }
     pub fn has_stateful_entity_table(&self) -> bool {
         !self.stateful_entities.is_empty()
     }
@@ -662,6 +673,9 @@ impl BlockEntities {
     }
     /// Wakes the block entity at `pos` (or the position it aliases), if it sleeps.
     pub fn wake(&mut self, pos: &Pos) {
+        if self.asleep.is_empty() {
+            return;
+        }
         let pos = &self.stored(*pos);
         if self.asleep.remove(pos) {
             self.awake_tickers = None;
@@ -706,6 +720,7 @@ impl BlockEntities {
                 let mut part = BlockEntities::default();
                 part.states = self.states.clone();
                 part.stateful_entities = self.stateful_entities.clone();
+                part.entity_makers = self.entity_makers.clone();
                 part.mod_containers = self.mod_containers.clone();
                 part.mod_fluids = self.mod_fluids.clone();
                 part.mod_energy = self.mod_energy.clone();
@@ -1230,6 +1245,9 @@ impl BlockEntities {
     /// `tickedGameTime`, so the receiver must keep ticking). Positions wrap: a
     /// server's menu with no block is kept at `i32::MIN`, which has no neighbour.
     fn wake_neighbours(&mut self, pos: &Pos) {
+        if self.asleep.is_empty() {
+            return;
+        }
         for (dx, dy, dz) in [(0, -1, 0), (1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1)] {
             self.wake(&(
                 pos.0.wrapping_add(dx),
@@ -1947,6 +1965,19 @@ mod tests {
             .collect()
     }
 
+    #[test]
+    fn a_block_without_an_entity_is_known_once_the_table_is_made() {
+        let mut b = BlockEntities::default();
+        // Before the table, and past its end, a block may have one.
+        assert!(!b.never_makes_entity(0));
+        b.set_entity_makers(vec![false, true]);
+        assert!(b.never_makes_entity(0));
+        assert!(!b.never_makes_entity(1));
+        assert!(!b.never_makes_entity(2));
+        // A region's own set knows it too.
+        let part = b.lend(1, |_| None, None).remove(0);
+        assert!(part.never_makes_entity(0) && !part.never_makes_entity(1));
+    }
     /// `BoundTickingBlockEntity.loggedInvalidBlockState`: one warning per
     /// live ticker, reset by a valid tick, fresh again for a new slot.
     #[test]

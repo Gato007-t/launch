@@ -2,3 +2,4 @@
 - MSAA 4x ya no deja el juego lento al quitarlo.
 - Arreglado el terreno roto al viajar en Windows con Vulkan.
 - El juego abre más rápido.
+- Sin tirones al cambiar muchos bloques de golpe (`/fill`).

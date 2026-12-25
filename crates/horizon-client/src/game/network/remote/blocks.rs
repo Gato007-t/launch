@@ -64,7 +64,9 @@ impl Game<'_> {
     }
     /// The server's synced attachments of a block entity that goes with it.
     pub(super) fn forget_block_entity_attachments_body(&mut self, (x, y, z): (i32, i32, i32)) {
-        if let Some(r) = self.remote.as_mut() {
+        if let Some(r) = self.remote.as_mut()
+            && !r.attachments.is_empty()
+        {
             r.attachments.remove(&Holder::BlockEntity([x, y, z]));
         }
     }

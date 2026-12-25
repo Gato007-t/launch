@@ -1,8 +1,9 @@
 //! The parts of vanilla's `DimensionType` Horizon reads, and the attributes keyed on the level today.
 
-use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{LazyLock, RwLock};
 
+use horizon_core::fast_hash::FxHashMap;
 use horizon_core::level_key::LevelKey;
 use serde_json::Value;
 
@@ -291,8 +292,20 @@ static VANILLA: LazyLock<[DimensionFacts; 4]> = LazyLock::new(|| {
 
 /// The levels whose dimension type a data pack or a mod changed or added, by level key: set at each
 /// world load, so a pack-less world reads none.
-static LEVELS: LazyLock<RwLock<HashMap<LevelKey, &'static DimensionFacts>>> =
-    LazyLock::new(Default::default);
+static LEVELS: LazyLock<RwLock<Levels>> = LazyLock::new(Default::default);
+/// Whether a level in [`LEVELS`] fixes its time: almost never, and every block write asks for the
+/// clocks several times (`fixed_time_of_clock`).
+static ANY_FIXED_TIME: AtomicBool = AtomicBool::new(false);
+
+type Levels = FxHashMap<LevelKey, &'static DimensionFacts>;
+
+/// Changes [`LEVELS`] and what is worked out from it.
+fn change_levels(change: impl FnOnce(&mut Levels)) {
+    let mut levels = LEVELS.write().unwrap_or_else(|e| e.into_inner());
+    change(&mut levels);
+    let fixed = levels.values().any(|facts| facts.fixed_time.is_some());
+    ANY_FIXED_TIME.store(fixed, Ordering::Release);
+}
 
 impl DimensionFacts {
     /// A level's dimension type: the one a data pack or a mod gave it (`set_levels`), else a
@@ -315,18 +328,16 @@ impl DimensionFacts {
     /// table at its load). The caller leaks `facts` once and hands the same copy to every open of
     /// the level, so opening and closing it again and again keeps one copy.
     pub fn add_level(level: LevelKey, facts: &'static Self) {
-        LEVELS
-            .write()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(level, facts);
+        change_levels(|levels| {
+            levels.insert(level, facts);
+        });
     }
 
     /// Drops the type of a level opened while the world runs, when it closes.
     pub fn remove_level(level: LevelKey) {
-        LEVELS
-            .write()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(&level);
+        change_levels(|levels| {
+            levels.remove(&level);
+        });
     }
 
     /// Replaces the levels' own dimension types, at a world's load. The table is leaked, as
@@ -336,7 +347,7 @@ impl DimensionFacts {
             .into_iter()
             .map(|(key, facts)| (key, &*Box::leak(Box::new(facts))))
             .collect();
-        *LEVELS.write().unwrap_or_else(|e| e.into_inner()) = table;
+        change_levels(|levels| *levels = table);
     }
 
     /// A vanilla dimension type by id.
@@ -668,6 +679,9 @@ impl DimensionFacts {
     /// its default clock and fixes its time: the clock never advances and every read of it
     /// answers this value. None for a clock no level fixes (the Overworld's, the End's).
     pub fn fixed_time_of_clock(clock: &str) -> Option<i64> {
+        if !ANY_FIXED_TIME.load(Ordering::Acquire) {
+            return None;
+        }
         let levels = LEVELS.read().unwrap_or_else(|e| e.into_inner());
         levels
             .values()
@@ -1071,8 +1085,20 @@ mod level_type_tests {
             DimensionFacts::of_level(LevelKey::NETHER).coordinate_scale,
             8.0
         );
+        let own = DimensionFacts::of_level(key);
         DimensionFacts::set_levels(Vec::new());
         assert_eq!(DimensionFacts::of_level(key).id, "minecraft:overworld");
+        assert_eq!(
+            DimensionFacts::fixed_time_of_clock("test:facts_clock"),
+            None
+        );
+        // a level opened while the world runs fixes its clock until it closes
+        DimensionFacts::add_level(key, own);
+        assert_eq!(
+            DimensionFacts::fixed_time_of_clock("test:facts_clock"),
+            Some(2_500)
+        );
+        DimensionFacts::remove_level(key);
         assert_eq!(
             DimensionFacts::fixed_time_of_clock("test:facts_clock"),
             None

@@ -57,12 +57,12 @@ Su PC: portátil con GeForce RTX 4070, pantalla de 1080p a 240 Hz.
 | 5 | Launcher: arranque y transiciones | hecho, ver E |
 | 6 | Juego: MSAA 4x lento, y lento también al quitarlo | hecho, ver F |
 | 7 | Juego: menú sin «Nightly», con «Majestic 26.4.1» abajo a la izquierda y animación de entrada propia | hecho, ver L |
-| 8 | Juego: valores de fábrica, tope de FPS, refresco, presentación y ritmo | en marcha, ver G |
+| 8 | Juego: valores de fábrica, tope de FPS, refresco, presentación y ritmo | hecho sin gráfica, falta en una pantalla de 240 Hz, ver G |
 | 9 | Juego: DLSS y Frame Generation | hecho, falta verlo en una RTX, ver H |
 | 10 | Juego: shaders, FPS de antes y de ahora con los mismos packs | hecho sin gráfica, falta en una RTX, ver I |
-| 11 | Juego: hilos, memoria, chunks, simulación | en marcha, ver G |
+| 11 | Juego: hilos, memoria, chunks, simulación | hecho, ver G |
 | 12 | Horizon: 107 parches, de `9f858b267568` a `ef925fa49302` | hecho, ver J |
-| 13 | Launcher y juego: abrir antes (pedido otra vez el 24 dic) | en marcha, ver K |
+| 13 | Launcher y juego: abrir antes (pedido otra vez el 24 dic) | hecho, ver K |
 | 14 | Launcher: versión del cargador, archivos por adelantado, mods de Modrinth y CurseForge por instancia | hecho, ver L |
 
 ## A. El launcher se quedaba pegado
@@ -156,6 +156,21 @@ ha elegido gráficos. Lo destapó el dueño al ver una captura más borrosa que 
   espera a la gráfica simulada (`create_texture_view` de lavapipe), no trabajo del juego. Los tirones de verdad solo se
   ven en un PC con gráfica: `python tools/pacing_bench.py --scenarios ocean,fly16 --distances 32`.
 - Windows ya da la velocidad máxima al juego que está delante: pedírsela aparte no cambia nada, y no se ha hecho.
+- **Tirón al cambiar muchos bloques a la vez** (25 dic; `/fill`, WorldEdit): por cada bloque cambiado, aunque fuera piedra
+  o aire, el juego montaba el nivel entero solo para saber si ese bloque guarda datos propios (cofre, cartel, horno).
+  Ahora lo sabe de antemano con una tabla por bloque, hecha con la misma función que los crea
+  (`BlockEntities::never_makes_entity`), en el hilo que dibuja y en el servidor; y preguntar la hora de un nivel ya no
+  recorre todos los niveles (`fixed_time_of_clock`). Medido con rellenos de 65 536 bloques, viejo y nuevo alternados,
+  dos veces cada uno: el peor fotograma, de 53 y 56 ms de procesador a 30 y 30; los de más de 33 ms, de 13 y 14 a
+  ninguno; el servidor, un 25 % menos de trabajo. Los 1313 bloques del juego, puestos uno a uno: los mismos 376 con datos
+  propios y con el mismo contenido.
+- **Las demás escenas** (25 dic, `tools/pacing_bench.py`, distancia 8): TNT, fuego, pistones, lluvia, partículas, mobs,
+  objetos, pantallas, teletransporte, élitros y entrar al mundo, sin tirones del procesador. Cruzar un portal, un
+  fotograma de 15-18 ms. F3+T, uno de 130 ms, tapado por la pantalla de carga. En estas capturas, `cpu` cuenta también
+  las esperas a la gráfica simulada: el trabajo de verdad es la segunda cifra de cada tramo. `nether` y `end` no despegan
+  en una máquina sin gráfica (cada orden tarda dos ticks y el doble salto no llega a tiempo): medidas en espectador.
+- **PGO** (compilar con el perfil de una partida): probado el 25 dic con los bancos de mallas y de generar mundo. Montar
+  terreno, un 8 % más rápido; generar mundo, un 8 % más lento. Descartado.
 
 ## H. DLSS y Frame Generation
 

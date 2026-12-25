@@ -2574,6 +2574,9 @@ impl GameLevel<'_> {
     /// Creates a declared state-aware block entity from its actual state. No answer means
     /// no entity, except for the opted-in water cauldron, whose holder always exists.
     pub(super) fn new_block_entity_for_state(&self, state: BlockStateId) -> Option<BlockEntity> {
+        if self.world.block_entities.never_makes_entity(state.0) {
+            return None;
+        }
         let state_info = self.registry.state(state)?;
         let name = &state_info.name;
         if self.world.block_entities.stateful_entity(state.0) {
@@ -3737,31 +3740,38 @@ impl Game<'_> {
         use horizon_client::block_entity_types::{WATER_CAULDRON, type_for};
         let water_cauldron = type_for(WATER_CAULDRON).is_some();
         let mut blocks = FxHashMap::default();
-        let states = (0..registry.len() as u32)
+        let (states, makers) = (0..registry.len() as u32)
             .map(|id| {
                 let Some(state) = registry.state(BlockStateId(id)) else {
-                    return false;
+                    return (false, false);
                 };
-                if water_cauldron && state.name == WATER_CAULDRON {
-                    return true;
-                }
-                if state.name.starts_with("minecraft:") {
-                    return false;
-                }
                 *blocks.entry(state.name.as_str()).or_insert_with(|| {
-                    let mut stateful = false;
-                    self.native_stateful_block_entity(&state.name, &mut stateful);
-                    stateful
+                    let mut stateful = water_cauldron && state.name == WATER_CAULDRON;
+                    if !state.name.starts_with("minecraft:") {
+                        self.native_stateful_block_entity(&state.name, &mut stateful);
+                    }
+                    // What `new_block_entity_for_state` makes of the block's states.
+                    let initial = Compound::default();
+                    let facts = self.res.facts();
+                    let makes = stateful
+                        || block_entity_for_block(registry, facts, &state.name, initial).is_some();
+                    (stateful, makes)
                 })
             })
-            .collect();
+            .unzip();
         self.world.block_entities.set_stateful_entities(states);
+        self.world.block_entities.set_entity_makers(makers);
     }
     /// Create a block entity from an actual state using the level's creation hook.
     pub(super) fn new_block_entity_for_state(
         &mut self,
         state: BlockStateId,
     ) -> Option<BlockEntity> {
+        // Without a level made for each stone block of a `/fill`.
+        self.ensure_stateful_entity_table();
+        if self.world.block_entities.never_makes_entity(state.0) {
+            return None;
+        }
         self.with_level(|_, level, _| level.new_block_entity_for_state(state))
     }
     /// The tables of the mod blocks' block entities of one kind, by block state: `table` of each
