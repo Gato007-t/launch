@@ -54,7 +54,7 @@ Su PC: portátil con GeForce RTX 4070, pantalla de 1080p a 240 Hz.
 | 7 | Juego: menú sin «Nightly» ni versión | hecho |
 | 8 | Juego: valores de fábrica, tope de FPS, refresco, presentación y ritmo | en marcha, ver G |
 | 9 | Juego: DLSS y Frame Generation | hecho, falta verlo en una RTX, ver H |
-| 10 | Juego: shaders, FPS de antes y de ahora con los mismos packs | pendiente, ver I |
+| 10 | Juego: shaders, FPS de antes y de ahora con los mismos packs | hecho sin gráfica, falta en una RTX, ver I |
 | 11 | Juego: hilos, memoria, chunks, simulación | pendiente |
 | 12 | Horizon: 107 parches, de `9f858b267568` a `ef925fa49302` | hecho, ver J |
 
@@ -161,7 +161,14 @@ ha elegido gráficos. Lo destapó el dueño al ver una captura más borrosa que 
 - Horizon encontró terreno corrupto al viajar en Windows con Vulkan, en GeForce y en Radeon (#28198), y quitó allí el
   formato compacto del terreno; también corrigió el orden del terreno que dibuja la gráfica (#28245), sombreadores que
   Vulkan no aceptaba (#28240) y el terreno que faltaba al recargar un paquete en mundos altos (#28283). Los tenemos.
-- Los FPS de antes y de ahora están sin medir.
+- **Medido** (25 dic, el juego del 3 dic contra el de hoy, 640x360, dibujando con el procesador porque aquí no hay
+  gráfica; dos escenas): sin shaders +1 % y +4 %; BSL +5 % y −1 %; Complementary Reimagined −4 % y −2 %. Es el margen de
+  la medida: **el motor de shaders no se ha vuelto más lento**. La nitidez es la misma (0 % sin shaders, hasta −5 % con
+  ellos, por las hojas que se mueven). Con mesh shaders, DLSS o la memoria de una gráfica de verdad no está medido.
+- Lo que sí le quitaba FPS al dueño con cualquier paquete: el MSAA que se quedaba puesto por dentro (F).
+- Al medir hay que escribir las mismas `options.txt` y `horizon-graphics.txt` en las dos versiones **antes** de abrir: sin
+  ellas la de hoy ve un ordenador sin gráfica y baja al 75 % de resolución, y sale un «+10 %» que no existe.
+- Los 22 paquetes más usados traducen todos sus programas activos.
 
 ## J. Lo nuevo de Horizon (24 dic, de `9f858b267568` a `ef925fa49302`)
 
