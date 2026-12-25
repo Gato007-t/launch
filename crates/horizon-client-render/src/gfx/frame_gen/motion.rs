@@ -893,9 +893,9 @@ mod tests {
         let turned = [(2.0, 0), (0.0, 0), (4.0, 6), (6.0, 0)];
         let fourth = frame(&turned, &[8, 7, 9, 11], 0.5, true);
         assert!(fourth.iter().all(|t| moved(*t, 0.0)), "{fourth:?}");
-        // A camera 20 blocks away: what stood still in the world jumped.
+        // The camera went 20 blocks and all four with it, as on a fast boat: no jump of theirs.
         let far = frame(&turned, &[8, 7, 9, 11], 20.5, true);
-        assert!(far.iter().all(|t| moved(*t, 0.0)), "with the camera: {far:?}");
+        assert!(far.iter().all(|t| moved(*t, -20.0)), "{far:?}");
         // A frame whose guide was not drawn keeps nothing for the next.
         frame(&turned, &[8, 7, 9, 11], 20.5, false);
         let after = frame(&turned, &[8, 7, 9, 11], 20.5, true);

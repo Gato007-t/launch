@@ -12,14 +12,21 @@ import argparse, json, os, pathlib, re, shutil, subprocess, sys, tempfile, threa
 
 
 def fotos(carpeta, seguir):
-    """Una captura de la pantalla cada medio segundo, para ver lo que ve el jugador mientras abre (necesita Pillow)."""
+    """Lo que ve el jugador mientras abre: la pantalla, tan seguido como se pueda los primeros cinco segundos y cada medio
+    después (necesita Pillow). Al acabar dice cada cuánto cambió la imagen en esos cinco."""
     from PIL import ImageGrab
     carpeta.mkdir(parents=True, exist_ok=True)
-    antes, n = time.perf_counter(), 0
+    antes, vistas = time.perf_counter(), []
     while seguir.is_set():
-        ImageGrab.grab().save(carpeta / f"{n:03}-{(time.perf_counter() - antes) * 1000:06.0f}ms.png")
-        n += 1
-        time.sleep(0.5)
+        t = time.perf_counter() - antes
+        vistas.append((t, ImageGrab.grab()))
+        if t > 5:
+            time.sleep(0.5)
+    cambios = [t for (t, una), (_, otra) in zip(vistas[1:], vistas) if una.tobytes() != otra.tobytes()]
+    seguidas = [t for t, _ in vistas if t <= 5]
+    print(f"  {len(seguidas)} capturas en los primeros 5 s, {sum(t <= 5 for t in cambios)} distintas de la anterior")
+    for n, (t, una) in enumerate(vistas):
+        una.save(carpeta / f"{n:03}-{t * 1000:06.0f}ms.png", compress_level=1)
 
 
 def copia(exe, carpeta):
@@ -89,6 +96,8 @@ def juego(exe, base, recursos):
             total = time.perf_counter() - antes
             break
         time.sleep(0.01)
+    if o.fotos:
+        time.sleep(1.5)  # el menú, ya fuera de lo oscuro
     cierra(p)
     if total is None:
         print((casa / "juego.log").read_text(errors="replace")[-3000:])
@@ -109,6 +118,11 @@ def juego(exe, base, recursos):
     for desde, dura, nombre, hilo in sorted(pasos):
         if dura >= 20:
             print(f"           {desde:7.0f} +{dura:6.0f}  {nombre} ({hilo})")
+    # Lo que dice el juego de su animación de entrada: cuántas imágenes enseñó y la mayor espera entre dos.
+    for registro in [casa / "juego.log", *casa.rglob("latest.log")]:
+        if m := re.search(r"the boot animation showed .+", registro.read_text(errors="replace")):
+            print("          ", m[0])
+            break
     print("           marcas:", ", ".join(f"{k} {v:.0f}" for k, v in marcas.items()))
     return total
 
@@ -130,8 +144,11 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as base:
         seguir = threading.Event()
         if o.fotos:
             seguir.set()
-            threading.Thread(target=fotos, args=(o.fotos, seguir), daemon=True).start()
+            hilo = threading.Thread(target=fotos, args=(o.fotos, seguir), daemon=True)
+            hilo.start()
         totales.append(launcher(exe, base) if o.que == "launcher" else juego(exe, base, o.recursos))
-        seguir.clear()
+        if o.fotos:
+            seguir.clear()
+            hilo.join(120)
         sys.stdout.flush()
     print(f"{o.que}: " + ", ".join(f"{t:.2f}" for t in totales) + " s")
