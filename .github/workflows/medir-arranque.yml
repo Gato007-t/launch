@@ -119,27 +119,3 @@ jobs:
         run: |
           python tools/majestic/medir_arranque.py launcher rama/horizon-launcher.exe
           python tools/majestic/medir_arranque.py juego "$JUEGO_RAMA" "$RECURSOS"
-
-  # Lo que tarda en subir a la gráfica una imagen grande, por partes: decide `gfx/upload.rs`.
-  subida:
-    name: Subir imágenes a la gráfica (Windows)
-    runs-on: windows-latest
-    timeout-minutes: 20
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          sparse-checkout: |
-            tools/majestic/banco-subida
-            third_party/wgpu-hal
-            third_party/naga
-      - run: cargo build --release --locked
-        working-directory: tools/majestic/banco-subida
-      - run: |
-          for lado in 2048 4096 8192; do
-            echo "== $lado x $lado"
-            tools/majestic/banco-subida/target/release/banco-subida.exe "$lado"
-          done

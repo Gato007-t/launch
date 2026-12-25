@@ -224,12 +224,19 @@ al arrancar. En un PC con tarjeta gráfica y Vulkan son muchos menos: aquí, en 
   cambiado, y se hace en cuanto la versión está lista, en segundo plano: también se abre una vez con `--help` para que
   Windows la revise antes de que el jugador pulse JUGAR (`windows_runtime::ahead`, `majestic_dejar_listo`).
 - **El juego montaba el motor gráfico tres veces** antes de poder jugar: la animación, el menú y el mundo. La del menú
-  sobraba: ahora cambia las imágenes del que ya hay (`gfx/title_artwork.rs`). De 420 a 95 ms aquí; en el Windows de
-  Actions eran 3,8 s.
+  sobraba: ahora cambia las imágenes del que ya hay (`gfx/title_artwork.rs`). De 420 a 95 ms aquí.
 - **El `.exe` del launcher pesaba 91 MB**, y Windows lo lee entero la primera vez: 12 eran 85 idiomas que no se enseñan
   (el launcher va en español; `i18n.rs`, `catalog!`), y lo demás se compila para ocupar poco, salvo lo que dibuja o
   descomprime (`launcher/publicar.toml`). Ahora pesa **55 MB**; ya abierto otras veces, 163 a 170 ms (antes 168 a 183 en
   la misma prueba), y desplazarse por las listas va un 7 % más suelto.
+- **Lo nuevo medido en Windows** (`819d3f20c`, dos tandas de dos, sin antivirus): el juego, 18,1 y 18,6 s; el publicado
+  antes, 18,8 y 18,9. En esa máquina se nota poco porque 10 de los 18 s son subir imágenes a una gráfica que no existe:
+  un banco aparte con el mismo wgpu (`fa52c3595`, `tools/majestic/banco-subida`, ya quitado) subió 4096 × 4096 en 2,2 s,
+  de los que 12 ms son nuestros y el resto es el controlador por software de Windows copiando a 30 MB/s, igual con
+  bandas de 2 MB, de 16 MB o de una vez. `gfx/upload.rs` no tiene nada que arreglar. La animación se ve entera y sale
+  en 1,7 s, mientras el motor gráfico aún arranca.
+- **Si en el PC de alguien tarda**, `logs/latest.log` ya dice cuándo acabó cada paso («loading screen shown after»,
+  «UI bundle ready after», «core-ready after», «rest-ready after», «loading the title artwork after»).
 - Lo que queda de la primera vez es de Windows: a un programa sin firma lo revisa entero. Solo lo quita un certificado
   de firma de código, que se compra.
 
