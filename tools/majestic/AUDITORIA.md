@@ -219,7 +219,8 @@ De ahí salen los cambios:
   Comprobado con una prueba que dibuja los vectores y los lee; **sin ver en una RTX** (aquí no hay).
 - La nitidez de las texturas (mip bias) sigue al modo de DLSS, y los modos usan los tamaños de NVIDIA. Bien.
 - Frame Generation va sin VSync, como pide NVIDIA en Vulkan, y lleva Reflex y sus marcas en cada fotograma. Bien.
-- El límite de FPS cuenta los fotogramas reales, no los generados: con ×2, limitar a 120 da 240 en pantalla.
+- El límite de FPS cuenta los fotogramas reales, no los generados: con ×2, limitar a 120 da 240 en pantalla. Y no se
+  dibuja más de lo que la pantalla enseña (`shown_limit`, G).
 - **DLSS borroso con shaders, peor con lluvia y al girar (25 dic):** el paquete tenía su propio TAA encendido debajo de
   DLSS. Mezclaba la imagen pequeña con las anteriores y movía la cámara por su cuenta, y DLSS recibía una imagen ya
   borrosa que no puede deshacer: las nubes y la lluvia, que no tienen profundidad, eran lo peor. Ahora, con DLSS, el
@@ -232,6 +233,28 @@ De ahí salen los cambios:
 - La máscara de «esto cambia sin moverse» para la lluvia se descartó: NVIDIA pide no usarla con los modelos de ahora.
 - **Desenfoque al girar, fuera (25 dic, lo pidió el dueño):** el motion blur que traen los paquetes se quita siempre
   (`Cuts::motion_blur`). Quien lo quiera lo enciende en los ajustes de shaders o en el launcher («Desenfoque al girar»).
+- **¿Hay desenfoque de giro en el propio juego? (26 dic, medido):** no. Se dibuja el mismo punto de vista parado y al
+  final de un giro de 600 grados por segundo (120 FPS, 5 grados por fotograma; `horizon-ctl export` con `--hold`), y se
+  compara el detalle de las dos imágenes (diferencia media entre píxeles vecinos):
+
+  | | Detalle girando, respecto a parado |
+  |---|---|
+  | Sin suavizado | 100 % |
+  | FXAA | 100 % |
+  | Complementary sin su TAA (como va con DLSS) | 100 % |
+  | TAA del juego | 92 %, igual en horizontal que en vertical: no es un barrido |
+  | TAA con reescalado Calidad | 93 % |
+
+  De paso: Complementary sin su TAA le da a DLSS una imagen con un 58 % más de detalle (9,46 contra 5,99).
+- **Pero los fotogramas generados sí tenían dos fallos al girar (26 dic, arreglados).** DLSS Frame Generation sabe qué
+  es interfaz comparando la imagen final con una «sin mano ni interfaz», que NVIDIA llama crítica y que tiene que ser
+  idéntica en todo lo demás. Con **HDR** no se le daba: arrastraba la mano, la mira y la barra con el mundo. Sin HDR se
+  le daba sin el **viñeteado**: tomaba los bordes oscurecidos por interfaz y los dejaba quietos mientras el resto giraba.
+  Ahora la recibe siempre y tal como sale en pantalla (`Hdr::before_hud`, `ScreenEffects`); una prueba comprueba que es
+  igual, código a código, en HDR10 y scRGB. Cuesta dos pasadas a pantalla completa con HDR. **Sin ver en una RTX.**
+- Lo que queda al girar no lo pone el juego: una pantalla mantiene cada fotograma encendido hasta el siguiente y el ojo,
+  que sigue el movimiento, lo ve corrido. A 240 imágenes por segundo son 4 ms, y en un giro rápido eso son decenas de
+  píxeles. Solo baja con más imágenes por segundo en pantalla.
 
 ## I. Shaders
 

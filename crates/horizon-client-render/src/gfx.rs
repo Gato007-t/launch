@@ -7812,6 +7812,16 @@ impl Renderer {
         #[cfg(not(feature = "dlss"))]
         None
     }
+    /// The pipelines and buffers `Frame::screen` draws with.
+    fn screen_effects(&self) -> ScreenEffects<'_> {
+        ScreenEffects {
+            group: &self.entity_group,
+            indices: &self.indices,
+            vertices: &self.screen_buffer,
+            water: self.core_water.as_ref(),
+            pipelines: &self.screen_pipelines,
+        }
+    }
     /// Whether this frame hands DLSS Frame Generation its inputs: a DLSS mode on a window, not the
     /// title screen or a recording.
     fn dlss_g_frame(&self, frame: &Frame) -> bool {
@@ -14310,12 +14320,75 @@ impl Renderer {
                     }
                     None => dlss_g.skipped(),
                 }
-                // With HDR output the frame holds light the screen never gets as such; a native
-                // pack's float frame finishes on 8 bits later (`present_frame`).
-                if self.hdr.is_none()
-                    && self.output.frame.overlay_format == self.output.frame.format
+                // The world as shown without the hand and the HUD, everything else in it: the
+                // vignette, water and fire over the view (left out, DLSS-G took the darker edges
+                // for HUD and held them still while the camera turned) and HDR's encoding. A mob's
+                // post effect draws after the hand, so its frames go without. So do a native
+                // pack's float frames in SDR, which finish on 8 bits later (`present_frame`).
+                let overlays = self.output.frame.overlay_format;
+                let screen = ScreenEffects {
+                    group: &self.entity_group,
+                    indices: &self.indices,
+                    vertices: &self.screen_buffer,
+                    water: self.core_water.as_ref(),
+                    pipelines: &self.screen_pipelines,
+                };
+                if overlays == self.output.frame.format
+                    && target_texture
+                        .usage()
+                        .contains(wgpu::TextureUsages::COPY_SRC)
+                    && frame.post_effects.effects.is_empty()
                 {
-                    dlss_g.hudless(&self.device, &mut encoder, &target_texture);
+                    let size = [self.config.width, self.config.height];
+                    if let Some(hdr) = &mut self.hdr {
+                        if let Some((_, view)) =
+                            dlss_g.hudless(&self.device, size, hdr.output.format(), true)
+                        {
+                            let world = !frame.title && !frame.gui_only;
+                            let pack_tonemap = self.executor.is_some_and(|c| c.tone_curve);
+                            let tone = horizon_tone_curve(hdr.layered(), world, pack_tonemap);
+                            hdr.before_hud(
+                                &self.device,
+                                &mut self.uploads,
+                                &mut encoder,
+                                &target_texture,
+                                (world, tone),
+                                |pass| screen.draw(pass, &frame.screen),
+                                &view,
+                            );
+                        }
+                    } else {
+                        let format = target_texture.format();
+                        let over = !frame.screen.is_empty() && format == overlays;
+                        if let Some((texture, view)) =
+                            dlss_g.hudless(&self.device, size, format, over)
+                        {
+                            encoder.copy_texture_to_texture(
+                                target_texture.as_image_copy(),
+                                texture.as_image_copy(),
+                                target_texture.size(),
+                            );
+                            if over {
+                                let mut pass =
+                                    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                                        label: Some("Screen effects before the HUD"),
+                                        color_attachments: &[Some(
+                                            wgpu::RenderPassColorAttachment {
+                                                view: &view,
+                                                resolve_target: None,
+                                                depth_slice: None,
+                                                ops: wgpu::Operations {
+                                                    load: wgpu::LoadOp::Load,
+                                                    store: wgpu::StoreOp::Store,
+                                                },
+                                            },
+                                        )],
+                                        ..Default::default()
+                                    });
+                                screen.draw(&mut pass, &frame.screen);
+                            }
+                        }
+                    }
                 }
             } else {
                 dlss_g.skipped();
@@ -15042,25 +15115,7 @@ impl Renderer {
                 color_attachments: &attachments,
                 ..Default::default()
             });
-            pass.set_bind_group(0, &self.entity_group, &[]);
-            pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
-            pass.set_vertex_buffer(0, self.screen_buffer.slice(..));
-            for (i, quad) in frame.screen.iter().enumerate() {
-                if quad.water
-                    && let Some(water) = &self.core_water
-                {
-                    water.draw(&mut pass);
-                    pass.set_bind_group(0, &self.entity_group, &[]);
-                    pass.set_vertex_buffer(0, self.screen_buffer.slice(..));
-                    continue;
-                }
-                let blend = match quad.blend {
-                    crate::screen_effects::Blend::Alpha => 0,
-                    crate::screen_effects::Blend::Vignette => 4,
-                };
-                pass.set_pipeline(&self.screen_pipelines[blend + (quad.sampling & 3) as usize]);
-                pass.draw_indexed(0..6, (i * 4) as i32, 0..1);
-            }
+            self.screen_effects().draw(&mut pass, &frame.screen);
         }
         if let Some(hdr) = &self.hdr {
             hdr.hud_backdrop(encoder, timing.as_mut());
@@ -15395,6 +15450,39 @@ fn camera_section(camera: DVec3, min_y: i32) -> SectionKey {
 const NEAR_PLANE: f32 = 0.05;
 /// NVIDIA's PCI vendor id: the experimental frame generation modes run on its GPUs only.
 const NVIDIA: u32 = 0x10de;
+
+/// What draws `Frame::screen`, over the whole view and under the HUD: the vignette, water, fire.
+struct ScreenEffects<'a> {
+    group: &'a wgpu::BindGroup,
+    indices: &'a wgpu::Buffer,
+    vertices: &'a wgpu::Buffer,
+    water: Option<&'a core_water::CoreWater>,
+    pipelines: &'a [wgpu::RenderPipeline; 8],
+}
+
+impl ScreenEffects<'_> {
+    fn draw(&self, pass: &mut wgpu::RenderPass<'_>, quads: &[crate::screen_effects::ScreenQuad]) {
+        pass.set_bind_group(0, self.group, &[]);
+        pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
+        pass.set_vertex_buffer(0, self.vertices.slice(..));
+        for (i, quad) in quads.iter().enumerate() {
+            if quad.water
+                && let Some(water) = self.water
+            {
+                water.draw(pass);
+                pass.set_bind_group(0, self.group, &[]);
+                pass.set_vertex_buffer(0, self.vertices.slice(..));
+                continue;
+            }
+            let blend = match quad.blend {
+                crate::screen_effects::Blend::Alpha => 0,
+                crate::screen_effects::Blend::Vignette => 4,
+            };
+            pass.set_pipeline(&self.pipelines[blend + (quad.sampling & 3) as usize]);
+            pass.draw_indexed(0..6, (i * 4) as i32, 0..1);
+        }
+    }
+}
 
 /// The inputs shared by world and GUI-only frames after preparing their color target.
 struct PresentFrame<'frame, 'data> {

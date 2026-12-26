@@ -257,6 +257,18 @@ struct Layered {
     params: wgpu::Buffer,
 }
 
+/// The world without the hand, on its way to the screen (`Hdr::before_hud`).
+#[cfg(any(feature = "dlss", test))]
+struct Clean {
+    /// The frame it reads, whose size and format it has.
+    frame: wgpu::Texture,
+    picture: wgpu::Texture,
+    /// `Layered::tonemap`'s bindings with the frame itself as the light it eases.
+    tonemap: Option<wgpu::BindGroup>,
+    /// `Hdr::world_only`'s, reading `picture`.
+    show: wgpu::BindGroup,
+}
+
 /// The look's scene peak and its sun's cap, in multiples of paper white, as the tests expect
 /// them of the shaders (hdr_look.wgsl `HDR_SCENE_PEAK`, `HDR_SUN_CAP`): the renderer itself
 /// reads neither.
@@ -301,6 +313,12 @@ pub struct Hdr {
     /// a screenshot keeps the exact codes.
     capture_pipeline: wgpu::RenderPipeline,
     capture_params: wgpu::Buffer,
+    /// The last pass over the world alone (`before_hud`).
+    #[cfg(any(feature = "dlss", test))]
+    world_only: (wgpu::BindGroupLayout, wgpu::RenderPipeline),
+    /// What `before_hud` keeps the world in, with the frame it was made for.
+    #[cfg(any(feature = "dlss", test))]
+    clean: Option<Clean>,
     pub output: Output,
     /// The frame's format: what every other pipeline draws in.
     format: wgpu::TextureFormat,
@@ -512,6 +530,16 @@ impl Hdr {
             logo: logo_mask(device, queue),
             pipeline: pipeline_for(output.format(), output == Output::Pq),
             capture_pipeline: pipeline_for(Output::Pq.format(), false),
+            #[cfg(any(feature = "dlss", test))]
+            world_only: {
+                let label = "Majestic HDR before the HUD";
+                let layout = layout(label, &[0], true);
+                let dither = output == Output::Pq;
+                let pipeline = pass(label, &layout, "fs_hdr_world", output.format(), dither);
+                (layout, pipeline)
+            },
+            #[cfg(any(feature = "dlss", test))]
+            clean: None,
             layout: display,
             params: params(),
             capture_params: params(),
@@ -974,6 +1002,119 @@ impl Hdr {
             "HDR output",
             timing,
         );
+    }
+
+    /// The world as the display gets it, before the hand and the HUD: `frame` (which holds it as
+    /// light, or a `shaders/` pack's picture) eased into the peak where the tone curve runs
+    /// (`tone`), with what draws over the world and isn't HUD (`over`: the vignette, water, fire)
+    /// in `picture`, then written to `target`, a texture of the swapchain's format. Where neither
+    /// the hand nor the HUD draws, `target` holds what `present_staged` shows, to the code.
+    #[cfg(any(feature = "dlss", test))]
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn before_hud(
+        &mut self,
+        device: &wgpu::Device,
+        uploads: &mut super::upload::Uploads,
+        encoder: &mut wgpu::CommandEncoder,
+        frame: &wgpu::Texture,
+        (world, tone): (bool, bool),
+        over: impl FnOnce(&mut wgpu::RenderPass<'_>),
+        target: &wgpu::TextureView,
+    ) {
+        self.begin_staged(uploads, encoder, world);
+        uploads.buffer(
+            encoder,
+            &self.params,
+            0,
+            bytemuck::cast_slice(&self.params(false, self.output == Output::Pq)),
+        );
+        if self.clean.as_ref().is_none_or(|c| c.frame != *frame) {
+            self.clean = None;
+            self.clean = Some(self.clean_for(device, frame));
+        }
+        let clean = self.clean.as_ref().expect("made above");
+        let tone = (self.layered.as_ref().filter(|_| tone)).zip(clean.tonemap.as_ref());
+        if tone.is_none() {
+            encoder.copy_texture_to_texture(
+                frame.as_image_copy(),
+                clean.picture.as_image_copy(),
+                frame.size(),
+            );
+        }
+        {
+            let view = clean.picture.create_view(&Default::default());
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("HDR before the HUD"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &view,
+                    resolve_target: None,
+                    depth_slice: None,
+                    ops: wgpu::Operations {
+                        load: match tone {
+                            Some(_) => wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                            None => wgpu::LoadOp::Load,
+                        },
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                ..Default::default()
+            });
+            if let Some((layered, group)) = tone {
+                pass.set_pipeline(&layered.tonemap.1);
+                pass.set_bind_group(0, group, &[]);
+                pass.draw(0..3, 0..1);
+            }
+            over(&mut pass);
+        }
+        Self::draw(
+            encoder,
+            &self.world_only.1,
+            &clean.show,
+            target,
+            "HDR before the HUD",
+            None,
+        );
+    }
+
+    #[cfg(any(feature = "dlss", test))]
+    fn clean_for(&self, device: &wgpu::Device, frame: &wgpu::Texture) -> Clean {
+        let picture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("Majestic HDR world before the HUD"),
+            size: frame.size(),
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: frame.format(),
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        });
+        let group = |layout, binding, texture: &wgpu::Texture, params: &wgpu::Buffer| {
+            device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("Majestic HDR before the HUD"),
+                layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding,
+                        resource: wgpu::BindingResource::TextureView(
+                            &texture.create_view(&Default::default()),
+                        ),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: params.as_entire_binding(),
+                    },
+                ],
+            })
+        };
+        Clean {
+            tonemap: (self.layered.as_ref()).map(|l| group(&l.tonemap.0, 1, frame, &l.params)),
+            show: group(&self.world_only.0, 0, &picture, &self.params),
+            frame: frame.clone(),
+            picture,
+        }
     }
 
     /// The frame `present` writes, as HDR10 (BT.2020, PQ, 10 bits a channel) whatever
@@ -2325,6 +2466,63 @@ var<private> params: ReferenceParams;
                 (got[0] - want).abs() < 0.01 && got[3] == 1.0,
                 "{world} {hud} {coverage} {ui}: {got:?}"
             );
+        }
+    }
+
+    /// DLSS Frame Generation tells the hand and the HUD apart by the world without them: where
+    /// neither draws, that picture is the one shown, to the code, or the made frames keep still
+    /// what should turn with the camera.
+    #[test]
+    fn the_world_before_the_hud_is_what_shows_where_no_hud_draws() {
+        let _gpu = crate::gfx::test_gpu::lock();
+        let Some((device, queue)) = gpu() else {
+            return;
+        };
+        for (output, coverage) in [
+            (Output::Pq, true),
+            (Output::ScRgb, true),
+            (Output::Pq, false),
+            (Output::ScRgb, false),
+        ] {
+            let format = if coverage {
+                F::Rgba16Float
+            } else {
+                F::Rgba8Unorm
+            };
+            let mut hdr = Hdr::with_debug(&device, &queue, format, output, coverage, None);
+            (hdr.paper_white, hdr.peak, hdr.black, hdr.ui) = (200.0, 500.0, 0.05, 1.5);
+            for light in [0.0, 0.02, 0.4, 1.0, 1.7, 4.0] {
+                let frame = hdr.frame(&device, [1, 1]);
+                let world = [light, light * 0.7, light * 0.3, 1.0];
+                // The world's own picture, taken before the hand...
+                let mut encoder = device.create_command_encoder(&Default::default());
+                fill(&mut encoder, &frame, world);
+                let before = readback_target(&device, output.format());
+                let mut uploads = crate::gfx::upload::Uploads::new(&device);
+                hdr.before_hud(
+                    &device,
+                    &mut uploads,
+                    &mut encoder,
+                    &frame,
+                    (true, coverage),
+                    |_| {},
+                    &before.create_view(&Default::default()),
+                );
+                uploads.finish(&encoder);
+                let before = texel(&device, &queue, encoder, &before);
+                // ...and the frame as it shows with neither.
+                let mut encoder = device.create_command_encoder(&Default::default());
+                hdr.begin(&queue, true);
+                hdr.tonemap(&mut encoder, None);
+                hdr.hud_backdrop(&mut encoder, None);
+                if let Some(view) = hdr.coverage_view() {
+                    crate::gfx::hud_coverage::clear(&mut encoder, &view);
+                }
+                let shown = readback_target(&device, output.format());
+                hdr.present(&queue, &mut encoder, &shown, None);
+                let shown = texel(&device, &queue, encoder, &shown);
+                assert_eq!(before, shown, "{output:?} {coverage} {light}");
+            }
         }
     }
 

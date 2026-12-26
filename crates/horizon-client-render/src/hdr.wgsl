@@ -302,6 +302,13 @@ override screenshot_keeps_hue: bool = true;
     return vec4(h + (1.0 - c) * mapped, 1.0);
 }
 
+// Hdr::before_hud: the world alone as the last pass shows it where no HUD draws, a frame with the
+// HUD's layer or without, for DLSS Frame Generation to tell the HUD and the hand apart by.
+@fragment fn fs_hdr_world(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
+    let w = max(textureLoad(frame, vec2<i32>(pos.xy), 0).rgb, vec3(0.0));
+    return display(min(pow(w, vec3(2.2)), vec3(params.peak)), pos);
+}
+
 @fragment fn fs_hdr_layered(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     if calibrating(pos) {
         return calibration_picture(pos);

@@ -190,7 +190,8 @@ pub struct DlssG {
     previous: Option<(DMat4, DVec3)>,
     /// This frame's reprojection and whether the history starts again, once `inputs` ran.
     this_frame: Option<([[f32; 4]; 4], bool)>,
-    hudless_this_frame: bool,
+    /// The HUD-less colour is this frame's, and how its last use left it.
+    hudless_this_frame: Option<sl::Layout>,
     /// Said once each.
     warned: std::collections::HashSet<&'static str>,
 }
@@ -319,7 +320,7 @@ impl DlssG {
             replaced: Vec::new(),
             previous: None,
             this_frame: None,
-            hudless_this_frame: false,
+            hudless_this_frame: None,
             warned: Default::default(),
         })
     }
@@ -387,7 +388,7 @@ impl DlssG {
         self.mark(sl::Marker::SimulationEnd);
         self.mark(sl::Marker::RenderSubmitStart);
         self.this_frame = None;
-        self.hudless_this_frame = false;
+        self.hudless_this_frame = None;
     }
 
     /// Depth and motion vectors from this frame's world `depth` (Horizon's, or a shader pack's
@@ -495,33 +496,33 @@ impl DlssG {
         self.this_frame = Some((reproject, reset));
     }
 
-    /// Keep the world as shown before the hand and HUD (`frame`, the screen's picture): DLSS-G
-    /// tells the HUD apart by it. Its usage must allow copying from it.
+    /// Where the caller puts this frame's world as the screen shows it, without the hand and the
+    /// HUD: DLSS-G tells them apart by it, so everything else has to be as shown (HDR, the
+    /// vignette). `size` and `format` are the swapchain's; `drawn` says that a render pass wrote
+    /// it last, else a copy. `None` when it isn't wanted.
     pub fn hudless(
         &mut self,
         device: &wgpu::Device,
-        encoder: &mut wgpu::CommandEncoder,
-        frame: &wgpu::Texture,
-    ) {
-        if self.generated() == 0
-            || self.this_frame.is_none()
-            || !frame.usage().contains(wgpu::TextureUsages::COPY_SRC)
-        {
-            return;
+        size: [u32; 2],
+        format: wgpu::TextureFormat,
+        drawn: bool,
+    ) -> Option<(wgpu::Texture, wgpu::TextureView)> {
+        if self.generated() == 0 || self.this_frame.is_none() {
+            return None;
         }
-        let size = frame.size();
         let handed = &mut self.handed[self.now];
-        if handed
-            .hudless
-            .as_ref()
-            .is_none_or(|h| h.texture.size() != size || h.texture.format() != frame.format())
-        {
+        if handed.hudless.as_ref().is_none_or(|h| {
+            let had = h.texture.size();
+            [had.width, had.height] != size || h.texture.format() != format
+        }) {
             let old = handed.hudless.replace(kept(
                 device,
                 "DLSS-G HUD-less colour",
-                [size.width, size.height],
-                frame.format(),
-                wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING,
+                size,
+                format,
+                wgpu::TextureUsages::COPY_DST
+                    | wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::TEXTURE_BINDING,
             ));
             if let Some(old) = old
                 && self.parallel
@@ -529,13 +530,12 @@ impl DlssG {
                 self.replaced.push((2 * HANDED as u32, old));
             }
         }
-        let hudless = handed.hudless.as_ref().expect("made above");
-        encoder.copy_texture_to_texture(
-            frame.as_image_copy(),
-            hudless.texture.as_image_copy(),
-            size,
-        );
-        self.hudless_this_frame = true;
+        self.hudless_this_frame = Some(if drawn {
+            sl::Layout::ColorAttachment
+        } else {
+            sl::Layout::TransferDst
+        });
+        (handed.hudless.as_ref()).map(|kept| (kept.texture.clone(), kept.view.clone()))
     }
 
     /// The camera, the tagged textures and the options, before the frame is submitted. Without
@@ -628,14 +628,14 @@ impl DlssG {
                 area: None,
             },
         ];
-        if self.hudless_this_frame
+        if let Some(layout) = self.hudless_this_frame
             && let Some(hudless) = &handed.hudless
         {
             tags.push(sl::Tag {
                 buffer: sl::Buffer::HudlessColor,
                 texture: &hudless.texture,
                 view: &hudless.view,
-                layout: sl::Layout::TransferDst,
+                layout,
                 area: None,
             });
         }

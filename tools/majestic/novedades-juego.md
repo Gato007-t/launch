@@ -1,4 +1,5 @@
 - Más FPS y más estables con shaders, sobre todo entre árboles.
 - DLSS más nítido con shaders, también con lluvia y al mover la cámara.
 - Al girar rápido la imagen se queda limpia: fuera el desenfoque de los shaders. Se puede volver a encender.
+- Con Frame Generation, la mano, la mira y los bordes de la pantalla ya no se arrastran al girar.
 - Menos memoria RAM con shaders, y el juego abre antes con ellos.
