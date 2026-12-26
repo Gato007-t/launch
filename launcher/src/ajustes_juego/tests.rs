@@ -475,6 +475,7 @@ fn al_empezar_solo_cambia_lo_que_nadie_toco() {
         ("g.entityCulling", "async"),
         ("g.particleCulling", "async"),
         ("g.parallelTick", "auto"),
+        ("g.leafCulling", "hidden"),
     ] {
         assert_eq!(leido[clave], valor, "{clave}");
     }
@@ -482,6 +483,29 @@ fn al_empezar_solo_cambia_lo_que_nadie_toco() {
     g.poner(None, ajuste("max-fps").unwrap(), "120").unwrap();
     g.sembrar(std::slice::from_ref(&a), Some("a"));
     assert_eq!(g.global["o.maxFps"], "120");
+}
+
+/// Quien ya recibió los de antes recibe el nuevo una vez, si no lo había cambiado, y nada más.
+#[test]
+fn lo_que_se_da_de_entrada_despues_llega_una_vez() {
+    let mut g: Guardado = serde_json::from_str(
+        r#"{"sembrado":true,"global":{"o.maxFps":"120","g.leafCulling":"off"}}"#,
+    )
+    .unwrap();
+    g.sembrar(&[], None);
+    assert_eq!(g.global["g.leafCulling"], "hidden");
+    assert_eq!(g.global["o.maxFps"], "120");
+    assert!(!g.global.contains_key("g.gpuCulling"));
+    g.global.insert("g.leafCulling".into(), "off".into());
+    g.sembrar(&[], None);
+    assert_eq!(g.global["g.leafCulling"], "off");
+    let mut suyo = Guardado {
+        sembrado: true,
+        global: v(&[("g.leafCulling", "solid")]),
+        ..Default::default()
+    };
+    suyo.sembrar(&[], None);
+    assert_eq!(suyo.global["g.leafCulling"], "solid");
 }
 
 #[test]

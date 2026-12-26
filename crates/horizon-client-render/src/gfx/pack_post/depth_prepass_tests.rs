@@ -1,4 +1,5 @@
-//! GPU regression tests for kill-sliced terrain depth pre-passes on Apple tiled GPUs.
+//! GPU regression tests for kill-sliced terrain depth pre-passes. A software renderer makes none
+//! unless told to: `HORIZON_PACK_PREPASS=1` runs them there.
 
 use super::depth_test::{Gpu, SIZE, VERTEX, fixture_frame};
 use super::*;
@@ -28,12 +29,11 @@ fn gpu_early_depth() -> Option<Gpu> {
     })
 }
 
-fn expect_prepass(gpu: &Gpu) -> bool {
-    super::super::tiled_solid_gpu(&gpu.adapter.get_info())
-        && gpu
-            .device
-            .features()
-            .contains(wgpu::Features::SHADER_EARLY_DEPTH_TEST)
+/// Whether packs get a pre-pass here, and whether each frame draws it.
+fn expect_prepass(gpu: &Gpu) -> (bool, bool) {
+    use super::super::pack_prepass::Use;
+    let how = Use::of(&gpu.adapter.get_info(), gpu.device.features());
+    (how != Use::Never, how == Use::Always)
 }
 
 fn quad(x0: f32, y0: f32, x1: f32, y1: f32, z: f32, col: [f32; 4]) -> [Vert; 6] {
@@ -190,13 +190,13 @@ fn depth_prepass_matches_single_pass_color_and_depth_across_overlaps_and_coplana
     let (Some(pre_gpu), Some(ref_gpu)) = (gpu_early_depth(), Gpu::new()) else {
         return;
     };
-    let expect = expect_prepass(&pre_gpu);
+    let (expect, drawn) = expect_prepass(&pre_gpu);
 
     for read_depth in [false, true] {
         let (pa, pc, px) = run_scene(&pre_gpu, read_depth, |_| {});
         let (ra, rc, rx) = run_scene(&ref_gpu, read_depth, |_| {});
         assert_eq!((ra, rc), ((false, false), 1));
-        assert_eq!((pa, pc), ((expect, false), if expect { 2 } else { 1 }));
+        assert_eq!((pa, pc), ((expect, false), if drawn { 2 } else { 1 }));
         assert_eq!(px, rx, "mismatch (read_depth={read_depth})");
         if !read_depth {
             let has = |f: fn(&[u8; 4]) -> bool| px.iter().any(f);
@@ -222,7 +222,7 @@ fn depth_prepass_split_runs_per_part_and_excludes_blend_and_frag_depth() {
     let (Some(pre_gpu), Some(ref_gpu)) = (gpu_early_depth(), Gpu::new()) else {
         return;
     };
-    let expect = expect_prepass(&pre_gpu);
+    let (expect, drawn) = expect_prepass(&pre_gpu);
     use TerrainList as L;
 
     let run_split = |gpu: &Gpu, solid_fsh: &str| {
@@ -262,7 +262,7 @@ fn depth_prepass_split_runs_per_part_and_excludes_blend_and_frag_depth() {
         ((false, false), vec![L::SolidOpaque, L::SolidCutout])
     );
     assert_eq!(pa, (false, expect));
-    if expect {
+    if drawn {
         assert_eq!(pl, vec![L::SolidOpaque, L::SolidCutout, L::SolidCutout]);
     }
     assert_eq!(px, rx);
@@ -271,7 +271,7 @@ fn depth_prepass_split_runs_per_part_and_excludes_blend_and_frag_depth() {
         (ba, bx),
         ((expect, expect), run_split(&ref_gpu, HEAVY_CUTOUT_FSH).2)
     );
-    if expect {
+    if drawn {
         assert_eq!(
             bl,
             vec![

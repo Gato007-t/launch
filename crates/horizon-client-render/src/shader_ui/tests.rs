@@ -332,6 +332,7 @@ fn tab_reaches_the_pack_in_use_every_pack_the_folder_and_the_built_in_setting() 
         Item::Pack(1),
         Item::Folder,
         Item::ShadowCache,
+        Item::PackMotionBlur,
         Item::PackChecks,
         Item::RayTracing,
     ];

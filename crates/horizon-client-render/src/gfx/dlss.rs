@@ -304,6 +304,7 @@ impl Dlss {
     /// Runs DLSS on this frame's jittered world (`frame`), at the Upscaling ratio `upscale`.
     /// Returns NGX's command buffer, which has to be submitted right after what `encoder` holds
     /// now, and DLSS's output at the frame's output size; `None` when it can't run (said once).
+    /// `pack`: the picture is a shader pack's, with the first-person hand in it.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn evaluate(
         &mut self,
@@ -312,6 +313,7 @@ impl Dlss {
         encoder: &mut wgpu::CommandEncoder,
         frame: &super::world_post::UpscaleFrame<'_>,
         objects: Option<&wgpu::TextureView>,
+        pack: bool,
         upscale: f32,
         hdr: bool,
     ) -> Option<(wgpu::CommandBuffer, wgpu::TextureView)> {
@@ -405,7 +407,7 @@ impl Dlss {
                 jitter: [
                     frame.jitter_clip[0],
                     frame.jitter_clip[1],
-                    0.0,
+                    if pack { 1.0 } else { 0.0 },
                     if objects.is_some() { 1.0 } else { 0.0 },
                 ],
             }),

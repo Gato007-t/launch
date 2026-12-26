@@ -1,1 +1,2 @@
-- JUGAR abre el juego sin esperar a internet: tus mods de Majestic se actualizan al cerrarlo.
+- Más FPS de entrada: no se dibuja lo que hay escondido dentro de los árboles.
+- Ajuste nuevo del juego: «Desenfoque al girar», para los shaders que lo traen.

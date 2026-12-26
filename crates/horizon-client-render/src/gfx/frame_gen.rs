@@ -287,6 +287,15 @@ impl FrameGen {
         }
     }
 
+    /// Frames shown for each one drawn: the multiplier while it runs, 1 otherwise.
+    pub fn shown_per_drawn(&self) -> u32 {
+        if self.on && !self.paused {
+            self.multiplier
+        } else {
+            1
+        }
+    }
+
     /// Frames shown per real one (2 to 5): above 2, several frames are made between two real
     /// ones (experimental). A change starts the present thread again with room for them.
     pub fn set_multiplier(&mut self, multiplier: u32) {

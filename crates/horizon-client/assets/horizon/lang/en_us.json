@@ -1425,6 +1425,8 @@
   "DLSS x2": "DLSS x2",
   "DLSS x3": "DLSS x3",
   "DLSS x4": "DLSS x4",
+  "Pack Motion Blur": "Pack Motion Blur",
+  "Off: turning the camera stays sharp, whatever the pack asks for. On: the pack's own motion blur, where it has one. The pack loads again.": "Off: turning the camera stays sharp, whatever the pack asks for. On: the pack's own motion blur, where it has one. The pack loads again.",
   "Pack Safety Checks": "Pack Safety Checks",
   "Off: the pack's programs run as their author wrote them, as under Iris, which is faster. On: Majestic guards every array read, loop and division in them, for a pack that shows garbage or freezes without it. The pack loads again.": "Off: the pack's programs run as their author wrote them, as under Iris, which is faster. On: Majestic guards every array read, loop and division in them, for a pack that shows garbage or freezes without it. The pack loads again.",
   "Graphics Benchmark": "Graphics Benchmark",

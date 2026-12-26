@@ -23,6 +23,8 @@ pub struct Pack {
     /// The values the player chose for the pack's options, applied to its sources as they are
     /// read (`options::apply`).
     chosen: BTreeMap<String, String>,
+    /// Its TAA's two functions do nothing (`cuts::cut_functions`).
+    taa_cut: bool,
 }
 
 enum Files {
@@ -103,6 +105,7 @@ impl Pack {
             name,
             files,
             chosen: BTreeMap::new(),
+            taa_cut: false,
         })
     }
 
@@ -113,6 +116,7 @@ impl Pack {
             name: name.to_owned(),
             files,
             chosen: BTreeMap::new(),
+            taa_cut: false,
         })
     }
 
@@ -171,6 +175,35 @@ impl Pack {
         self
     }
 
+    /// The pack without what the game takes out of it while it runs ([`crate::Cuts`]), over the
+    /// options already chosen (`with_chosen` comes first).
+    pub fn with_cuts(mut self, cuts: crate::Cuts) -> Self {
+        if !cuts.any() {
+            return self;
+        }
+        let options = crate::options(&self);
+        self.taa_cut = cuts.temporal_aa && {
+            let sources: Vec<String> = (self.all_files().iter())
+                .filter(|p| crate::options::is_source(p))
+                .filter_map(|p| self.read_text(p))
+                .collect();
+            crate::cuts::bypasses(sources.iter().map(String::as_str))
+        };
+        let values = crate::cuts::values(&options, &self.chosen, cuts, self.taa_cut);
+        self.chosen.extend(values);
+        self
+    }
+
+    /// Whether the pack's TAA was taken out of its programs, its option left on (`with_cuts`).
+    pub fn taa_cut(&self) -> bool {
+        self.taa_cut
+    }
+
+    /// The values in place of the options' defaults: the player's, and the game's over them.
+    pub fn chosen(&self) -> &BTreeMap<String, String> {
+        &self.chosen
+    }
+
     /// The folder or file name the pack was opened from (`BSL.zip`).
     pub fn name(&self) -> &str {
         &self.name
@@ -211,10 +244,15 @@ impl Pack {
         let text = String::from_utf8_lossy(&bytes);
         let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
         let source = !path.ends_with(".properties") && !path.ends_with(".lang");
-        Some(if source && !self.chosen.is_empty() {
+        let text = if source && !self.chosen.is_empty() {
             crate::options::apply(text, &self.chosen)
         } else {
             text.to_owned()
+        };
+        Some(if source && self.taa_cut {
+            crate::cuts::cut_functions(&text)
+        } else {
+            text
         })
     }
 

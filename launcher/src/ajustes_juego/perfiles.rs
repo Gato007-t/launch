@@ -103,13 +103,16 @@ const MAJESTIC: [(&str, &str); 2] = [("g.parallelTick", "auto"), ("o.maxFps", "2
 /// Lo que recibe un jugador que nunca tocó estos ajustes ([`super::Guardado::sembrar`]): los
 /// fotogramas que el juego deja sin usar de fábrica, sin cambiar la imagen. El tope de 120 FPS deja
 /// a la mitad una pantalla de 240 Hz (con VSync, el tope ya es la pantalla), y lo demás se decide
-/// solo mientras se juega: se queda puesto únicamente donde va más rápido.
-pub(super) const DE_ENTRADA: [(&str, &str); 5] = [
+/// solo mientras se juega: se queda puesto únicamente donde va más rápido. Los nuevos, al final: a
+/// quien ya recibió los de antes le llegan esos ([`super::Guardado::entrada`]).
+pub(super) const DE_ENTRADA: [(&str, &str); 6] = [
     ("g.gpuCulling", "auto"),
     ("g.entityCulling", "async"),
     ("g.particleCulling", "async"),
     ("g.parallelTick", "auto"),
     ("o.maxFps", "260"),
+    // Las caras de dentro de un árbol, que por fuera no se ven: con shaders cada una se ilumina.
+    ("g.leafCulling", "hidden"),
 ];
 
 pub const DE_FABRICA: [DeFabrica; 8] = [

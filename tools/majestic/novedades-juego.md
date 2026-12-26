@@ -1,4 +1,4 @@
-- FPS más estables con shaders, sobre todo con DLSS y muchos mobs a la vista.
-- Pantalla de carga nueva, con animación fluida y sin hueco oscuro antes del menú.
-- El mundo se genera, se ilumina y se guarda más rápido, y gasta menos memoria.
-- Funciona con mandos de Steam y de Switch 2.
+- Más FPS y más estables con shaders, sobre todo entre árboles.
+- DLSS más nítido con shaders, también con lluvia y al mover la cámara.
+- Al girar rápido la imagen se queda limpia: fuera el desenfoque de los shaders. Se puede volver a encender.
+- Menos memoria RAM con shaders, y el juego abre antes con ellos.

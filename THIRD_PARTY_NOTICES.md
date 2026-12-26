@@ -111,6 +111,13 @@ offers subgroups only from MSL 2.1 and ray queries only from MSL 2.4, which Meta
 them. It is licensed under MIT or Apache-2.0; both licenses are in that folder
 (`LICENSE.MIT`, `LICENSE.APACHE`).
 
+## wgpu-core
+
+`third_party/wgpu-core` is [wgpu-core](https://github.com/gfx-rs/wgpu) 31.0.1 by the gfx-rs
+developers. Majestic's one change: render and compute pipelines no longer hold the shader modules
+they were made from (`src/pipeline.rs`, `src/device/resource.rs`). It is licensed under MIT or
+Apache-2.0; both licenses are in that folder (`LICENSE.MIT`, `LICENSE.APACHE`).
+
 ## naga
 
 `third_party/naga` is [naga](https://github.com/gfx-rs/wgpu) 31.0.1 by the gfx-rs developers, with

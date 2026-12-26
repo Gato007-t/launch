@@ -89,7 +89,8 @@ Lo nuestro, por zonas. Si Horizon cambia lo mismo, se queda lo de los dos: lo nu
 - **Carpetas de datos** — `crates/horizon-mod-package/src/selection/context.rs` (`GAME_FOLDER`, `LAUNCHER_FOLDER`).
 - **Gráficos** — DLSS, DLSS Frame Generation x2/x3/x4: `crates/horizon-client-render` (`gfx.rs`, `gfx/frame_gen.rs`,
   `graphics_ui.rs`), `crates/horizon-streamline`, `crates/horizon-hdr`, `third_party/wgpu-hal` (las extensiones
-  de Vulkan) y `third_party/naga`; los arreglos de shaders, las macros de Iris y Pack Safety Checks en
+  de Vulkan), `third_party/wgpu-core` (los canales de dibujo sueltan sus programas: si Horizon sube de versión de
+  wgpu, se vuelve a copiar la suya y se repite ese cambio) y `third_party/naga`; los arreglos de shaders, las macros de Iris y Pack Safety Checks en
   `crates/horizon-shaders`; sus textos en los idiomas del juego.
 - **El juego** — el rótulo MAJESTIC EDITION (`crates/horizon-client/src/title*`), `look.rs` de `horizon-game`.
 - **El launcher** — `launcher/src/majestic/` es todo nuestro (la interfaz, el catálogo de la comunidad en

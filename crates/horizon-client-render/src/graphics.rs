@@ -1232,6 +1232,10 @@ pub struct Graphics {
     /// (`gfx::set_pack_shader_checks`). Off by default: the programs run as written, as under
     /// Iris on OpenGL, which adds none. On for a pack that misbehaves without them.
     pub pack_shader_checks: bool,
+    /// Majestic Edition: a `shaders/` pack's own motion blur, where the pack or its options have
+    /// it on. Off by default: the pack runs without it, so a fast turn stays sharp
+    /// (`horizon_shaders::Cuts`), and what the player chose in the pack's options stays saved.
+    pub pack_motion_blur: bool,
     /// Whether hardware ray tracing (`EXPERIMENTAL_RAY_QUERY` and `RayScene`) follows the pack
     /// (`auto`), is always requested (`on`), or stays disabled (`off`).
     pub ray_tracing: RayTracingMode,
@@ -1321,6 +1325,7 @@ impl Default for Graphics {
             battery: false,
             shadow_cache: false,
             pack_shader_checks: false,
+            pack_motion_blur: false,
             ray_tracing: RayTracingMode::Auto,
             api: GraphicsApi::Auto,
             terrain_pipeline: TerrainPipelineMode::Auto,
@@ -1516,6 +1521,7 @@ impl Graphics {
                 "batteryMode" => g.battery = flag(g.battery),
                 "shadowCache" => g.shadow_cache = flag(g.shadow_cache),
                 "packShaderChecks" => g.pack_shader_checks = flag(g.pack_shader_checks),
+                "packMotionBlur" => g.pack_motion_blur = flag(g.pack_motion_blur),
                 "rayTracing" => g.ray_tracing = RayTracingMode::parse(value),
                 "batchTranslucent" => g.translucent_batching = flag(g.translucent_batching),
                 "graphicsApi" => g.api = GraphicsApi::from_name(value).unwrap_or_default(),
@@ -1649,6 +1655,9 @@ impl Graphics {
         }
         if self.pack_shader_checks {
             text += "packShaderChecks:true\n";
+        }
+        if self.pack_motion_blur {
+            text += "packMotionBlur:true\n";
         }
         if let Some(driver) = &self.safe_start {
             text += &format!("safeStart:{driver}\n");
@@ -2083,6 +2092,7 @@ mod tests {
             battery: true,
             shadow_cache: true,
             pack_shader_checks: true,
+            pack_motion_blur: true,
             ray_tracing: RayTracingMode::On,
             api: GraphicsApi::Dx12,
             terrain_pipeline: TerrainPipelineMode::Flat,

@@ -46,6 +46,8 @@ pub(crate) enum Item {
     ShadowCache,
     /// Majestic Edition: the guards wgpu adds to a pack's programs (`Graphics::pack_shader_checks`).
     PackChecks,
+    /// Majestic Edition: a pack's own motion blur (`Graphics::pack_motion_blur`).
+    PackMotionBlur,
     /// On the pack list, under In use: opens the picked pack's main screen, so its settings are
     /// one press away rather than only in the page list.
     PackSettings,
@@ -69,6 +71,8 @@ const PACK_SETTINGS: &str = "Settings made by the pack's author: they change onl
 const PACK_CHECKS_ABOUT: &str = "Off: the pack's programs run as their author wrote them, as \
      under Iris, which is faster. On: Majestic guards every array read, loop and division in them, \
      for a pack that shows garbage or freezes without it. The pack loads again.";
+const PACK_MOTION_BLUR_ABOUT: &str = "Off: turning the camera stays sharp, whatever the pack \
+     asks for. On: the pack's own motion blur, where it has one. The pack loads again.";
 const NO_PACKS: &str = "No shader packs yet: open the pack folder and put some in it.";
 const PICK_A_PACK: &str = "Pick a shader pack. Picking the one in use turns shaders off.";
 const PENDING: &str = "Changed options apply with Apply, or when you leave.";
@@ -272,6 +276,7 @@ fn parts(item: Item, s: &Settings, screens: &[PackScreen]) -> (String, Option<St
         Item::Reset => (lang::get("Reset all options"), None),
         Item::ShadowCache => (lang::get("Shadow Cache"), Some(String::new())),
         Item::PackChecks => (lang::get("Pack Safety Checks"), Some(String::new())),
+        Item::PackMotionBlur => (lang::get("Pack Motion Blur"), Some(String::new())),
         Item::PackSettings => (
             format!("{}...", lang::get(PACK_HEADING).replace("%s", pack_name(s))),
             None,
@@ -306,6 +311,7 @@ fn switch(item: Item, s: &Settings) -> Option<bool> {
     match item {
         Item::ShadowCache => Some(s.horizon.shadow_cache),
         Item::PackChecks => Some(s.horizon.pack_shader_checks),
+        Item::PackMotionBlur => Some(s.horizon.pack_motion_blur),
         Item::Pack(i) => Some(
             s.shader_packs
                 .get(usize::from(i))
@@ -391,6 +397,7 @@ fn description(item: Item, s: &Settings, screens: &[PackScreen]) -> String {
             "Ray tracing for packs that use it: Auto as the pack asks, On always, Off never.",
         ),
         Item::PackChecks => lang::get(PACK_CHECKS_ABOUT),
+        Item::PackMotionBlur => lang::get(PACK_MOTION_BLUR_ABOUT),
         Item::PackSettings => lang::get(PACK_SETTINGS),
         Item::Profile => classic(s)
             .and_then(|o| o.comment("profile"))
@@ -460,6 +467,7 @@ fn pack_sheet(s: &Settings) -> Sheet<Tab, Item> {
             name: BUILT_IN,
             rows: vec![
                 row(Item::ShadowCache, s, &[]),
+                row(Item::PackMotionBlur, s, &[]),
                 row(Item::PackChecks, s, &[]),
                 row(Item::RayTracing, s, &[]),
             ],
@@ -638,6 +646,7 @@ impl shell::Screen for ShaderScreen {
             h.shadow_cache,
             h.ray_tracing,
             h.pack_shader_checks,
+            h.pack_motion_blur,
             packs,
             options,
             self.rays,
@@ -707,6 +716,10 @@ impl shell::Screen for ShaderScreen {
             }
             Item::PackChecks => {
                 s.horizon.pack_shader_checks = !s.horizon.pack_shader_checks;
+                changed
+            }
+            Item::PackMotionBlur => {
+                s.horizon.pack_motion_blur = !s.horizon.pack_motion_blur;
                 changed
             }
             Item::RayTracing => {
@@ -811,6 +824,7 @@ impl shell::Screen for ShaderScreen {
         let mut outputs = Vec::new();
         s.horizon.shadow_cache = before.horizon.shadow_cache;
         s.horizon.pack_shader_checks = before.horizon.pack_shader_checks;
+        s.horizon.pack_motion_blur = before.horizon.pack_motion_blur;
         s.horizon.ray_tracing = before.horizon.ray_tracing;
         for (i, pack) in s.shader_packs.iter_mut().enumerate() {
             let Some(was) = before.shader_packs.iter().find(|p| p.key == pack.key) else {
@@ -883,6 +897,7 @@ impl shell::Screen for ShaderScreen {
             pick || h.0.shadow_cache != h.1.shadow_cache
                 || h.0.ray_tracing != h.1.ray_tracing
                 || h.0.pack_shader_checks != h.1.pack_shader_checks
+                || h.0.pack_motion_blur != h.1.pack_motion_blur
                 || native
                 || options,
         )

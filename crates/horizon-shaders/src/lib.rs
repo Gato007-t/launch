@@ -21,6 +21,7 @@ mod block_layers;
 mod condition;
 mod config;
 mod custom;
+mod cuts;
 mod discover;
 mod glsl;
 mod jitter;
@@ -51,6 +52,7 @@ pub use config::{
     draw_buffers, shadow_color,
 };
 pub use custom::{Custom, Val};
+pub use cuts::Cuts;
 pub use discover::{Found, discover};
 pub use glsl::{
     GLSL_NESTING_LIMIT, GLSL_PARSE_STACK, on_glsl_stack, parse_glsl, spawn_on_glsl_stack,

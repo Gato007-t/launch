@@ -110,6 +110,19 @@ fn resolve_framerate_limit(
     }
 }
 
+/// The limit with frame generation, `shown` frames for each one drawn: no more drawn than it takes
+/// to fill the display's refresh rate (`refresh_mhz`). Those over it are never seen whole, and
+/// drawing them kept the GPU at its limit, where the time from one frame to the next goes up and
+/// down.
+fn shown_limit(limit: i32, shown: u32, refresh_mhz: Option<u32>) -> i32 {
+    match refresh_mhz {
+        Some(refresh) if shown > 1 && refresh > 0 => {
+            limit.min(refresh.div_ceil(1000 * shown).max(30) as i32)
+        }
+        _ => limit,
+    }
+}
+
 impl Game<'_> {
     pub(super) fn save_title_options(&mut self) {
         if let Some(title) = &self.title
@@ -1059,6 +1072,13 @@ impl Game<'_> {
             return;
         }
         let limit = if limit <= 0 { 10 } else { limit };
+        let made = (self.renderer.as_ref()).map_or(1, |r| r.frames_shown_per_drawn());
+        let refresh = if made > 1 {
+            self.debug_refresh_rate()
+        } else {
+            None
+        };
+        let limit = shown_limit(limit, made, refresh);
         match self.settings.horizon.pacing {
             horizon_client::graphics::Pacing::Precise => {
                 horizon_client::window::end_frame(&mut self.limiter, limit, &mut self.frame_clock)
@@ -1356,7 +1376,7 @@ mod controller_context_tests {
 
 #[cfg(test)]
 mod frame_cap_tests {
-    use super::{FrameLimit, resolve_framerate_limit};
+    use super::{FrameLimit, resolve_framerate_limit, shown_limit};
     use horizon_client::graphics::Graphics;
     use horizon_client::lang::{self, Language};
 
@@ -1367,6 +1387,20 @@ mod frame_cap_tests {
         } else {
             assert_eq!(limit.to_string(), expected.to_string());
         }
+    }
+
+    #[test]
+    fn frame_generation_draws_no_more_than_the_display_shows() {
+        // A 240 Hz display, one made frame for each drawn: 120 drawn fill it.
+        assert_eq!(shown_limit(260, 2, Some(240_000)), 120);
+        assert_eq!(shown_limit(260, 4, Some(239_760)), 60);
+        // A lower limit of the player's stays.
+        assert_eq!(shown_limit(90, 2, Some(240_000)), 90);
+        // Without frame generation, or a refresh rate to go by, nothing changes.
+        assert_eq!(shown_limit(260, 1, Some(240_000)), 260);
+        assert_eq!(shown_limit(260, 2, None), 260);
+        // A 60 Hz display with x4 would leave 15 drawn frames, too few to play.
+        assert_eq!(shown_limit(260, 4, Some(60_000)), 30);
     }
 
     #[test]

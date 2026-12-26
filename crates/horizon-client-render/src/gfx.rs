@@ -904,6 +904,7 @@ mod pack_images;
 mod pack_lines;
 mod pack_loading;
 mod pack_post;
+mod pack_prepass;
 mod pack_primitives;
 mod pack_shadow;
 mod pack_sky;
@@ -7538,11 +7539,9 @@ impl Renderer {
             static OFF: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
                 std::env::var("HORIZON_DLSS_OBJECTS").is_ok_and(|v| v == "0")
             });
-            let window = [self.config.width, self.config.height];
-            // Over a shader pack DLSS runs only from a smaller picture (`dlss_color`).
             let upscales = self.dlss_runs()
                 && (self.pack_post.as_ref().is_none_or(|p| p.1.is_none())
-                    || self.world_post.size() != Some(window));
+                    || self.dlss_rebuilds_packs());
             let generates =
                 self.surface.is_some() && self.dlss_g.as_ref().is_some_and(|d| d.wanted > 0);
             !*OFF && (upscales || generates)
@@ -7608,6 +7607,13 @@ impl Renderer {
         self.dlss_on && self.dlss_status() == Some(true)
     }
 
+    /// Whether DLSS rebuilds the screen from a shader pack's picture, in place of the pack's own
+    /// TAA (`horizon_shaders::Cuts::temporal_aa`): at Upscaling Native it is DLAA. Not from a
+    /// Resolution above the screen's, which DLSS doesn't take down.
+    pub fn dlss_rebuilds_packs(&self) -> bool {
+        self.dlss_runs() && self.world_post.scale <= 1.0
+    }
+
     /// Whether DLSS runs on this renderer: `None` in a build without it, `Some(false)` where
     /// the GPU, driver or graphics API can't (or it stopped), `Some(true)` when ready.
     pub fn dlss_status(&self) -> Option<bool> {
@@ -7639,6 +7645,7 @@ impl Renderer {
                 encoder,
                 &frame,
                 objects,
+                false,
                 upscale,
                 hdr,
             ) {
@@ -7699,15 +7706,15 @@ impl Renderer {
         self.dlss_color.as_ref().expect("made above").1.clone()
     }
 
-    /// DLSS over a shader pack's picture (`color`, drawn at the pack's `size`): the pack's
-    /// depth turned into the world's (`FrameGen::pack_depth`), the camera's motion from it, and
+    /// DLSS over a shader pack's picture (`color`, drawn at the pack's `size`), with the pack's
+    /// `depth` turned into the world's (`FrameGen::pack_depth`), the camera's motion from it, and
     /// DLSS's output onto `screen`. Without DLSS (it stopped), the picture is stretched there.
     #[allow(clippy::too_many_arguments)]
     fn pack_dlss(
         &mut self,
         encoder: &mut wgpu::CommandEncoder,
         color: &wgpu::TextureView,
-        scene_depth: Option<&wgpu::TextureView>,
+        depth: Option<&wgpu::TextureView>,
         size: [u32; 2],
         output_size: [u32; 2],
         view_proj: Mat4,
@@ -7715,19 +7722,15 @@ impl Renderer {
         screen: &wgpu::TextureView,
     ) {
         #[cfg(feature = "dlss")]
-        if let Some(scene) = scene_depth
-            && self.dlss.is_some()
+        if let Some(depth) = depth
+            && let Some(dlss) = self.dlss.as_mut()
         {
-            let depth = self
-                .frame_gen
-                .pack_depth(&self.device, encoder, scene, size);
-            let dlss = self.dlss.as_mut().expect("checked above");
             let (reproject, reset) = dlss.pack_reprojection(view_proj, camera);
             // The jitter the pack drew with this frame (`Dlss::pack_jitter`).
             let jitter = dlss.last_pack_jitter();
             let frame = world_post::UpscaleFrame {
                 color,
-                depth: &depth,
+                depth,
                 render_size: size,
                 output_size,
                 jitter_clip: jitter,
@@ -7751,6 +7754,7 @@ impl Renderer {
                 encoder,
                 &frame,
                 objects,
+                true,
                 upscale,
                 hdr,
             ) {
@@ -7774,7 +7778,7 @@ impl Renderer {
             }
         }
         #[cfg(not(feature = "dlss"))]
-        let _ = (scene_depth, size, output_size, view_proj, camera);
+        let _ = (depth, size, output_size, view_proj, camera);
         let group = self.world_post.bind(&self.device, color);
         self.world_post
             .show_upscaled(encoder, screen, &group, self.own_timing.as_mut());
@@ -7823,6 +7827,18 @@ impl Renderer {
             let _ = frame;
             false
         }
+    }
+    /// Frames shown for each one drawn: 1, or with frame generation the drawn one and those made
+    /// after it. 1 too with VSync, which paces them itself.
+    pub fn frames_shown_per_drawn(&self) -> u32 {
+        if self.surface.is_none() || self.config.present_mode == wgpu::PresentMode::Fifo {
+            return 1;
+        }
+        #[cfg(feature = "dlss")]
+        if let Some(dlss_g) = self.dlss_g.as_ref().filter(|d| d.wanted > 0) {
+            return 1 + dlss_g.generated();
+        }
+        self.frame_gen.shown_per_drawn()
     }
     /// DLSS Frame Generation runs on this renderer: Reflex's markers go around each frame's
     /// submission and present, on this thread.
@@ -13669,13 +13685,15 @@ impl Renderer {
             // With DLSS the pack's `final` draws at the pack's own size, as if that were the
             // screen, and DLSS rebuilds the screen's from it (`pack_dlss` below).
             let window = [self.config.width, self.config.height];
-            let dlss_color =
-                (self.dlss_runs() && size != window).then(|| self.pack_dlss_color(size));
+            let dlss_color = self
+                .dlss_rebuilds_packs()
+                .then(|| self.pack_dlss_color(size));
             // DLSS rebuilds the pack's smaller picture from sub-pixel jitter in its projection
-            // (`Dlss::pack_jitter`), as from TAA's in Horizon's own world. A pack with a TAA of
-            // its own (SEUS, Photon, BSL...) jitters already and hands DLSS that TAA's settled
-            // picture: a second jitter on top would move under its TAA, and DLSS would shift a
-            // picture that never moved, every frame (the flicker and blur), so it gets none.
+            // (`Dlss::pack_jitter`), as from TAA's in Horizon's own world. The pack runs without
+            // a TAA of its own (`horizon_shaders::Cuts::temporal_aa`). One whose TAA the game
+            // doesn't know jitters still and hands DLSS that TAA's settled picture: a second
+            // jitter on top would move under it, and DLSS would shift a picture that never
+            // moved, every frame (the flicker and blur), so it gets none.
             #[cfg(feature = "dlss")]
             let pack_jitter = match (&dlss_color, self.dlss.as_mut()) {
                 (Some(_), Some(dlss)) if post.jitters() => dlss.no_pack_jitter(),
@@ -13903,11 +13921,16 @@ impl Renderer {
                     uniforms: frame.world_primitives.pack_uniforms,
                 },
             );
+            // The pack's depth in the world's rows and direction, once for all that read it: the
+            // motion of what moves on its own, DLSS and frame generation.
+            let pack_depth = post
+                .scene_depth()
+                .filter(|_| dlss_objects || dlss_color.is_some() || fg_world.is_some())
+                .map(|scene| (self.frame_gen).pack_depth(&self.device, &mut encoder, scene, size));
             #[cfg(feature = "dlss")]
-            if let Some(scene) = post.scene_depth().filter(|_| dlss_objects)
+            if let Some(depth) = pack_depth.as_ref().filter(|_| dlss_objects)
                 && self.motion_guide.is_some()
             {
-                let depth = (self.frame_gen).pack_depth(&self.device, &mut encoder, scene, size);
                 let jitter = glam::Vec2::from(pack_jitter).extend(0.0);
                 self.dlss_objects = self.motion_guide.as_mut().map(|guide| {
                     guide.draw(
@@ -13915,7 +13938,7 @@ impl Renderer {
                         &self.queue,
                         &mut encoder,
                         &motion_guide::GuideFrame {
-                            depth: &depth,
+                            depth,
                             size,
                             jittered: Mat4::from_translation(jitter) * view_proj,
                             view_proj,
@@ -13935,7 +13958,7 @@ impl Renderer {
                 self.pack_dlss(
                     &mut encoder,
                     picture,
-                    post.scene_depth(),
+                    pack_depth.as_ref(),
                     size,
                     window,
                     view_proj,
@@ -13948,15 +13971,8 @@ impl Renderer {
                     dlss.skipped();
                 }
             }
-            if fg_world.is_some()
-                && let Some(scene) = post.scene_depth()
-            {
-                let render = self.world_post.size().unwrap_or(size);
-                pack_fg_depth =
-                    Some(
-                        self.frame_gen
-                            .pack_depth(&self.device, &mut encoder, scene, render),
-                    );
+            if fg_world.is_some() {
+                pack_fg_depth = pack_depth;
             }
             // Keep the capacity, not the buffers: a page the arena frees must not stay alive
             // here until the next shader-pack frame (or forever once the pack is off).
@@ -14628,6 +14644,9 @@ impl Renderer {
             let from = self.gpu_times.len();
             timer.collect(&self.device, &mut self.gpu_times);
             self.vsync.note_gpu(&self.gpu_times[from..]);
+            if let Some((_, Some(post))) = &mut self.pack_post {
+                post.note_gpu(&self.gpu_times[from..]);
+            }
         }
         self.pack_timing_submitted();
         if let Some(timer) = &mut self.own_timing {

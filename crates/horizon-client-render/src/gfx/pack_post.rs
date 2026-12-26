@@ -550,8 +550,9 @@ struct Pass {
     no_depth_write: Option<Slot<wgpu::RenderPipeline>>,
     text_offset: Option<Slot<wgpu::RenderPipeline>>,
     /// Optional `[depth_prepass, early_depth_shaded]` pipeline pair for opaque terrain programs
-    /// with `Statement::Kill` on Apple tiled GPUs. Both slots must be filled before use; if
-    /// either is refused by the driver, `draw_terrain_part` falls back to `self.pipeline`.
+    /// with `Statement::Kill`, where the GPU gets one (`pack_prepass::Use`). Both slots must be
+    /// filled before use; if either is refused by the driver, `draw_terrain_part` falls back to
+    /// `self.pipeline`.
     depth_prepass: Option<[Slot<wgpu::RenderPipeline>; 2]>,
     layout: wgpu::BindGroupLayout,
     ubo: wgpu::Buffer,
@@ -785,6 +786,8 @@ pub struct PackPost {
     setup_pending: bool,
     pub notes: Vec<String>,
     passes: Vec<Pass>,
+    /// Whether solid terrain draws its depth first (`Pass::depth_prepass`).
+    prepass: super::pack_prepass::PrepassAuto,
     /// Shadow cache for temporal reprojection.
     shadow_cache: ShadowCache,
     /// Immutable eligibility of the finalized shadow programs for temporal reuse.
@@ -1674,7 +1677,7 @@ impl TerrainList {
 
 /// Whether `solid` and `cutout` can draw inside one render pass, keeping colour and depth
 /// attachments on-chip between them (critical on Apple's tiled GPUs).
-fn can_share_terrain_pass(solid: &Pass, cutout: &Pass) -> bool {
+fn can_share_terrain_pass(solid: &Pass, cutout: &Pass, depth_first: bool) -> bool {
     let written_read = if solid.group.shadow() {
         (cutout.reads | cutout.shadow_reads) & solid.written != 0
     } else {
@@ -1696,7 +1699,9 @@ fn can_share_terrain_pass(solid: &Pass, cutout: &Pass) -> bool {
         && cutout.images.is_empty()
         && !solid.buffers
         && !cutout.buffers
-        && solid.depth_prepass_pipelines().is_some() == cutout.depth_prepass_pipelines().is_some()
+        && (!depth_first
+            || solid.depth_prepass_pipelines().is_some()
+                == cutout.depth_prepass_pipelines().is_some())
 }
 
 /// The cached group 5 binding for a geometry-stage terrain pass.
@@ -1924,7 +1929,7 @@ enum ExtraPipeline {
     /// `Pass::no_depth_write`, blending as `RenderPipelines.BANNER_PATTERN` does where the
     /// program has no `blend.*` of its own (`PostProgram::vanilla_translucent_parts`).
     TranslucentPart,
-    /// Optional `Pass::depth_prepass` pair for opaque terrain programs on Apple tiled GPUs.
+    /// Optional `Pass::depth_prepass` pair for opaque terrain programs (`pack_prepass`).
     TerrainDepthPrepass,
 }
 
@@ -3682,9 +3687,8 @@ impl PackPost {
         });
         let split = post.terrain.is_some() && post.terrain_cutout.is_some();
         let (terrain_undrawn, water_undrawn) = (post.terrain_undrawn, post.water_undrawn);
-        let prepass_extra = if super::tiled_solid_gpu(&adapter.get_info())
-            && features.contains(wgpu::Features::SHADER_EARLY_DEPTH_TEST)
-        {
+        let prepass_use = super::pack_prepass::Use::of(&adapter.get_info(), features);
+        let prepass_extra = if prepass_use != super::pack_prepass::Use::Never {
             ExtraPipeline::TerrainDepthPrepass
         } else {
             ExtraPipeline::None
@@ -4783,6 +4787,7 @@ impl PackPost {
                 u.half_lives = half_lives;
                 u
             },
+            prepass: super::pack_prepass::PrepassAuto::new(prepass_use),
             shadow_cache: Default::default(),
             shadow_cache_eligible,
             shadow_lods_hash: 0,
@@ -5356,9 +5361,10 @@ impl PackPost {
         } else if list == TerrainList::ShadowSolid {
             self.recorded_shadow_terrain_passes.clear();
         }
+        let depth_first = self.prepass.on();
         if list == TerrainList::Solid && self.split_terrain() {
             if let (Some(solid), Some(cutout)) = (&self.terrain, &self.terrain_cutout)
-                && can_share_terrain_pass(solid, cutout)
+                && can_share_terrain_pass(solid, cutout, depth_first)
             {
                 let mut solid = self.terrain.take().expect("checked");
                 let mut cutout = self.terrain_cutout.take().expect("checked");
@@ -5368,8 +5374,8 @@ impl PackPost {
                 let label = shared_label.as_deref().unwrap_or(solid.name.as_str());
                 let stages: SmallVec<[(&wgpu::RenderPipeline, &wgpu::RenderPipeline, bool); 2]> =
                     match (
-                        solid.depth_prepass_pipelines(),
-                        cutout.depth_prepass_pipelines(),
+                        solid.depth_prepass_pipelines().filter(|_| depth_first),
+                        cutout.depth_prepass_pipelines().filter(|_| depth_first),
                     ) {
                         (Some((sp, ss)), Some((cp, cs))) => {
                             smallvec::smallvec![(sp, cp, true), (ss, cs, false)]
@@ -5412,7 +5418,7 @@ impl PackPost {
             }
         } else if list == TerrainList::ShadowSolid && self.split_shadow_terrain() {
             if let (Some(solid), Some(cutout)) = (&self.shadow_terrain, &self.shadow_terrain_cutout)
-                && can_share_terrain_pass(solid, cutout)
+                && can_share_terrain_pass(solid, cutout, false)
             {
                 let mut solid = self.shadow_terrain.take().expect("checked");
                 let mut cutout = self.shadow_terrain_cutout.take().expect("checked");
@@ -5534,7 +5540,8 @@ impl PackPost {
             return;
         };
         let group = self.bind(device, queue, encoder, &mut pass, size);
-        let stages: SmallVec<[(&wgpu::RenderPipeline, bool); 2]> = match (!list.translucent()
+        let stages: SmallVec<[(&wgpu::RenderPipeline, bool); 2]> = match (self.prepass.on()
+            && !list.translucent()
             && !pass.group.shadow())
         .then(|| pass.depth_prepass_pipelines())
         .flatten()
@@ -6320,6 +6327,17 @@ impl PackPost {
         self.weather = Some(passes);
     }
 
+    /// The GPU milliseconds of frames as they come back, for whether terrain's depth goes first.
+    pub fn note_gpu(&mut self, times: &[f32]) {
+        for &ms in times {
+            if let Some([without, with]) = self.prepass.note_gpu(ms) {
+                log::info!(
+                    "shader pack: terrain depth first {} ({with:.2} ms a frame, {without:.2} without it)",
+                    if self.prepass.on() { "on" } else { "off" }
+                );
+            }
+        }
+    }
     /// Whether the pack draws rain and snow itself.
     pub fn has_weather(&self) -> bool {
         self.weather.is_some()

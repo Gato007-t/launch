@@ -11,7 +11,8 @@
 pub(super) const MOTION_WGSL: &str = "
 struct Motion {
     reproject: mat4x4<f32>,
-    // xy: this frame's jitter in clip space; w: 1 when `objects` is this frame's.
+    // xy: this frame's jitter in clip space; z: 1 for a shader pack's picture; w: 1 when
+    // `objects` is this frame's.
     jitter: vec4<f32>,
 }
 @group(0) @binding(0) var depth: texture_depth_2d;
@@ -37,6 +38,12 @@ fn fs(@builtin(position) p: vec4<f32>) -> @location(0) vec2<f32> {
     // The point this pixel shows, without the jitter that moved it.
     let uv = p.xy / size - motion.jitter.xy * vec2(0.5, -0.5);
     let d = textureLoad(depth, vec2<i32>(p.xy), 0);
+    // A shader pack's first-person hand (its depth scaled by `MC_HAND_DEPTH`, 0.4375 to
+    // 0.5625) stays where it is on screen while the camera turns: moved with the world, it
+    // smeared.
+    if motion.jitter.z > 0.5 && d >= 0.4375 && d <= 0.5625 {
+        return vec2(0.0);
+    }
     let ndc = vec2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
     let previous = motion.reproject * vec4(ndc, d, 1.0);
     let before = vec2(0.5, -0.5) * previous.xy / previous.w + 0.5;

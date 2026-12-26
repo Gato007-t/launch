@@ -418,10 +418,15 @@ pub fn chosen_text(chosen: &BTreeMap<String, String>) -> String {
     chosen.iter().map(|(k, v)| format!("{k}={v}\n")).collect()
 }
 
+/// Whether a file's name is one of a pack's sources.
+pub(crate) fn is_source(path: &str) -> bool {
+    SOURCES.contains(&path.rsplit_once('.').map_or("", |(_, e)| e))
+}
+
 /// The texts of the pack's sources and of the files they include.
 fn option_texts(pack: &Pack) -> Vec<String> {
     let files = pack.all_files();
-    let source = |path: &str| SOURCES.contains(&path.rsplit_once('.').map_or("", |(_, e)| e));
+    let source = is_source;
     let texts: Vec<(&String, String)> = files
         .iter()
         .filter(|p| source(p))

@@ -1510,6 +1510,18 @@ pub static AJUSTES: &[Ajuste] = &[
         Ayuda,
     ),
     sino(
+        "desenfoque-pack",
+        Rendimiento,
+        "Shaders",
+        (
+            "Desenfoque al girar",
+            "El que traen algunos shaders. Apagado, la imagen se queda limpia al girar rápido.",
+        ),
+        "g.packMotionBlur",
+        false,
+        Medio,
+    ),
+    sino(
         "agua-junta",
         Rendimiento,
         "Motor",

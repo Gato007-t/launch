@@ -222,12 +222,47 @@ pub(super) fn picks_material_pack(settings: &horizon_client::settings::Settings)
         && pack_material_maps(
             &path,
             picked.starts_with("horizon:"),
-            horizon_client::sprites::labpbr_maps(),
+            horizon_client::sprites::labpbr_maps() || material_maps_noted(&material_note(), &path),
         )
 }
 
+/// Which classic pack last drew with the resource packs' material maps, its files' stamp and its
+/// name. The next start reads the maps with everything else: a pack's need for them shows only
+/// once it runs, so without this every start with one loaded all resources, compiled the pack,
+/// and then did both again. A pack or option changed since is learned as the first time.
+fn material_note() -> std::path::PathBuf {
+    Game::game_dir().join("cache/shader-material-maps.txt")
+}
+
+fn material_note_of(path: &std::path::Path) -> Option<String> {
+    let stamp = super::native_shaders::fingerprint(path)?;
+    Some(format!("{stamp:016x} {}", path.file_name()?.to_string_lossy()))
+}
+
+fn material_maps_noted(note: &std::path::Path, path: &std::path::Path) -> bool {
+    std::fs::read_to_string(note)
+        .is_ok_and(|text| material_note_of(path).is_some_and(|own| text.trim_end() == own))
+}
+
+fn note_material_maps(note: &std::path::Path, path: &std::path::Path, maps: bool) {
+    if maps == material_maps_noted(note, path) {
+        return;
+    }
+    let written = if maps {
+        note.parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| std::fs::write(note, material_note_of(path).unwrap_or_default()))
+    } else {
+        std::fs::remove_file(note)
+    };
+    if let Err(e) = written {
+        log::warn!("shader pack: {}: {e}", note.display());
+    }
+}
+
 /// Classic demand is learned from finalized renderer bindings and kept through the resource
-/// reload it requests. A fresh process starts without it; native demand comes from its API.
+/// reload it requests, and through the next start (`material_note`); native demand comes from
+/// its API.
 fn pack_material_maps(path: &std::path::Path, native_identity: bool, classic_demand: bool) -> bool {
     if native_identity || horizon_shader_api::package::is_pack(path) {
         horizon_shader_api::Pack::read_manifest(path)
@@ -239,7 +274,32 @@ fn pack_material_maps(path: &std::path::Path, native_identity: bool, classic_dem
 
 #[cfg(test)]
 mod material_demand_tests {
-    use super::pack_material_maps;
+    use super::{material_maps_noted, note_material_maps, pack_material_maps};
+
+    #[test]
+    fn a_pack_that_reads_material_maps_is_known_at_the_next_start() {
+        let root = std::env::temp_dir().join(format!("majestic-material-note-{}", std::process::id()));
+        let note = root.join("cache/note.txt");
+        let [reads, other] = ["reads", "other"].map(|name| {
+            let pack = root.join(name);
+            std::fs::create_dir_all(&pack).unwrap();
+            std::fs::write(pack.join("final.fsh"), name).unwrap();
+            pack
+        });
+        assert!(!material_maps_noted(&note, &reads));
+        note_material_maps(&note, &reads, true);
+        assert!(material_maps_noted(&note, &reads) && !material_maps_noted(&note, &other));
+        // Another pack without them says nothing of this one.
+        note_material_maps(&note, &other, false);
+        assert!(material_maps_noted(&note, &reads));
+        // Other files or options: it may read them no more.
+        std::fs::write(reads.join("final.fsh"), "edited, another size").unwrap();
+        assert!(!material_maps_noted(&note, &reads));
+        note_material_maps(&note, &reads, true);
+        note_material_maps(&note, &reads, false);
+        assert!(!note.exists());
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn only_native_material_stages_request_companion_maps() {
@@ -827,6 +887,23 @@ impl Game<'_> {
                 renderer.drop_shader_packs();
             }
         }
+        // What the game takes out of the pack changed (Pack Motion Blur, DLSS on or off): it loads
+        // again, with block atlases made for DLSS's mip bias or without it.
+        let cuts = horizon_shaders::Cuts {
+            motion_blur: !self.settings.horizon.pack_motion_blur,
+            // `HORIZON_PACK_CUTS=1`: also without DLSS, to look at the picture it is given.
+            temporal_aa: (self.renderer.as_ref()).is_some_and(|r| r.dlss_rebuilds_packs())
+                || std::env::var_os("HORIZON_PACK_CUTS").is_some_and(|v| v == "1"),
+        };
+        if self.native_shaders.cuts != cuts {
+            self.native_shaders.cuts = cuts;
+            if self.pack_ids.is_some() {
+                self.pack_ids = None;
+                if let Some(renderer) = &mut self.renderer {
+                    renderer.drop_shader_packs();
+                }
+            }
+        }
         self.drop_retagged_ids();
         // A pack whose pipelines were building runs once they are built, or is turned off.
         if let Some((dimension, name, started, report)) =
@@ -902,8 +979,18 @@ impl Game<'_> {
             // translation of it) panic is turned off instead of crashing every world load (#3525).
             let mut no_room = false;
             let loaded = horizon_client::crash::contain(|| {
-                match Pack::open(&path).map(|p| p.with_chosen(chosen_shader_options(name))) {
+                let opened = Pack::open(&path)
+                    .map(|p| p.with_chosen(chosen_shader_options(name)).with_cuts(cuts));
+                match opened {
                     Ok(pack) => {
+                        if cuts.temporal_aa {
+                            let how = if pack.taa_cut() {
+                                "its resolve and jitter are out"
+                            } else {
+                                "its options turn it off"
+                            };
+                            log::info!("shader pack {name}: DLSS in place of its TAA ({how})");
+                        }
                         let mut macros = Macros::standard();
                         renderer.define_pack_macros(&mut macros);
                         // Its conditionals test the pack's options too.
@@ -1092,6 +1179,14 @@ impl Game<'_> {
                 let _ = renderer.set_shader_pack(dimension, None, &[]);
                 self.reload_packs();
                 return false;
+            }
+            let noted = &mut self.native_shaders.noted;
+            if noted
+                .as_ref()
+                .is_none_or(|(p, maps)| *p != path || *maps != material_maps)
+            {
+                note_material_maps(&material_note(), &path, material_maps);
+                *noted = Some((path.clone(), material_maps));
             }
         }
         true

@@ -55,7 +55,12 @@ pub struct Guardado {
     pub perfiles: Vec<Perfil>,
     /// La global ya se llenó con lo que el jugador tenía antes de que existiera.
     pub sembrado: bool,
+    /// Cuántos de [`perfiles::DE_ENTRADA`] ha recibido ya: los que se añaden después llegan una vez.
+    pub entrada: usize,
 }
+
+/// Los que se daban cuando aún no se apuntaba cuántos.
+const ENTRADA_DE_ANTES: usize = 5;
 
 impl Guardado {
     fn ruta() -> PathBuf {
@@ -92,6 +97,8 @@ impl Guardado {
     /// pierde nada al llegar esto.
     pub fn sembrar(&mut self, instancias: &[Instance], inicial: Option<&str>) {
         if self.sembrado {
+            self.entrada = self.entrada.max(ENTRADA_DE_ANTES);
+            self.dar_entrada();
             return;
         }
         self.sembrado = true;
@@ -104,16 +111,22 @@ impl Guardado {
             self.aplicado
                 .insert(primera.id.clone(), self.global.clone());
         }
-        for (clave, valor) in perfiles::DE_ENTRADA {
-            if self.global.get(clave).is_none_or(|v| de_serie(clave, v)) {
-                self.global.insert(clave.into(), valor.into());
-            }
-        }
+        self.dar_entrada();
         for i in instancias {
             if Some(&i.id) != primera.map(|p| &p.id) && i.home.join("options.txt").is_file() {
                 self.propias.entry(i.id.clone()).or_default();
             }
         }
+    }
+
+    /// Los de [`perfiles::DE_ENTRADA`] que no había recibido, donde siga lo de fábrica.
+    fn dar_entrada(&mut self) {
+        for (clave, valor) in perfiles::DE_ENTRADA.iter().skip(self.entrada) {
+            if self.global.get(*clave).is_none_or(|v| de_serie(clave, v)) {
+                self.global.insert((*clave).into(), (*valor).into());
+            }
+        }
+        self.entrada = perfiles::DE_ENTRADA.len();
     }
 
     /// Lo que el jugador cambió dentro del juego en una instancia que sigue la global pasa a la
@@ -309,7 +322,7 @@ pub fn cambiar<R>(f: impl FnOnce(&mut Guardado) -> R) -> (R, Result<(), String>)
     static CANDADO: Mutex<()> = Mutex::new(());
     let _candado = CANDADO.lock().unwrap_or_else(|e| e.into_inner());
     let mut g = Guardado::cargar();
-    if !g.sembrado {
+    if !g.sembrado || g.entrada < perfiles::DE_ENTRADA.len() {
         let elegida = backend::Settings::load().instance;
         g.sembrar(&instances::list(), elegida.as_deref());
     }

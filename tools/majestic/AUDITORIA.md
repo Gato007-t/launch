@@ -177,6 +177,36 @@ ha elegido gráficos. Lo destapó el dueño al ver una captura más borrosa que 
 - **PGO** (compilar con el perfil de una partida): probado el 25 dic con los bancos de mallas y de generar mundo. Montar
   terreno, un 8 % más rápido; generar mundo, un 8 % más lento. Descartado.
 
+### FPS con shaders en el PC del dueño (25 dic, medido allí: RTX 4070 de portátil, 1080p, 240 Hz)
+
+Complementary Reimagined, DLSS Calidad (720p a 1080p), distancia 10. Sin límite de temperatura, de energía ni de memoria
+de vídeo: **la que manda es la gráfica**, al 98 %, con y sin Frame Generation.
+
+| | FPS reales | En pantalla | Fuera de las pasadas del F3 |
+|---|---|---|---|
+| Sin Frame Generation | 152-161 | 152-161 | 0,75-0,96 ms |
+| Con Frame Generation ×2 | 104-114 | 207-228 | 3,6-3,8 ms |
+
+Por pasadas: `gbuffers_terrain` 1,7 a 2,7 ms (sube con hojas cerca), sombras 0,8, `composite1` 0,55-0,8, DLSS 0,93-0,98.
+De ahí salen los cambios:
+
+- **Cada píxel del terreno se ilumina una sola vez** (`gfx/pack_prepass.rs`). Con shaders, las hojas tienen agujeros y la
+  gráfica no sabe qué tapa cada cara hasta ejecutar su programa entero: debajo de un árbol ilumina el mismo píxel varias
+  veces. El motor ya tenía el arreglo para Apple: dibujar primero solo la profundidad. Da la **misma imagen** y puede
+  salir a cuenta o no según el paquete, la escena y la gráfica, así que el juego alterna las dos formas durante un
+  segundo, compara lo que tarda la gráfica y se queda con la más rápida; vuelve a mirar cada pocos segundos, y cada vez
+  menos si no cambia. Lo dice en el registro («terrain depth first on/off»). `HORIZON_PACK_PREPASS=0` o `1` lo fija.
+- **Caras de dentro de los árboles** (`leafCulling`): el dueño las tenía quitadas en su configuración de antes y al pasar
+  a la carpeta de Majestic volvieron a lo de fábrica. Ahora el launcher las quita de entrada, una vez, a quien no lo
+  haya cambiado (`perfiles::DE_ENTRADA`; `Guardado::entrada` cuenta los que ya recibió cada uno).
+- **Con Frame Generation no se dibuja más de lo que la pantalla enseña** (`game/interface/options.rs`, `shown_limit`):
+  240 Hz con ×2 son 120 reales. Los que sobraban calentaban la gráfica y hacían temblar el ritmo.
+- La profundidad del paquete se convierte una vez por fotograma, no hasta tres (movimiento, DLSS y Frame Generation).
+- **Frame Generation a la vez que el fotograma siguiente** (`HORIZON_DLSSG_PARALLEL=1`, apagado de fábrica): el modo que
+  NVIDIA recomienda en Vulkan cuando manda la gráfica (`eBlockNoClientQueues`). De fábrica Streamline para la cola del
+  juego mientras genera: los 2,8 ms de la tabla. En una RTX 4090 a 1080p NVIDIA mide 1,35 ms, así que buena parte es
+  lo que cuesta en esta gráfica. **Sin probar en una RTX: no encenderlo de fábrica hasta medirlo allí.**
+
 ## H. DLSS y Frame Generation
 
 - **Fallo encontrado y arreglado:** DLSS y DLSS Frame Generation solo recibían el movimiento de la cámara. Lo que se
@@ -188,6 +218,18 @@ ha elegido gráficos. Lo destapó el dueño al ver una captura más borrosa que 
 - La nitidez de las texturas (mip bias) sigue al modo de DLSS, y los modos usan los tamaños de NVIDIA. Bien.
 - Frame Generation va sin VSync, como pide NVIDIA en Vulkan, y lleva Reflex y sus marcas en cada fotograma. Bien.
 - El límite de FPS cuenta los fotogramas reales, no los generados: con ×2, limitar a 120 da 240 en pantalla.
+- **DLSS borroso con shaders, peor con lluvia y al girar (25 dic):** el paquete tenía su propio TAA encendido debajo de
+  DLSS. Mezclaba la imagen pequeña con las anteriores y movía la cámara por su cuenta, y DLSS recibía una imagen ya
+  borrosa que no puede deshacer: las nubes y la lluvia, que no tienen profundidad, eran lo peor. Ahora, con DLSS, el
+  paquete dibuja sin su TAA, su FXAA ni su nitidez (`horizon-shaders/src/cuts.rs`), y es DLSS quien mueve la cámara. En
+  los de la familia de BSL (Complementary, Solas…) la opción se queda encendida y solo se vacían sus dos funciones: así
+  nubes, niebla y sombras cambian de grano en cada fotograma, que DLSS asienta. Comprobado con 22 paquetes: ninguno
+  mueve ya la cámara por su cuenta (antes, 19). `HORIZON_PACK_CUTS=1` lo hace también sin DLSS, para mirar la imagen que
+  recibe.
+- La mano, con un paquete, dejaba rastro al girar: DLSS creía que se movía con el mundo (`dlss_motion.rs`).
+- La máscara de «esto cambia sin moverse» para la lluvia se descartó: NVIDIA pide no usarla con los modelos de ahora.
+- **Desenfoque al girar, fuera (25 dic, lo pidió el dueño):** el motion blur que traen los paquetes se quita siempre
+  (`Cuts::motion_blur`). Quien lo quiera lo enciende en los ajustes de shaders o en el launcher («Desenfoque al girar»).
 
 ## I. Shaders
 
@@ -204,6 +246,9 @@ ha elegido gráficos. Lo destapó el dueño al ver una captura más borrosa que 
 - Al medir hay que escribir las mismas `options.txt` y `horizon-graphics.txt` en las dos versiones **antes** de abrir: sin
   ellas la de hoy ve un ordenador sin gráfica y baja al 75 % de resolución, y sale un «+10 %» que no existe.
 - Los 22 paquetes más usados traducen todos sus programas activos.
+- **Los recursos se cargaban dos veces en cada arranque con shaders (25 dic):** el juego solo sabe que un paquete lee
+  mapas de materiales cuando ya está funcionando, y entonces volvía a cargar todos los recursos y a montar el paquete.
+  Ahora lo apunta (`cache/shader-material-maps.txt`) y el siguiente arranque ya los lee a la primera.
 
 ## J. Lo nuevo de Horizon (24 dic, de `9f858b267568` a `ef925fa49302`)
 
@@ -317,3 +362,20 @@ al arrancar. En un PC con tarjeta gráfica y Vulkan son muchos menos: aquí, en 
     dibujados (`lift_veil`). Se comprueba con las fotos de `medir-arranque.yml`, que siguen hasta ver el menú.
 - Probado con los instaladores de verdad (25 dic): Forge 47.4.32 (1.20.1) y NeoForge 21.1.268 (1.21.1) se instalan
   enteros, con sus procesadores, y Java llega a cargar el juego con la orden que monta JUGAR.
+
+## M. Memoria (25 dic)
+
+Medido con `horizon-ctl memory` en una compilación con `alloc-census`, 1080p, distancia 12, aquí (sin gráfica: lo que en
+un PC va a la memoria de vídeo aquí cuenta como RAM). Complementary Reimagined:
+
+| | Antes | Después |
+|---|---|---|
+| Memoria del juego (lo que él reserva) | 701 MB | 384 MB |
+| Proceso entero | 2401 MB | 2117 MB |
+
+- **La causa:** `wgpu-core` guardaba en cada canal de dibujo los programas con los que se hizo, enteros y analizados, y no
+  los volvía a leer nunca. Con un paquete son cientos. Nuestra copia (`third_party/wgpu-core`) los suelta al terminar.
+- Lo demás está repartido y es lo que el juego usa: ninguna otra partida pasa de 25 MB sin shaders. El asignador ya
+  devuelve al sistema la memoria libre al momento.
+- Una recarga de recursos con el mundo abierto deja una copia de los modelos de bloques (24 MB) en el servidor de un solo
+  jugador hasta salir del mundo. Con lo de los mapas de materiales (I) ya no pasa al arrancar.

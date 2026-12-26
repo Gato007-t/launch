@@ -426,6 +426,10 @@ pub struct Tag<'a> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct Options {
     pub generated: u32,
+    /// The made frames are worked on while the game's next one draws, instead of holding its
+    /// queue (`sl::DLSSGQueueParallelismMode::eBlockNoClientQueues`): the textures handed over
+    /// are then read until `State::inputs_read` ([`wait_inputs_read`]).
+    pub parallel: bool,
 }
 
 /// What DLSS-G reports (`sl::DLSSGState`).
@@ -440,6 +444,23 @@ pub struct State {
     /// The smallest side it runs at.
     pub min_size: u32,
     pub vram_bytes: u64,
+    /// The timeline semaphore (`VkSemaphore`) and the value it reaches once DLSS-G has read the
+    /// textures of the last present; `None` while it makes no frames.
+    pub inputs_read: Option<(u64, u64)>,
+}
+
+/// The next submission to `queue`, and all after it, start once DLSS-G has read the textures of
+/// the present that `inputs_read` was reported after.
+pub fn wait_inputs_read(queue: &wgpu::Queue, (semaphore, value): (u64, u64)) {
+    // Safety: Streamline's own timeline semaphore, alive as long as its session; only added to
+    // the queue's next submission.
+    if let Some(queue) = unsafe { queue.as_hal::<Vulkan>() } {
+        queue.add_wait_semaphore(
+            vk::Semaphore::from_raw(semaphore),
+            Some(value),
+            vk::PipelineStageFlags::ALL_COMMANDS,
+        );
+    }
 }
 
 impl State {
@@ -670,6 +691,10 @@ impl Session {
             status: raw.status,
             min_size: raw.min_width_or_height,
             vram_bytes: raw.estimated_vram_usage_in_bytes,
+            inputs_read: (!raw.inputs_processing_completion_fence.is_null()).then_some((
+                raw.inputs_processing_completion_fence as u64,
+                raw.last_present_inputs_processing_completion_fence_value,
+            )),
         })
     }
 }
@@ -698,7 +723,7 @@ fn dlssg_options(options: Options) -> abi::DlssgOptions {
         ui_buffer_format: 0,
         on_error_callback: ptr::null(),
         b_reserved15: 2,
-        queue_parallelism_mode: 0,
+        queue_parallelism_mode: u32::from(options.parallel),
         enable_user_interface_recomposition: abi::FALSE,
         dynamic_target_frame_rate: 0.0,
     }
@@ -733,10 +758,15 @@ fn image_usage(usage: wgpu::TextureUsages, format: wgpu::TextureFormat) -> vk::I
 mod tests {
     #[test]
     fn options_ask_for_the_made_frames_or_turn_them_off() {
-        let x4 = super::dlssg_options(super::Options { generated: 3 });
+        let x4 = super::dlssg_options(super::Options {
+            generated: 3,
+            parallel: true,
+        });
         assert_eq!((x4.mode, x4.num_frames_to_generate), (1, 3));
-        let off = super::dlssg_options(super::Options { generated: 0 });
+        assert_eq!(x4.queue_parallelism_mode, 1);
+        let off = super::dlssg_options(super::Options::default());
         assert_eq!((off.mode, off.num_frames_to_generate), (0, 1));
+        assert_eq!(off.queue_parallelism_mode, 0);
     }
 
     #[test]

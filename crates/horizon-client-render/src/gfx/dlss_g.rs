@@ -132,6 +132,20 @@ fn kept(
     Kept { texture, view }
 }
 
+/// The textures of one frame handed to DLSS-G.
+#[derive(Default)]
+struct Handed {
+    /// Motion vectors and depth at the world's size, the HUD-less colour at the screen's.
+    inputs: Option<([u32; 2], Kept, Kept)>,
+    hudless: Option<Kept>,
+    /// Until when DLSS-G reads them (`sl::State::inputs_read`), when it works beside the game.
+    read: Option<(u64, u64)>,
+}
+
+/// Frames' textures kept apart while DLSS-G works beside the game: the ones written now were
+/// handed over this many presents ago, so there is nothing left to wait for.
+const HANDED: usize = 3;
+
 /// The camera this frame, for `sl::Constants`.
 pub struct Camera {
     /// The world's projection and its camera-relative view (the pose in it), without jitter.
@@ -163,9 +177,15 @@ pub struct DlssG {
     uniform: wgpu::Buffer,
     /// What `objects` reads on a frame without them.
     no_objects: wgpu::TextureView,
-    /// Motion vectors and depth at the world's size, the HUD-less colour at the screen's.
-    inputs: Option<([u32; 2], Kept, Kept)>,
-    hudless: Option<Kept>,
+    /// DLSS-G makes its frames while the game's next one draws, instead of holding its queue
+    /// (`HORIZON_DLSSG_PARALLEL=1`, to measure it): `handed` then takes turns.
+    parallel: bool,
+    handed: [Handed; HANDED],
+    /// The one of this frame.
+    now: usize,
+    /// Textures replaced at another size, and the presents they are kept for: DLSS-G may still
+    /// be reading them.
+    replaced: Vec<(u32, Kept)>,
     /// The last frame's unjittered `view_proj` and camera, for the reprojection.
     previous: Option<(DMat4, DVec3)>,
     /// This frame's reprojection and whether the history starts again, once `inputs` ran.
@@ -293,8 +313,10 @@ impl DlssG {
             layout,
             uniform,
             no_objects: super::dlss_motion::no_objects(device),
-            inputs: None,
-            hudless: None,
+            parallel: std::env::var_os("HORIZON_DLSSG_PARALLEL").is_some_and(|v| v == "1"),
+            handed: Default::default(),
+            now: 0,
+            replaced: Vec::new(),
             previous: None,
             this_frame: None,
             hudless_this_frame: false,
@@ -386,14 +408,24 @@ impl DlssG {
         }
         let extent = depth.texture().size();
         let size = [extent.width, extent.height];
-        if self.inputs.as_ref().is_none_or(|(s, _, _)| *s != size) {
+        let handed = &mut self.handed[self.now];
+        if let Some(read) = handed.read.take() {
+            sl::wait_inputs_read(queue, read);
+        }
+        if handed.inputs.as_ref().is_none_or(|(s, _, _)| *s != size) {
             let usage =
                 wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
-            self.inputs = Some((
+            let old = handed.inputs.replace((
                 size,
                 kept(device, "DLSS-G motion vectors", size, MOTION_FORMAT, usage),
                 kept(device, "DLSS-G depth", size, DEPTH_FORMAT, usage),
             ));
+            if let Some((_, motion, depth)) = old
+                && self.parallel
+            {
+                self.replaced
+                    .extend([motion, depth].map(|kept| (2 * HANDED as u32, kept)));
+            }
         }
         let view_proj = (camera.projection * camera.view).as_dmat4();
         let reprojection = self.previous.map(|(previous, previous_camera)| {
@@ -438,7 +470,7 @@ impl DlssG {
                 },
             ],
         });
-        let (_, motion, depth_copy) = self.inputs.as_ref().expect("made above");
+        let (_, motion, depth_copy) = self.handed[self.now].inputs.as_ref().expect("made above");
         let attachment = |view| {
             Some(wgpu::RenderPassColorAttachment {
                 view,
@@ -478,20 +510,26 @@ impl DlssG {
             return;
         }
         let size = frame.size();
-        if self
+        let handed = &mut self.handed[self.now];
+        if handed
             .hudless
             .as_ref()
             .is_none_or(|h| h.texture.size() != size || h.texture.format() != frame.format())
         {
-            self.hudless = Some(kept(
+            let old = handed.hudless.replace(kept(
                 device,
                 "DLSS-G HUD-less colour",
                 [size.width, size.height],
                 frame.format(),
                 wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING,
             ));
+            if let Some(old) = old
+                && self.parallel
+            {
+                self.replaced.push((2 * HANDED as u32, old));
+            }
         }
-        let hudless = self.hudless.as_ref().expect("made above");
+        let hudless = handed.hudless.as_ref().expect("made above");
         encoder.copy_texture_to_texture(
             frame.as_image_copy(),
             hudless.texture.as_image_copy(),
@@ -508,7 +546,10 @@ impl DlssG {
         } else {
             0
         };
-        let options = sl::Options { generated };
+        let options = sl::Options {
+            generated,
+            parallel: self.parallel,
+        };
         if self.told != Some(options) {
             match self.session.set_options(options) {
                 Ok(()) => {
@@ -516,6 +557,8 @@ impl DlssG {
                         "Majestic renderer: DLSS Frame Generation {}",
                         match generated {
                             0 => "off".to_string(),
+                            n if self.parallel =>
+                                format!("on, x{}, beside the next frame", n + 1),
                             n => format!("on, x{}", n + 1),
                         }
                     );
@@ -524,7 +567,7 @@ impl DlssG {
                 Err(e) => self.warn("its options", e),
             }
         }
-        if self.read_at.is_none_or(|t| t.elapsed().as_secs() >= 1) {
+        if !self.parallel && self.read_at.is_none_or(|t| t.elapsed().as_secs() >= 1) {
             self.read_at = Some(std::time::Instant::now());
             if let Ok(state) = self.session.state() {
                 self.state = state;
@@ -536,7 +579,9 @@ impl DlssG {
         if self.token().is_none() {
             return;
         }
-        let Some((size, motion, depth)) = self.inputs.as_ref().map(|(s, m, d)| (*s, m, d)) else {
+        let handed = &self.handed[self.now];
+        let Some((size, motion, depth)) = handed.inputs.as_ref().map(|(s, m, d)| (*s, m, d))
+        else {
             return;
         };
         let previous_to_current = Mat4::from_cols_array_2d(&reproject).inverse();
@@ -584,7 +629,7 @@ impl DlssG {
             },
         ];
         if self.hudless_this_frame
-            && let Some(hudless) = &self.hudless
+            && let Some(hudless) = &handed.hudless
         {
             tags.push(sl::Tag {
                 buffer: sl::Buffer::HudlessColor,
@@ -617,6 +662,20 @@ impl DlssG {
     /// The frame was presented: the next one gets its token, Reflex's sleep and its start.
     pub fn presented(&mut self) {
         self.mark(sl::Marker::PresentEnd);
+        if self.parallel {
+            self.replaced.retain_mut(|(presents, _)| {
+                *presents -= 1;
+                *presents > 0
+            });
+            // Asked after every present: until when its textures are read.
+            if let Ok(state) = self.session.state() {
+                self.state = state;
+            }
+            if self.this_frame.is_some() {
+                self.handed[self.now].read = self.state.inputs_read;
+                self.now = (self.now + 1) % HANDED;
+            }
+        }
         self.frame = None;
         self.token();
     }

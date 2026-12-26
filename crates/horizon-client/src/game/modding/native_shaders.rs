@@ -63,6 +63,11 @@ pub(super) fn refused(path: &Path, stamp: Option<u64>) -> bool {
 pub(super) struct NativeShaders {
     /// The resolved pack path, of either kind (`game/interface/shader_packs.rs`); empty: none.
     pub picked: String,
+    /// What the running `shaders/` pack was loaded without (`horizon_shaders::Cuts`).
+    pub cuts: horizon_shaders::Cuts,
+    /// The classic pack whose need for material maps is already noted for the next start, and
+    /// the need (`shader_packs::note_material_maps`).
+    pub noted: Option<(PathBuf, bool)>,
     /// Last server-tag-driven classic pack rebuild, shared across replacement PackIds.
     pub classic_retagged_at: Option<Instant>,
     /// The pack's files when it was last read (`fingerprint`).

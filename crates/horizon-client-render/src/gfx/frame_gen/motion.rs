@@ -1191,7 +1191,7 @@ mod tests {
         // The camera turned: everything a tenth of the screen to the right last frame.
         let reproject = Mat4::from_translation(Vec3::new(0.2, 0.0, 0.0));
         let still = [0.1 * size[0] as f32, 0.0];
-        let drawn = |wgsl: &str, objects: bool, pack: bool| -> Vec<[f32; 2]> {
+        let drawn = |wgsl: &str, objects: bool, pack: bool, at: f32| -> Vec<[f32; 2]> {
             let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: None,
                 source: wgpu::ShaderSource::Wgsl(wgsl.to_string().into()),
@@ -1234,7 +1234,7 @@ mod tests {
             });
             queue.write_buffer(&params, 0, bytemuck::cast_slice(&uniform));
             // Away from the depths of a pack's hand, which stays where it is.
-            let depth = depth(&device, &queue, size, 0.8);
+            let depth = depth(&device, &queue, size, at);
             let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: None,
                 layout: &pipeline.get_bind_group_layout(0),
@@ -1307,17 +1307,18 @@ mod tests {
         let near = |a: [f32; 2], b: [f32; 2]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 4e-3);
         for (wgsl, pack) in [
             (MOTION_WGSL, false),
+            (MOTION_WGSL, true),
             (INPUTS_WGSL, false),
             (INPUTS_WGSL, true),
         ] {
-            let with = drawn(wgsl, true, pack);
+            let with = drawn(wgsl, true, pack, 0.8);
             let mob = [0.25 * size[0] as f32, -0.5 * size[1] as f32];
             assert!(
                 near(with[0], mob),
                 "the mob's own (pack {pack}): {:?}",
                 with[0]
             );
-            let without = drawn(wgsl, false, pack);
+            let without = drawn(wgsl, false, pack, 0.8);
             for i in 0..8 {
                 assert!(
                     near(without[i], still),
@@ -1328,6 +1329,10 @@ mod tests {
                     assert!(near(with[i], still), "{i} (pack {pack}): {:?}", with[i]);
                 }
             }
+            // The hand a shader pack draws into its picture; Horizon's own is not in it.
+            let hand = drawn(wgsl, false, pack, 0.5);
+            let want = if pack { [0.0; 2] } else { still };
+            assert!(near(hand[0], want), "the hand (pack {pack}): {:?}", hand[0]);
         }
     }
 }

@@ -968,6 +968,8 @@
   "DLSS x2": "DLSS x2",
   "DLSS x3": "DLSS x3",
   "DLSS x4": "DLSS x4",
+  "Pack Motion Blur": "Desenfoque de movimiento del pack",
+  "Off: turning the camera stays sharp, whatever the pack asks for. On: the pack's own motion blur, where it has one. The pack loads again.": "No: al girar la cámara la imagen sigue nítida, pida lo que pida el pack. Sí: el desenfoque de movimiento del pack, si lo tiene. El pack se carga de nuevo.",
   "Pack Safety Checks": "Comprobaciones de seguridad del pack",
   "Off: the pack's programs run as their author wrote them, as under Iris, which is faster. On: Majestic guards every array read, loop and division in them, for a pack that shows garbage or freezes without it. The pack loads again.": "Apagado: los programas del pack funcionan tal como los escribió su autor, como en Iris, y van más rápido. Encendido: Majestic vigila cada lectura de array, bucle y división en ellos, para un pack que sin eso se ve con basura o se congela. El pack se vuelve a cargar.",
   "Graphics Benchmark": "Punto de referencia de gráficos",

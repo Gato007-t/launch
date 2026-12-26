@@ -29,6 +29,17 @@ fn real_packs_read() {
             let mut skipped = std::collections::BTreeSet::new();
             let start = Instant::now();
             let pack = Pack::open(&f.path).unwrap();
+            // As the game runs it with DLSS and without its motion blur (`Cuts`).
+            let pack = if std::env::var_os("PACK_CUTS").is_some() {
+                let pack = pack.with_cuts(horizon_shaders::Cuts {
+                    motion_blur: true,
+                    temporal_aa: true,
+                });
+                println!("{}: cut {:?}, TAA out of its programs: {}", f.name, pack.chosen(), pack.taa_cut());
+                pack
+            } else {
+                pack
+            };
             // The macros the game reads the pack's programs with: the standard set, the renderer's
             // (at Mipmap Levels 4), then the features the pack turns on.
             let mut macros = Macros::standard();
