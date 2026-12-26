@@ -181,11 +181,20 @@ jobs:
       - name: SDK de DLSS de NVIDIA y cabeceras de Vulkan
         run: |
           set -euo pipefail
-          git clone --quiet --depth 1 --branch v310.9.16 https://github.com/NVIDIA/DLSS.git "$RUNNER_TEMP/DLSS"
+          # A veces la conexión de la máquina se arrastra (26 dic: 12 minutos en vez de 30 segundos): por debajo de
+          # 1 MB/s durante medio minuto, git la corta y se empieza otra vez; el último intento va sin prisa.
+          clonar() {
+            for limite in 1000000 1000000 0; do
+              rm -rf "$3"
+              GIT_HTTP_LOW_SPEED_LIMIT=$limite GIT_HTTP_LOW_SPEED_TIME=30 \
+                git clone --quiet --depth 1 --branch "$1" "$2" "$3" && return 0
+            done
+            return 1
+          }
+          clonar v310.9.16 https://github.com/NVIDIA/DLSS.git "$RUNNER_TEMP/DLSS"
           [[ "$(git -C "$RUNNER_TEMP/DLSS" rev-parse HEAD)" == 9981c6350dc58c0ce21f024fd65e31e851c31689 ]] \
             || { echo "::error::el SDK de DLSS no es el v310.9.16 esperado"; exit 1; }
-          git clone --quiet --depth 1 --branch v1.4.369 https://github.com/KhronosGroup/Vulkan-Headers.git \
-            "$RUNNER_TEMP/Vulkan-Headers"
+          clonar v1.4.369 https://github.com/KhronosGroup/Vulkan-Headers.git "$RUNNER_TEMP/Vulkan-Headers"
           ls -l "$RUNNER_TEMP/DLSS/lib/Windows_x86_64/rel/nvngx_dlss.dll" "$RUNNER_TEMP/DLSS/lib/Windows_x86_64/x64"
           {
             echo "DLSS_SDK=$(cygpath -m "$RUNNER_TEMP/DLSS")"

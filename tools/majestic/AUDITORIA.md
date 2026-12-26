@@ -196,6 +196,8 @@ De ahí salen los cambios:
   salir a cuenta o no según el paquete, la escena y la gráfica, así que el juego alterna las dos formas durante un
   segundo, compara lo que tarda la gráfica y se queda con la más rápida; vuelve a mirar cada pocos segundos, y cada vez
   menos si no cambia. Lo dice en el registro («terrain depth first on/off»). `HORIZON_PACK_PREPASS=0` o `1` lo fija.
+  Por qué se mide y no se enciende sin más: aquí, sin gráfica y en la misma escena, con Complementary el terreno pasó de
+  78 a 133 ms y con BSL de 108 a 90. **En una RTX no está medido: lo que elija saldrá en su registro.**
 - **Caras de dentro de los árboles** (`leafCulling`): el dueño las tenía quitadas en su configuración de antes y al pasar
   a la carpeta de Majestic volvieron a lo de fábrica. Ahora el launcher las quita de entrada, una vez, a quien no lo
   haya cambiado (`perfiles::DE_ENTRADA`; `Guardado::entrada` cuenta los que ya recibió cada uno).
@@ -248,7 +250,8 @@ De ahí salen los cambios:
 - Los 22 paquetes más usados traducen todos sus programas activos.
 - **Los recursos se cargaban dos veces en cada arranque con shaders (25 dic):** el juego solo sabe que un paquete lee
   mapas de materiales cuando ya está funcionando, y entonces volvía a cargar todos los recursos y a montar el paquete.
-  Ahora lo apunta (`cache/shader-material-maps.txt`) y el siguiente arranque ya los lee a la primera.
+  Ahora lo apunta (`cache/shader-material-maps.txt`) y el siguiente arranque ya los lee a la primera. Comprobado
+  con Complementary: el primer arranque lo monta dos veces (a los 15 s) y el segundo una (a los 7 s).
 
 ## J. Lo nuevo de Horizon (24 dic, de `9f858b267568` a `ef925fa49302`)
 
